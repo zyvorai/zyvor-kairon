@@ -83,7 +83,14 @@ func mergeSelectingPolicy(spec ebpfedge.EdgeSpec, p model.MachineNetworkPolicy) 
 	spec.DefaultAllow = p.Spec.Policy.DefaultAllow
 	spec.AllowCIDRs = p.Spec.Policy.AllowCidrs
 	spec.DenyCIDRs = p.Spec.Policy.DenyCidrs
-	spec.AllowPorts = p.Spec.Policy.AllowPorts
+	// A rule the edge cannot compile must not fail the Machine; the policy
+	// reconcile reports it on the MachineNetworkPolicy.
+	spec.AllowPorts = nil
+	for _, rule := range model.NormalizePortRules(p.Spec.Policy.AllowPorts) {
+		if model.ValidatePortRule(rule) == nil {
+			spec.AllowPorts = append(spec.AllowPorts, rule)
+		}
+	}
 	spec.AllowSNI = p.Spec.Policy.AllowSNI
 	spec.AllowDNS = p.Spec.Policy.AllowDNS
 	if len(spec.AllowDNS) == 0 {
@@ -216,13 +223,15 @@ func (a *Agent) applyEdge(ctx context.Context, m model.Machine, runtimeID, guest
 		status.SpecHash = hex.EncodeToString(sum[:8])
 	}
 	// FluxVM persists the edge and re-applies it on every attach, so an
-	// unchanged document is not rewritten: that clears the name maps first.
-	if status.SpecHash != "" && a.appliedEdges[runtimeID] == status.SpecHash {
+	// unchanged document is only rewritten after rewriteInterval: a write
+	// clears the name maps first.
+	key := "edge/" + runtimeID
+	if _, ok := a.recentWrite(key, status.SpecHash); ok && status.SpecHash != "" {
 		status.Applied = true
 		a.observeEdgeDrops(ctx, m, runtimeID)
 		return status, nil
 	}
-	delete(a.appliedEdges, runtimeID)
+	a.forgetWrite(key)
 	if err := a.Flux.ApplyEdge(ctx, runtimeID, compiled); err != nil {
 		if m.Spec.Network.DataplaneRequired {
 			return nil, fmt.Errorf("dataplane required but edge apply failed: %w", err)
@@ -232,10 +241,7 @@ func (a *Agent) applyEdge(ctx context.Context, m model.Machine, runtimeID, guest
 		return status, nil
 	}
 	status.Applied = true
-	if a.appliedEdges == nil {
-		a.appliedEdges = map[string]string{}
-	}
-	a.appliedEdges[runtimeID] = status.SpecHash
+	a.rememberWrite(key, status.SpecHash, "")
 	a.observeEdgeDrops(ctx, m, runtimeID)
 	return status, nil
 }

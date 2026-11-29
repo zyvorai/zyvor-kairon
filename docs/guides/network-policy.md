@@ -127,12 +127,27 @@ spec:
 ### When a policy cannot be applied
 
 The policy is pushed to every selected Machine that has a live runtime,
-including one in `Error` or `Paused`. If FluxVM does not accept it, the
-status is `Error` with the reason, and for a `defaultAllow: false` policy
-`kairon-node` blocks all of that Machine's traffic until the policy applies.
-If blocking fails too, the message says the Machine may be unrestricted.
+including one in `Error` or `Paused`. If the push fails, the status is
+`Error` with the reason, listed per Machine in `status.machineIssues`.
 
-A change is picked up on the next resync (`node.interval`, default 10s).
+If FluxVM refuses the policy (HTTP 400 or 422) and the policy is restrictive
+(`defaultAllow: false`, or any `allowCidrs`, `allowPorts` or `allowFqdns`),
+`kairon-node` blocks all of that Machine's traffic until the policy applies.
+If blocking fails too, the message says the Machine may be unrestricted. It
+does not block when FluxVM already holds the same policy, when FluxVM could
+not be reached or answered with another status (the push is retried), or for
+a policy that only lists `denyCidrs`.
+
+A change is picked up on the next resync (`node.interval`, default 10s). An
+unchanged policy is written again every 5 minutes, which resolves
+`allowFqdns` again and repairs a lost dataplane attachment. NetworkSecurityGroups
+and `spec.cnp` documents follow the same schedule.
+
+### More than one policy on a Machine
+
+A Machine carries one VM policy. When several MachineNetworkPolicies select
+it, the one whose name sorts last applies. The others do not write to that
+Machine and report it in `status.machineIssues` with reason `Overridden`.
 
 ### SNI, DNS and ingress limits (VM edge)
 
@@ -184,8 +199,9 @@ Posted to `/v1/network/cnp` before the VM policy upsert.
 | Field | Meaning |
 |---|---|
 | `phase` | `Applied` / `Error` |
-| `observedMachines` | Running local Machines that received the policy |
-| `effectiveSynced` | At least one Machine was updated *and* a read-back of `GET /v1/vms/{id}/network/policy` against every applied Machine matches what was sent -- a real confirmation, not just "the write call returned success". A FluxVM that silently normalizes or partially rejects part of the request now shows up as `false` here instead of a false `true`. |
+| `observedMachines` | Running Machines that received the policy, across all nodes |
+| `machineIssues` | Per Machine, why the policy is not confirmed in force: `Failed`, `Unconfirmed` (the read-back did not match) or `Overridden` (a later policy applies instead). Each node maintains its own Machines' entries |
+| `effectiveSynced` | At least one Machine carries the policy and `machineIssues` is empty: a read-back of `GET /v1/vms/{id}/network/policy` from every applied Machine matched what was sent, not just "the write call returned success" |
 | `lastAppliedTime` | Last successful apply |
 | `appliedMachines` | Ground truth of which Machine names this policy actually pushed `spec.policy` onto as of the most recent successful reconcile -- not just which Machines currently match `spec.selector`/`machineName`. Diffed every tick against what currently matches, so a Machine edited out of scope gets caught even while it keeps running (see below); not meant to be read directly, but present since `status` is one object and this is what drives that pruning. |
 

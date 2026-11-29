@@ -64,7 +64,7 @@ func forkMachine(ctx context.Context, kc *kube.Client, ns, parent string, count 
 	if len(src.Spec.Volumes) > 0 || len(src.Spec.Disks) > 0 || len(src.Spec.DeviceClaims) > 0 {
 		return nil, fmt.Errorf("machine %s/%s has volumes, disks or device claims; fork copies only the boot disk", ns, parent)
 	}
-	if b := unforkableBackend(src); b != "" {
+	if b := src.UnforkableBackend(); b != "" {
 		return nil, fmt.Errorf("machine %s/%s runs on the %s backend; FluxVM forks only flux-vm Machines", ns, parent, b)
 	}
 	if prefix == "" {
@@ -98,21 +98,6 @@ func forkMachine(ctx context.Context, kc *kube.Client, ns, parent string, count 
 		}
 	}
 	return names, nil
-}
-
-// unforkableBackend names m's backend when FluxVM cannot fork it, or ""
-// when it can or the backend is not known (spec "auto" before the node
-// reported one).
-func unforkableBackend(m model.Machine) string {
-	b := m.Status.Backend
-	if b == "" {
-		b = m.Spec.Runtime.Backend
-	}
-	switch strings.ToLower(b) {
-	case "", "auto", "flux-vm", "fluxvm", "flux_vm":
-		return ""
-	}
-	return b
 }
 
 func waitForRunning(ctx context.Context, kc *kube.Client, ns string, names []string, timeout time.Duration) error {

@@ -67,10 +67,11 @@ type Agent struct {
 	Metrics *metrics.Recorder
 	// edge caches the last policy list and drop counts for the VM edge.
 	edge edgeCache
-	// pushedPolicies and appliedEdges remember, per runtime, the network
-	// documents last written to FluxVM. Reconcile goroutine only.
-	pushedPolicies map[string]pushedPolicy
-	appliedEdges   map[string]string
+	// written remembers the network documents last written to FluxVM (see
+	// recentWrite); reconcile goroutine only. failures holds the last error
+	// of image imports and runtime restarts, to space their retries.
+	written  map[string]writeRecord
+	failures sync.Map
 	// tenantDenies is namespace + NUL + tenant to the fence group's
 	// deny CIDRs, refreshed at the start of reconcileNetworkResources.
 	// Nil means no fence was listed; policy apply then posts spec as-is.
@@ -618,8 +619,13 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 		if !ok {
 			break
 		}
-		a.Log.Warn("restarting failed runtime", "machine", m.Metadata.Name, "runtimeID", rec.ID(), "error", rec.Error)
 		failedID := rec.ID()
+		// Report the last failure until a retry is due instead of starting
+		// the runtime again on every resync.
+		if err := a.recentFailure("start/"+failedID, startRetryDelay); err != nil {
+			return err
+		}
+		a.Log.Warn("restarting failed runtime", "machine", m.Metadata.Name, "runtimeID", failedID, "error", rec.Error)
 		rec, err = a.Flux.Start(ctx, failedID)
 		if fluxvm.IsDiskGone(err) {
 			// Nothing on the record to keep; FluxVM never deletes a
@@ -631,6 +637,7 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 			return err
 		}
 		if err != nil {
+			a.rememberFailure("start/"+failedID, err)
 			return err
 		}
 		restarted = true
@@ -1002,6 +1009,9 @@ func (a *Agent) migrationInFlightFor(ctx context.Context, m model.Machine) (bool
 	return false, nil
 }
 
+// startRetryDelay spaces the restarts of a runtime that keeps failing to start.
+var startRetryDelay = time.Minute
+
 // mayRestartFailedRuntime reports whether a failed FluxVM runtime for m may
 // be started again from its kept config. Not while a migration is moving m:
 // after a live or post-copy transfer the newest guest state can be on the
@@ -1074,6 +1084,22 @@ func (a *Agent) deleteRuntimes(ctx context.Context, m model.Machine) error {
 	}
 	if rec == nil || rec.ID() == "" || rec.Name != name {
 		return nil
+	}
+	// A fork child's runtime name (name+"-1") is also that of a Machine called
+	// name-1, so a record another Machine owns, or could own, is left alone.
+	machines, err := a.Kube.ListMachines(ctx)
+	if err != nil {
+		return fmt.Errorf("check who owns FluxVM runtime %s: %w", name, err)
+	}
+	for _, other := range machines {
+		if other.Namespace() == m.Namespace() && other.Metadata.Name == m.Metadata.Name {
+			continue
+		}
+		if other.Status.RuntimeID == rec.ID() || other.RuntimeName() == name {
+			a.log().Warn("kept FluxVM runtime another Machine may own", "runtime", name, "runtimeID", rec.ID(),
+				"machine", m.Namespace()+"/"+m.Metadata.Name, "other", other.Namespace()+"/"+other.Metadata.Name)
+			return nil
+		}
 	}
 	return a.Flux.Delete(ctx, rec.ID())
 }

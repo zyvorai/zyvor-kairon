@@ -28,7 +28,7 @@ node:
   image:
     tag: ""
   networkDefaultDeny: true
-  interval: 5m
+  interval: 10s
 
 ui:
   image:

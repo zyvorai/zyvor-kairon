@@ -16,17 +16,20 @@ func TestResyncIntervalIsShortAndMatchesChart(t *testing.T) {
 	if defaultResyncInterval > 30*time.Second {
 		t.Fatalf("default resync interval = %s, want at most 30s", defaultResyncInterval)
 	}
-	values, err := os.ReadFile("../../charts/kairon/values.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
 	// The first "interval:" inside the top-level node block.
-	found := regexp.MustCompile(`(?ms)^node:\n(?:(?:  .*)?\n)*?  interval: (\S+)`).FindSubmatch(values)
-	if found == nil {
-		t.Fatal("node.interval not found in the chart values")
-	}
-	chart, err := time.ParseDuration(string(found[1]))
-	if err != nil || chart != defaultResyncInterval {
-		t.Fatalf("chart node.interval = %q, binary default = %s", found[1], defaultResyncInterval)
+	node := regexp.MustCompile(`(?ms)^node:\n(?:(?:  .*)?\n)*?  interval: (\S+)`)
+	for _, file := range []string{"values.yaml", "values-production.yaml"} {
+		values, err := os.ReadFile("../../charts/kairon/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := node.FindSubmatch(values)
+		if found == nil {
+			t.Fatalf("node.interval not found in %s", file)
+		}
+		chart, err := time.ParseDuration(string(found[1]))
+		if err != nil || chart != defaultResyncInterval {
+			t.Fatalf("%s node.interval = %q, binary default = %s", file, found[1], defaultResyncInterval)
+		}
 	}
 }

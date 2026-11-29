@@ -1766,6 +1766,20 @@ func (m Machine) RuntimeName() string {
 	return "kairon-" + m.Namespace() + "-" + m.Metadata.Name
 }
 
+// UnforkableBackend returns m's backend when it cannot fork a running VM, ""
+// when it can or is not known yet.
+func (m Machine) UnforkableBackend() string {
+	b := m.Status.Backend
+	if b == "" {
+		b = m.Spec.Runtime.Backend
+	}
+	switch strings.ToLower(b) {
+	case "", "auto", "flux-vm", "fluxvm", "flux_vm":
+		return ""
+	}
+	return b
+}
+
 func (m Machine) DesiredPowerState() string {
 	if m.Spec.PowerState == "" {
 		return "Running"

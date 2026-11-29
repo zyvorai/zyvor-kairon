@@ -83,13 +83,23 @@ func (a *Agent) fetchToCache(ctx context.Context, img model.ImageSpec) (string, 
 	} else if !os.IsNotExist(err) {
 		return "", fmt.Errorf("stat image cache entry %s: %w", cachePath, err)
 	}
-	if img.Source.OCI != "" {
-		if err := a.pullOCIDisk(ctx, img, cachePath); err != nil {
-			return "", err
-		}
-		return cachePath, nil
+	// A failing download is repeated after rewriteInterval, not on every
+	// resync: it can be many gigabytes and it holds up the reconcile loop.
+	// The key covers the whole source, so editing it retries at once.
+	key := "fetch/" + documentKey(cachePath, img.Source)
+	if err := a.recentFailure(key, rewriteInterval); err != nil {
+		return "", err
 	}
-	if err := downloadToTemp(ctx, img.Source.HTTPURL, cachePath, hexDigest, img.Source.InsecureSkipTLSVerify, a.maxImageDownloadBytes()); err != nil {
+	var err error
+	if img.Source.OCI != "" {
+		err = a.pullOCIDisk(ctx, img, cachePath)
+	} else {
+		err = downloadToTemp(ctx, img.Source.HTTPURL, cachePath, hexDigest, img.Source.InsecureSkipTLSVerify, a.maxImageDownloadBytes())
+	}
+	if err != nil {
+		if ctx.Err() == nil {
+			a.rememberFailure(key, err)
+		}
 		return "", err
 	}
 	return cachePath, nil
@@ -448,9 +458,16 @@ func (a *Agent) resolveImportedImage(ctx context.Context, m model.Machine, cache
 			return rec, nil
 		}
 	}
+	if err := a.recentFailure("import/"+name, rewriteInterval); err != nil {
+		return importedImage{}, err
+	}
 	res, err := a.Flux.ImportImage(ctx, cachedPath, name, m.Spec.Image.Source.Repair)
 	if err != nil {
-		return importedImage{}, fmt.Errorf("import %s (%s): %w", m.Spec.Image.Source.Location(), dash(m.Spec.Image.Source.Format), err)
+		err = fmt.Errorf("import %s (%s): %w", m.Spec.Image.Source.Location(), dash(m.Spec.Image.Source.Format), err)
+		if ctx.Err() == nil {
+			a.rememberFailure("import/"+name, err)
+		}
+		return importedImage{}, err
 	}
 	rec := importedImage{Image: res.Image, ExtraDisks: res.ExtraDisks}
 	if res.Repair != nil {

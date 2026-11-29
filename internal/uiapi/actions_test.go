@@ -60,6 +60,22 @@ func TestForkRefusesNonRunningAndBadCount(t *testing.T) {
 	}
 }
 
+func TestForkRefusesBackendThatCannotFork(t *testing.T) {
+	fk := newFakeKube()
+	m := runningMachine("web")
+	m.Status.Backend = "qemu"
+	fk.machines["web"] = m
+	h := newTestServer(t, fk, "").Handler()
+
+	rr := doJSON(t, h, http.MethodPost, "/api/v1/machines/default/web/fork", "", forkRequest{Count: 1, Prefix: "kid"})
+	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "flux-vm") {
+		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+	}
+	if _, created := fk.machines["kid-1"]; created {
+		t.Fatal("a child was created")
+	}
+}
+
 func TestHotplugDiskAttachDetach(t *testing.T) {
 	fk := newFakeKube()
 	fk.machines["web"] = runningMachine("web")

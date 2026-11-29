@@ -278,6 +278,21 @@ type VmNetworkPolicy struct {
 	MaxIngressPps  *uint32  `json:"maxIngressPps,omitempty"`
 }
 
+// Reasons in MachinePolicyIssue. Only PolicyIssueFailed puts the policy in
+// phase Error.
+const (
+	PolicyIssueFailed      = "Failed"
+	PolicyIssueUnconfirmed = "Unconfirmed"
+	PolicyIssueOverridden  = "Overridden"
+)
+
+// MachinePolicyIssue is one Machine a policy is not confirmed in force on.
+type MachinePolicyIssue struct {
+	Machine string `json:"machine"`
+	Reason  string `json:"reason"`
+	Message string `json:"message,omitempty"`
+}
+
 // MachineNetworkPolicy selects Machines and applies FluxVM VM-edge policy.
 type MachineNetworkPolicy struct {
 	TypeMeta `json:",inline"`
@@ -332,6 +347,9 @@ type MachineNetworkPolicyStatus struct {
 	// own doc comment for why this mirrors
 	// MachineStatus.AppliedServiceFabricMemberships's identical role.
 	AppliedMachines []string `json:"appliedMachines"`
+	// MachineIssues says, per Machine, why the policy is not confirmed in
+	// force on it. Each node maintains the entries of its own Machines.
+	MachineIssues []MachinePolicyIssue `json:"machineIssues"`
 	// CiliumNetworkPolicyRef is the namespaced name of the synced CNP, when any.
 	CiliumNetworkPolicyRef string `json:"ciliumNetworkPolicyRef,omitempty"`
 	CiliumSyncMessage      string `json:"ciliumSyncMessage,omitempty"`
@@ -554,6 +572,18 @@ func NormalizePortRule(raw string) string {
 		return "tcp/" + trimmed
 	}
 	return raw
+}
+
+// NormalizePortRules applies NormalizePortRule to each rule; nil stays nil.
+func NormalizePortRules(rules []string) []string {
+	if rules == nil {
+		return nil
+	}
+	out := make([]string, len(rules))
+	for i, rule := range rules {
+		out[i] = NormalizePortRule(rule)
+	}
+	return out
 }
 
 // ValidatePortRule mirrors FluxVM's parse_port_rule:

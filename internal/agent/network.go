@@ -64,6 +64,7 @@ func (a *Agent) reconcileNetworkResources(ctx context.Context) error {
 		a.enforceNetworkDefaultDeny(ctx, policies, machines)
 	}
 	a.enforceTenantFence(ctx, policies, machines)
+	a.pruneWrites()
 	return nil
 }
 
@@ -76,6 +77,15 @@ func (a *Agent) deniesFor(m model.Machine) []string {
 	return a.tenantDenies[m.Namespace()+"\x00"+m.Spec.Tenant]
 }
 
+// fenceFor returns the CIDRs enforceTenantFence denies m, nil if m is not
+// fenced.
+func (a *Agent) fenceFor(m model.Machine) []string {
+	if m.Spec.Tenant == "" || !tenantfence.WantsFence(m.Metadata.Annotations) {
+		return nil
+	}
+	return a.deniesFor(m)
+}
+
 // enforceTenantFence pushes east-west denies onto fenced Machines that
 // no MachineNetworkPolicy selected. Selected Machines already received
 // the merged deny list in reconcileMachineNetworkPolicy. DefaultAllow
@@ -83,16 +93,13 @@ func (a *Agent) deniesFor(m model.Machine) []string {
 // this does not turn a tenant fence into a full egress deny.
 func (a *Agent) enforceTenantFence(ctx context.Context, policies []model.MachineNetworkPolicy, machines []model.Machine) {
 	for _, m := range machines {
-		if m.Spec.NodeName != a.NodeName || m.Spec.Tenant == "" || !tenantfence.WantsFence(m.Metadata.Annotations) {
-			continue
-		}
-		if !hasLiveRuntime(m) {
+		if m.Spec.NodeName != a.NodeName || !hasLiveRuntime(m) {
 			continue
 		}
 		if anyCurrentPolicySelects(policies, m) {
 			continue
 		}
-		denies := a.deniesFor(m)
+		denies := a.fenceFor(m)
 		if len(denies) == 0 {
 			continue
 		}
@@ -140,7 +147,9 @@ func (a *Agent) enforceNetworkDefaultDeny(ctx context.Context, policies []model.
 		if !hasLiveRuntime(m) {
 			continue
 		}
-		if anyCurrentPolicySelects(policies, m) {
+		// A fenced Machine gets one document, from enforceTenantFence, which
+		// is also default-deny here; writing both would alternate them.
+		if anyCurrentPolicySelects(policies, m) || len(a.fenceFor(m)) > 0 {
 			continue
 		}
 		if _, err := a.pushVMPolicy(ctx, m.Status.RuntimeID, model.VmNetworkPolicy{DefaultAllow: false}); err != nil {
@@ -181,6 +190,7 @@ func anyCurrentPolicySelects(policies []model.MachineNetworkPolicy, m model.Mach
 func (a *Agent) reconcileSecurityGroup(ctx context.Context, g model.NetworkSecurityGroup) error {
 	if g.Metadata.DeletionTimestamp != nil {
 		if model.HasFinalizerList(g.Metadata.Finalizers, model.FinalizerNetworkGroup) {
+			a.forgetWrite("group/" + g.FluxGroupName())
 			if err := a.Flux.DeleteNetworkGroup(ctx, g.FluxGroupName()); err != nil {
 				return fmt.Errorf("delete FluxVM network group: %w", err)
 			}
@@ -195,13 +205,21 @@ func (a *Agent) reconcileSecurityGroup(ctx context.Context, g model.NetworkSecur
 			return err
 		}
 	}
-	out, err := a.Flux.UpsertNetworkGroup(ctx, fluxvm.SecurityGroup{
+	group := fluxvm.SecurityGroup{
 		Name:        g.FluxGroupName(),
 		Labels:      g.Spec.Labels,
 		Policy:      fluxvm.ToWirePolicy(g.Spec.Policy),
 		Priority:    g.Spec.Priority,
 		Description: g.Spec.Description,
-	})
+	}
+	// An upsert reconfigures every member VM, so an unchanged group is only
+	// written again after rewriteInterval.
+	key, value := "group/"+g.FluxGroupName(), documentKey(g.Metadata.UID, group)
+	if _, ok := a.recentWrite(key, value); ok {
+		return nil
+	}
+	a.forgetWrite(key)
+	out, err := a.Flux.UpsertNetworkGroup(ctx, group)
 	if err != nil {
 		return err
 	}
@@ -212,7 +230,11 @@ func (a *Agent) reconcileSecurityGroup(ctx context.Context, g model.NetworkSecur
 	if out != nil {
 		status.Identity = out.Identity
 	}
-	return a.Kube.PatchNetworkSecurityGroupStatus(ctx, g.Namespace(), g.Metadata.Name, status)
+	if err := a.Kube.PatchNetworkSecurityGroupStatus(ctx, g.Namespace(), g.Metadata.Name, status); err != nil {
+		return err
+	}
+	a.rememberWrite(key, value, "")
+	return nil
 }
 
 // reconcileMachineNetworkPolicy pushes p.Spec.Policy onto every Machine p
@@ -239,35 +261,7 @@ func (a *Agent) reconcileSecurityGroup(ctx context.Context, g model.NetworkSecur
 // effect).
 func (a *Agent) reconcileMachineNetworkPolicy(ctx context.Context, p model.MachineNetworkPolicy, allPolicies []model.MachineNetworkPolicy, machines []model.Machine) error {
 	if p.Metadata.DeletionTimestamp != nil {
-		if model.HasFinalizerList(p.Metadata.Finalizers, model.FinalizerNetworkPolicy) {
-			for _, m := range machines {
-				if m.Spec.NodeName != a.NodeName || m.Namespace() != p.Namespace() {
-					continue
-				}
-				if !policySelectsMachine(p, m) {
-					continue
-				}
-				if m.Status.RuntimeID == "" {
-					continue
-				}
-				// Fail closed on a real reset error -- matches
-				// NetworkSecurityGroup's own delete-error handling.
-				// Removing the finalizer here regardless would let this
-				// object vanish from Kubernetes while a selected Machine's
-				// VM keeps running under this policy's now-stale
-				// restriction, with nothing left in Kubernetes to retry the
-				// reset through. SetVMNetworkPolicy itself tolerates a 404
-				// (the VM is already gone) as nothing-to-reset, so this
-				// only ever blocks the finalizer's removal on a genuine
-				// failure, retried automatically next tick.
-				if err := a.Flux.SetVMNetworkPolicy(ctx, m.Status.RuntimeID, model.VmNetworkPolicy{DefaultAllow: true}); err != nil {
-					return fmt.Errorf("reset network policy on %s/%s: %w", m.Namespace(), m.Metadata.Name, err)
-				}
-			}
-			finals := model.RemoveFinalizer(p.Metadata.Finalizers, model.FinalizerNetworkPolicy)
-			return a.Kube.PatchMachineNetworkPolicy(ctx, p.Namespace(), p.Metadata.Name, map[string]any{"metadata": map[string]any{"finalizers": finals}})
-		}
-		return nil
+		return a.deleteMachineNetworkPolicy(ctx, p, allPolicies, machines)
 	}
 	if !model.HasFinalizerList(p.Metadata.Finalizers, model.FinalizerNetworkPolicy) {
 		finals := append(append([]string{}, p.Metadata.Finalizers...), model.FinalizerNetworkPolicy)
@@ -276,62 +270,81 @@ func (a *Agent) reconcileMachineNetworkPolicy(ctx context.Context, p model.Machi
 		}
 	}
 	if len(p.Spec.CNP) > 0 {
-		if err := a.Flux.ApplyCNP(ctx, p.Spec.CNP); err != nil {
-			return fmt.Errorf("apply CNP: %w", err)
-		}
-	}
-	applied := 0
-	allConfirmed := true
-	appliedNames := make([]string, 0, len(p.Status.AppliedMachines))
-	currentlyApplied := map[string]bool{}
-	var failures []string
-	for _, m := range machines {
-		if m.Spec.NodeName != a.NodeName || m.Namespace() != p.Namespace() {
-			continue
-		}
-		if !policySelectsMachine(p, m) || !hasLiveRuntime(m) {
-			continue
-		}
-		posted := tenantfence.Merge(p.Spec.Policy, a.deniesFor(m))
-		// Tracked even when the push fails, so a later selector edit still
-		// resets whatever this policy left on the VM.
-		appliedNames = append(appliedNames, m.Metadata.Name)
-		currentlyApplied[m.Metadata.Name] = true
-		confirmed, err := a.pushVMPolicy(ctx, m.Status.RuntimeID, posted)
-		if err != nil {
-			msg := fmt.Sprintf("set policy on %s/%s: %v", m.Namespace(), m.Metadata.Name, err)
-			// A default-deny policy FluxVM will not take must not leave the
-			// VM on its previous, possibly allow-all, rules.
-			if !posted.DefaultAllow && errors.Is(err, fluxvm.ErrPolicyRejected) {
-				if _, denyErr := a.pushVMPolicy(ctx, m.Status.RuntimeID, model.VmNetworkPolicy{DefaultAllow: false}); denyErr != nil {
-					msg += fmt.Sprintf("; blocking its traffic failed too, so it may be unrestricted: %v", denyErr)
-				} else {
-					msg += "; all of its traffic is blocked until the policy applies"
-				}
+		key, value := "cnp/"+p.Namespace()+"/"+p.Metadata.Name, documentKey(p.Metadata.UID, p.Spec.CNP)
+		if _, ok := a.recentWrite(key, value); !ok {
+			if err := a.Flux.ApplyCNP(ctx, p.Spec.CNP); err != nil {
+				return fmt.Errorf("apply CNP: %w", err)
 			}
-			failures = append(failures, msg)
-			continue
-		}
-		applied++
-		if !confirmed {
-			allConfirmed = false
+			a.rememberWrite(key, value, "")
 		}
 	}
 
-	// Reset any Machine this policy applied to on a PRIOR tick but no
-	// longer selects (see this function's own doc comment for why nothing
-	// else ever notices this). Skips (silently drops from appliedNames
-	// going forward, nothing left here to retry) a name that: no longer
-	// resolves to a Machine at all (deleted -- its whole FluxVM runtime is
-	// already gone with it); isn't ours to reset from this node (moved to
-	// a different spec.nodeName -- out of scope for this node's own Flux
-	// client, and a genuinely rare event since Machines don't change nodes
-	// outside a migration, which recreates the runtime from scratch
-	// anyway); or has no live runtime right now (Stopped/Halted already
-	// tore down its whole network dataplane regardless of policy, per
-	// ensureStopped/ensureHalted).
+	// What this node knows about its own Machines: which carry this policy's
+	// rules (applied), and why any of them is not confirmed in force (issues).
+	var applied []string
+	var issues []model.MachinePolicyIssue
+	observed := 0
+	selected := map[string]bool{}
+	for _, m := range machines {
+		if m.Spec.NodeName != a.NodeName || m.Namespace() != p.Namespace() || !policySelectsMachine(p, m) {
+			continue
+		}
+		selected[m.Metadata.Name] = true
+		recorded := slices.Contains(p.Status.AppliedMachines, m.Metadata.Name)
+		if !hasLiveRuntime(m) {
+			// A halted VM keeps its rules; stay able to reset them later.
+			if recorded && m.Status.RuntimeID != "" {
+				applied = append(applied, m.Metadata.Name)
+			}
+			continue
+		}
+		if winner, ok := overridingPolicy(allPolicies, p, m); ok {
+			if recorded {
+				applied = append(applied, m.Metadata.Name)
+			}
+			issues = append(issues, model.MachinePolicyIssue{Machine: m.Metadata.Name, Reason: model.PolicyIssueOverridden,
+				Message: fmt.Sprintf("%s/%s carries MachineNetworkPolicy %s, which selects it too", m.Namespace(), m.Metadata.Name, winner)})
+			continue
+		}
+		posted := tenantfence.Merge(p.Spec.Policy, a.deniesFor(m))
+		posted.AllowPorts = model.NormalizePortRules(posted.AllowPorts)
+		confirmed, err := a.pushVMPolicy(ctx, m.Status.RuntimeID, posted)
+		if err != nil {
+			msg := fmt.Sprintf("set policy on %s/%s: %v", m.Namespace(), m.Metadata.Name, err)
+			wrote := recorded
+			// A restrictive policy FluxVM will not take must not leave the VM
+			// on its previous, possibly allow-all, rules.
+			if restrictive(posted) && errors.Is(err, fluxvm.ErrPolicyRejected) {
+				if a.holdsPolicy(ctx, m.Status.RuntimeID, posted) {
+					msg += "; FluxVM still holds this same policy"
+					wrote = true
+				} else if _, denyErr := a.pushVMPolicy(ctx, m.Status.RuntimeID, model.VmNetworkPolicy{DefaultAllow: false}); denyErr != nil {
+					msg += fmt.Sprintf("; blocking its traffic failed too, so it may be unrestricted: %v", denyErr)
+				} else {
+					msg += "; all of its traffic is blocked until the policy applies"
+					wrote = true
+				}
+			}
+			if wrote {
+				applied = append(applied, m.Metadata.Name)
+			}
+			issues = append(issues, model.MachinePolicyIssue{Machine: m.Metadata.Name, Reason: model.PolicyIssueFailed, Message: msg})
+			continue
+		}
+		applied = append(applied, m.Metadata.Name)
+		observed++
+		if !confirmed {
+			issues = append(issues, model.MachinePolicyIssue{Machine: m.Metadata.Name, Reason: model.PolicyIssueUnconfirmed})
+		}
+	}
+
+	// Reset any Machine this policy applied to on a PRIOR tick but no longer
+	// selects (see this function's own doc comment for why nothing else ever
+	// notices this). A name that no longer resolves to a Machine, or whose
+	// Machine has no runtime, has nothing left to reset; one on another node
+	// is that node's to reset.
 	for _, prevName := range p.Status.AppliedMachines {
-		if currentlyApplied[prevName] {
+		if selected[prevName] {
 			continue
 		}
 		target, ok := findMachineByName(machines, p.Namespace(), prevName)
@@ -339,54 +352,77 @@ func (a *Agent) reconcileMachineNetworkPolicy(ctx context.Context, p model.Machi
 			continue
 		}
 		if anotherPolicyStillSelects(allPolicies, p, target) {
-			// Some other still-current policy claims this Machine too --
-			// leave it for that policy's own apply (already ran, or will
-			// run later this same tick) rather than reset to DefaultAllow
-			// in between and risk that just being overwritten right back,
-			// or worse, transiently stripping a policy that already ran
-			// its own turn this tick.
+			// That policy's own apply replaces these rules; resetting to
+			// DefaultAllow in between would open the VM for a moment.
 			continue
 		}
-		if err := a.Flux.SetVMNetworkPolicy(ctx, target.Status.RuntimeID, model.VmNetworkPolicy{DefaultAllow: true}); err != nil {
-			return fmt.Errorf("reset stale network policy on %s/%s: %w", target.Namespace(), target.Metadata.Name, err)
+		if err := a.resetVMPolicy(ctx, target.Status.RuntimeID); err != nil {
+			applied = append(applied, prevName)
+			issues = append(issues, model.MachinePolicyIssue{Machine: prevName, Reason: model.PolicyIssueFailed,
+				Message: fmt.Sprintf("reset stale network policy on %s/%s: %v", target.Namespace(), prevName, err)})
 		}
 	}
 
-	// The status is shared by every node: keep what other nodes recorded, and
-	// leave it alone when this node has nothing to say.
-	var elsewhere []string
-	ownBefore := false
-	for _, name := range p.Status.AppliedMachines {
+	// The status is shared by every node: keep what other nodes recorded about
+	// their Machines, and leave it alone when this node has nothing to say.
+	elsewhere := func(name string) (model.Machine, bool) {
 		m, ok := findMachineByName(machines, p.Namespace(), name)
+		return m, ok && m.Spec.NodeName != a.NodeName && m.Status.RuntimeID != ""
+	}
+	ownBefore, others := false, false
+	notApplied := map[string]bool{}
+	var ownApplied, ownIssues = len(applied), len(issues)
+	for _, issue := range p.Status.MachineIssues {
+		m, ok := elsewhere(issue.Machine)
 		switch {
-		case !ok || m.Spec.NodeName == a.NodeName:
+		case ok && (policySelectsMachine(p, m) || slices.Contains(p.Status.AppliedMachines, issue.Machine)):
+			issues = append(issues, issue)
+			notApplied[issue.Machine] = issue.Reason != model.PolicyIssueUnconfirmed
+			others = true
+		case !ok:
 			ownBefore = true
-		case policySelectsMachine(p, m) && hasLiveRuntime(m):
-			elsewhere = append(elsewhere, name)
 		}
 	}
-	if !ownBefore && len(appliedNames) == 0 && (len(elsewhere) > 0 || p.Status.Phase == "Applied") {
+	for _, name := range p.Status.AppliedMachines {
+		m, ok := elsewhere(name)
+		if !ok {
+			ownBefore = true
+			continue
+		}
+		applied = append(applied, name)
+		others = true
+		if policySelectsMachine(p, m) && hasLiveRuntime(m) && !notApplied[name] {
+			observed++
+		}
+	}
+	if !ownBefore && ownApplied == 0 && ownIssues == 0 && (others || p.Status.Phase == "Applied") {
 		return nil
 	}
-	appliedNames = append(appliedNames, elsewhere...)
-	slices.Sort(appliedNames)
-	observed := applied + len(elsewhere)
+	slices.Sort(applied)
+	slices.SortFunc(issues, func(x, y model.MachinePolicyIssue) int { return strings.Compare(x.Machine, y.Machine) })
 
 	status := p.Status
 	status.Phase = "Applied"
-	status.Message = ""
-	if len(failures) > 0 {
-		status.Phase = "Error"
-		status.Message = strings.Join(failures, "; ")
+	var messages []string
+	for _, issue := range issues {
+		if issue.Reason == model.PolicyIssueFailed {
+			status.Phase = "Error"
+		}
+		if issue.Message != "" {
+			messages = append(messages, issue.Message)
+		}
+	}
+	status.Message = strings.Join(messages, "; ")
+	if status.Phase == "Error" {
 		a.log().Error("machine network policy not applied", "namespace", p.Namespace(), "name", p.Metadata.Name, "error", status.Message)
 	}
 	status.ObservedMachines = observed
-	status.AppliedMachines = appliedNames
-	// EffectiveSynced is now a real confirmation (read the policy back
-	// from every applied Machine and compare), not just "the POST
-	// succeeded on at least one Machine" -- see GetVMNetworkPolicy's own
-	// doc comment for why a read-back is the only real way to know.
-	status.EffectiveSynced = observed > 0 && allConfirmed && len(failures) == 0
+	status.AppliedMachines = applied
+	status.MachineIssues = issues
+	// EffectiveSynced is a real confirmation (the policy was read back from
+	// every applied Machine and compared), not just "a POST succeeded" -- see
+	// GetVMNetworkPolicy's own doc comment.
+	status.EffectiveSynced = observed > 0 && len(issues) == 0
 	// lastAppliedTime moves only with a real change; otherwise every resync
 	// would rewrite the object.
 	if samePolicyStatus(p.Status, status) {
@@ -395,6 +431,35 @@ func (a *Agent) reconcileMachineNetworkPolicy(ctx context.Context, p model.Machi
 	now := time.Now().UTC()
 	status.LastAppliedTime = &now
 	return a.Kube.PatchMachineNetworkPolicyStatus(ctx, p.Namespace(), p.Metadata.Name, status)
+}
+
+// deleteMachineNetworkPolicy resets this node's Machines that carry p's rules
+// and then releases the finalizer.
+func (a *Agent) deleteMachineNetworkPolicy(ctx context.Context, p model.MachineNetworkPolicy, allPolicies []model.MachineNetworkPolicy, machines []model.Machine) error {
+	if !model.HasFinalizerList(p.Metadata.Finalizers, model.FinalizerNetworkPolicy) {
+		return nil
+	}
+	for _, m := range machines {
+		if m.Spec.NodeName != a.NodeName || m.Namespace() != p.Namespace() || m.Status.RuntimeID == "" {
+			continue
+		}
+		if !policySelectsMachine(p, m) && !slices.Contains(p.Status.AppliedMachines, m.Metadata.Name) {
+			continue
+		}
+		if anotherPolicyStillSelects(allPolicies, p, m) {
+			continue
+		}
+		// Fail closed on a real reset error: removing the finalizer anyway
+		// would leave the VM under these rules with nothing left in
+		// Kubernetes to retry the reset through. A 404 (the VM is gone) is
+		// nothing to reset.
+		if err := a.resetVMPolicy(ctx, m.Status.RuntimeID); err != nil {
+			return fmt.Errorf("reset network policy on %s/%s: %w", m.Namespace(), m.Metadata.Name, err)
+		}
+	}
+	a.forgetWrite("cnp/" + p.Namespace() + "/" + p.Metadata.Name)
+	finals := model.RemoveFinalizer(p.Metadata.Finalizers, model.FinalizerNetworkPolicy)
+	return a.Kube.PatchMachineNetworkPolicy(ctx, p.Namespace(), p.Metadata.Name, map[string]any{"metadata": map[string]any{"finalizers": finals}})
 }
 
 // hasLiveRuntime reports whether m may have a VM passing traffic. A Machine
@@ -411,8 +476,38 @@ func hasLiveRuntime(m model.Machine) bool {
 	return true
 }
 
-// pushedPolicy is what a runtime was last sent, and what it read back as.
-type pushedPolicy struct{ posted, readBack string }
+// overridingPolicy names the policy whose rules m carries when it is not p:
+// the last one in the list that selects m, which is what applying every policy
+// in order always ended with. Writing the earlier ones too would alternate
+// the VM's rules on every resync.
+func overridingPolicy(allPolicies []model.MachineNetworkPolicy, p model.MachineNetworkPolicy, m model.Machine) (string, bool) {
+	after, winner := false, ""
+	for _, other := range allPolicies {
+		if other.Namespace() == p.Namespace() && other.Metadata.Name == p.Metadata.Name {
+			after = true
+			continue
+		}
+		if after && other.Namespace() == m.Namespace() && other.Metadata.DeletionTimestamp == nil && policySelectsMachine(other, m) {
+			winner = other.Metadata.Name
+		}
+	}
+	return winner, winner != ""
+}
+
+// restrictive reports whether p blocks traffic by default. FluxVM treats a
+// non-empty allow list as default-deny whatever defaultAllow says.
+func restrictive(p model.VmNetworkPolicy) bool {
+	return !p.DefaultAllow || len(p.AllowCidrs)+len(p.AllowPorts)+len(p.AllowFqdns) > 0
+}
+
+// documentKey identifies one version of a document for recentWrite.
+func documentKey(uid string, doc any) string {
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		return ""
+	}
+	return uid + "/" + string(raw)
+}
 
 func wirePolicyKey(p model.VmNetworkPolicy) string {
 	raw, err := json.Marshal(fluxvm.ToWirePolicy(p))
@@ -422,19 +517,30 @@ func wirePolicyKey(p model.VmNetworkPolicy) string {
 	return string(raw)
 }
 
-// pushVMPolicy makes runtimeID enforce posted, writing only when what FluxVM
-// reports differs from the result of the last write: rewriting the dataplane
-// maps on every resync can drop packets. confirmed means the read-back equals
-// posted. A read-back failure (an older FluxVM without this route) leaves
-// confirmed false.
+// holdsPolicy reports whether FluxVM's record for runtimeID is p.
+func (a *Agent) holdsPolicy(ctx context.Context, runtimeID string, p model.VmNetworkPolicy) bool {
+	got, err := a.Flux.GetVMNetworkPolicy(ctx, runtimeID)
+	return err == nil && wirePolicyKey(*got) == wirePolicyKey(p)
+}
+
+func (a *Agent) resetVMPolicy(ctx context.Context, runtimeID string) error {
+	a.forgetWrite("policy/" + runtimeID)
+	return a.Flux.SetVMNetworkPolicy(ctx, runtimeID, model.VmNetworkPolicy{DefaultAllow: true})
+}
+
+// pushVMPolicy makes runtimeID enforce posted, writing only when posted
+// changed, FluxVM reports something other than the result of the last write,
+// or that write is older than rewriteInterval. confirmed means the read-back
+// equals posted. A read-back failure (an older FluxVM without this route)
+// leaves confirmed false.
 func (a *Agent) pushVMPolicy(ctx context.Context, runtimeID string, posted model.VmNetworkPolicy) (confirmed bool, err error) {
-	want := wirePolicyKey(posted)
-	if last, ok := a.pushedPolicies[runtimeID]; ok && last.posted == want {
+	key, want := "policy/"+runtimeID, wirePolicyKey(posted)
+	if last, ok := a.recentWrite(key, want); ok {
 		if got, err := a.Flux.GetVMNetworkPolicy(ctx, runtimeID); err == nil && wirePolicyKey(*got) == last.readBack {
 			return last.readBack == want, nil
 		}
 	}
-	delete(a.pushedPolicies, runtimeID)
+	a.forgetWrite(key)
 	if err := a.Flux.SetVMNetworkPolicy(ctx, runtimeID, posted); err != nil {
 		return false, err
 	}
@@ -445,11 +551,8 @@ func (a *Agent) pushVMPolicy(ctx context.Context, runtimeID string, posted model
 	if err != nil {
 		return false, nil
 	}
-	if a.pushedPolicies == nil {
-		a.pushedPolicies = map[string]pushedPolicy{}
-	}
 	readBack := wirePolicyKey(*got)
-	a.pushedPolicies[runtimeID] = pushedPolicy{posted: want, readBack: readBack}
+	a.rememberWrite(key, want, readBack)
 	return readBack == want, nil
 }
 
@@ -458,7 +561,7 @@ func samePolicyStatus(x, y model.MachineNetworkPolicyStatus) bool {
 	return x.LastAppliedTime != nil &&
 		x.Phase == y.Phase && x.Message == y.Message &&
 		x.ObservedMachines == y.ObservedMachines && x.EffectiveSynced == y.EffectiveSynced &&
-		slices.Equal(x.AppliedMachines, y.AppliedMachines)
+		slices.Equal(x.AppliedMachines, y.AppliedMachines) && slices.Equal(x.MachineIssues, y.MachineIssues)
 }
 
 func policySelectsMachine(p model.MachineNetworkPolicy, m model.Machine) bool {
@@ -664,9 +767,10 @@ func (a *Agent) reconcileServiceFabric(ctx context.Context, m model.Machine, gue
 				weight = 1
 			}
 			enabled := true
-			found := false
+			found, changed := false, false
 			for i := range svc.Backends {
-				if svc.Backends[i].Address == guestIP && svc.Backends[i].Port == mem.Port {
+				if b := svc.Backends[i]; b.Address == guestIP && b.Port == mem.Port {
+					changed = b.Weight != weight || b.Enabled == nil || !*b.Enabled || b.State != "ready"
 					svc.Backends[i].Weight = weight
 					svc.Backends[i].Enabled = &enabled
 					svc.Backends[i].State = "ready"
@@ -682,9 +786,12 @@ func (a *Agent) reconcileServiceFabric(ctx context.Context, m model.Machine, gue
 					Enabled: &enabled,
 					State:   "ready",
 				})
+				changed = true
 			}
-			if err := a.Flux.UpsertNetworkService(ctx, *svc); err != nil {
-				return previous, fmt.Errorf("upsert service %s membership: %w", name, err)
+			if changed {
+				if err := a.Flux.UpsertNetworkService(ctx, *svc); err != nil {
+					return previous, fmt.Errorf("upsert service %s membership: %w", name, err)
+				}
 			}
 			applied = append(applied, model.AppliedServiceFabricMembership{Name: name, Port: mem.Port, GuestIP: guestIP})
 		}

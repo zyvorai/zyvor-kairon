@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -587,10 +588,9 @@ func TestReconcileMachineNetworkPolicyLeavesMachineStillClaimedByAnotherPolicy(t
 
 // TestReconcileMachineNetworkPolicyPruneFailsClosed proves the stale-machine
 // reset shares the same fail-closed posture as every other FluxVM-side
-// mutation in this file: a genuine reset error must be returned (and the
-// caller's status patch, which would otherwise drop the Machine from
-// status.appliedMachines, must never run) so the same reset is retried
-// next tick instead of the Machine's stale policy being forgotten.
+// mutation in this file: after a genuine reset error the Machine stays in
+// status.appliedMachines, so the same reset is retried next tick instead of
+// the Machine's stale policy being forgotten, and the status says why.
 func TestReconcileMachineNetworkPolicyPruneFailsClosed(t *testing.T) {
 	machine := model.Machine{
 		Metadata: model.ObjectMeta{Name: "web", Namespace: "default", Labels: map[string]string{"app": "worker"}},
@@ -611,10 +611,14 @@ func TestReconcileMachineNetworkPolicyPruneFailsClosed(t *testing.T) {
 	}))
 	defer fs.Close()
 
-	var statusPatched bool
+	var status model.MachineNetworkPolicyStatus
 	ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPatch && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/default/machinenetworkpolicies/web-edge/status" {
-			statusPatched = true
+			var body struct {
+				Status model.MachineNetworkPolicyStatus `json:"status"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			status = body.Status
 		}
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -626,12 +630,11 @@ func TestReconcileMachineNetworkPolicyPruneFailsClosed(t *testing.T) {
 	fc.HTTP = fs.Client()
 	a := &Agent{NodeName: "worker-1", Kube: kc, Flux: fc, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 
-	err := a.reconcileMachineNetworkPolicy(context.Background(), policy, []model.MachineNetworkPolicy{policy}, []model.Machine{machine})
-	if err == nil {
-		t.Fatal("expected an error from a failed FluxVM policy reset")
+	if err := a.reconcileMachineNetworkPolicy(context.Background(), policy, []model.MachineNetworkPolicy{policy}, []model.Machine{machine}); err != nil {
+		t.Fatal(err)
 	}
-	if statusPatched {
-		t.Fatal("status must not be patched (and appliedMachines must not drop the Machine) when the reset failed")
+	if status.Phase != "Error" || !slices.Equal(status.AppliedMachines, []string{"web"}) || status.EffectiveSynced || !strings.Contains(status.Message, "reset stale network policy") {
+		t.Fatalf("status = %+v", status)
 	}
 }
 

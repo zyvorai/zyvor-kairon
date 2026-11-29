@@ -148,11 +148,8 @@ type ClaimEgress struct {
 func (e ClaimEgress) Policy() VmNetworkPolicy {
 	// Stays nil when unset, as the apiserver returns it.
 	var ports []string
-	if n := len(e.AllowPorts); n > 0 {
-		ports = make([]string, n)
-		for i, p := range e.AllowPorts {
-			ports[i] = NormalizePortRule(p)
-		}
+	if len(e.AllowPorts) > 0 {
+		ports = NormalizePortRules(e.AllowPorts)
 	}
 	return VmNetworkPolicy{
 		DefaultAllow: false,

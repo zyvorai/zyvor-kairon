@@ -47,6 +47,11 @@ func cmdClaim(ctx context.Context, kc *kube.Client, args []string) {
 	if err != nil {
 		fatal(err)
 	}
+	for _, rule := range ports {
+		if err := model.ValidatePortRule(model.NormalizePortRule(rule)); err != nil {
+			fatal(fmt.Errorf("--allow-port: %w", err))
+		}
+	}
 	if name == "" {
 		buf := make([]byte, 3)
 		_, _ = rand.Read(buf)
