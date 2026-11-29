@@ -318,28 +318,36 @@ func checkLeadingPositional(use string, args []string) error {
 	return nil
 }
 
-// withDefaultNamespace appends --namespace NS when the root persistent
-// flag is set to a non-default value and args do not already set
-// namespace. Handlers that use flag.FlagSet only define -namespace (no
-// short -n), so we must inject the long form — never -n.
+// withDefaultNamespace rewrites every spelling of the namespace flag in args
+// to "--namespace NS", the one form all handlers parse (flag.FlagSet handlers
+// define no short -n), and adds the root flag's value when args name none and
+// it is not the default. Anything after "--" is passed through untouched.
 func withDefaultNamespace(ns string, args []string) []string {
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if a == "-n" || a == "--namespace" || a == "-namespace" {
-			return args
-		}
-		if strings.HasPrefix(a, "--namespace=") || strings.HasPrefix(a, "-namespace=") {
-			return args
-		}
-	}
-	if ns == "" || ns == "default" {
-		return args
-	}
-	// Appended, not prepended: handlers read the name or kind from args[0].
+	// Rewritten in place, and appended rather than prepended: handlers read
+	// the name or kind from args[0].
 	out := make([]string, 0, len(args)+2)
-	out = append(out, args...)
-	out = append(out, "--namespace", ns)
-	return out
+	named := false
+	i := 0
+	for ; i < len(args) && args[i] != "--"; i++ {
+		flagName, value, joined := strings.Cut(args[i], "=")
+		if flagName != "-n" && flagName != "--namespace" && flagName != "-namespace" {
+			out = append(out, args[i])
+			continue
+		}
+		named = true
+		out = append(out, "--namespace")
+		switch {
+		case joined:
+			out = append(out, value)
+		case i+1 < len(args):
+			i++
+			out = append(out, args[i])
+		}
+	}
+	if !named && ns != "" && ns != "default" {
+		out = append(out, "--namespace", ns)
+	}
+	return append(out, args[i:]...)
 }
 
 const getExamples = `  $ kaironctl get machines

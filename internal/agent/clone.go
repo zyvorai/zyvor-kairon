@@ -9,9 +9,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/zyvorai/kairon/internal/model"
 )
+
+// cloneRetryDelay spaces the attempts of a disk copy that keeps failing.
+var cloneRetryDelay = time.Minute
 
 func (a *Agent) cloneDir() string {
 	return filepath.Join(a.ImageCacheDir, "clones")
@@ -41,17 +45,27 @@ func (a *Agent) cloneBootDisk(ctx context.Context, m model.Machine) (path string
 		default:
 			return "", false, nil
 		}
-		a.cloneJobs.Delete(key)
 		if job.err != nil {
-			return "", false, fmt.Errorf("clone from %s: %w", srcName, job.err)
+			if job.failedAt.IsZero() {
+				job.failedAt = time.Now()
+			}
+			// Report the same failure until a retry is due. Starting over at
+			// once flips the status between Pending and Error, and each flip
+			// wakes the next reconcile.
+			if time.Since(job.failedAt) < cloneRetryDelay {
+				return "", false, fmt.Errorf("clone from %s: %w", srcName, job.err)
+			}
+			a.cloneJobs.Delete(key)
+		} else {
+			a.cloneJobs.Delete(key)
+			// The source must not have run while it was copied.
+			src, err := a.Kube.GetMachine(ctx, m.Namespace(), srcName)
+			if err != nil || src.Status.Phase != "Halted" {
+				_ = os.Remove(dst)
+				return "", false, fmt.Errorf("clone source %s/%s left Halted while its disk was copied; retrying", m.Namespace(), srcName)
+			}
+			return dst, true, nil
 		}
-		// The source must not have run while it was copied.
-		src, err := a.Kube.GetMachine(ctx, m.Namespace(), srcName)
-		if err != nil || src.Status.Phase != "Halted" {
-			_ = os.Remove(dst)
-			return "", false, fmt.Errorf("clone source %s/%s left Halted while its disk was copied; retrying", m.Namespace(), srcName)
-		}
-		return dst, true, nil
 	}
 	if _, err := os.Stat(dst); err == nil {
 		return dst, true, nil
@@ -88,6 +102,18 @@ func (a *Agent) sweepClones(local map[string]model.Machine) {
 	if a.ImageCacheDir == "" {
 		return
 	}
+	// A finished job of a deleted Machine must not answer for a new one of the
+	// same name.
+	a.cloneJobs.Range(func(k, v any) bool {
+		if _, live := local[k.(string)]; !live {
+			select {
+			case <-v.(*exportJob).done:
+				a.cloneJobs.Delete(k)
+			default:
+			}
+		}
+		return true
+	})
 	entries, err := os.ReadDir(a.cloneDir())
 	if err != nil {
 		return

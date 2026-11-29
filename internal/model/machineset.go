@@ -173,6 +173,9 @@ type MachineSetStatus struct {
 	Replicas        int `json:"replicas,omitempty"`
 	ReadyReplicas   int `json:"readyReplicas,omitempty"`
 	UpdatedReplicas int `json:"updatedReplicas,omitempty"`
+	// DesiredReplicas is the spec.replicas last acted on, so a ScaledUp or
+	// ScaledDown event is recorded once per change. Nil until first recorded.
+	DesiredReplicas *int `json:"desiredReplicas,omitempty"`
 	// Selector is the label selector of owned Machines, for the scale
 	// subresource.
 	Selector string `json:"selector,omitempty"`

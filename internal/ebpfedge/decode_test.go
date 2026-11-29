@@ -137,3 +137,19 @@ func TestDecodeDataplaneStatsNestedSampleArray(t *testing.T) {
 		t.Fatalf("nested samples: %+v", s.Latency)
 	}
 }
+
+// The shapes FluxVM's /network/flows and /network/stats actually return.
+func TestDecodeFluxVMNativeShapes(t *testing.T) {
+	flows, err := DecodeFlowRecords([]byte(`{"items":[{"identity":7,"family":2,"source":"10.0.0.2","destination":"1.1.1.1","source_port":40000,"destination_port":443,"protocol":6,"verdict":"drop","packets":3,"bytes":180,"last_seen_ns":1}]}`))
+	if err != nil || len(flows) != 1 {
+		t.Fatal(flows, err)
+	}
+	f := flows[0]
+	if f.Proto != "tcp" || f.SrcIP != "10.0.0.2" || f.DstIP != "1.1.1.1" || f.SrcPort != 40000 || f.DstPort != 443 || !f.Denied || f.Bytes != 180 {
+		t.Fatalf("flow = %+v", f)
+	}
+	s, err := DecodeDataplaneStats([]byte(`{"allowed_packets":10,"allowed_bytes":900,"dropped_packets":2,"dropped_bytes":120}`))
+	if err != nil || s.AllowedPackets != 10 || s.AllowedBytes != 900 || s.Dropped != 2 || s.DroppedBytes != 120 {
+		t.Fatalf("stats = %+v %v", s, err)
+	}
+}

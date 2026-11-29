@@ -392,8 +392,9 @@ FluxVM's `docs/vm-edge-contract.md`.
 
 ## Limits
 
-- `allowPorts` and `allowICMP` are validated (`allowPorts` entries are a
-  port or an inclusive `lo-hi` range within 1-65535) and carried to
+- `allowPorts` and `allowICMP` are validated (`allowPorts` entries are
+  `proto/port`, as in [`guides/network-policy.md`](guides/network-policy.md))
+  and carried to
   FluxVM, which enforces them; Kairon's userspace `Decide` does not match
   them. QoS values above 1,000,000 Mbps or 2^31-1 pps are rejected.
 - `internal/ebpfedge/testdata/vectors.json` pins the userspace decision

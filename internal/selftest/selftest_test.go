@@ -6,6 +6,7 @@ package selftest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"regexp"
 	"strings"
@@ -769,5 +770,27 @@ func TestBootFallsBackToPhaseWhenSerialLogsDisabled(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(rec.logs, "\n"), "serial logs disabled") {
 		t.Errorf("log should explain the fallback:\n%s", strings.Join(rec.logs, "\n"))
+	}
+}
+
+// An unreadable dashboard must not be reported as a guest that never booted.
+func TestBootReportsUnreadableSerialLog(t *testing.T) {
+	for name, serialErr := range map[string]error{
+		"denied":    fmt.Errorf("%w: HTTP 401: unauthorized", ErrSerialDenied),
+		"transient": errors.New("dial tcp: connection refused"),
+	} {
+		env := baseEnv(newFakeKube())
+		env.BootTimeout = 50 * time.Millisecond
+		env.SerialLog = func(context.Context, string, string) (string, error) { return "", serialErr }
+		results := Run(context.Background(), env, &recorder{}, Options{Profile: ProfileQuick, Only: []string{"boot"}})
+		var detail string
+		for _, r := range results {
+			if r.ID == "boot" {
+				detail = fmt.Sprintf("%+v", r)
+			}
+		}
+		if !strings.Contains(detail, "serial console could not be read") || !strings.Contains(detail, serialErr.Error()) || strings.Contains(detail, "never finished booting") {
+			t.Errorf("%s: boot result = %s", name, detail)
+		}
 	}
 }

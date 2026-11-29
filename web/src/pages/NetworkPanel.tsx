@@ -70,28 +70,28 @@ function dropColumns(rows: DropRow[]): { key: keyof DropRow & string; label: str
 }
 
 function StatsCard({ s }: { s: StatsSummary }) {
+  const counters: [string, number][] = s.verdicts
+    ? [
+        ['allowed packets', s.verdicts.allowedPackets],
+        ['allowed bytes', s.verdicts.allowedBytes],
+        ['dropped packets', s.dropped],
+        ['dropped bytes', s.verdicts.droppedBytes],
+      ]
+    : [
+        ['rx packets', s.rxPackets],
+        ['tx packets', s.txPackets],
+        ['rx bytes', s.rxBytes],
+        ['tx bytes', s.txBytes],
+        ['dropped', s.dropped],
+      ];
   return (
     <div className="healthgrid" style={{ padding: 16 }}>
-      <div className="healthcard">
-        <strong>{s.rxPackets}</strong>
-        <span className="healthcount">rx packets</span>
-      </div>
-      <div className="healthcard">
-        <strong>{s.txPackets}</strong>
-        <span className="healthcount">tx packets</span>
-      </div>
-      <div className="healthcard">
-        <strong>{s.rxBytes}</strong>
-        <span className="healthcount">rx bytes</span>
-      </div>
-      <div className="healthcard">
-        <strong>{s.txBytes}</strong>
-        <span className="healthcount">tx bytes</span>
-      </div>
-      <div className="healthcard">
-        <strong>{s.dropped}</strong>
-        <span className="healthcount">dropped</span>
-      </div>
+      {counters.map(([label, value]) => (
+        <div className="healthcard" key={label}>
+          <strong>{value}</strong>
+          <span className="healthcount">{label}</span>
+        </div>
+      ))}
       {s.flows ? (
         <div className="healthcard">
           <strong>{s.flows}</strong>

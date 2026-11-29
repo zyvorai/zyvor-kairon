@@ -4,7 +4,6 @@
 ---
 # Copyright 2026 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
-
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -35,9 +34,6 @@ rules:
 ---
 # Copyright 2026 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
-
-
-
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata: {name: kairon-fleet-controller}
@@ -67,13 +63,11 @@ rules:
   - apiGroups: [""]
     resources: ["nodes"]
     verbs: ["get", "list", "watch"]
-
   - apiGroups: [""]
     # Node maintenance mode cordons and uncordons the node and writes its
     # maintenance-state annotations (internal/controller/maintenance.go).
     resources: ["nodes"]
     verbs: ["patch"]
-
   - apiGroups: [""]
     # RecordEvent (internal/kube/client.go) posts a real core/v1 Event for
     # a quota-blocked Machine from admitQuota's blocker branch
@@ -148,7 +142,6 @@ rules:
     # namespace/tenant (internal/controller/tenantfence.go).
     resources: ["networksecuritygroups"]
     verbs: ["create", "delete"]
-
   - apiGroups: ["kairon.zyvor.dev"]
     # MachineProtectionPlans (internal/controller/protection.go): the
     # active site owns a dr-<plan> MachineBackupPolicy; failovers and DR
@@ -165,8 +158,6 @@ rules:
     # (internal/controller/protection_network.go).
     resources: ["dnsendpoints"]
     verbs: ["get", "create", "patch", "delete"]
-
-
   - apiGroups: ["kairon.zyvor.dev"]
     # cordonEvacuation, memoryPressureEvacuation, nodeMaintenance and
     # automatic DRS are the only reasons kairon-controller itself ever
@@ -175,7 +166,6 @@ rules:
     # kaironctl/kairon-ui do.
     resources: ["machinemigrations"]
     verbs: ["create"]
-
   - apiGroups: ["kairon.zyvor.dev"]
     # Read-only on the spec, deliberately no patch here: the admission
     # webhook (webhook.yaml) and kaironctl evacuate both only ever list

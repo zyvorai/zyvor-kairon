@@ -315,9 +315,9 @@ type MachineNetworkPolicyStatus struct {
 	// JSON merge-patch semantics an absent key never clears a
 	// previously-set value (see model.MachineStatus.Message's comment).
 	Message          string     `json:"message"`
-	ObservedMachines int        `json:"observedMachines,omitempty"`
+	ObservedMachines int        `json:"observedMachines"`
 	LastAppliedTime  *time.Time `json:"lastAppliedTime,omitempty"`
-	EffectiveSynced  bool       `json:"effectiveSynced,omitempty"`
+	EffectiveSynced  bool       `json:"effectiveSynced"`
 	// AppliedMachines is the ground truth of which Machine names (in this
 	// policy's own namespace) this policy actually pushed Spec.Policy onto
 	// on the most recent successful reconcile -- not just which Machines
@@ -331,7 +331,7 @@ type MachineNetworkPolicyStatus struct {
 	// dataplane regardless of policy. See reconcileMachineNetworkPolicy's
 	// own doc comment for why this mirrors
 	// MachineStatus.AppliedServiceFabricMemberships's identical role.
-	AppliedMachines []string `json:"appliedMachines,omitempty"`
+	AppliedMachines []string `json:"appliedMachines"`
 	// CiliumNetworkPolicyRef is the namespaced name of the synced CNP, when any.
 	CiliumNetworkPolicyRef string `json:"ciliumNetworkPolicyRef,omitempty"`
 	CiliumSyncMessage      string `json:"ciliumSyncMessage,omitempty"`
@@ -442,7 +442,7 @@ func ValidateVmNetworkPolicy(p VmNetworkPolicy) error {
 		}
 	}
 	for _, rule := range p.AllowPorts {
-		if err := validateNetworkPolicyPortRule(rule); err != nil {
+		if err := ValidatePortRule(rule); err != nil {
 			return fmt.Errorf("allowPorts: %w", err)
 		}
 	}
@@ -544,12 +544,24 @@ func validateNetworkPolicyCIDR(raw string) error {
 	return nil
 }
 
-// validateNetworkPolicyPortRule mirrors FluxVM's parse_port_rule:
+// NormalizePortRule turns the bare-port shorthand claim egress accepts
+// ("443") into the proto/PORT form every enforcement point reads
+// ("tcp/443"). Anything else is returned unchanged for ValidatePortRule to
+// judge.
+func NormalizePortRule(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if n, err := strconv.ParseUint(trimmed, 10, 16); err == nil && n > 0 {
+		return "tcp/" + trimmed
+	}
+	return raw
+}
+
+// ValidatePortRule mirrors FluxVM's parse_port_rule:
 // "proto/port" where proto is tcp/udp/sctp/icmp/icmp6/icmpv6
 // (case-insensitive) and port is 1-65535, except icmp/icmp6/icmpv6
 // where port 0 is allowed (those protocols have no port number; FluxVM
 // only ever checks the field is present and parses as a plain uint16).
-func validateNetworkPolicyPortRule(raw string) error {
+func ValidatePortRule(raw string) error {
 	proto, portStr, ok := strings.Cut(raw, "/")
 	if !ok {
 		return fmt.Errorf("port rule %q must be proto/PORT", raw)

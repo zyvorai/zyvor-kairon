@@ -356,7 +356,11 @@ func sdkUninstall(h *helmInstallOpts) error {
 	un.Wait = h.Wait
 	un.Timeout = h.Timeout
 	un.DryRun = h.DryRun
-	_, err = un.Run(h.ReleaseName)
+	res, err := un.Run(h.ReleaseName)
+	if err == nil && h.DryRun && res != nil && res.Release != nil {
+		// What would be removed, as install --dry-run prints what would be applied.
+		fmt.Printf("# dry run: uninstalling release %s from namespace %s would delete:\n%s", h.ReleaseName, h.Namespace, res.Release.Manifest)
+	}
 	return err
 }
 

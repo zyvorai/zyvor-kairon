@@ -215,6 +215,14 @@ func (a *Agent) applyEdge(ctx context.Context, m model.Machine, runtimeID, guest
 		sum := sha256.Sum256(raw)
 		status.SpecHash = hex.EncodeToString(sum[:8])
 	}
+	// FluxVM persists the edge and re-applies it on every attach, so an
+	// unchanged document is not rewritten: that clears the name maps first.
+	if status.SpecHash != "" && a.appliedEdges[runtimeID] == status.SpecHash {
+		status.Applied = true
+		a.observeEdgeDrops(ctx, m, runtimeID)
+		return status, nil
+	}
+	delete(a.appliedEdges, runtimeID)
 	if err := a.Flux.ApplyEdge(ctx, runtimeID, compiled); err != nil {
 		if m.Spec.Network.DataplaneRequired {
 			return nil, fmt.Errorf("dataplane required but edge apply failed: %w", err)
@@ -224,6 +232,10 @@ func (a *Agent) applyEdge(ctx context.Context, m model.Machine, runtimeID, guest
 		return status, nil
 	}
 	status.Applied = true
+	if a.appliedEdges == nil {
+		a.appliedEdges = map[string]string{}
+	}
+	a.appliedEdges[runtimeID] = status.SpecHash
 	a.observeEdgeDrops(ctx, m, runtimeID)
 	return status, nil
 }

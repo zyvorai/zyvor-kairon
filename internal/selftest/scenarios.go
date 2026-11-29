@@ -179,6 +179,9 @@ func runBoot(ctx context.Context, s *session) error {
 		if s.serialOff {
 			return true, nil // nothing to read, stop waiting
 		}
+		if errors.Is(s.serialErr, ErrSerialDenied) {
+			return false, s.serialErr
+		}
 		if bad := panicMarker(out); bad != "" {
 			return false, fmt.Errorf("guest crashed during boot: %q", bad)
 		}
@@ -186,6 +189,11 @@ func runBoot(ctx context.Context, s *session) error {
 		return marker != "", nil
 	})
 	if err != nil {
+		if s.serialErr != nil {
+			// Nothing was learned about the guest: say what failed.
+			s.hint = serialHint
+			return fmt.Errorf("the VM is Running, but its serial console could not be read, so the boot was not checked: %w", s.serialErr)
+		}
 		s.hint = "the VM is Running but the guest never finished booting; check the image and: kaironctl logs node"
 		s.dumpEvidence(ctx)
 		return err
@@ -197,6 +205,8 @@ func runBoot(ctx context.Context, s *session) error {
 	s.logf(LevelOK, "%s", marker)
 	return nil
 }
+
+const serialHint = "check that kaironctl can reach the dashboard: --ui-url, --ui-token (or KAIRON_UI_TOKEN), and KAIRON_UI_CA for a self-signed certificate"
 
 var leaseRE = regexp.MustCompile(`leased ([0-9]{1,3}(?:\.[0-9]{1,3}){3})`)
 
@@ -213,6 +223,10 @@ func bootMarker(serial string) string {
 
 func runConsoleLog(ctx context.Context, s *session) error {
 	out := s.serial(ctx, s.vm)
+	if s.serialErr != nil && !s.serialOff {
+		s.hint = serialHint
+		return fmt.Errorf("could not read the serial console: %w", s.serialErr)
+	}
 	if strings.TrimSpace(out) == "" {
 		s.hint = "enable the console relay (ui.console.enabled / --with-console) and check kairon-node's console port"
 		return fmt.Errorf("serial console returned no output")

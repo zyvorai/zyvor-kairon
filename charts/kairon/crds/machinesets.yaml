@@ -96,6 +96,9 @@ spec:
                 type: integer
               updatedReplicas:
                 type: integer
+              # spec.replicas last acted on; scale events compare against it.
+              desiredReplicas:
+                type: integer
               selector:
                 type: string
               paused:

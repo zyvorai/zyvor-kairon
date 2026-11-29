@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -258,6 +259,10 @@ func (c *Client) NetworkStatus(ctx context.Context, id string) (*DataplaneStatus
 	return &st, nil
 }
 
+// ErrPolicyRejected marks a SetVMNetworkPolicy that FluxVM answered with an
+// error, as opposed to one that never reached it.
+var ErrPolicyRejected = errors.New("FluxVM did not accept the network policy")
+
 // SetVMNetworkPolicy tolerates a 404 as success (nothing to set on a VM
 // that's already gone) rather than folding it into a generic error like
 // c.do does -- required so internal/agent/network.go's own
@@ -289,7 +294,7 @@ func (c *Client) SetVMNetworkPolicy(ctx context.Context, id string, policy model
 	}
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("fluxvm POST %s: HTTP %d: %s", path, resp.StatusCode, strings.TrimSpace(string(data)))
+		return fmt.Errorf("fluxvm POST %s: HTTP %d: %s: %w", path, resp.StatusCode, strings.TrimSpace(string(data)), ErrPolicyRejected)
 	}
 	return nil
 }

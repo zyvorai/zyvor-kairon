@@ -80,7 +80,7 @@ func scaleDownFixture(desired int, phases ...string) (model.MachineSet, []model.
 	ms := testMachineSet(desired, "", "")
 	ms.Metadata.Finalizers = []string{model.FinalizerMachineSet}
 	hash := machineSetTemplateHash(ms.Spec.Template)
-	var owned []model.Machine
+	owned := make([]model.Machine, 0, len(phases))
 	for i, p := range phases {
 		owned = append(owned, ownedMachine("ms1-"+string(rune('a'+i)), hash, p))
 	}
@@ -175,5 +175,27 @@ func TestMachineSetScaleDownIgnoresBudgetsInOtherNamespaces(t *testing.T) {
 	ctl.reconcileMachineSets(context.Background(), []model.MachineSet{ms}, owned)
 	if len(fake.deleted) != 2 {
 		t.Fatalf("want 2 deletes (budget is in staging), got %v", fake.deleted)
+	}
+}
+
+// One ScaledDown event per change of spec.replicas, however long a budget
+// holds the observed count back.
+func TestMachineSetScaleEventOncePerDesiredChange(t *testing.T) {
+	ctl, fake := newMDBScaleDownController(t, ms1Budget("prod", "3", ""))
+	ms, owned := scaleDownFixture(1, "Running", "Running", "Running")
+	three := 3
+	ms.Status.DesiredReplicas = &three
+	for range 3 {
+		ctl.reconcileMachineSets(context.Background(), []model.MachineSet{ms}, owned)
+		ms.Status = fake.patched
+	}
+	var scaled []string
+	for _, ev := range fake.events {
+		if ev.Reason == "ScaledUp" || ev.Reason == "ScaledDown" {
+			scaled = append(scaled, ev.Reason+" "+ev.Message)
+		}
+	}
+	if len(scaled) != 1 || scaled[0] != "ScaledDown replicas 3 -> 1" {
+		t.Fatalf("scale events = %q", scaled)
 	}
 }

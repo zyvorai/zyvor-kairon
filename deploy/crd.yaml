@@ -4949,6 +4949,8 @@ spec:
                 type: string
               runtimeID:
                 type: string
+              backend:
+                type: string
               guestIP:
                 type: string
               guestIPs:
@@ -5489,6 +5491,9 @@ spec:
               readyReplicas:
                 type: integer
               updatedReplicas:
+                type: integer
+              # spec.replicas last acted on; scale events compare against it.
+              desiredReplicas:
                 type: integer
               selector:
                 type: string

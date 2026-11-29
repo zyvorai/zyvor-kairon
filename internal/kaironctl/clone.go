@@ -79,6 +79,9 @@ func cloneMachine(src model.Machine, name string, labelFilters, annotationFilter
 	}
 	switch src.Status.Phase {
 	case "Running":
+		if b := unforkableBackend(src); b != "" {
+			return model.Machine{}, fmt.Errorf("machine %s runs on the %s backend, which cannot be cloned while running (a live clone is a fork, flux-vm only); halt it first with `kaironctl halt %s` to copy its disk instead, which needs qemu-img on kairon-node (the chart's node image has none)", ref, b, src.Metadata.Name)
+		}
 		labels[model.LabelForkedFrom] = src.Metadata.Name
 		annotations[model.AnnotationForkFrom] = src.Metadata.Name
 	case "Halted":

@@ -243,17 +243,18 @@ func TestCompileValidatesQoSAndPorts(t *testing.T) {
 	base := EdgeSpec{Namespace: "demo", Machine: "web"}
 	ok := base
 	ok.QoS = QoS{IngressMbps: 1000, EgressPps: 50000}
-	ok.AllowPorts = []string{"443", "8000-8100"}
+	ok.AllowPorts = []string{"tcp/443", "udp/53", "icmp/0"}
 	if _, err := Compile(ok); err != nil {
 		t.Fatalf("valid spec rejected: %v", err)
 	}
 	for name, mut := range map[string]func(*EdgeSpec){
 		"mbps too large": func(s *EdgeSpec) { s.QoS.EgressMbps = MaxQoSMbps + 1 },
 		"pps too large":  func(s *EdgeSpec) { s.QoS.IngressPps = MaxQoSPps + 1 },
-		"port zero":      func(s *EdgeSpec) { s.AllowPorts = []string{"0"} },
-		"port too big":   func(s *EdgeSpec) { s.AllowPorts = []string{"65536"} },
-		"reversed range": func(s *EdgeSpec) { s.AllowPorts = []string{"90-80"} },
-		"not a number":   func(s *EdgeSpec) { s.AllowPorts = []string{"https"} },
+		"port zero":      func(s *EdgeSpec) { s.AllowPorts = []string{"tcp/0"} },
+		"port too big":   func(s *EdgeSpec) { s.AllowPorts = []string{"tcp/65536"} },
+		"no protocol":    func(s *EdgeSpec) { s.AllowPorts = []string{"443"} },
+		"range":          func(s *EdgeSpec) { s.AllowPorts = []string{"tcp/80-90"} },
+		"not a number":   func(s *EdgeSpec) { s.AllowPorts = []string{"tcp/https"} },
 	} {
 		s := base
 		mut(&s)

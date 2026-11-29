@@ -1117,6 +1117,9 @@ type MachineStatus struct {
 	Phase     string `json:"phase,omitempty"`
 	NodeName  string `json:"nodeName,omitempty"`
 	RuntimeID string `json:"runtimeID,omitempty"`
+	// Backend is the FluxVM backend the runtime was created with, which
+	// spec.runtime.backend does not say when it is empty or "auto".
+	Backend string `json:"backend,omitempty"`
 	// GuestIP is the single "primary" address (fluxvm.BestGuestIP's pick,
 	// or the DHCP-lease address when one exists) -- kept for backward
 	// compatibility with existing consumers of this field (e.g. the

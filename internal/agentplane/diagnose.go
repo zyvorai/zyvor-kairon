@@ -152,9 +152,11 @@ func evidenceSuffix(e string) string {
 // problems.
 func conditionBad(c FactCondition) bool {
 	switch c.Type {
-	case "Paused", "Migrating":
+	// False is the normal state of these: not paused, resumed from
+	// hibernation, a finished rollout.
+	case "Paused", "Migrating", "Hibernated", "Progressing":
 		return false
-	case "NodeUnreachable", "Fenced", "Degraded", "Unschedulable":
+	case "NodeUnreachable", "Fenced", "Degraded", "Unschedulable", "ScaleDownBlocked":
 		return strings.EqualFold(c.Status, "True")
 	}
 	for _, suffix := range []string{"Pressure", "Unreachable", "Unavailable", "Failed", "Failure"} {

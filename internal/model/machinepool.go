@@ -143,12 +143,21 @@ type ClaimEgress struct {
 	AllowIcmp  bool     `json:"allowIcmp,omitempty"`
 }
 
-// Policy is the VM-edge policy a ClaimEgress becomes.
+// Policy is the VM-edge policy a ClaimEgress becomes. A bare port in
+// allowPorts means TCP.
 func (e ClaimEgress) Policy() VmNetworkPolicy {
+	// Stays nil when unset, as the apiserver returns it.
+	var ports []string
+	if n := len(e.AllowPorts); n > 0 {
+		ports = make([]string, n)
+		for i, p := range e.AllowPorts {
+			ports[i] = NormalizePortRule(p)
+		}
+	}
 	return VmNetworkPolicy{
 		DefaultAllow: false,
 		AllowCidrs:   e.AllowCidrs,
-		AllowPorts:   e.AllowPorts,
+		AllowPorts:   ports,
 		AllowFqdns:   e.AllowFqdns,
 		AllowDNS:     e.AllowDNS,
 		AllowSNI:     e.AllowSNI,

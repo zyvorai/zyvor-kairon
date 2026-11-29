@@ -1734,3 +1734,112 @@ func TestReconcileMachineNetworkPolicyMergesTenantFence(t *testing.T) {
 		t.Fatalf("user policy was replaced: %+v", posted)
 	}
 }
+
+// A policy FluxVM rejects must not leave a default-deny VM open, and the
+// status must say so.
+func TestRejectedDefaultDenyPolicyBlocksTraffic(t *testing.T) {
+	var posted []fluxvm.WireVmNetworkPolicy
+	fs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.NotFound(w, r)
+			return
+		}
+		var p fluxvm.WireVmNetworkPolicy
+		_ = json.NewDecoder(r.Body).Decode(&p)
+		posted = append(posted, p)
+		if len(p.AllowPorts) > 0 {
+			http.Error(w, "invalid eBPF L4 rule", http.StatusBadRequest)
+		}
+	}))
+	defer fs.Close()
+	var status model.MachineNetworkPolicyStatus
+	ks := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Status model.MachineNetworkPolicyStatus `json:"status"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		status = body.Status
+	}))
+	defer ks.Close()
+	kc, _ := kube.New(ks.URL, "", "", false)
+	kc.HTTP = ks.Client()
+	fc := fluxvm.New(fs.URL, "")
+	fc.HTTP = fs.Client()
+	a := &Agent{NodeName: "worker-1", Kube: kc, Flux: fc, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	// Error phase: the VM can still be running.
+	machine := model.Machine{
+		Metadata: model.ObjectMeta{Name: "web", Namespace: "default"},
+		Spec:     model.MachineSpec{NodeName: "worker-1"},
+		Status:   model.MachineStatus{Phase: "Error", RuntimeID: "vm-9"},
+	}
+	policy := model.MachineNetworkPolicy{
+		Metadata: model.ObjectMeta{Name: "deny", Namespace: "default", Finalizers: []string{model.FinalizerNetworkPolicy}},
+		Spec:     model.MachineNetworkPolicySpec{MachineName: "web", Policy: model.VmNetworkPolicy{AllowPorts: []string{"tcp/443"}}},
+	}
+	if err := a.reconcileMachineNetworkPolicy(context.Background(), policy, []model.MachineNetworkPolicy{policy}, []model.Machine{machine}); err != nil {
+		t.Fatal(err)
+	}
+	if len(posted) != 2 || posted[1].DefaultAllow || len(posted[1].AllowPorts) != 0 {
+		t.Fatalf("want the rejected policy followed by deny-all, got %+v", posted)
+	}
+	if status.Phase != "Error" || status.ObservedMachines != 0 || status.EffectiveSynced || !strings.Contains(status.Message, "traffic is blocked") {
+		t.Fatalf("status = %+v", status)
+	}
+}
+
+// An unchanged policy is neither rewritten to FluxVM nor to the apiserver on
+// the next resync, and a node with none of its Machines leaves the status be.
+func TestUnchangedNetworkPolicyIsNotRewritten(t *testing.T) {
+	var posts, patches int
+	var stored fluxvm.WireVmNetworkPolicy
+	fs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts++
+			_ = json.NewDecoder(r.Body).Decode(&stored)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(stored)
+	}))
+	defer fs.Close()
+	var status model.MachineNetworkPolicyStatus
+	ks := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		patches++
+		var body struct {
+			Status model.MachineNetworkPolicyStatus `json:"status"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		status = body.Status
+	}))
+	defer ks.Close()
+	kc, _ := kube.New(ks.URL, "", "", false)
+	kc.HTTP = ks.Client()
+	fc := fluxvm.New(fs.URL, "")
+	fc.HTTP = fs.Client()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	a := &Agent{NodeName: "worker-1", Kube: kc, Flux: fc, Log: log}
+	machines := []model.Machine{{
+		Metadata: model.ObjectMeta{Name: "web", Namespace: "default"},
+		Spec:     model.MachineSpec{NodeName: "worker-1"},
+		Status:   model.MachineStatus{Phase: "Running", RuntimeID: "vm-9"},
+	}}
+	policy := model.MachineNetworkPolicy{
+		Metadata: model.ObjectMeta{Name: "p", Namespace: "default", Finalizers: []string{model.FinalizerNetworkPolicy}},
+		Spec:     model.MachineNetworkPolicySpec{MachineName: "web", Policy: model.VmNetworkPolicy{AllowPorts: []string{"tcp/443"}}},
+	}
+	for range 3 {
+		if err := a.reconcileMachineNetworkPolicy(context.Background(), policy, []model.MachineNetworkPolicy{policy}, machines); err != nil {
+			t.Fatal(err)
+		}
+		policy.Status = status
+	}
+	if posts != 1 || patches != 1 || !status.EffectiveSynced {
+		t.Fatalf("posts=%d patches=%d status=%+v", posts, patches, status)
+	}
+	other := &Agent{NodeName: "worker-2", Kube: kc, Flux: fc, Log: log}
+	if err := other.reconcileMachineNetworkPolicy(context.Background(), policy, []model.MachineNetworkPolicy{policy}, machines); err != nil {
+		t.Fatal(err)
+	}
+	if patches != 1 {
+		t.Fatalf("a node without the Machine rewrote the status: %+v", status)
+	}
+}

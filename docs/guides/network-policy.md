@@ -113,7 +113,7 @@ spec:
 |---|---|
 | `defaultAllow` | Action when allowlists are empty |
 | `allowCidrs` / `denyCidrs` | Destination CIDRs (IPv6 needs eBPF mode) |
-| `allowPorts` | `tcp/443`, `udp/53`, … — AND with CIDRs if both set |
+| `allowPorts` | `tcp/443`, `udp/53`, … (`proto/port`, no ranges) — AND with CIDRs if both set |
 | `maxEgressMbps` / `maxEgressPps` | Fixed-window egress ceilings (eBPF) |
 | `groups` / `labels` | Security-group membership |
 | `allowFqdns` | FQDNs resolved at apply time |
@@ -123,6 +123,16 @@ spec:
 | `allowSNI` | TLS SNI allow list (`example.com` or `*.example.com`); VM edge only |
 | `allowDNS` | DNS query-name allow list, same syntax; falls back to `allowFqdns` when empty; VM edge only |
 | `maxIngressMbps` / `maxIngressPps` | Network-to-guest limits; VM edge only |
+
+### When a policy cannot be applied
+
+The policy is pushed to every selected Machine that has a live runtime,
+including one in `Error` or `Paused`. If FluxVM does not accept it, the
+status is `Error` with the reason, and for a `defaultAllow: false` policy
+`kairon-node` blocks all of that Machine's traffic until the policy applies.
+If blocking fails too, the message says the Machine may be unrestricted.
+
+A change is picked up on the next resync (`node.interval`, default 10s).
 
 ### SNI, DNS and ingress limits (VM edge)
 

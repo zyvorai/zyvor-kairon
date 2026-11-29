@@ -5,8 +5,10 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
-	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -84,7 +86,7 @@ func (a *Agent) enforceTenantFence(ctx context.Context, policies []model.Machine
 		if m.Spec.NodeName != a.NodeName || m.Spec.Tenant == "" || !tenantfence.WantsFence(m.Metadata.Annotations) {
 			continue
 		}
-		if m.Status.Phase != "Running" || m.Status.RuntimeID == "" {
+		if !hasLiveRuntime(m) {
 			continue
 		}
 		if anyCurrentPolicySelects(policies, m) {
@@ -95,7 +97,7 @@ func (a *Agent) enforceTenantFence(ctx context.Context, policies []model.Machine
 			continue
 		}
 		pol := tenantfence.Merge(model.VmNetworkPolicy{DefaultAllow: !a.NetworkDefaultDeny}, denies)
-		if err := a.Flux.SetVMNetworkPolicy(ctx, m.Status.RuntimeID, pol); err != nil {
+		if _, err := a.pushVMPolicy(ctx, m.Status.RuntimeID, pol); err != nil {
 			a.Log.Error("tenant fence push failed", "namespace", m.Namespace(), "machine", m.Metadata.Name, "error", err)
 		}
 	}
@@ -135,13 +137,13 @@ func (a *Agent) enforceNetworkDefaultDeny(ctx context.Context, policies []model.
 		if m.Spec.NodeName != a.NodeName {
 			continue
 		}
-		if m.Status.Phase != "Running" || m.Status.RuntimeID == "" {
+		if !hasLiveRuntime(m) {
 			continue
 		}
 		if anyCurrentPolicySelects(policies, m) {
 			continue
 		}
-		if err := a.Flux.SetVMNetworkPolicy(ctx, m.Status.RuntimeID, model.VmNetworkPolicy{DefaultAllow: false}); err != nil {
+		if _, err := a.pushVMPolicy(ctx, m.Status.RuntimeID, model.VmNetworkPolicy{DefaultAllow: false}); err != nil {
 			a.Log.Error("network default-deny push failed", "namespace", m.Namespace(), "machine", m.Metadata.Name, "error", err)
 			continue
 		}
@@ -282,32 +284,36 @@ func (a *Agent) reconcileMachineNetworkPolicy(ctx context.Context, p model.Machi
 	allConfirmed := true
 	appliedNames := make([]string, 0, len(p.Status.AppliedMachines))
 	currentlyApplied := map[string]bool{}
+	var failures []string
 	for _, m := range machines {
 		if m.Spec.NodeName != a.NodeName || m.Namespace() != p.Namespace() {
 			continue
 		}
-		if !policySelectsMachine(p, m) {
-			continue
-		}
-		if m.Status.Phase != "Running" || m.Status.RuntimeID == "" {
+		if !policySelectsMachine(p, m) || !hasLiveRuntime(m) {
 			continue
 		}
 		posted := tenantfence.Merge(p.Spec.Policy, a.deniesFor(m))
-		if err := a.Flux.SetVMNetworkPolicy(ctx, m.Status.RuntimeID, posted); err != nil {
-			return fmt.Errorf("set policy on %s/%s: %w", m.Namespace(), m.Metadata.Name, err)
-		}
-		applied++
+		// Tracked even when the push fails, so a later selector edit still
+		// resets whatever this policy left on the VM.
 		appliedNames = append(appliedNames, m.Metadata.Name)
 		currentlyApplied[m.Metadata.Name] = true
-		// Read the policy back rather than trusting the POST alone --
-		// FluxVM's own policy engine could in principle normalize or
-		// reject part of what was sent without surfacing an HTTP error.
-		// A read-back failure (e.g. an older FluxVM predating this GET
-		// route) just leaves EffectiveSynced honestly false, the same
-		// soft-fail posture the dataplane status projection above
-		// already takes for a "legacy FluxVM" gap.
-		got, err := a.Flux.GetVMNetworkPolicy(ctx, m.Status.RuntimeID)
-		if err != nil || !reflect.DeepEqual(*got, posted) {
+		confirmed, err := a.pushVMPolicy(ctx, m.Status.RuntimeID, posted)
+		if err != nil {
+			msg := fmt.Sprintf("set policy on %s/%s: %v", m.Namespace(), m.Metadata.Name, err)
+			// A default-deny policy FluxVM will not take must not leave the
+			// VM on its previous, possibly allow-all, rules.
+			if !posted.DefaultAllow && errors.Is(err, fluxvm.ErrPolicyRejected) {
+				if _, denyErr := a.pushVMPolicy(ctx, m.Status.RuntimeID, model.VmNetworkPolicy{DefaultAllow: false}); denyErr != nil {
+					msg += fmt.Sprintf("; blocking its traffic failed too, so it may be unrestricted: %v", denyErr)
+				} else {
+					msg += "; all of its traffic is blocked until the policy applies"
+				}
+			}
+			failures = append(failures, msg)
+			continue
+		}
+		applied++
+		if !confirmed {
 			allConfirmed = false
 		}
 	}
@@ -346,19 +352,113 @@ func (a *Agent) reconcileMachineNetworkPolicy(ctx context.Context, p model.Machi
 		}
 	}
 
-	now := time.Now().UTC()
+	// The status is shared by every node: keep what other nodes recorded, and
+	// leave it alone when this node has nothing to say.
+	var elsewhere []string
+	ownBefore := false
+	for _, name := range p.Status.AppliedMachines {
+		m, ok := findMachineByName(machines, p.Namespace(), name)
+		switch {
+		case !ok || m.Spec.NodeName == a.NodeName:
+			ownBefore = true
+		case policySelectsMachine(p, m) && hasLiveRuntime(m):
+			elsewhere = append(elsewhere, name)
+		}
+	}
+	if !ownBefore && len(appliedNames) == 0 && (len(elsewhere) > 0 || p.Status.Phase == "Applied") {
+		return nil
+	}
+	appliedNames = append(appliedNames, elsewhere...)
+	slices.Sort(appliedNames)
+	observed := applied + len(elsewhere)
+
 	status := p.Status
 	status.Phase = "Applied"
 	status.Message = ""
-	status.ObservedMachines = applied
-	status.LastAppliedTime = &now
+	if len(failures) > 0 {
+		status.Phase = "Error"
+		status.Message = strings.Join(failures, "; ")
+		a.log().Error("machine network policy not applied", "namespace", p.Namespace(), "name", p.Metadata.Name, "error", status.Message)
+	}
+	status.ObservedMachines = observed
 	status.AppliedMachines = appliedNames
 	// EffectiveSynced is now a real confirmation (read the policy back
 	// from every applied Machine and compare), not just "the POST
 	// succeeded on at least one Machine" -- see GetVMNetworkPolicy's own
 	// doc comment for why a read-back is the only real way to know.
-	status.EffectiveSynced = applied > 0 && allConfirmed
+	status.EffectiveSynced = observed > 0 && allConfirmed && len(failures) == 0
+	// lastAppliedTime moves only with a real change; otherwise every resync
+	// would rewrite the object.
+	if samePolicyStatus(p.Status, status) {
+		return nil
+	}
+	now := time.Now().UTC()
+	status.LastAppliedTime = &now
 	return a.Kube.PatchMachineNetworkPolicyStatus(ctx, p.Namespace(), p.Metadata.Name, status)
+}
+
+// hasLiveRuntime reports whether m may have a VM passing traffic. A Machine
+// in Error, Paused or Unknown can still have one, so only the phases that
+// took the VM down are excluded.
+func hasLiveRuntime(m model.Machine) bool {
+	if m.Status.RuntimeID == "" {
+		return false
+	}
+	switch m.Status.Phase {
+	case "Stopped", "Halted", model.PowerStateHibernated:
+		return false
+	}
+	return true
+}
+
+// pushedPolicy is what a runtime was last sent, and what it read back as.
+type pushedPolicy struct{ posted, readBack string }
+
+func wirePolicyKey(p model.VmNetworkPolicy) string {
+	raw, err := json.Marshal(fluxvm.ToWirePolicy(p))
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}
+
+// pushVMPolicy makes runtimeID enforce posted, writing only when what FluxVM
+// reports differs from the result of the last write: rewriting the dataplane
+// maps on every resync can drop packets. confirmed means the read-back equals
+// posted. A read-back failure (an older FluxVM without this route) leaves
+// confirmed false.
+func (a *Agent) pushVMPolicy(ctx context.Context, runtimeID string, posted model.VmNetworkPolicy) (confirmed bool, err error) {
+	want := wirePolicyKey(posted)
+	if last, ok := a.pushedPolicies[runtimeID]; ok && last.posted == want {
+		if got, err := a.Flux.GetVMNetworkPolicy(ctx, runtimeID); err == nil && wirePolicyKey(*got) == last.readBack {
+			return last.readBack == want, nil
+		}
+	}
+	delete(a.pushedPolicies, runtimeID)
+	if err := a.Flux.SetVMNetworkPolicy(ctx, runtimeID, posted); err != nil {
+		return false, err
+	}
+	// Read the policy back rather than trusting the POST alone -- FluxVM's
+	// policy engine could normalize or reject part of what was sent without
+	// surfacing an HTTP error.
+	got, err := a.Flux.GetVMNetworkPolicy(ctx, runtimeID)
+	if err != nil {
+		return false, nil
+	}
+	if a.pushedPolicies == nil {
+		a.pushedPolicies = map[string]pushedPolicy{}
+	}
+	readBack := wirePolicyKey(*got)
+	a.pushedPolicies[runtimeID] = pushedPolicy{posted: want, readBack: readBack}
+	return readBack == want, nil
+}
+
+// samePolicyStatus compares two statuses ignoring lastAppliedTime.
+func samePolicyStatus(x, y model.MachineNetworkPolicyStatus) bool {
+	return x.LastAppliedTime != nil &&
+		x.Phase == y.Phase && x.Message == y.Message &&
+		x.ObservedMachines == y.ObservedMachines && x.EffectiveSynced == y.EffectiveSynced &&
+		slices.Equal(x.AppliedMachines, y.AppliedMachines)
 }
 
 func policySelectsMachine(p model.MachineNetworkPolicy, m model.Machine) bool {

@@ -97,6 +97,8 @@ export interface StatsSummary {
   txBytes: number;
   dropped: number;
   flows?: number;
+  // Set when the dataplane counts by verdict (FluxVM) rather than direction.
+  verdicts?: { allowedPackets: number; allowedBytes: number; droppedBytes: number };
   rtt: string;
   minRtt: string;
 }
@@ -232,22 +234,25 @@ function unwrapList(data: unknown, keys: string[]): Record<string, unknown>[] | 
   return undefined;
 }
 
+const protoNames: Record<number, string> = { 1: 'icmp', 6: 'tcp', 17: 'udp', 58: 'icmp6', 132: 'sctp' };
+
 export function parseFlows(data: unknown): FlowRow[] | undefined {
   const items = unwrapList(data, ['flows', 'items', 'data']);
   if (!items) return undefined;
   return items.map((o) => {
     const proc = processOf(o);
     const lat = latencyOf(o);
-    const proto = str(o.proto, o.protocol);
-    const srcIP = str(o.srcIP, o.src_ip, o.src);
-    const dstIP = str(o.dstIP, o.dst_ip, o.dst);
+    const protoNumber = num(pick(o, 'protocol', 'proto'));
+    const proto = protoNames[protoNumber] ?? (str(o.proto, o.protocol) || (protoNumber ? String(protoNumber) : ''));
+    const srcIP = str(o.srcIP, o.src_ip, o.src, o.source);
+    const dstIP = str(o.dstIP, o.dst_ip, o.dst, o.destination);
     return {
       proto: proto || '-',
-      src: endpoint(srcIP, num(pick(o, 'srcPort', 'src_port'))),
-      dst: endpoint(dstIP, num(pick(o, 'dstPort', 'dst_port'))),
+      src: endpoint(srcIP, num(pick(o, 'srcPort', 'src_port', 'source_port'))),
+      dst: endpoint(dstIP, num(pick(o, 'dstPort', 'dst_port', 'destination_port'))),
       packets: num(pick(o, 'packets', 'packet_count', 'count')),
       bytes: num(pick(o, 'bytes', 'byte_count')),
-      reason: str(o.reason, o.dropReason) || '-',
+      reason: str(o.reason, o.dropReason) || (o.verdict === 'drop' ? 'drop' : '-'),
       process: formatProcess(proc),
       hostProcess: formatProcess(processOf(o, asRecord(o.hostProcess) ? 'hostProcess' : 'host_process')),
       rtt: formatMicros(lat.rttUs ?? 0),
@@ -285,7 +290,11 @@ export function parseStats(data: unknown): StatsSummary | undefined {
     txPackets: num(pick(o, 'txPackets', 'tx_packets', 'txPkts')),
     rxBytes: num(pick(o, 'rxBytes', 'rx_bytes')),
     txBytes: num(pick(o, 'txBytes', 'tx_bytes')),
-    dropped: num(pick(o, 'dropped', 'drops', 'dropPackets')),
+    dropped: num(pick(o, 'dropped', 'drops', 'dropPackets', 'dropped_packets')),
+    verdicts:
+      o.allowed_packets === undefined
+        ? undefined
+        : { allowedPackets: num(o.allowed_packets), allowedBytes: num(o.allowed_bytes), droppedBytes: num(o.dropped_bytes) },
     flows: num(pick(o, 'flows', 'flowCount', 'flow_count')) || undefined,
     rtt: formatMicros(lat.rttUs ?? 0),
     minRtt: formatMicros(lat.minRttUs ?? 0),

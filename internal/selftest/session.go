@@ -41,6 +41,8 @@ type session struct {
 	// serialOff is set once SerialLog reports ErrSerialUnavailable: boot then
 	// falls back to the phase alone and console-log is skipped.
 	serialOff bool
+	// serialErr is why the last serial log read failed; nil once one worked.
+	serialErr error
 
 	runID string
 	arch  string
@@ -244,8 +246,10 @@ func (s *session) serial(ctx context.Context, name string) string {
 		if errors.Is(err, ErrSerialUnavailable) {
 			s.serialOff = true
 		}
+		s.serialErr = err
 		return ""
 	}
+	s.serialErr = nil
 	return out
 }
 

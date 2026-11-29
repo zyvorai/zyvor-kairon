@@ -1714,3 +1714,33 @@ func TestUncertainDestinationStillParksInNeedsRecovery(t *testing.T) {
 		})
 	}
 }
+
+// A finalizer list that went stale during teardown is re-read, not re-written.
+func TestRemoveMachineFinalizerRetriesOnStaleList(t *testing.T) {
+	current := model.Machine{Metadata: model.ObjectMeta{Name: "web", Namespace: "default", ResourceVersion: "2", Finalizers: []string{model.Finalizer}}}
+	var patched []string
+	ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_ = json.NewEncoder(w).Encode(current)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		patched = append(patched, string(body))
+		if len(patched) == 1 {
+			http.Error(w, "no new finalizers can be added if the object is being deleted", http.StatusUnprocessableEntity)
+		}
+	}))
+	defer ks.Close()
+	kc, _ := kube.New(ks.URL, "", "", false)
+	kc.HTTP = ks.Client()
+	a := &Agent{Kube: kc}
+	stale := current
+	stale.Metadata.ResourceVersion = "1"
+	stale.Metadata.Finalizers = []string{"foregroundDeletion", model.Finalizer}
+	if err := a.removeMachineFinalizer(context.Background(), stale); err != nil {
+		t.Fatal(err)
+	}
+	if len(patched) != 2 || strings.Contains(patched[1], "foregroundDeletion") || !strings.Contains(patched[1], `"resourceVersion":"2"`) {
+		t.Fatalf("patches = %q", patched)
+	}
+}

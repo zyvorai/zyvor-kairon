@@ -53,7 +53,7 @@ func anyDropMeta(drops []ebpfedge.DropEvent) (proc, rtt bool) {
 // RTT columns appear only when at least one row has that data.
 func formatFlowTable(w io.Writer, flows []ebpfedge.FlowRecord) {
 	if len(flows) == 0 {
-		fmt.Fprintln(w, "no flows")
+		_, _ = fmt.Fprintln(w, "no flows")
 		return
 	}
 	guest, host, rtt := anyProcess(flows)
@@ -69,7 +69,7 @@ func formatFlowTable(w io.Writer, flows []ebpfedge.FlowRecord) {
 		header = append(header, "HOST")
 	}
 	header = append(header, "REASON")
-	fmt.Fprintln(tw, strings.Join(header, "\t"))
+	_, _ = fmt.Fprintln(tw, strings.Join(header, "\t"))
 	for _, fr := range flows {
 		cols := []string{
 			dash(fr.Proto),
@@ -88,11 +88,11 @@ func formatFlowTable(w io.Writer, flows []ebpfedge.FlowRecord) {
 			cols = append(cols, fr.HostProcess.Display())
 		}
 		reason := fr.Reason
-		if reason == "" && !fr.Denied {
-			reason = "-"
+		if reason == "" && fr.Denied {
+			reason = "drop"
 		}
 		cols = append(cols, dash(reason))
-		fmt.Fprintln(tw, strings.Join(cols, "\t"))
+		_, _ = fmt.Fprintln(tw, strings.Join(cols, "\t"))
 	}
 	_ = tw.Flush()
 }
@@ -100,7 +100,7 @@ func formatFlowTable(w io.Writer, flows []ebpfedge.FlowRecord) {
 // formatDropTable writes a tab-separated attributed-drop table.
 func formatDropTable(w io.Writer, drops []ebpfedge.DropEvent) {
 	if len(drops) == 0 {
-		fmt.Fprintln(w, "no drops")
+		_, _ = fmt.Fprintln(w, "no drops")
 		return
 	}
 	proc, rtt := anyDropMeta(drops)
@@ -112,7 +112,7 @@ func formatDropTable(w io.Writer, drops []ebpfedge.DropEvent) {
 	if rtt {
 		header = append(header, "RTT")
 	}
-	fmt.Fprintln(tw, strings.Join(header, "\t"))
+	_, _ = fmt.Fprintln(tw, strings.Join(header, "\t"))
 	for _, ev := range drops {
 		cols := []string{
 			dash(ev.Reason),
@@ -131,20 +131,27 @@ func formatDropTable(w io.Writer, drops []ebpfedge.DropEvent) {
 		if rtt {
 			cols = append(cols, ev.Latency.Display())
 		}
-		fmt.Fprintln(tw, strings.Join(cols, "\t"))
+		_, _ = fmt.Fprintln(tw, strings.Join(cols, "\t"))
 	}
 	_ = tw.Flush()
 }
 
 // formatDataplaneStats writes counters and any latency the payload carried.
 func formatDataplaneStats(w io.Writer, s ebpfedge.DataplaneStats) {
-	fmt.Fprintf(w, "rx packets\t%d\n", s.RxPackets)
-	fmt.Fprintf(w, "tx packets\t%d\n", s.TxPackets)
-	fmt.Fprintf(w, "rx bytes\t%d\n", s.RxBytes)
-	fmt.Fprintf(w, "tx bytes\t%d\n", s.TxBytes)
-	fmt.Fprintf(w, "dropped\t%d\n", s.Dropped)
+	if _, byVerdict := s.Extra["allowed_packets"]; byVerdict {
+		_, _ = fmt.Fprintf(w, "allowed packets\t%d\n", s.AllowedPackets)
+		_, _ = fmt.Fprintf(w, "allowed bytes\t%d\n", s.AllowedBytes)
+		_, _ = fmt.Fprintf(w, "dropped packets\t%d\n", s.Dropped)
+		_, _ = fmt.Fprintf(w, "dropped bytes\t%d\n", s.DroppedBytes)
+	} else {
+		_, _ = fmt.Fprintf(w, "rx packets\t%d\n", s.RxPackets)
+		_, _ = fmt.Fprintf(w, "tx packets\t%d\n", s.TxPackets)
+		_, _ = fmt.Fprintf(w, "rx bytes\t%d\n", s.RxBytes)
+		_, _ = fmt.Fprintf(w, "tx bytes\t%d\n", s.TxBytes)
+		_, _ = fmt.Fprintf(w, "dropped\t%d\n", s.Dropped)
+	}
 	if s.Flows > 0 {
-		fmt.Fprintf(w, "flows\t%d\n", s.Flows)
+		_, _ = fmt.Fprintf(w, "flows\t%d\n", s.Flows)
 	}
 	formatRTTSummary(w, s.Latency)
 }
@@ -181,5 +188,5 @@ func formatRTTSummary(w io.Writer, l ebpfedge.LatencyAttr) {
 	if len(parts) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "rtt\t%s\n", strings.Join(parts, "  "))
+	_, _ = fmt.Fprintf(w, "rtt\t%s\n", strings.Join(parts, "  "))
 }

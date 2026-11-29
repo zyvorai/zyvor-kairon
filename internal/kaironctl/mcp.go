@@ -657,7 +657,7 @@ func kaironTools(opts *Options, newKube func() (*kube.Client, error)) []mcp.Tool
 					"allowFqdns": stringList("hostnames the guest may resolve and reach"),
 					"allowSNI":   stringList("TLS SNI names allowed (exact or *.suffix)"),
 					"allowCidrs": stringList("destination CIDRs allowed"),
-					"allowPorts": stringList("destination ports allowed, e.g. 443 or 8000-8100"),
+					"allowPorts": stringList("destination ports allowed, e.g. tcp/443 or udp/53 (a bare port means TCP)"),
 					"allowDNS":   stringList("DNS query names allowed; empty falls back to allowFqdns"),
 					"allowIcmp":  map[string]any{"type": "boolean"},
 				}},

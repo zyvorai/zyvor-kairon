@@ -54,8 +54,14 @@ def clean(doc: str) -> str:
     return doc.strip("\n") + "\n"
 
 
+def drop_blank_lines(doc: str) -> str:
+    # Helm versions differ in the blank lines they keep around a template's
+    # leading comment; RBAC objects have no multi-line strings to disturb.
+    return "".join(line for line in doc.splitlines(keepends=True) if line.strip())
+
+
 def bundle() -> str:
-    docs = [clean(d) for d in re.split(r"^---\s*$", render(), flags=re.M)]
+    docs = [drop_blank_lines(clean(d)) for d in re.split(r"^---\s*$", render(), flags=re.M)]
     keep = [d for d in docs if kind_of(d) in KINDS]
     keep.sort(key=lambda d: (list(("ServiceAccount", "ClusterRole", "Role", "ClusterRoleBinding", "RoleBinding")).index(kind_of(d)), d))
     return HEADER + "---\n" + "---\n".join(keep)
