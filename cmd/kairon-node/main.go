@@ -76,10 +76,14 @@ func macHome(rel string) string {
 	return filepath.Join(home, rel)
 }
 
+// defaultResyncInterval bounds how late kairon-node notices what no watch
+// reports: guest power-off, guest IP, health probes and network policies.
+const defaultResyncInterval = 10 * time.Second
+
 // run returns the process exit code rather than calling os.Exit directly,
 // so every deferred cleanup (e.g. cancel()) actually runs before exit.
 func run() int {
-	interval := flag.Duration("interval", 10*time.Second, "resync interval; watches wake reconcile for Machine and migration changes, this tick picks up everything else (guest power-off, guest IP, health probes, network policies)")
+	interval := flag.Duration("interval", defaultResyncInterval, "resync interval; watches wake reconcile for Machine and migration changes, this tick picks up everything else (guest power-off, guest IP, health probes, network policies)")
 	healthAddr := flag.String("health-addr", ":32302", "health server address")
 	fluxURL := flag.String("fluxvm-url", env("FLUXVM_URL", "http://127.0.0.1:7788"), "node-local FluxVM URL")
 	backend := flag.String("default-backend", env("KAIRON_DEFAULT_BACKEND", osDefault("qemu", "vz")), "backend used when Machine runtime.backend is auto")

@@ -33,6 +33,9 @@ import (
 
 const embeddedChartSentinel = "embedded"
 
+// uninstallActionConfig is overridden in tests.
+var uninstallActionConfig = newActionConfig
+
 // helmDriver is overridden in tests (secrets | configmap | memory).
 var helmDriver = "secret"
 
@@ -348,7 +351,7 @@ func renderChartDryRun(chartPath string, h *helmInstallOpts) (string, error) {
 }
 
 func sdkUninstall(h *helmInstallOpts) error {
-	actionConfig, _, err := newActionConfig(h.Namespace)
+	actionConfig, _, err := uninstallActionConfig(h.Namespace)
 	if err != nil {
 		return err
 	}
