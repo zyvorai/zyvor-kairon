@@ -57,7 +57,11 @@ Process-level VM-edge attribution hooks and richer `kaironctl network` / dashboa
 
 Upgrading: apply the updated CRDs (`kaironctl upgrade` does; `helm upgrade` alone does not). Without them the three new status fields are dropped: kairon-node rewrites Machine status on every resync, MachineSet scale events are not recorded, and policy status can flip between nodes.
 
+- **Lab drill scripts** that could not pass on a single node: `lab-run.sh` stopped without recording results on a note containing an apostrophe, `guest_exec` ignored `KAIRON_UI_CA`, the backup drill waited for the wrong phase after a halt, the hibernate drill's probe did not survive a fresh boot, and the incident drill could not capture packets. Single-node results of 2026-11-30 are in [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md#single-node-re-run-2026-11-30).
+
 **Known issue (not changed here)**
+
+- An incremental S3 backup that a synthetic full was built from cannot be restored once an earlier backup of its chain is deleted, although it still shows `Succeeded`. Restore the synthetic full, which holds the same point ([guide](docs/guides/machine-backup-incremental.md)).
 
 - The shipped `KaironMigrationDataPlaneUnencrypted` alert selects `kairon_migration_dataplane_encrypted{phase=~"Starting|Running"}`, but the metric has only `namespace` and `name` labels, so the alert cannot match.
 
