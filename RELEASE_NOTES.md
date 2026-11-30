@@ -51,7 +51,7 @@ Process-level VM-edge attribution hooks and richer `kaironctl network` / dashboa
 - **MachineSet scale events repeated on every reconcile** while a disruption budget held replicas back. One event is now recorded per `spec.replicas` change, tracked in the new `status.desiredReplicas`.
 - **`kaironctl selftest` reported "never finished booting" when it could not read the serial console** (bad CA or token). It now says so.
 - **`kaironctl network flows|drops|stats` and the dashboard Network panel showed dashes and zeros** for FluxVM's own field names.
-- **Cloning or forking a running QEMU Machine ended in `Error`.** Both are now refused up front, using the new `status.backend`. A failed disk copy or runtime restart is retried once a minute, and a failed image download or import every 5 minutes, instead of on every pass. The dashboard refuses the same forks.
+- **Cloning or forking a running QEMU Machine ended in `Error`.** Both are now refused up front, using the new `status.backend`. A failed disk copy or runtime restart is retried once a minute, and an image import, or a download that failed after transferring data, every 5 minutes, instead of on every pass. Failures that cost nothing to repeat, such as an unwritable image cache, are retried on the next pass. The dashboard refuses the same forks.
 - **Deleting a Machine** no longer fails with HTTP 422 when the finalizer list changed underneath it, and a Machine that never recorded a runtime ID now has its FluxVM record found by name and removed, unless another Machine may own it (deletion waits while FluxVM is unreachable).
 - **`kaironctl diagnose` flagged a woken Machine as unhealthy**, and `kaironctl uninstall --dry-run` printed nothing.
 

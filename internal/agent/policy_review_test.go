@@ -5,11 +5,15 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -291,19 +295,20 @@ func TestEdgeSkipsPortRulesItCannotCompile(t *testing.T) {
 	}
 }
 
-// A failing image download is not repeated on every resync.
+// A download that failed after transferring the image is not repeated on every
+// resync.
 func TestFailedImageDownloadBacksOff(t *testing.T) {
 	requests := 0
 	is := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests++
-		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte("not the pinned bytes"))
 	}))
 	defer is.Close()
 	a := &Agent{ImageCacheDir: t.TempDir()}
 	img := model.ImageSpec{Source: &model.ImageSource{HTTPURL: is.URL + "/a.img"}, Digest: model.ImageDigestPrefix + strings.Repeat("a", 64)}
 	for range 3 {
-		if _, err := a.fetchToCache(context.Background(), img); err == nil {
-			t.Fatal("want an error")
+		if _, err := a.fetchToCache(context.Background(), img); err == nil || !strings.Contains(err.Error(), "digest mismatch") {
+			t.Fatalf("err = %v", err)
 		}
 	}
 	// An edited source is tried at once.
@@ -311,6 +316,38 @@ func TestFailedImageDownloadBacksOff(t *testing.T) {
 	_, _ = a.fetchToCache(context.Background(), img)
 	if requests != 2 {
 		t.Fatalf("requests = %d, want 2", requests)
+	}
+}
+
+// A failure that cost no transfer, such as a cache directory that cannot be
+// written, is retried at once, so fixing it takes effect.
+func TestCheapImageFailureIsRetriedAtOnce(t *testing.T) {
+	body := []byte("disk")
+	status := http.StatusNotFound
+	is := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write(body)
+	}))
+	defer is.Close()
+	cache := filepath.Join(t.TempDir(), "cache")
+	if err := os.WriteFile(cache, nil, 0o600); err != nil { // a file where the directory belongs
+		t.Fatal(err)
+	}
+	a := &Agent{ImageCacheDir: cache}
+	sum := sha256.Sum256(body)
+	img := model.ImageSpec{Source: &model.ImageSource{HTTPURL: is.URL + "/a.img"}, Digest: model.ImageDigestPrefix + hex.EncodeToString(sum[:])}
+	if _, err := a.fetchToCache(context.Background(), img); err == nil {
+		t.Fatal("want a cache error")
+	}
+	if err := os.Remove(cache); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.fetchToCache(context.Background(), img); err == nil || !strings.Contains(err.Error(), "404") {
+		t.Fatalf("after fixing the cache: %v", err)
+	}
+	status = http.StatusOK
+	if _, err := a.fetchToCache(context.Background(), img); err != nil {
+		t.Fatalf("after the server recovered: %v", err)
 	}
 }
 
