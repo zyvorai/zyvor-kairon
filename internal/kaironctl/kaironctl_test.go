@@ -1070,6 +1070,20 @@ func TestCmdEditMachineSetMaxUnavailable(t *testing.T) {
 	}
 }
 
+// TestCmdEditMachineSetMaxSurge confirms --max-surge alone patches only
+// spec.maxSurge, and that 0 is sent so surge can be turned off again.
+func TestCmdEditMachineSetMaxSurge(t *testing.T) {
+	for _, want := range []string{"25%", "0"} {
+		s := &recordingServer{}
+		kc := testClient(t, s)
+		cmdEdit(context.Background(), kc, []string{"machineset", "web", "--max-surge", want})
+		spec, _ := s.body["spec"].(map[string]any)
+		if spec["maxSurge"] != want || len(spec) != 1 {
+			t.Errorf("--max-surge %s: spec = %v, want only maxSurge", want, spec)
+		}
+	}
+}
+
 // TestCmdEditMachineSetPaused confirms --paused=true and --paused=false
 // both patch spec.paused explicitly (false has to be sent, not omitted,
 // or a merge-patch would never resume), and touch nothing else.

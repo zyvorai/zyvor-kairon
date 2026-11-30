@@ -37,6 +37,8 @@ $ kaironctl scale machineset web --replicas 5
 machineset/web scaled to 5 replicas
 $ kaironctl edit machineset web --strategy Recreate --max-unavailable 2
 machineset/web updated
+$ kaironctl edit machineset web --strategy RollingUpdate --max-surge 1
+machineset/web updated
 $ kaironctl edit machineset web --paused=true
 machineset/web updated
 ```
@@ -46,7 +48,7 @@ create` (a single Machine) already has for `spec.template.spec` -- anything
 those flags don't cover (`spec.placement`, device claims, security,
 per-volume claims) still needs `kubectl apply`/YAML, the same limit a plain
 `create machine` already has for those fields. `scale` (replicas) and `edit`
-(`--strategy`/`--max-unavailable`/`--paused`) are the only mutations these verbs
+(`--strategy`/`--max-unavailable`/`--max-surge`/`--paused`) are the only mutations these verbs
 support beyond create -- editing the template itself still means `kubectl
 edit`/`apply`.
 
