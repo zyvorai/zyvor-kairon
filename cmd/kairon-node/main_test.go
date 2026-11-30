@@ -11,14 +11,16 @@ import (
 )
 
 // Only Machine and migration changes wake reconcile; everything else waits for
-// the resync, so it must stay short, in the binary and in the chart alike.
+// the resync, so it must stay short, in the binary and in the chart. The
+// production values trade some delay for less apiserver load.
 func TestResyncIntervalIsShortAndMatchesChart(t *testing.T) {
-	if defaultResyncInterval > 30*time.Second {
-		t.Fatalf("default resync interval = %s, want at most 30s", defaultResyncInterval)
+	const longest = 30 * time.Second
+	if defaultResyncInterval > longest {
+		t.Fatalf("default resync interval = %s, want at most %s", defaultResyncInterval, longest)
 	}
 	// The first "interval:" inside the top-level node block.
 	node := regexp.MustCompile(`(?ms)^node:\n(?:(?:  .*)?\n)*?  interval: (\S+)`)
-	for _, file := range []string{"values.yaml", "values-production.yaml"} {
+	for file, want := range map[string]time.Duration{"values.yaml": defaultResyncInterval, "values-production.yaml": longest} {
 		values, err := os.ReadFile("../../charts/kairon/" + file)
 		if err != nil {
 			t.Fatal(err)
@@ -27,9 +29,8 @@ func TestResyncIntervalIsShortAndMatchesChart(t *testing.T) {
 		if found == nil {
 			t.Fatalf("node.interval not found in %s", file)
 		}
-		chart, err := time.ParseDuration(string(found[1]))
-		if err != nil || chart != defaultResyncInterval {
-			t.Fatalf("%s node.interval = %q, binary default = %s", file, found[1], defaultResyncInterval)
+		if got, err := time.ParseDuration(string(found[1])); err != nil || got != want {
+			t.Fatalf("%s node.interval = %q, want %s", file, found[1], want)
 		}
 	}
 }
