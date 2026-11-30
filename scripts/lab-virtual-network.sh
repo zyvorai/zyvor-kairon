@@ -35,6 +35,9 @@
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/lab.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/lab.sh"
+# The drill reads the serial console, so a guest without an IP is healthy
+# (user-mode networking reports none).
+export KAIRON_HW_REQUIRE_GUEST_IP="${KAIRON_HW_REQUIRE_GUEST_IP:-0}"
 
 NAMESPACE="${KAIRON_HW_NAMESPACE:-default}"
 NODE=""; IMAGE=""; TIMEOUT=600; CIDR="10.88.0.0/24"; EGRESS="1.1.1.1"

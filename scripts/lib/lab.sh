@@ -167,11 +167,19 @@ lab_ssh() {
 
 # guest_exec NS MACHINE SCRIPT [TIMEOUT] -- runs `/bin/sh -c SCRIPT` in the
 # guest through kairon-ui -> kairon-node -> qemu-guest-agent and prints the
-# JSON result. Needs KAIRON_UI_URL / KAIRON_UI_TOKEN and spec.guestAgent.enabled.
+# JSON result. Needs KAIRON_UI_URL / KAIRON_UI_TOKEN (KAIRON_UI_CA or
+# KAIRON_UI_INSECURE=true for a self-signed certificate) and
+# spec.guestAgent.enabled.
 guest_exec() {
   local ns="$1" machine="$2" script="$3" timeout="${4:-30}" body url="${KAIRON_UI_URL:?set KAIRON_UI_URL}"
   body="$(python3 -c 'import json,sys; print(json.dumps({"path":"/bin/sh","args":["-c",sys.argv[1]],"timeoutSeconds":int(sys.argv[2])}))' "$script" "$timeout")"
-  curl -fsS -X POST -H "Authorization: Bearer ${KAIRON_UI_TOKEN:?set KAIRON_UI_TOKEN}" -H "Content-Type: application/json" \
+  local tls=()
+  if [[ "${KAIRON_UI_INSECURE:-}" == "true" ]]; then
+    tls=(-k)
+  elif [[ -n "${KAIRON_UI_CA:-}" ]]; then
+    tls=(--cacert "$KAIRON_UI_CA")
+  fi
+  curl -fsS ${tls[@]+"${tls[@]}"} -X POST -H "Authorization: Bearer ${KAIRON_UI_TOKEN:?set KAIRON_UI_TOKEN}" -H "Content-Type: application/json" \
     --data "$body" "${url%/}/api/v1/machines/${ns}/${machine}/exec"
 }
 

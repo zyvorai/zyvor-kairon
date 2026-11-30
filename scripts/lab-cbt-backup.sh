@@ -98,7 +98,9 @@ guest() {
 }
 guest_ready() { guest true 10 >/dev/null 2>&1; }
 guest_sum() { guest "sha256sum $GUEST_FILE | cut -d' ' -f1"; }
-machine_stopped() { [[ "$(machine_phase "$NAMESPACE" "$MACHINE" 2>/dev/null)" == Stopped ]]; }
+# `kaironctl halt` keeps the VM's disks, which a restore writes into, and
+# leaves the Machine in phase Halted.
+machine_halted() { [[ "$(machine_phase "$NAMESPACE" "$MACHINE" 2>/dev/null)" == Halted ]]; }
 wait_guest() {
   wait_until 600 "$MACHINE healthy" machine_healthy "$NAMESPACE" "$MACHINE" &&
     wait_until 300 "$MACHINE guest agent" guest_ready
@@ -118,7 +120,7 @@ s3_flags() { echo --s3-endpoint "$S3_ENDPOINT" --s3-bucket "$S3_BUCKET" --s3-cre
 restore_into() {
   local backup="$1" name="cbt-lab-restore-$STAMP-$RANDOM"
   "$KAIRONCTL" halt "$MACHINE" --namespace "$NAMESPACE" >&2
-  wait_until 600 "$MACHINE Stopped" machine_stopped || return 1
+  wait_until 600 "$MACHINE Halted" machine_halted || return 1
   "$KAIRONCTL" backup restore "$backup" --namespace "$NAMESPACE" --name "$name" >&2
   wait_until "$TIMEOUT" "restore $name" restore_done "$name" || return 1
   local phase
@@ -231,7 +233,7 @@ else
     sleep 10
     if ! wait_until 180 "$MACHINE back" machine_healthy "$NAMESPACE" "$MACHINE"; then
       "$KAIRONCTL" halt "$MACHINE" --namespace "$NAMESPACE" >&2
-      wait_until 600 "$MACHINE Stopped" machine_stopped || true
+      wait_until 600 "$MACHINE Halted" machine_halted || true
       "$KAIRONCTL" start "$MACHINE" --namespace "$NAMESPACE" >&2
     fi
     wait_guest
