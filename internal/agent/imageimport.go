@@ -10,10 +10,12 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -83,9 +85,11 @@ func (a *Agent) fetchToCache(ctx context.Context, img model.ImageSpec) (string, 
 	} else if !os.IsNotExist(err) {
 		return "", fmt.Errorf("stat image cache entry %s: %w", cachePath, err)
 	}
-	// A failing download is repeated after rewriteInterval, not on every
-	// resync: it can be many gigabytes and it holds up the reconcile loop.
-	// The key covers the whole source, so editing it retries at once.
+	// A download that failed after transferring data is repeated after
+	// rewriteInterval, not on every resync: it can be many gigabytes and it
+	// holds up the reconcile loop. Failures that cost nothing to repeat, such
+	// as an unwritable cache, are retried at once. The key covers the whole
+	// source, so editing it retries at once too.
 	key := "fetch/" + documentKey(cachePath, img.Source)
 	if err := a.recentFailure(key, rewriteInterval); err != nil {
 		return "", err
@@ -97,13 +101,21 @@ func (a *Agent) fetchToCache(ctx context.Context, img model.ImageSpec) (string, 
 		err = downloadToTemp(ctx, img.Source.HTTPURL, cachePath, hexDigest, img.Source.InsecureSkipTLSVerify, a.maxImageDownloadBytes())
 	}
 	if err != nil {
-		if ctx.Err() == nil {
+		var wasted wastedTransfer
+		if ctx.Err() == nil && errors.As(err, &wasted) {
 			a.rememberFailure(key, err)
 		}
 		return "", err
 	}
 	return cachePath, nil
 }
+
+// wastedTransfer is a failure that threw away downloaded data, so trying again
+// costs the same transfer.
+type wastedTransfer struct{ err error }
+
+func (w wastedTransfer) Error() string { return w.err.Error() }
+func (w wastedTransfer) Unwrap() error { return w.err }
 
 // resolveCdroms fills each spec.cdroms entry's Path from the image cache.
 // Entries still waiting on an imageRef never reach a node (the controller
@@ -394,22 +406,22 @@ func downloadToTemp(ctx context.Context, source, destPath, wantHexDigest string,
 	n, err := io.Copy(tmp, io.TeeReader(io.LimitReader(resp.Body, maxBytes+1), hasher))
 	if err != nil {
 		_ = tmp.Close()
-		return fmt.Errorf("download %s: %w", source, err)
+		return wastedTransfer{fmt.Errorf("download %s: %w", source, err)}
 	}
 	if n > maxBytes {
 		_ = tmp.Close()
-		return fmt.Errorf("download %s: body exceeds the %d byte limit (kairon-node -image-max-download-bytes)", source, maxBytes)
+		return wastedTransfer{fmt.Errorf("download %s: body exceeds the %d byte limit (kairon-node -image-max-download-bytes)", source, maxBytes)}
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("finalize download of %s: %w", source, err)
+		return wastedTransfer{fmt.Errorf("finalize download of %s: %w", source, err)}
 	}
 
 	gotHexDigest := hex.EncodeToString(hasher.Sum(nil))
 	if gotHexDigest != wantHexDigest {
-		return fmt.Errorf("downloaded %s: digest mismatch, got sha256:%s, want sha256:%s", source, gotHexDigest, wantHexDigest)
+		return wastedTransfer{fmt.Errorf("downloaded %s: digest mismatch, got sha256:%s, want sha256:%s", source, gotHexDigest, wantHexDigest)}
 	}
 	if err := os.Rename(tmpPath, destPath); err != nil {
-		return fmt.Errorf("finalize image cache entry for %s: %w", source, err)
+		return wastedTransfer{fmt.Errorf("finalize image cache entry for %s: %w", source, err)}
 	}
 	return nil
 }
@@ -464,7 +476,9 @@ func (a *Agent) resolveImportedImage(ctx context.Context, m model.Machine, cache
 	res, err := a.Flux.ImportImage(ctx, cachedPath, name, m.Spec.Image.Source.Repair)
 	if err != nil {
 		err = fmt.Errorf("import %s (%s): %w", m.Spec.Image.Source.Location(), dash(m.Spec.Image.Source.Format), err)
-		if ctx.Err() == nil {
+		// A FluxVM that could not be reached has not converted anything.
+		var unreachable *url.Error
+		if ctx.Err() == nil && !errors.As(err, &unreachable) {
 			a.rememberFailure("import/"+name, err)
 		}
 		return importedImage{}, err

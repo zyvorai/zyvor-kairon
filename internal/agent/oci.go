@@ -269,12 +269,13 @@ func (a *Agent) pullOCIDisk(ctx context.Context, img model.ImageSpec, destPath s
 			return nil
 		}
 	}
-	return fmt.Errorf("%s: no file under disk/ in any layer (containerDisk images keep the disk image in /disk/)", img.Source.OCI)
+	// Every layer was downloaded to find this out.
+	return wastedTransfer{fmt.Errorf("%s: no file under disk/ in any layer (containerDisk images keep the disk image in /disk/)", img.Source.OCI)}
 }
 
 var errZstdLayer = errors.New("zstd-compressed layers are not supported; push the containerDisk with gzip or uncompressed layers")
 
-func (c *registryClient) extractDisk(ctx context.Context, layer ociDescriptor, destPath string) (bool, error) {
+func (c *registryClient) extractDisk(ctx context.Context, layer ociDescriptor, destPath string) (found bool, err error) {
 	if !strings.HasPrefix(layer.Digest, model.ImageDigestPrefix) {
 		return false, fmt.Errorf("unsupported layer digest %q", layer.Digest)
 	}
@@ -283,6 +284,11 @@ func (c *registryClient) extractDisk(ctx context.Context, layer ociDescriptor, d
 		return false, err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	defer func() {
+		if err != nil {
+			err = wastedTransfer{err}
+		}
+	}()
 	hasher := sha256.New()
 	// One byte past the cap tells "exactly at the cap" from "endless body".
 	blob := &io.LimitedReader{R: resp.Body, N: c.limit() + 1}
