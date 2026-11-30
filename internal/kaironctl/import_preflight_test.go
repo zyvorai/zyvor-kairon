@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -374,4 +375,49 @@ func makeOVA(ovf string) []byte {
 	_, _ = tw.Write([]byte(ovf))
 	_ = tw.Close()
 	return buf.Bytes()
+}
+
+// A disk URL is skipped because it is not local, not because it is an archive.
+func TestImportPreflightRemoteDiskMessage(t *testing.T) {
+	rep, err := runImportPreflight(context.Background(), importPreflightOpts{source: "https://files.example.com/web.qcow2"}, strings.NewReader(""), importPreflightEnv{
+		runDoctor: func(context.Context, string, string) ([]byte, error) {
+			t.Fatal("guestkit must not run on a URL")
+			return nil, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := rep.Checks[len(rep.Checks)-1]
+	if last.Status != pfWarn || !strings.Contains(last.Message, "local file") || strings.Contains(last.Message, "archive") {
+		t.Fatalf("check = %+v", last)
+	}
+}
+
+func TestGuestkitDoctorArgsKeepImagePositional(t *testing.T) {
+	args := guestkitDoctorArgs("--fail-below.qcow2")
+	if n := len(args); n < 2 || args[n-2] != "--" || args[n-1] != "--fail-below.qcow2" {
+		t.Fatalf("args = %q", args)
+	}
+}
+
+// guestkit's own error line reaches the report.
+func TestImportPreflightReportsGuestkitError(t *testing.T) {
+	disk := filepath.Join(t.TempDir(), "web.qcow2")
+	if err := os.WriteFile(disk, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := runImportPreflight(context.Background(), importPreflightOpts{source: disk}, strings.NewReader(""), importPreflightEnv{
+		lookPath: func(string) (string, error) { return "guestkit", nil },
+		runDoctor: func(context.Context, string, string) ([]byte, error) {
+			return exec.Command("sh", "-c", "echo starting >&2; echo 'Error: unreadable image' >&2; exit 1").Output()
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := rep.Checks[len(rep.Checks)-1]
+	if last.Status != pfFail || !strings.Contains(last.Message, "unreadable image") || strings.Contains(last.Message, "starting") {
+		t.Fatalf("check = %+v", last)
+	}
 }

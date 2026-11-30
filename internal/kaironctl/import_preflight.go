@@ -31,14 +31,19 @@ func defaultImportPreflightEnv() importPreflightEnv {
 	return importPreflightEnv{
 		lookPath: exec.LookPath,
 		// GuestKit's doctor flag is `-o json` (or `--output json`), with the
-		// image as a positional argument. `kaironctl preflight --image-doctor`
+		// image as a positional argument, after `--` so that a file name
+		// starting with "-" is not read as a flag. `kaironctl preflight --image-doctor`
 		// still invokes `guestkit doctor --json IMAGE`; that spelling is not
 		// what current GuestKit accepts.
 		runDoctor: func(ctx context.Context, bin, image string) ([]byte, error) {
-			return exec.CommandContext(ctx, bin, "doctor", image, "--target", "kvm", "-o", "json").Output()
+			return exec.CommandContext(ctx, bin, guestkitDoctorArgs(image)...).Output()
 		},
 		readFile: os.ReadFile,
 	}
+}
+
+func guestkitDoctorArgs(image string) []string {
+	return []string{"doctor", "--target", "kvm", "-o", "json", "--", image}
 }
 
 // importPreflightOpts is the parsed `import preflight` command line.
@@ -227,12 +232,15 @@ func runImportPreflight(ctx context.Context, opts importPreflightOpts, stdin io.
 	if opts.source == "" {
 		return nil, fmt.Errorf("%s", importPreflightUsage)
 	}
-	if shouldRunGuestkitDoctor(opts.source) {
+	switch {
+	case isOVAName(opts.source):
+		rep.add(pfWarn, "guestkit", "guestkit doctor was not run: an OVA/OVF is an archive. Run import preflight on a disk from the package (vmdk, qcow2, raw, vhd, vhdx) for virtio, fstab and cloud-init checks.", "format", "")
+	case isHTTPSource(opts.source):
+		rep.add(pfWarn, "guestkit", "guestkit doctor was not run: it needs a local file. Download the disk and run import preflight on it for virtio, fstab and cloud-init checks.", "format", "")
+	default:
 		if err := runGuestkitDoctor(ctx, rep, opts.source, windows, env); err != nil {
 			return nil, err
 		}
-	} else {
-		rep.add(pfWarn, "guestkit", "guestkit doctor was not run: an OVA/OVF is an archive. Run import preflight on a disk from the package (vmdk, qcow2, raw, vhd, vhdx) for virtio, fstab and cloud-init checks.", "format", "")
 	}
 	return rep, nil
 }
@@ -310,7 +318,7 @@ func readSourceOVF(source string) (*ovfInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 	ovf, _, _, err := scanOVA(rc)
 	if err != nil {
 		return nil, err
@@ -332,13 +340,6 @@ func readSourceOVF(source string) (*ovfInfo, error) {
 	return &info, nil
 }
 
-func shouldRunGuestkitDoctor(source string) bool {
-	if isOVAName(source) {
-		return false
-	}
-	return !isHTTPSource(source)
-}
-
 func runGuestkitDoctor(ctx context.Context, rep *importPreflightReport, source string, windows bool, env importPreflightEnv) error {
 	if st, err := os.Stat(source); err != nil || st.IsDir() {
 		rep.add(pfFail, "guestkit", fmt.Sprintf("%s is not a local file (guestkit doctor needs a path on this machine)", source), "guestkit", "")
@@ -353,10 +354,23 @@ func runGuestkitDoctor(ctx context.Context, rep *importPreflightReport, source s
 	defer cancel()
 	out, err := env.runDoctor(ctx, bin, source)
 	if err != nil {
-		rep.add(pfFail, "guestkit", "guestkit doctor failed: "+err.Error(), "guestkit", "")
+		msg := "guestkit doctor failed: " + err.Error()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			if line := lastLine(exit.Stderr); line != "" {
+				msg += ": " + line
+			}
+		}
+		rep.add(pfFail, "guestkit", msg, "guestkit", "")
 		return nil
 	}
 	return applyGuestkitJSON(rep, out, windows)
+}
+
+// lastLine returns the last non-blank line of b.
+func lastLine(b []byte) string {
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
 }
 
 func readImportPreflightJSON(path string, stdin io.Reader, env importPreflightEnv) ([]byte, error) {
@@ -465,18 +479,17 @@ func applyBootability(rep *importPreflightReport, top, boot map[string]any, wind
 		if hasPassed && passed && !keepPassedCheck(id) {
 			continue
 		}
-		status := pfWarn
-		if hasPassed && passed {
+		var status string
+		switch {
+		case !hasPassed || !passed:
+			status = severityStatus(sev, true)
+		case isCloudInitAbsence(id, name, msg):
 			// GuestKit marks "Cloud-init not configured" as a passed info
 			// check; call the absence out as a warning so it is visible
 			// before conversion.
-			if isCloudInitAbsence(id, name, msg) {
-				status = pfWarn
-			} else {
-				status = pfPass
-			}
-		} else {
-			status = severityStatus(sev, !hasPassed || !passed)
+			status = pfWarn
+		default:
+			status = pfPass
 		}
 		key := id + "\x00" + name + "\x00" + msg
 		if seen[key] {
@@ -501,12 +514,6 @@ func applyFindings(rep *importPreflightReport, top map[string]any, windows bool)
 		fix := strDefault(f, "fix", strDefault(f, "remediation", ""))
 		id := strDefault(f, "check_id", strDefault(f, "id", ""))
 		status := severityStatus(sev, false)
-		if status == pfPass && (sev == "low" || sev == "info" || sev == "note" || sev == "") {
-			// UI findings with low/info stay PASS; medium/high already mapped.
-			if sev == "" {
-				status = pfWarn
-			}
-		}
 		check := classifyGuestkitIssue(id, title, detail, windows)
 		msg := title
 		if detail != "" && !strings.EqualFold(detail, title) {
