@@ -26,6 +26,9 @@
 #   cleanup     deleting the Machine removes its diagnostics directory
 #
 # Usage: lab-incident-bundle.sh --node=NAME --image=PATH [--namespace=ns] [--timeout=600]
+# With KAIRON_LAB_EBPF=1 the Machine boots on a tap in its own network
+# namespace with the eBPF dataplane, which the pcap case needs.
+#
 # Needs KAIRON_KUBE_* (lib/lab.sh), KAIRON_UI_URL and KAIRON_UI_TOKEN for
 # kairon-ui with the node console relay enabled (KAIRON_UI_CA or
 # KAIRON_UI_INSECURE=true for a self-signed certificate), kaironctl on PATH
@@ -34,6 +37,9 @@
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/lab.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/lab.sh"
+# The drill reads the serial console, so a guest without an IP is healthy
+# (user-mode networking reports none).
+export KAIRON_HW_REQUIRE_GUEST_IP="${KAIRON_HW_REQUIRE_GUEST_IP:-0}"
 
 NAMESPACE="${KAIRON_HW_NAMESPACE:-default}"
 NODE=""; IMAGE=""; TIMEOUT=600
@@ -81,10 +87,13 @@ i=0
 while true; do
   i=$((i+1))
   echo "INCLAB tick=$i boot=$(cat /proc/sys/kernel/random/boot_id)" > /dev/ttyS0
+  # Traffic for the packet capture: an idle guest sends nothing in 5s.
+  gw=$(ip route 2>/dev/null | awk "/^default/{print \$3; exit}")
+  [ -n "$gw" ] && ping -c1 -W1 "$gw" >/dev/null 2>&1
   sleep 2
 done'
 body="$(python3 - "$VM" "$NODE" "$IMAGE" "$probe" "$S1" "$S2" <<'EOF'
-import json, sys
+import json, os, sys
 name, node, image, probe, s1, s2 = sys.argv[1:7]
 spec = {
     "image": {"path": image},
@@ -102,6 +111,9 @@ spec = {
         ],
     },
 }
+if os.environ.get("KAIRON_LAB_EBPF") == "1":
+    spec["network"] = {"mode": "tap", "netns": True, "staticNetwork": True,
+                       "dataplaneMode": "ebpf", "dataplaneRequired": True}
 print(json.dumps({"apiVersion": "kairon.zyvor.dev/v1", "kind": "Machine",
                   "metadata": {"name": name, "labels": {"kairon.zyvor.dev/lab": "incident-bundle"}}, "spec": spec}))
 EOF
@@ -259,7 +271,13 @@ for c in auth bundle redact memdump continuity pcap busy session cleanup; do
   [[ "$r" == fail ]] && rc=1
   n="${NOTE[$c]:-earlier step failed}"
   [[ "$c" == session && -z "${RESULT[$c]:-}" && -z "${KAIRON_UI_ADMIN_PASSWORD:-}" ]] && n="needs KAIRON_UI_ADMIN_PASSWORD"
-  echo "| Incident bundle: $c | $r | $today | Node $NODE, $n |"
+  case "$c" in # the row names in docs/COMPATIBILITY.md
+    memdump) title="memory dump" ;;
+    pcap) title="packet capture" ;;
+    session) title="admin session" ;;
+    *) title="$c" ;;
+  esac
+  echo "| Incident bundle: $title | $r | $today | Node $NODE, $n |"
 done
 echo "| Incident bundle: non-admin account refused | not run | $today | the lab has no non-admin kairon-ui account; covered by internal/uiapi tests |"
 exit "$rc"

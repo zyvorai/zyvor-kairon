@@ -28,6 +28,9 @@
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/lab.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/lab.sh"
+# The drill reads the serial console, so a guest without an IP is healthy
+# (user-mode networking reports none).
+export KAIRON_HW_REQUIRE_GUEST_IP="${KAIRON_HW_REQUIRE_GUEST_IP:-0}"
 
 NAMESPACE="${KAIRON_HW_NAMESPACE:-default}"
 NODE=""; IMAGE=""; TIMEOUT=600
@@ -79,8 +82,15 @@ spec = {
     "runtime": {"backend": "qemu"},
     "placement": {"nodeSelector": {"kubernetes.io/hostname": node}},
     "cloudInit": {
-        "writeFiles": [{"path": "/usr/local/bin/hiblab-probe", "content": probe, "permissions": "0755"}],
-        "runCmd": ["systemd-run --unit hiblab-probe /usr/local/bin/hiblab-probe"],
+        "writeFiles": [
+            {"path": "/usr/local/bin/hiblab-probe", "content": probe, "permissions": "0755"},
+            # An enabled unit: the discard case boots the same disk afresh,
+            # where cloud-init does not run its commands again.
+            {"path": "/etc/systemd/system/hiblab-probe.service", "permissions": "0644", "content":
+             "[Service]\nExecStart=/usr/local/bin/hiblab-probe\n[Install]\nWantedBy=multi-user.target\n"},
+        ],
+        # sync: discarding saved state drops whatever is still only in guest memory.
+        "runCmd": ["systemctl daemon-reload", "systemctl enable --now hiblab-probe.service", "sync"],
     },
 }
 print(json.dumps({"apiVersion": "kairon.zyvor.dev/v1", "kind": "Machine",

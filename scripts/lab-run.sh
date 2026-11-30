@@ -70,6 +70,14 @@ missing() { # names of unset inputs for a spec
   echo "${out[*]:-}"
 }
 
+# trim S -- S without leading and trailing blanks. Notes are free text, so no
+# tool that reads quotes (xargs does) can be used for this.
+trim() {
+  local s="$1"
+  s="${s#"${s%%[![:space:]]*}"}"
+  printf '%s' "${s%"${s##*[![:space:]]}"}"
+}
+
 LOGDIR="${LAB_LOG_DIR:-$ROOT/lab-logs}"; mkdir -p "$LOGDIR"
 ROWS="$LOGDIR/rows.tsv"; : > "$ROWS"
 SUMMARY="$LOGDIR/summary.md"; printf '| Drill | Outcome | Rows |\n|---|---|---|\n' > "$SUMMARY"
@@ -101,7 +109,7 @@ for f in "${WANT[@]}"; do
   while IFS= read -r line; do
     [[ "$line" == "|"* ]] || continue
     IFS='|' read -r _ c r _d notes _ <<< "$line"
-    c="$(echo "$c" | xargs)"; r="$(echo "$r" | xargs)"; notes="$(echo "$notes" | xargs)"
+    c="$(trim "$c")"; r="$(trim "$r")"; notes="$(trim "$notes")"
     [[ -n "$c" && "$c" != "Case" && "$c" != --* ]] || continue
     printf '%s\t%s\t%s\n' "$c" "$r" "$notes" >> "$ROWS"
     n=$((n + 1)); [[ "$r" == fail* ]] && fails=$((fails + 1))
