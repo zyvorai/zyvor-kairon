@@ -27,6 +27,8 @@ type mdbScaleDownServer struct {
 	deleted []string
 	events  []model.Event
 	patched model.MachineSetStatus
+	// failDeletes makes every Machine delete fail.
+	failDeletes bool
 }
 
 func newMDBScaleDownController(t *testing.T, budgets ...model.MachineDisruptionBudget) (*Controller, *mdbScaleDownServer) {
@@ -40,6 +42,8 @@ func newMDBScaleDownController(t *testing.T, budgets ...model.MachineDisruptionB
 			_ = json.NewEncoder(w).Encode(model.MachineDisruptionBudgetList{Items: fake.budgets})
 		case r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/machinemigrations":
 			_ = json.NewEncoder(w).Encode(model.MachineMigrationList{})
+		case r.Method == http.MethodDelete && fake.failDeletes:
+			http.Error(w, "delete refused", http.StatusInternalServerError)
 		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/apis/kairon.zyvor.dev/v1/namespaces/prod/machines/"):
 			fake.deleted = append(fake.deleted, strings.TrimPrefix(r.URL.Path, "/apis/kairon.zyvor.dev/v1/namespaces/prod/machines/"))
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/namespaces/prod/events":

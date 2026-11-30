@@ -47,6 +47,7 @@ func (c *Controller) reconcileMachineSets(ctx context.Context, machineSets []mod
 			c.reconcileMachineSetDeletion(ctx, ms, machines)
 			continue
 		}
+		wasPaused := ms.Status.Paused
 		status, err := c.reconcileMachineSet(ctx, ms, machines)
 		ms.Status = status
 		observed = append(observed, ms)
@@ -55,6 +56,9 @@ func (c *Controller) reconcileMachineSets(ctx context.Context, machineSets []mod
 			status.Message = err.Error()
 			if statusErr := c.Kube.PatchMachineSetStatus(ctx, ms.Namespace(), ms.Metadata.Name, status); statusErr != nil {
 				c.Log.Error("machineset status patch failed", "namespace", ms.Namespace(), "machineset", ms.Metadata.Name, "error", statusErr)
+			} else {
+				// A resumed MachineSet whose first step fails has still resumed.
+				c.recordMachineSetPauseEvent(ctx, ms, wasPaused, status.Paused)
 			}
 		}
 	}
@@ -358,8 +362,24 @@ func (c *Controller) reconcileMachineSet(ctx context.Context, ms model.MachineSe
 	}
 	// After the patch, so a change that could not be recorded is not
 	// announced again on every retry.
+	c.recordMachineSetPauseEvent(ctx, ms, ms.Status.Paused, status.Paused)
 	c.recordMachineSetScaleEvent(ctx, ms, desired)
 	return status, nil
+}
+
+// recordMachineSetPauseEvent announces that status.paused flipped. Call it
+// only after the new value was written, which is what stops a repeat.
+func (c *Controller) recordMachineSetPauseEvent(ctx context.Context, ms model.MachineSet, was, now bool) {
+	if was == now {
+		return
+	}
+	reason, message := "Paused", "spec.paused is true; no replicas are created or deleted"
+	if !now {
+		reason, message = "Resumed", "spec.paused is false; reconciliation resumed"
+	}
+	if err := c.Kube.RecordEvent(ctx, ms.Namespace(), "MachineSet", ms.Metadata.Name, ms.Metadata.UID, reason, message, "Normal"); err != nil {
+		c.Log.Debug("record machineset pause event failed", "namespace", ms.Namespace(), "machineset", ms.Metadata.Name, "error", err)
+	}
 }
 
 // recordMachineSetScaleEvent announces a change of spec.replicas since the
