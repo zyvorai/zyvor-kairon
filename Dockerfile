@@ -14,6 +14,8 @@ FROM node:22-bookworm-slim@sha256:83f487e0a63425e5b4d146fb5e5be574bcbe1b7b843d3e
 WORKDIR /src
 COPY web/package.json web/package-lock.json web/tsconfig.json web/vite.config.ts web/index.html ./web/
 COPY web/src ./web/src
+# Static files Vite copies to the root of the build: logo and favicon.
+COPY web/public ./web/public
 RUN cd web && npm ci && npm run build
 
 FROM golang:1.27-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea AS build
