@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -115,8 +117,12 @@ type DataplaneStats struct {
 	TxBytes   uint64 `json:"txBytes,omitempty"`
 	Dropped   uint64 `json:"dropped,omitempty"`
 	Flows     uint64 `json:"flows,omitempty"`
-	Latency   LatencyAttr
-	Extra     map[string]any
+	// FluxVM counts by verdict rather than direction.
+	AllowedPackets uint64 `json:"allowedPackets,omitempty"`
+	AllowedBytes   uint64 `json:"allowedBytes,omitempty"`
+	DroppedBytes   uint64 `json:"droppedBytes,omitempty"`
+	Latency        LatencyAttr
+	Extra          map[string]any
 }
 
 // DecodeDataplaneStats reads a stats object and lifts well-known
@@ -135,7 +141,10 @@ func DecodeDataplaneStats(raw []byte) (DataplaneStats, error) {
 	s.TxPackets = uintFrom(obj, "txPackets", "tx_packets", "txPkts")
 	s.RxBytes = uintFrom(obj, "rxBytes", "rx_bytes")
 	s.TxBytes = uintFrom(obj, "txBytes", "tx_bytes")
-	s.Dropped = uintFrom(obj, "dropped", "drops", "dropPackets", "drop_packets")
+	s.Dropped = uintFrom(obj, "dropped", "drops", "dropPackets", "drop_packets", "dropped_packets", "droppedPackets")
+	s.AllowedPackets = uintFrom(obj, "allowed_packets", "allowedPackets")
+	s.AllowedBytes = uintFrom(obj, "allowed_bytes", "allowedBytes")
+	s.DroppedBytes = uintFrom(obj, "dropped_bytes", "droppedBytes")
 	s.Flows = uintFrom(obj, "flows", "flowCount", "flow_count")
 	s.Latency = latencyFromMap(obj)
 	if nested, ok := obj["latency"].(map[string]any); ok {
@@ -159,17 +168,29 @@ func decodeOneFlow(raw json.RawMessage) (FlowRecord, error) {
 	if fr.Proto == "" {
 		fr.Proto = strFrom(obj, "proto", "protocol")
 	}
+	if fr.Proto == "" {
+		fr.Proto = protoName(uintFrom(obj, "protocol", "proto"))
+	}
 	if fr.SrcIP == "" {
 		fr.SrcIP = strFrom(obj, "srcIP", "src_ip", "src")
+	}
+	if fr.SrcIP == "" {
+		fr.SrcIP = addrFrom(obj, "source")
 	}
 	if fr.DstIP == "" {
 		fr.DstIP = strFrom(obj, "dstIP", "dst_ip", "dst")
 	}
+	if fr.DstIP == "" {
+		fr.DstIP = addrFrom(obj, "destination")
+	}
 	if fr.SrcPort == 0 {
-		fr.SrcPort = uint16(uintFrom(obj, "srcPort", "src_port"))
+		fr.SrcPort = uint16(uintFrom(obj, "srcPort", "src_port", "source_port"))
 	}
 	if fr.DstPort == 0 {
-		fr.DstPort = uint16(uintFrom(obj, "dstPort", "dst_port"))
+		fr.DstPort = uint16(uintFrom(obj, "dstPort", "dst_port", "destination_port"))
+	}
+	if strFrom(obj, "verdict") == "drop" {
+		fr.Denied = true
 	}
 	if fr.Identity == 0 {
 		fr.Identity = uint32(uintFrom(obj, "identity", "id"))
@@ -197,6 +218,35 @@ func decodeOneFlow(raw json.RawMessage) (FlowRecord, error) {
 	attr := attributionFromMap(obj)
 	attr.ApplyToFlow(&fr)
 	return fr, nil
+}
+
+// addrFrom is strFrom for keys, like FluxVM's "source", that other dumps use
+// for something else: only an IP address counts.
+func addrFrom(obj map[string]any, key string) string {
+	s := strFrom(obj, key)
+	if _, err := netip.ParseAddr(s); err != nil {
+		return ""
+	}
+	return s
+}
+
+// protoName names an IP protocol number; "" for 0 (absent).
+func protoName(n uint64) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "icmp"
+	case 6:
+		return "tcp"
+	case 17:
+		return "udp"
+	case 58:
+		return "icmp6"
+	case 132:
+		return "sctp"
+	}
+	return strconv.FormatUint(n, 10)
 }
 
 func decodeOneDrop(raw json.RawMessage) (DropEvent, error) {
@@ -417,8 +467,7 @@ func hasAnyKey(obj map[string]any, keys ...string) bool {
 func strFrom(obj map[string]any, keys ...string) string {
 	for _, k := range keys {
 		if v, ok := obj[k]; ok {
-			switch t := v.(type) {
-			case string:
+			if t, ok := v.(string); ok {
 				if s := strings.TrimSpace(t); s != "" && s != "-" {
 					return s
 				}
@@ -487,8 +536,7 @@ func timeFrom(obj map[string]any, keys ...string) time.Time {
 		if !ok {
 			continue
 		}
-		switch t := v.(type) {
-		case string:
+		if t, ok := v.(string); ok {
 			for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
 				if ts, err := time.Parse(layout, t); err == nil {
 					return ts

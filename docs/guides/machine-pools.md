@@ -97,7 +97,7 @@ or handed back.
 | `allowFqdns` | Hostnames the guest may resolve and reach. |
 | `allowSNI` | TLS server names allowed, exact or `*.suffix`. |
 | `allowCidrs` | Destination CIDRs allowed. |
-| `allowPorts` | Destination ports or ranges (`443`, `8000-8100`). |
+| `allowPorts` | Destination ports as `proto/port` (`tcp/443`, `udp/53`); a bare port (`443`) means TCP. Ranges are not supported. |
 | `allowDNS` | DNS query names allowed; empty falls back to `allowFqdns`. |
 | `allowIcmp` | Allow ICMP. |
 

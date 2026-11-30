@@ -411,7 +411,7 @@ jobs:
           assert any(str(a).startswith('--webhook-addr=') for a in ctrl_args), ctrl_args
           node_args = node_ds['spec']['template']['spec']['containers'][0]['args']
           assert '--network-default-deny=true' in node_args, node_args
-          assert any(str(a).startswith('--interval=5m') for a in node_args), node_args
+          assert '--interval=30s' in node_args, node_args
           vwh = [d for d in docs if d.get('kind') == 'ValidatingWebhookConfiguration']
           assert vwh, 'expected ValidatingWebhookConfiguration with production webhook certs'
           # dataplaneTlsSecretName set: migration secret volume present

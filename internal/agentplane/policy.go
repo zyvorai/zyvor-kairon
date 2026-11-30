@@ -122,6 +122,8 @@ func cleanNames(field string, in []string, allowWildcard bool) ([]string, error)
 	return out, nil
 }
 
+// cleanPorts accepts proto/PORT, or a bare port meaning TCP. Ranges are not
+// something FluxVM's VM network policy can express.
 func cleanPorts(in []string) ([]string, error) {
 	out := make([]string, 0, len(in))
 	seen := map[string]struct{}{}
@@ -130,8 +132,9 @@ func cleanPorts(in []string) ([]string, error) {
 		if p == "" {
 			continue
 		}
-		if p == "*" || strings.ContainsAny(p, " /") {
-			return nil, fmt.Errorf("allowPorts entry %q is not a port or port range", raw)
+		p = model.NormalizePortRule(p)
+		if err := model.ValidatePortRule(p); err != nil {
+			return nil, fmt.Errorf("allowPorts entry %q is not a port or proto/port rule: %w", raw, err)
 		}
 		if _, ok := seen[p]; ok {
 			continue

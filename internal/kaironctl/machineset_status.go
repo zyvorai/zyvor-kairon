@@ -45,18 +45,18 @@ func machineSetStatus(ctx context.Context, kc *kube.Client, ns, name string, w i
 }
 
 func writeMachineSetStatus(w io.Writer, ms model.MachineSet, now time.Time) {
-	fmt.Fprintf(w, "NAME\tNAMESPACE\tDESIRED\tREADY\tUPDATED\tGENERATION\tOBSERVED\tPAUSED\n")
-	fmt.Fprintf(w, "%s\t%s\t%d\t%d\t%d\t%d\t%d\t%t\n",
+	_, _ = fmt.Fprintf(w, "NAME\tNAMESPACE\tDESIRED\tREADY\tUPDATED\tGENERATION\tOBSERVED\tPAUSED\n")
+	_, _ = fmt.Fprintf(w, "%s\t%s\t%d\t%d\t%d\t%d\t%d\t%t\n",
 		ms.Metadata.Name, ms.Namespace(),
 		ms.Spec.Replicas, ms.Status.ReadyReplicas, ms.Status.UpdatedReplicas,
 		ms.Metadata.Generation, ms.Status.ObservedGeneration, ms.Status.Paused)
 	if ms.Status.Message != "" {
-		fmt.Fprintf(w, "MESSAGE\t%s\n", ms.Status.Message)
+		_, _ = fmt.Fprintf(w, "MESSAGE\t%s\n", ms.Status.Message)
 	}
-	fmt.Fprintln(w)
+	_, _ = fmt.Fprintln(w)
 
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "TYPE\tSTATUS\tREASON\tMESSAGE\tAGE")
+	_, _ = fmt.Fprintln(tw, "TYPE\tSTATUS\tREASON\tMESSAGE\tAGE")
 	seen := map[string]bool{}
 	for _, typ := range machineSetStatusKnownConditions {
 		writeMachineSetConditionRow(tw, typ, ms.Status.Conditions, now)
@@ -75,8 +75,8 @@ func writeMachineSetStatus(w io.Writer, ms model.MachineSet, now time.Time) {
 func writeMachineSetConditionRow(w io.Writer, typ string, conds []model.Condition, now time.Time) {
 	c, ok := model.FindCondition(conds, typ)
 	if !ok {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", typ, "Unknown", "-", "-", "-")
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", typ, "Unknown", "-", "-", "-")
 		return
 	}
-	fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", typ, dash(c.Status), dash(c.Reason), dash(c.Message), auditAge(now, c.LastTransitionTime))
+	_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", typ, dash(c.Status), dash(c.Reason), dash(c.Message), auditAge(now, c.LastTransitionTime))
 }

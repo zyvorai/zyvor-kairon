@@ -123,6 +123,11 @@ helm-check:
 		echo "helm-check: --image-max-download-bytes rendered with default values" >&2; exit 1; fi
 	@helm template kairon charts/kairon --namespace kairon-system --set node.imageMaxDownloadBytes=107374182400 \
 		| grep -q -- '"--image-max-download-bytes=107374182400"'
+	@# The console and dashboard TLS Secrets are mode 0440: both pods need fsGroup.
+	@test "$$(helm template kairon charts/kairon --namespace kairon-system --set ui.enabled=true --set ui.token=ci \
+		--set console.enabled=true | grep -c 'fsGroup: 65532')" = 2
+	@helm template kairon charts/kairon --namespace kairon-system --set ui.enabled=true --set ui.token=ci \
+		--set ui.tls.secretName=ci-ui-tls | grep -q 'fsGroup: 65532'
 	@# migration-adapter-tls (busybox, image user root) must set runAsUser or runAsNonRoot refuses it.
 	@helm template kairon charts/kairon --namespace kairon-system --set migration.enabled=true \
 		--set migration.adapterHostPath=/var/lib/kairon/migration-adapter --set migration.dataplaneTls=true \

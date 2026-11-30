@@ -11,7 +11,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -167,8 +169,17 @@ func TestWithDefaultNamespace(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 	got = withDefaultNamespace("staging", []string{"-n", "other", "machines"})
-	if got[0] != "-n" || got[1] != "other" {
-		t.Fatalf("should keep existing -n: %v", got)
+	if want := []string{"--namespace", "other", "machines"}; !slices.Equal(got, want) {
+		t.Fatalf("-n must win over the root flag, in its long form: %v", got)
+	}
+	for _, in := range [][]string{{"web", "-n=other"}, {"web", "--namespace=other"}, {"web", "-namespace", "other"}} {
+		if got = withDefaultNamespace("staging", in); !slices.Equal(got, []string{"web", "--namespace", "other"}) {
+			t.Fatalf("%v -> %v", in, got)
+		}
+	}
+	got = withDefaultNamespace("staging", []string{"web", "--", "ls", "-n"})
+	if want := []string{"web", "--namespace", "staging", "--", "ls", "-n"}; !slices.Equal(got, want) {
+		t.Fatalf("passthrough after -- must be untouched: %v", got)
 	}
 	got = withDefaultNamespace("default", []string{"lab-demo", "--image", "/x"})
 	if len(got) != 3 || got[0] != "lab-demo" {
@@ -231,5 +242,26 @@ func TestRemoveCloneHelper(t *testing.T) {
 	cp.Chart = "other"
 	if h.Chart != "embedded" {
 		t.Fatal("clone must not mutate original")
+	}
+}
+
+// -n after the verb reaches flag.FlagSet handlers, which only define
+// -namespace.
+func TestShortNamespaceFlagAfterVerb(t *testing.T) {
+	var path atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path.Store(r.URL.Path)
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("KAIRON_KUBE_URL", srv.URL)
+	t.Setenv("KUBECONFIG", "/nonexistent")
+	root := NewRootCmd(nil)
+	root.SetArgs([]string{"scale", "machineset", "web", "-n", "team", "--replicas", "2"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := path.Load().(string); got != "/apis/kairon.zyvor.dev/v1/namespaces/team/machinesets/web" {
+		t.Fatalf("patched %q", got)
 	}
 }

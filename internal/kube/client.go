@@ -69,6 +69,12 @@ func IsConflict(err error) bool {
 	return false
 }
 
+// IsInvalid reports a 422: the apiserver refused the object as written.
+func IsInvalid(err error) bool {
+	e, ok := err.(*APIError)
+	return ok && e.StatusCode == http.StatusUnprocessableEntity
+}
+
 // IsTransient reports whether err is worth retrying unchanged on a later
 // tick: API throttling or a server-side failure, or a transport timeout
 // (an apiserver whose datastore stalls longer than the client timeout).

@@ -28,7 +28,10 @@ node:
   image:
     tag: ""
   networkDefaultDeny: true
-  interval: 5m
+  # Longer than the 10s default to limit apiserver load: every pass lists
+  # Machines and network objects. Guest power-off, guest IP and network
+  # policy edits are noticed within this time.
+  interval: 30s
 
 ui:
   image:

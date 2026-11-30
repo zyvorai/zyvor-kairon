@@ -56,6 +56,12 @@ describe('flow and drop parsers', () => {
     const s = parseStats({ rx_packets: 10, txPackets: 12, dropped: 3, rttMs: 2.5, min_rtt_us: 800 });
     expect(s).toMatchObject({ rxPackets: 10, txPackets: 12, dropped: 3, rtt: '2.5ms', minRtt: '800µs' });
   });
+  it('parses the flow and stats shapes FluxVM returns', () => {
+    const rows = parseFlows({ items: [{ source: '10.0.0.2', destination: '1.1.1.1', source_port: 40000, destination_port: 443, protocol: 6, verdict: 'drop', packets: 3, bytes: 180 }] });
+    expect(rows![0]).toMatchObject({ proto: 'tcp', src: '10.0.0.2:40000', dst: '1.1.1.1:443', reason: 'drop' });
+    const s = parseStats({ allowed_packets: 10, allowed_bytes: 900, dropped_packets: 2, dropped_bytes: 120 });
+    expect(s).toMatchObject({ dropped: 2, verdicts: { allowedPackets: 10, allowedBytes: 900, droppedBytes: 120 } });
+  });
   it('builds a process badge only when attribution is present', () => {
     expect(processBadge([])).toBeUndefined();
     expect(processBadge([{ process: '-', hostProcess: '-' }])).toBeUndefined();

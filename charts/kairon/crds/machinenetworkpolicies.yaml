@@ -137,6 +137,17 @@ spec:
                 type: array
                 items:
                   type: string
+              machineIssues:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    machine:
+                      type: string
+                    reason:
+                      type: string
+                    message:
+                      type: string
               ciliumNetworkPolicyRef:
                 type: string
               ciliumSyncMessage:

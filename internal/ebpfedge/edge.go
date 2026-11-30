@@ -19,9 +19,10 @@ import (
 	"fmt"
 	"hash/fnv"
 	"net/netip"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/zyvorai/kairon/internal/model"
 )
 
 const (
@@ -220,18 +221,12 @@ func ValidateQoS(q QoS) error {
 	return nil
 }
 
-// ValidatePorts checks AllowPorts entries: a port ("443") or an inclusive
-// range ("8000-8100"), each within 1-65535.
+// ValidatePorts checks AllowPorts entries: proto/PORT, the same rule the
+// admission webhook and FluxVM's VM network policy apply.
 func ValidatePorts(ports []string) error {
 	for _, raw := range ports {
-		lo, hi, isRange := strings.Cut(strings.TrimSpace(raw), "-")
-		if !isRange {
-			hi = lo
-		}
-		l, errL := strconv.ParseUint(lo, 10, 16)
-		h, errH := strconv.ParseUint(hi, 10, 16)
-		if errL != nil || errH != nil || l == 0 || h == 0 || l > h {
-			return fmt.Errorf("allowPorts: invalid port or range %q", raw)
+		if err := model.ValidatePortRule(raw); err != nil {
+			return fmt.Errorf("allowPorts: %w", err)
 		}
 	}
 	return nil

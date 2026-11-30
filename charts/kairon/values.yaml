@@ -147,10 +147,11 @@ node:
     repository: ghcr.io/zyvorai/kairon-node
     tag: ""  # defaults to .Chart.AppVersion in templates
     pullPolicy: IfNotPresent
-  # Safety resync interval. Hot-path reconcile is watch-driven (label-
-  # scoped Machines / migrations for this node); this ticker is only the
-  # periodic full resync. Was 3s when every tick listed the whole cluster.
-  interval: 5m
+  # Resync interval. Watches wake reconcile as soon as one of this node's
+  # Machines or migrations changes; everything with no such event -- a guest
+  # powering itself off, a graceful stop finishing, the guest IP, health
+  # probes, network policy edits -- is picked up on this tick.
+  interval: 10s
   # /healthz /readyz port -- runs with hostNetwork: true (see below), so
   # this shares the node's real port space, not just this container's.
   # Confirmed against a real host: the default console.port (8090)
@@ -552,7 +553,7 @@ migration:
   # heartbeat from its source before kairon-node self-aborts it
   # (--migration-heartbeat-ttl, a Go duration such as 15m). Empty (the default)
   # is off. Keep it well above several multiples of node.interval, which is
-  # also the source's heartbeat period (default 5m). See
+  # also the source's heartbeat period (default 10s). See
   # docs/runbook-migration-failures.md#abandoned-pre-commit-sessions-destination-side-opt-in.
   heartbeatTTL: ""
   adapterHostPath: ""

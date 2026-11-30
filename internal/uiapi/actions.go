@@ -52,6 +52,10 @@ func (s *Server) handleForkMachine(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, fmt.Sprintf("machine %s/%s is %q; only a Running Machine can be forked", ns, parent, src.Status.Phase))
 		return
 	}
+	if b := src.UnforkableBackend(); b != "" {
+		writeError(w, http.StatusConflict, fmt.Sprintf("machine %s/%s runs on the %s backend; only flux-vm can fork a running Machine", ns, parent, b))
+		return
+	}
 	if len(src.Spec.Volumes) > 0 || len(src.Spec.Disks) > 0 || len(src.Spec.DeviceClaims) > 0 {
 		writeError(w, http.StatusConflict, "machine has volumes, disks or device claims; fork copies only the boot disk")
 		return

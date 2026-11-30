@@ -46,14 +46,15 @@ func DecodeMeasuredFlows(raw json.RawMessage) ([]ebpfedge.FlowRecord, error) {
 		if err := json.Unmarshal(row, &required); err != nil {
 			return nil, err
 		}
-		if required["bytes"] == nil || required["srcIP"] == nil || required["dstIP"] == nil {
-			return nil, fmt.Errorf("flow schema needs bytes, srcIP and dstIP")
+		has := func(a, b string) bool { return required[a] != nil || required[b] != nil }
+		if required["bytes"] == nil || !has("srcIP", "source") || !has("dstIP", "destination") {
+			return nil, fmt.Errorf("flow schema needs bytes, a source address and a destination address")
 		}
-		var flow ebpfedge.FlowRecord
-		if err := json.Unmarshal(row, &flow); err != nil {
+		flows, err := ebpfedge.DecodeFlowRecords(row)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, flow)
+		out = append(out, flows...)
 	}
 	return out, nil
 }

@@ -334,3 +334,8 @@ func UnknownIDs(ids []string) []string {
 // that serial logs are not enabled on this deployment (the node console relay is
 // off), so no amount of waiting will produce a login prompt to look for.
 var ErrSerialUnavailable = errors.New("serial console logs are not enabled on the dashboard")
+
+// ErrSerialDenied is returned by Env.SerialLog when the dashboard cannot be
+// read with these settings (untrusted certificate, rejected token), so
+// waiting longer will not help and says nothing about the guest.
+var ErrSerialDenied = errors.New("the dashboard refused the serial log request")

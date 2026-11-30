@@ -192,9 +192,6 @@ func (a Attribution) Normalize() Attribution {
 		a.HostProcess = a.Process
 		a.Process = ProcessAttr{}
 	}
-	if a.Process.Scope == "" && !a.Process.IsZero() && a.Process.Scope != AttrScopeHost {
-		// leave scope unset when the supplier did not say
-	}
 	return a
 }
 
@@ -206,9 +203,6 @@ func (a Attribution) Merge(b Attribution) Attribution {
 	b = b.Normalize()
 	a.Process = mergeProcess(a.Process, b.Process)
 	a.HostProcess = mergeProcess(a.HostProcess, b.HostProcess)
-	if !a.HostProcess.IsZero() && a.Process.Scope == AttrScopeHost && a.HostProcess.Scope == AttrScopeHost {
-		// already split
-	}
 	// If b brought a guest process and a only has a host one sitting in Process.
 	if a.Process.IsZero() && !b.Process.IsZero() {
 		a.Process = b.Process

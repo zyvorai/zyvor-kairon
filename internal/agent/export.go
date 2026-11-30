@@ -24,6 +24,8 @@ type exportJob struct {
 	done chan struct{}
 	dst  string
 	err  error
+	// failedAt is when reconcile first saw err (clone jobs only).
+	failedAt time.Time
 }
 
 // reconcileExports prepares MachineExports whose Machine lives on this node

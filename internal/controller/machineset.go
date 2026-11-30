@@ -352,17 +352,32 @@ func (c *Controller) reconcileMachineSet(ctx context.Context, ms model.MachineSe
 		Message: fmt.Sprintf("%d failed", failed),
 	})
 	status.Conditions = c.machineSetScaleDownCondition(ctx, ms, status.Conditions, blocked)
-	// Emit scale events when the replica count changes.
-	prev := ms.Status.Replicas
-	if prev != desired && desired > 0 {
-		reason := "ScaledUp"
-		if desired < prev {
-			reason = "ScaledDown"
-		}
-		_ = c.Kube.RecordEvent(ctx, ms.Namespace(), "MachineSet", ms.Metadata.Name, ms.Metadata.UID, reason,
-			fmt.Sprintf("replicas %d -> %d", prev, desired), "Normal")
+	status.DesiredReplicas = &desired
+	if err := c.Kube.PatchMachineSetStatus(ctx, ms.Namespace(), ms.Metadata.Name, status); err != nil {
+		return status, err
 	}
-	return status, c.Kube.PatchMachineSetStatus(ctx, ms.Namespace(), ms.Metadata.Name, status)
+	// After the patch, so a change that could not be recorded is not
+	// announced again on every retry.
+	c.recordMachineSetScaleEvent(ctx, ms, desired)
+	return status, nil
+}
+
+// recordMachineSetScaleEvent announces a change of spec.replicas since the
+// last reconcile. The observed replica count is not the trigger: it lags the
+// spec while a rollout or a disruption budget holds it back.
+func (c *Controller) recordMachineSetScaleEvent(ctx context.Context, ms model.MachineSet, desired int) {
+	if ms.Status.DesiredReplicas == nil || *ms.Status.DesiredReplicas == desired {
+		return
+	}
+	prev := *ms.Status.DesiredReplicas
+	reason := "ScaledUp"
+	if desired < prev {
+		reason = "ScaledDown"
+	}
+	if err := c.Kube.RecordEvent(ctx, ms.Namespace(), "MachineSet", ms.Metadata.Name, ms.Metadata.UID, reason,
+		fmt.Sprintf("replicas %d -> %d", prev, desired), "Normal"); err != nil {
+		c.Log.Debug("record machineset scale event failed", "namespace", ms.Namespace(), "machineset", ms.Metadata.Name, "error", err)
+	}
 }
 
 // stepMachineSetToward performs at most one create-or-delete batch per

@@ -1117,6 +1117,9 @@ type MachineStatus struct {
 	Phase     string `json:"phase,omitempty"`
 	NodeName  string `json:"nodeName,omitempty"`
 	RuntimeID string `json:"runtimeID,omitempty"`
+	// Backend is the FluxVM backend the runtime was created with, which
+	// spec.runtime.backend does not say when it is empty or "auto".
+	Backend string `json:"backend,omitempty"`
 	// GuestIP is the single "primary" address (fluxvm.BestGuestIP's pick,
 	// or the DHCP-lease address when one exists) -- kept for backward
 	// compatibility with existing consumers of this field (e.g. the
@@ -1761,6 +1764,20 @@ func (m Machine) Namespace() string {
 
 func (m Machine) RuntimeName() string {
 	return "kairon-" + m.Namespace() + "-" + m.Metadata.Name
+}
+
+// UnforkableBackend returns m's backend when it cannot fork a running VM, ""
+// when it can or is not known yet.
+func (m Machine) UnforkableBackend() string {
+	b := m.Status.Backend
+	if b == "" {
+		b = m.Spec.Runtime.Backend
+	}
+	switch strings.ToLower(b) {
+	case "", "auto", "flux-vm", "fluxvm", "flux_vm":
+		return ""
+	}
+	return b
 }
 
 func (m Machine) DesiredPowerState() string {

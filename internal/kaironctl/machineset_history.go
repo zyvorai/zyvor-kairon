@@ -35,10 +35,10 @@ func machineSetHistory(ctx context.Context, kc *kube.Client, ns, name string, w 
 	}
 	prev := annotation(ann, model.AnnotationMachineSetPreviousTemplateHash)
 	stored := previousTemplateState(prev, annotation(ann, model.AnnotationMachineSetPreviousTemplate))
-	fmt.Fprintf(w, "NAME\tNAMESPACE\tCURRENT\tPREVIOUS\tSTORED\n")
-	fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", ms.Metadata.Name, ms.Namespace(), current, shortHash(prev), stored)
+	_, _ = fmt.Fprintf(w, "NAME\tNAMESPACE\tCURRENT\tPREVIOUS\tSTORED\n")
+	_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", ms.Metadata.Name, ms.Namespace(), current, shortHash(prev), stored)
 	if prev == "" {
-		fmt.Fprintln(w, "\nno previous template hash recorded yet")
+		_, _ = fmt.Fprintln(w, "\nno previous template hash recorded yet")
 	}
 	return nil
 }

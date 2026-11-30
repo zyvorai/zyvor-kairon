@@ -603,7 +603,8 @@ spec:
     metadata:{{ include "kairon.podMeta" (dict "name" "kairon-node" "v" .Values.node) }}
     spec:
       serviceAccountName: kairon-node{{ with include "kairon.podSpecExtras" (dict "name" "kairon-node" "v" .Values.node) }}{{ . | nindent 6 }}{{ end }}
-{{ if .Values.migration.enabled }}
+{{- /* The TLS Secrets are mounted 0440, readable by UID 65532 only through fsGroup. */}}
+{{ if or .Values.migration.enabled (and .Values.console.enabled .Values.console.tls.enabled) }}
       securityContext:
         fsGroup: 65532
         fsGroupChangePolicy: OnRootMismatch
@@ -1643,6 +1644,8 @@ spec:
       serviceAccountName: kairon-ui{{ with include "kairon.podSpecExtras" (dict "name" "kairon-ui" "v" .Values.ui) }}{{ . | nindent 6 }}{{ end }}
 {{ if .Values.ui.imageStore.enabled }}
       securityContext: {fsGroup: {{ .Values.ui.imageStore.fsGroup }}}
+{{ else if or (and .Values.console.enabled .Values.console.tls.enabled) (and (not .Values.ui.insecureHttp) .Values.ui.tls.secretName) }}
+      securityContext: {fsGroup: 65532}
 {{ end }}
       containers:
         - name: ui

@@ -179,3 +179,15 @@ func TestAuditRepairMatrixAdmit(t *testing.T) {
 		t.Fatal("opted-in pool without tenant should fail")
 	}
 }
+
+func TestDiagnoseIgnoresNormalFalseConditions(t *testing.T) {
+	d := Diagnose(DiagnoseFacts{Kind: "Machine", Name: "web", Phase: "Running", Conditions: []FactCondition{
+		{Type: "Ready", Status: "True"},
+		{Type: "Hibernated", Status: "False", Reason: "Resumed"},
+		{Type: "ScaleDownBlocked", Status: "False"},
+		{Type: "Progressing", Status: "False", Reason: "Complete"},
+	}})
+	if len(d.Causes) != 0 {
+		t.Fatalf("causes = %+v", d.Causes)
+	}
+}

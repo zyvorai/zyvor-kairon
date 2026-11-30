@@ -64,6 +64,9 @@ func forkMachine(ctx context.Context, kc *kube.Client, ns, parent string, count 
 	if len(src.Spec.Volumes) > 0 || len(src.Spec.Disks) > 0 || len(src.Spec.DeviceClaims) > 0 {
 		return nil, fmt.Errorf("machine %s/%s has volumes, disks or device claims; fork copies only the boot disk", ns, parent)
 	}
+	if b := src.UnforkableBackend(); b != "" {
+		return nil, fmt.Errorf("machine %s/%s runs on the %s backend; FluxVM forks only flux-vm Machines", ns, parent, b)
+	}
 	if prefix == "" {
 		buf := make([]byte, 3)
 		_, _ = rand.Read(buf)

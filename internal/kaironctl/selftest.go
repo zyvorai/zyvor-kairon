@@ -7,8 +7,10 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -334,8 +336,14 @@ func uiGet(ctx context.Context, path string) ([]byte, error) {
 func uiSerialLog(ctx context.Context, ns, name string) (string, error) {
 	p := fmt.Sprintf("/api/v1/machines/%s/%s/logs?lines=400&follow=false", url.PathEscape(ns), url.PathEscape(name))
 	b, err := uiGet(ctx, p)
-	if err != nil && strings.HasPrefix(err.Error(), "HTTP 501") {
-		return "", fmt.Errorf("%w: %v", selftest.ErrSerialUnavailable, err)
+	if err != nil {
+		var cert *tls.CertificateVerificationError
+		switch msg := err.Error(); {
+		case strings.HasPrefix(msg, "HTTP 501"):
+			return "", fmt.Errorf("%w: %v", selftest.ErrSerialUnavailable, err)
+		case strings.HasPrefix(msg, "HTTP 401"), strings.HasPrefix(msg, "HTTP 403"), errors.As(err, &cert):
+			return "", fmt.Errorf("%w: %v", selftest.ErrSerialDenied, err)
+		}
 	}
 	return string(b), err
 }

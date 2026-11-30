@@ -1294,6 +1294,8 @@ spec:
                 type: string
               runtimeID:
                 type: string
+              backend:
+                type: string
               guestIP:
                 type: string
               guestIPs:

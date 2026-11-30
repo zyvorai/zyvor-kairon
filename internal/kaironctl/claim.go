@@ -39,13 +39,18 @@ func cmdClaim(ctx context.Context, kc *kube.Client, args []string) {
 	fs.Var(&fqdns, "allow-fqdn", "confine the Machine's egress; allow this hostname (repeatable)")
 	fs.Var(&sni, "allow-sni", "allow TLS to this SNI name, exact or *.suffix (repeatable)")
 	fs.Var(&cidrs, "allow-cidr", "allow this destination CIDR (repeatable)")
-	fs.Var(&ports, "allow-port", "allow this destination port or range, e.g. 443 (repeatable)")
+	fs.Var(&ports, "allow-port", "allow this destination, proto/port such as udp/53; a bare port means TCP (repeatable)")
 	fs.Var(&dns, "allow-dns", "allow DNS queries for this name (repeatable)")
 	icmp := fs.Bool("allow-icmp", false, "allow ICMP when egress is confined")
 	_ = fs.Parse(args)
 	labelMap, err := parseKeyValues(labels)
 	if err != nil {
 		fatal(err)
+	}
+	for _, rule := range ports {
+		if err := model.ValidatePortRule(model.NormalizePortRule(rule)); err != nil {
+			fatal(fmt.Errorf("--allow-port: %w", err))
+		}
 	}
 	if name == "" {
 		buf := make([]byte, 3)
