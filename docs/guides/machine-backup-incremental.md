@@ -87,8 +87,10 @@ spec:
 | `retentionUntil` | Object Lock date; the backup cannot be deleted before it. |
 | `disk.fullRequired` | Set on a failed incremental when FluxVM could not take it: the bitmap is missing, or was left inconsistent by an unclean stop (SIGKILL, host crash), or the disk is new. The next backup must be a full; a policy takes one automatically. |
 
-Restores work from **any** chain point, onto any Machine on any
-CBT-capable node, not just the node that took the backup:
+Restores work from any chain point whose earlier backups still exist, or are
+covered by a synthetic full (see [Policies](#policies) for the one
+exception), onto any Machine on any CBT-capable node, not just the node that
+took the backup:
 
 ```bash
 kaironctl halt web && kaironctl backup restore web-incr-1
@@ -142,7 +144,10 @@ For each selected Machine, kairon-controller:
   chain from S3 and writes one standalone layer at that point (`mode:
   synthetic-full`, `parent:` the point). Once it succeeds, the older backups
   are no longer needed and are deleted. Incrementals after the point keep
-  working; restores read the synthetic full instead of the deleted layers;
+  working; restores read the synthetic full instead of the deleted layers.
+  The incremental the synthetic full was built from cannot itself be restored
+  once an earlier backup of its chain is deleted: restore the synthetic full,
+  which holds the same point;
 - **never forces Object Lock**: a backup retention wants gone but still
   under `retentionUntil` stays, and is listed in
   `status.machines[].retentionHeld`.

@@ -155,10 +155,10 @@ a stopped VM only, through qemu-storage-daemon, without Kairon.
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
-| CBT: changed-bytes | not run | — | Full, dirty `--dirty-mib` (64) in the guest, incremental: `changedBytes` within `--dirty-mib` .. `+ --slack-mib` |
-| CBT: restore | not run | — | Corrupt the guest file, halt, restore full + incremental, start: sha256 matches |
-| CBT: synthesize | not run | — | Synthetic full of the incremental, delete the full (S3 objects too), restore the incremental again: sha256 matches |
-| CBT: forced-full | not run | — | SIGKILL the Machine's QEMU (`--node-ssh`): the next incremental fails with `status.disk.fullRequired`, a full succeeds |
+| CBT: changed-bytes | pass | 2026-11-30 | Node nldw4-4-16-36, dirtied 64MiB, incremental changedBytes 66MiB; full stored 922MiB |
+| CBT: restore | pass | 2026-11-30 | Node nldw4-4-16-36, corrupted /var/tmp/kairon-cbt.bin, restored cbt-lab-incr-1130085717 (full + incremental), sha256 matched |
+| CBT: synthesize | fail | 2026-11-30 | Node nldw4-4-16-36, restore of cbt-lab-incr-1130085717 after pruning cbt-lab-full-1130085717 did not match. Checked by hand: after the full is pruned, the synthetic full and an incremental taken after its point restore with matching data; restoring the consolidated incremental itself fails (S3 404 on the pruned full's manifest) |
+| CBT: forced-full | pass | 2026-11-30 | Node nldw4-4-16-36, after SIGKILL the incremental failed with fullRequired; the next full succeeded |
 
 ## Topology-aware placement
 
@@ -191,11 +191,11 @@ covered here.
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
-| Elastic memory: balloon-device | pass | 2026-10-11 | Single node (31424MiB, QEMU 10.2.1, k3s 1.35, Ubuntu 24.04 guest): 2Gi Machine with min 1Gi; `status.memory` written; QEMU has `virtio-balloon-pci,deflate-on-oom=on,free-page-reporting=on` |
-| Elastic memory: inflate | pass | 2026-10-11 | Same node: forced pressure moved the balloon target to 256MiB in the first pass, reason `HostPressure` |
-| Elastic memory: exhausted | pass | 2026-10-11 | Same node: target and guest actual 1024MiB (at min), `KaironMemoryPressure=True`; a new Machine pinned to the node stayed unscheduled: "node reports KaironMemoryPressure" |
-| Elastic memory: relief | pass | 2026-10-11 | Same node: target back to 0, reason `Relief`, `KaironMemoryPressure=False`; the guest was still deflating (255MiB actual) when the case ended |
-| Elastic memory: overcommit | pass | 2026-10-11 | Same node: two 18854Mi Machines (min 512Mi) on 31424Mi allocatable; the second stayed unscheduled ("insufficient memory") until the node got `memory-overcommit-ratio: 1.5`, then scheduled |
+| Elastic memory: balloon-device | pass | 2026-11-30 | Node nldw4-4-16-36, status.memory target 0MiB actual 0MiB min 1024MiB reason None; qemu virtio-balloon-pci,id=balloon0,bus=pcie.0,deflate-on-oom=on,free-page-reporting=on |
+| Elastic memory: inflate | pass | 2026-11-30 | Node nldw4-4-16-36, target 256MiB actual 1MiB min 1024MiB reason HostPressure |
+| Elastic memory: exhausted | pass | 2026-11-30 | Node nldw4-4-16-36, target 1024MiB actual 1024MiB min 1024MiB reason HostPressure; KaironMemoryPressure True; new Machine unscheduled: no Ready Kairon-capable nodes match placement constraints: 1 node(s): node reports KaironMemoryPressure |
+| Elastic memory: relief | pass | 2026-11-30 | Node nldw4-4-16-36, target 0MiB actual 255MiB min 1024MiB reason Relief; KaironMemoryPressure False |
+| Elastic memory: overcommit | pass | 2026-11-30 | Node nldw4-4-16-36, 2x 18853Mi (min 512Mi) on 31423Mi allocatable: second unscheduled (no Ready Kairon-capable nodes match placement constraints: 1 node(s): insufficient memory: need 18853Mi, allocatable 31424Mi with 18853Mi already assigned), scheduled with ratio 1.5 |
 
 ## Hibernate
 
@@ -208,10 +208,10 @@ real hosts sharing the hibernation directory and an RBD root disk.
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
-| Hibernate: hibernate | pass | 2026-10-12 | Single node (QEMU 10.2.1, `pc-q35-10.2`, k3s 1.35, Ubuntu 24.04 guest, 1Gi): Hibernated in 10s, 460 MiB of state, FluxVM record stopped with no pid |
-| Hibernate: capacity | pass | 2026-10-12 | Same node: no QEMU process left; host MemAvailable 10494 -> 11140 MiB |
-| Hibernate: resume | pass | 2026-10-12 | Same node: Running in 16s with `resumeNode` set to the node; tick 4 -> 6, same boot id and `/dev/shm` marker; `status.hibernation` cleared |
-| Hibernate: discard | pass | 2026-10-12 | Same node: `discard-hibernation` annotation gave a new boot id; annotation removed, `status.hibernation` cleared |
+| Hibernate: hibernate | pass | 2026-11-30 | Node nldw4-4-16-36, probe at tick 4; Hibernated in 9s, 458 MiB of state, QEMU 10.2.1/pc-q35-10.2; FluxVM record stopped, no pid |
+| Hibernate: capacity | pass | 2026-11-30 | Node nldw4-4-16-36, no QEMU process for 40b73000-9900-4fb6-bd31-817a03ed41cb; host MemAvailable 28594 -> 29200 MiB |
+| Hibernate: resume | pass | 2026-11-30 | Node nldw4-4-16-36, Running in 12s (resumeNode nldw4-4-16-36); tick 4 -> 5, same boot id and /dev/shm marker, status.hibernation cleared |
+| Hibernate: discard | pass | 2026-11-30 | Node nldw4-4-16-36, new boot id after discard; annotation removed, status.hibernation cleared |
 | Hibernate: resume on another node | not run | 2026-10-12 | Needs two nodes sharing the hibernation directory and a shared root disk |
 
 ### Lab pair re-run (2026-10-15)
@@ -358,15 +358,15 @@ console.
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
-| Incident bundle: auth | pass | 2026-10-12 | Single node (QEMU 10.2.1, k3s 1.35, Ubuntu 24.04 guest, 1Gi): POST diagnostics without a token is `401` |
-| Incident bundle: bundle | pass | 2026-10-12 | Same node: `kaironctl diagnose machine --deep --memory-dump --pcap 5s` in 5s, 43 KB, 56 files; 48 of 52 node sections ok (no balloon device; no eBPF dataplane, so no stats, flows or pcap) |
-| Incident bundle: redact | pass | 2026-10-12 | Same node: neither planted secret in any of the 56 files; 3 `redacted:sha256:` fingerprints |
-| Incident bundle: memory dump | pass | 2026-10-12 | Same node: 1040 MiB ELF core, guest paused 1099 ms; downloaded with `kaironctl diagnose memory-dump` through kairon-ui, sha256 matches, contains the guest kernel banner |
-| Incident bundle: continuity | pass | 2026-10-12 | Same node: probe ticked on (3 -> 9) in the same boot after the dump |
-| Incident bundle: busy | pass | 2026-10-12 | Same node: a second start while a dump job runs is `409` |
-| Incident bundle: admin session | pass | 2026-10-12 | Same node: an admin login session reads the job |
-| Incident bundle: cleanup | pass | 2026-10-12 | Same node: deleting the Machine removed its FluxVM diagnostics directory |
-| Incident bundle: packet capture | not run | 2026-10-14 | Machine with `dataplaneMode: ebpf` failed: 175's FluxVM is pinned to `mode = "cilium"` with no Cilium socket (old k3s removed); 80's FluxVM 0.3.0 returns 404 on `/network/edge` (no dataplane schema 12) |
+| Incident bundle: auth | pass | 2026-11-30 | Node nldw4-4-16-36, POST diagnostics without a token: HTTP 401 |
+| Incident bundle: bundle | pass | 2026-11-30 | Node nldw4-4-16-36, kaironctl --deep --memory-dump --pcap 5s in 8s: 40763 bytes, 59 files; node sections 51/52 ok (failed: qmp/query-balloon.json) |
+| Incident bundle: redact | pass | 2026-11-30 | Node nldw4-4-16-36, neither planted secret (write_files api_key, runcmd password) in 59 files; 3 sha256 fingerprints |
+| Incident bundle: memory dump | pass | 2026-11-30 | Node nldw4-4-16-36, 1040 MiB ELF core, guest paused 838ms; downloaded through kairon-ui, sha256 matches, holds the guest kernel banner |
+| Incident bundle: continuity | pass | 2026-11-30 | Node nldw4-4-16-36, tick 2 -> 10 in the same boot after a 838ms dump pause |
+| Incident bundle: busy | pass | 2026-11-30 | Node nldw4-4-16-36, second start while one runs: HTTP 409 (a diagnostics bundle is already being collected for this VM) |
+| Incident bundle: admin session | pass | 2026-11-30 | Node nldw4-4-16-36, admin login session reads the job (state done) |
+| Incident bundle: cleanup | pass | 2026-11-30 | Node nldw4-4-16-36, deleting the Machine removed /var/lib/fluxvm/diagnostics/c9f0bb13-e95a-4348-b1a1-368276516576 |
+| Incident bundle: packet capture | pass | 2026-11-30 | Node nldw4-4-16-36, 372 bytes captured over 5s |
 | Incident bundle: non-admin account refused | pass | 2026-10-14 | Two-node k3s (80, kairon-ui self-signed TLS): non-admin `viewer` (`KAIRON_UI_USERS_JSON`, `admin:false`) `POST …/diagnostics` → `403 incident bundles require an admin account`, `GET …/diagnostics/<token>` → 403, plain machine read still 200; the admin account's same POST → 202 |
 
 ## Virtual networks
@@ -385,13 +385,13 @@ until the cross-host, floating-IP and BGP rows run on real nodes.
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
-| Virtual network: ipam | pass | 2026-10-12 | Single node (kernel 7.0, QEMU 10.2.1, k3s 1.35, Ubuntu 24.04 guests, Cilium on the uplink): two networks on 10.88.0.0/24 got VNIs 4096 and 4097; a1 10.88.0.10, a2 10.88.0.11, b1 10.88.0.10 (overlapping) as requested; `status.network.virtualNetwork` set |
-| Virtual network: same-host | pass | 2026-10-12 | Same node: a1 and a2 ping each other on VNI 4096 |
-| Virtual network: gateway | pass | 2026-10-12 | Same node: a1 pings the distributed gateway 10.88.0.1 |
-| Virtual network: isolation | pass | 2026-10-12 | Same node: b1 (VNI 4097, a1's address) failed all 6 pings to a2's 10.88.0.11 while a1 reached it |
+| Virtual network: ipam | pass | 2026-11-30 | Node nldw4-4-16-36, vnet-lab-a-1130080210 vni 4096 and vnet-lab-b-1130080210 vni 4097, both 10.88.0.0/24; a1 10.88.0.10, a2 10.88.0.11, b1 10.88.0.10 (overlapping); status.network.virtualNetwork set |
+| Virtual network: same-host | pass | 2026-11-30 | Node nldw4-4-16-36, a1 10.88.0.10 <-> a2 10.88.0.11 ping on nldw4-4-16-36 (vni 4096) |
+| Virtual network: gateway | pass | 2026-11-30 | Node nldw4-4-16-36, a1 pings gateway 10.88.0.1 |
+| Virtual network: isolation | pass | 2026-11-30 | Node nldw4-4-16-36, b1 (10.88.0.10 on vni 4097) failed all 6 pings to 10.88.0.11 while a1 reached it on vni 4096 |
 | Virtual network: snat | pass | 2026-10-12 | Same node: a1 reached 1.1.1.1 by ping and HTTP, translated to the node's uplink address |
 | Virtual network: closed | pass | 2026-10-12 | Same node: b1 (no `egressSNAT`) failed all 6 pings to 1.1.1.1 |
-| Virtual network: cleanup | pass | 2026-10-12 | Same node: after the Machines were deleted, kairon-node removed both VNIs from FluxVM and the uplink program was detached |
+| Virtual network: cleanup | pass | 2026-11-30 | Node nldw4-4-16-36, after the Machines were deleted kairon-node removed vni 4096 and 4097 from FluxVM |
 | Virtual network: cross-host | not run | — | Needs two nodes; Geneve between hosts has only run between netns-simulated hosts (FluxVM `vnet_netns`) |
 | Virtual network: floating-ip | not run | — | Needs a public address routed to the node; covered only by FluxVM `vnet_netns` |
 | Virtual network: bgp | not run | — | Needs a BGP router; the speaker is unit-tested against a fake peer |
@@ -611,6 +611,25 @@ Mac, once for each simulated Mac, writing into temporary directories.
 | Mac Fabric: Rosetta and nested virtualization inside a guest | not run | 2026-10-12 | Needs an M3 or later Mac with macOS 15 or later |
 | Mac Fabric: MacNetwork traffic between Macs over Thunderbolt | not run | 2026-10-12 | Needs two cabled Macs running FluxVM |
 | Mac Fabric: capability and Thunderbolt discovery on real Macs | not run | 2026-10-12 | `discover_darwin.go` is vetted for darwin/arm64 but has not run on a Mac since this change |
+
+## Single-node re-run (2026-11-30)
+
+The rows dated 2026-11-30 above come from the drill scripts on one node,
+`nldw4-4-16-36`: Ubuntu 26.04, kernel 7.0, QEMU 10.2.1, k3s 1.36, Ubuntu
+24.04 server guests, FluxVM `v0.4.25` with its `fluxvm-tcx` helper, and
+Kairon built from commit `98e4a6a`. Notes:
+
+- Run by hand, not by the nightly workflow, so on its own it promotes no
+  feature ([STABILITY.md](STABILITY.md)).
+- The guests used user-mode networking (the incident bundle Machine a tap with
+  the eBPF dataplane).
+- Incremental backups ran against `versitygw`, because the MinIO images the
+  drill's `--minio-ssh` option pulls could not be pulled anonymously. Object
+  Lock was not exercised.
+- Virtual network `snat` and `closed` were not re-run: they need
+  `--vnet-uplink`, which this node did not set. Their rows keep the earlier
+  result.
+- Cases that need two nodes or other hardware were not re-run.
 
 ## Component versions (fill per run)
 
