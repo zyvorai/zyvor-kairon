@@ -761,7 +761,7 @@ spec:
                       description: Guest mount path for volumes[1+] virtiofs shares (default /mnt/<name>). Ignored for volumes[0] boot disk.
                     readOnly:
                       type: boolean
-                      description: Mount volumes[1+] virtiofs share read-only.
+                      description: For volumes[1+], mount the virtiofs share read-only. For volumes[0], keep the volume unchanged and boot a node-local overlay whose writes are lost when the Machine is stopped.
               cdroms:
                 type: array
                 description: Read-only install media (ISO) attached as SATA

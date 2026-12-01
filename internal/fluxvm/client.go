@@ -54,7 +54,10 @@ type Record struct {
 	Request struct {
 		VCPUs     uint32 `json:"vcpus,omitempty"`
 		MemoryMiB uint64 `json:"memory_mib,omitempty"`
-		Network   struct {
+		// Storage is FluxVM's backend for the boot disk: "default" is a
+		// per-VM copy, "shared" the disk itself.
+		Storage string `json:"storage,omitempty"`
+		Network struct {
 			// Mode is user, tap, macvtap, ... (FluxVM's tagged enum).
 			Mode string `json:"mode,omitempty"`
 			// Forwards are user-mode host-to-guest port forwards.
@@ -121,7 +124,8 @@ type CloudInitFile struct {
 const StorageCephRBDInPlace = "ceph-rbd-in-place"
 
 // StorageShared boots a raw file or block device in place: no overlay, no
-// copy, writes go straight to it.
+// copy, writes go straight to it. FluxVM's name notwithstanding, the disk
+// may be local to one node.
 const StorageShared = "shared"
 
 type CreateRequest struct {
@@ -659,9 +663,15 @@ func buildCreateRequest(m model.Machine, defaultBackend string, vfioDevices []st
 	}
 	if s := m.Spec.Image.Storage; s != "" {
 		if backend != "qemu" {
-			return CreateRequest{}, fmt.Errorf("storage %s requires the qemu backend; Machine resolves to backend %q", s, backend)
+			hint := ""
+			if s == StorageShared && len(m.Spec.Volumes) > 0 {
+				hint = " (spec.volumes[0] is written in place; set its readOnly for a throwaway copy)"
+			}
+			return CreateRequest{}, fmt.Errorf("storage %s requires the qemu backend; Machine resolves to backend %q%s", s, backend, hint)
 		}
-		if payload.Agent != nil {
+		// FluxVM writes the console agent's token into a shared disk, but
+		// not into an RBD image it opens in place.
+		if payload.Agent != nil && s != StorageShared {
 			return CreateRequest{}, fmt.Errorf("spec.guestAgent.console needs FluxVM to inject an agent token into the disk, which storage %s does not support", s)
 		}
 		payload.Storage = s

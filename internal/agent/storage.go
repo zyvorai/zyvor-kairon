@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/zyvorai/kairon/internal/csinode"
 	"github.com/zyvorai/kairon/internal/fluxvm"
 	"github.com/zyvorai/kairon/internal/model"
 )
@@ -67,6 +68,56 @@ func (a *Agent) resolveBootDiskPath(ctx context.Context, m model.Machine) (strin
 		return dir, csiVolumeStatus{}, nil
 	}
 	return filepath.Join(dir, bootDiskFileName), csiVolumeStatus{Shared: model.SharedHostPath(pv)}, nil
+}
+
+// bootVolumeNodeLocal reports whether m boots from a spec.volumes[0] that
+// other nodes cannot be assumed to see: anything but an Atlas rbd image, a
+// Block volume of Kairon's own CSI driver or an annotated shared hostPath. A
+// Machine without spec.volumes reports false; FluxVM judges its disk. It
+// only reads the claim and the volume: nothing is staged or published.
+func (a *Agent) bootVolumeNodeLocal(ctx context.Context, m model.Machine) (bool, error) {
+	if len(m.Spec.Volumes) == 0 || m.Spec.Volumes[0].Atlas.EffectiveMode() == model.AtlasModeRBD {
+		return false, nil
+	}
+	claim := m.Spec.Volumes[0].ClaimName
+	pvc, err := a.Kube.GetPersistentVolumeClaim(ctx, m.Namespace(), claim)
+	if err != nil {
+		return false, fmt.Errorf("get PersistentVolumeClaim %s: %w", claim, err)
+	}
+	if pvc.Spec.VolumeName == "" {
+		return false, fmt.Errorf("PersistentVolumeClaim %s is not Bound yet (phase=%q)", claim, pvc.Status.Phase)
+	}
+	pv, err := a.Kube.GetPersistentVolume(ctx, pvc.Spec.VolumeName)
+	if err != nil {
+		return false, fmt.Errorf("get PersistentVolume %s: %w", pvc.Spec.VolumeName, err)
+	}
+	block := pv.Spec.VolumeMode == "Block"
+	ownBlock := block && pv.Spec.CSI != nil && pv.Spec.CSI.Driver == csinode.DriverName
+	return !ownBlock && (block || !model.SharedHostPath(pv)), nil
+}
+
+// conditionBootVolume says whether the guest's writes reach spec.volumes[0].
+const conditionBootVolume = "BootVolumePersistent"
+
+// bootVolumeCondition flags a runtime that an earlier Kairon created with a
+// qcow2 overlay over the boot volume: its writes are lost on Stop. A
+// runtime that writes to the volume clears an earlier warning.
+func bootVolumeCondition(conditions []model.Condition, m model.Machine, rec *fluxvm.Record) []model.Condition {
+	if len(m.Spec.Volumes) == 0 || m.Spec.Volumes[0].ReadOnly {
+		return conditions
+	}
+	switch rec.Request.Storage {
+	case "default":
+		return model.SetCondition(conditions, model.Condition{
+			Type: conditionBootVolume, Status: "False", Reason: "LocalOverlay",
+			Message: "guest writes go to a node-local overlay, not to spec.volumes[0]; Stop deletes them (see docs/guides/machine-storage.md)",
+		})
+	case fluxvm.StorageShared:
+		if slices.ContainsFunc(conditions, func(c model.Condition) bool { return c.Type == conditionBootVolume }) {
+			return model.SetCondition(conditions, model.Condition{Type: conditionBootVolume, Status: "True", Reason: "InPlace"})
+		}
+	}
+	return conditions
 }
 
 // resolveAtlasRBDBoot returns the FluxVM "pool/image" reference for an Atlas

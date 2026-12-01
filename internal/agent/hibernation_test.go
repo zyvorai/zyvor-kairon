@@ -27,6 +27,10 @@ type hibernationFake struct {
 	vms       []map[string]any
 	machines  []model.Machine
 	importErr bool
+	// volume backs the claim root-pvc; sharedManifest is what FluxVM
+	// reports for a disk it opens in place.
+	volume         *model.PersistentVolume
+	sharedManifest bool
 }
 
 func (f *hibernationFake) called(c string) bool {
@@ -76,7 +80,9 @@ func newHibernationAgent(t *testing.T, fake *hibernationFake) *Agent {
 			}
 			_ = json.NewEncoder(w).Encode(fake.vms)
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/vms/rt-1/hibernate":
-			_ = json.NewEncoder(w).Encode(hibernatedRecord("rt-1"))
+			rec := hibernatedRecord("rt-1")
+			rec["hibernation"].(map[string]any)["manifest"].(map[string]any)["shared_storage"] = fake.sharedManifest
+			_ = json.NewEncoder(w).Encode(rec)
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/vms/import-hibernated":
 			if fake.importErr {
 				http.Error(w, `{"error":"hibernated state is not compatible with this host: QEMU 9.2.0 saved the state"}`, http.StatusBadRequest)
@@ -94,6 +100,13 @@ func newHibernationAgent(t *testing.T, fake *hibernationFake) *Agent {
 		fake.mu.Lock()
 		defer fake.mu.Unlock()
 		switch {
+		case fake.volume != nil && strings.HasSuffix(r.URL.Path, "/persistentvolumeclaims/root-pvc"):
+			_ = json.NewEncoder(w).Encode(model.PersistentVolumeClaim{
+				Spec:   model.PersistentVolumeClaimSpec{VolumeName: "pv-root"},
+				Status: model.PersistentVolumeClaimStatus{Phase: "Bound"},
+			})
+		case fake.volume != nil && r.URL.Path == "/api/v1/persistentvolumes/pv-root":
+			_ = json.NewEncoder(w).Encode(fake.volume)
 		case r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/status"):
 			var p struct {
 				Status model.MachineStatus `json:"status"`

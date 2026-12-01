@@ -71,6 +71,15 @@ func (a *Agent) ensureHibernated(ctx context.Context, m model.Machine) error {
 	status.Message = ""
 	status.AppliedServiceFabricMemberships = nil
 	status.Hibernation = hibernationStatus(a.NodeName, rec)
+	if status.Hibernation.SharedStorage {
+		// FluxVM calls any disk it opens in place shared. Resuming on
+		// another node needs one that node really sees.
+		local, err := a.bootVolumeNodeLocal(ctx, m)
+		if err != nil {
+			return err
+		}
+		status.Hibernation.SharedStorage = !local
+	}
 	status.Conditions = model.SetCondition(status.Conditions, model.Condition{
 		Type: "Ready", Status: "False", Reason: "Hibernated",
 	})

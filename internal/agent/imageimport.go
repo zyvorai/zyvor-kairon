@@ -185,8 +185,8 @@ func writeSparseFile(path string, size int64) error {
 }
 
 // populateBootVolume seeds an empty spec.volumes[0] boot disk: with the
-// cached image at sourcePath, or (sourcePath empty) a blank raw disk of
-// sizeGiB. An existing non-empty disk is never touched, so this only ever
+// cached image at sourcePath (a raw one grown to sizeGiB), or (sourcePath
+// empty) a blank raw disk of sizeGiB. An existing non-empty disk is never touched, so this only ever
 // runs before a Machine's first boot. A Block-mode volume gets the image
 // written onto the device (see seedBlockDevice).
 func populateBootVolume(bootDisk, sourcePath string, sizeGiB uint64, raw bool) error {
@@ -205,10 +205,29 @@ func populateBootVolume(bootDisk, sourcePath string, sizeGiB uint64, raw bool) e
 		}
 		return writeSparseFile(bootDisk, int64(sizeGiB)<<30)
 	}
-	if raw {
-		return convertRawAtomic(sourcePath, bootDisk)
+	if !raw {
+		return copyFileAtomic(sourcePath, bootDisk)
 	}
-	return copyFileAtomic(sourcePath, bootDisk)
+	if err := convertRawAtomic(sourcePath, bootDisk); err != nil {
+		return err
+	}
+	// FluxVM doesn't resize a disk it opens in place, so grow it here to
+	// spec.image.diskSize.
+	if err := growFile(bootDisk, int64(sizeGiB)<<30); err != nil {
+		// Seed again next time rather than keep a disk of the wrong size.
+		_ = os.Remove(bootDisk)
+		return fmt.Errorf("grow boot disk %s: %w", bootDisk, err)
+	}
+	return nil
+}
+
+// growFile extends path (sparsely) to size bytes; it never shrinks it.
+func growFile(path string, size int64) error {
+	fi, err := os.Stat(path)
+	if err != nil || fi.Size() >= size {
+		return err
+	}
+	return os.Truncate(path, size)
 }
 
 // convertRawAtomic is copyFileAtomic for a disk FluxVM opens as raw: a

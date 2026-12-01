@@ -36,6 +36,12 @@ type csiVolumeStatus struct {
 	Shared bool
 }
 
+// sharedByNodes reports whether every node opens the same disk: a Block
+// volume of Kairon's own driver, or an annotated shared hostPath.
+func (v csiVolumeStatus) sharedByNodes() bool {
+	return (v.Block && v.Driver == "") || v.Shared
+}
+
 // csiNodeClient lazily dials CSISocketPath and caches the connection on
 // the Agent -- resolveCSIVolume runs on every reconcile tick for every
 // CSI-backed Machine, and while redialing a local Unix socket is cheap,
