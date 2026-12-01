@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { withNamespace } from './lib/namespace';
+import { ApiError, readableError } from './lib/errors';
 
 export const token = () => sessionStorage.getItem('kairon-token') || '';
 export const username = () => sessionStorage.getItem('kairon-username') || '';
@@ -49,7 +50,7 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   if (r.status === 401) {
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   }
-  if (!r.ok) throw new Error((await r.text()) || r.statusText);
+  if (!r.ok) throw new ApiError(r.status, (await r.text()) || r.statusText);
   if (r.status === 204) return undefined as T;
   return r.json();
 }
@@ -76,7 +77,7 @@ export interface AuthConfig {
 // credential exists yet.
 export async function getAuthConfig(): Promise<AuthConfig> {
   const r = await fetch('/api/v1/auth/config');
-  if (!r.ok) throw new Error(await r.text());
+  if (!r.ok) throw new ApiError(r.status, await r.text());
   return r.json();
 }
 
@@ -86,7 +87,7 @@ export async function login(usernameInput: string, password: string): Promise<vo
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username: usernameInput, password }),
   });
-  if (!r.ok) throw new Error((await r.text()) || r.statusText);
+  if (!r.ok) throw new ApiError(r.status, (await r.text()) || r.statusText);
   const out = await r.json();
   setSession(out.token, out.username, out.isAdmin);
   if (out.defaultPassword) setDefaultPassword(true);
@@ -280,7 +281,7 @@ export function fromBase64(b64: string): string {
 export async function downloadFile(path: string, filename: string): Promise<void> {
   const r = await fetch(path, { headers: authHeaders() });
   if (r.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
-  if (!r.ok) throw new Error((await r.text()) || r.statusText);
+  if (!r.ok) throw new ApiError(r.status, (await r.text()) || r.statusText);
   const url = URL.createObjectURL(await r.blob());
   const a = document.createElement('a');
   a.href = url;
@@ -291,12 +292,7 @@ export async function downloadFile(path: string, filename: string): Promise<void
   URL.revokeObjectURL(url);
 }
 
-// apiErrorText unwraps the {"error": "..."} body every uiapi route returns.
+// apiErrorText is the readable form of anything a call here can throw.
 export function apiErrorText(e: unknown): string {
-  const s = String(e instanceof Error ? e.message : e);
-  try {
-    return JSON.parse(s).error || s;
-  } catch {
-    return s;
-  }
+  return readableError(String(e instanceof Error ? e.message : e));
 }

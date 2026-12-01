@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { FormEvent, useState } from 'react';
-import { api, apiJSON } from '../api';
+import { api, apiJSON, apiErrorText } from '../api';
 import AgentTools from '../components/AgentTools';
 import { currentNamespace } from '../lib/namespace';
 
@@ -26,16 +26,6 @@ interface AssistResult {
   apply: boolean;
 }
 
-// errorText unwraps the {"error": "..."} body the agent routes return.
-function errorText(e: unknown): string {
-  const s = String(e instanceof Error ? e.message : e);
-  try {
-    return JSON.parse(s).error || s;
-  } catch {
-    return s;
-  }
-}
-
 export default function Assistant() {
   const [form, setForm] = useState({ question: '', tenant: '', namespace: '', facts: '' });
   const [busy, setBusy] = useState(false);
@@ -50,7 +40,7 @@ export default function Assistant() {
     try {
       setResult(await apiJSON<AssistResult>('/api/v1/agent/ask', 'POST', form));
     } catch (err) {
-      setMsg(errorText(err));
+      setMsg(apiErrorText(err));
     } finally {
       setBusy(false);
     }
@@ -70,7 +60,7 @@ export default function Assistant() {
       const path = [diag.namespace, diag.kind, diag.name].map(encodeURIComponent).join('/');
       setDiagnosis(await api<Diagnosis>(`/api/v1/agent/diagnose/${path}`));
     } catch (err) {
-      setDiagMsg(errorText(err));
+      setDiagMsg(apiErrorText(err));
     } finally {
       setDiagBusy(false);
     }

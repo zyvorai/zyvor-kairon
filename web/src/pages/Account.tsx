@@ -10,6 +10,8 @@ import { changeOwnPassword, isAdmin, resetUserPassword, username } from '../api'
 // reachable when signed in via a per-operator session (App.tsx only shows
 // the nav entry that leads here when username() is set) -- the legacy
 // shared token has no per-user identity to change a password for.
+const PASSWORD_CHANGED = 'Password changed.';
+
 export default function Account() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -35,7 +37,7 @@ export default function Account() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setMsg('Password changed.');
+      setMsg(PASSWORD_CHANGED);
     } catch (err) {
       setMsg(String(err));
     } finally {
@@ -84,7 +86,7 @@ export default function Account() {
             <button className="primary" type="submit" disabled={busy}>
               {busy ? 'Changing...' : 'Change password'}
             </button>
-            {msg && <span className={msg.toLowerCase().includes('error') || msg.toLowerCase().includes('incorrect') || msg.toLowerCase().includes('match') ? 'msg error' : 'msg'}>{msg}</span>}
+            {msg && <span className={msg === PASSWORD_CHANGED ? 'msg' : 'msg error'}>{msg}</span>}
           </div>
         </form>
         <p className="hint">
@@ -111,7 +113,7 @@ export default function Account() {
               <button className="primary" type="submit" disabled={resetBusy}>
                 {resetBusy ? 'Resetting...' : 'Reset password'}
               </button>
-              {resetMsg && <span className={resetMsg.toLowerCase().includes('error') ? 'msg error' : 'msg'}>{resetMsg}</span>}
+              {resetMsg && <span className={resetMsg.startsWith('Password reset for ') ? 'msg' : 'msg error'}>{resetMsg}</span>}
             </div>
           </form>
           <p className="hint">Immediately signs that operator&rsquo;s current sessions out.</p>

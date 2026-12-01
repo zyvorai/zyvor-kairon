@@ -104,7 +104,7 @@ export default function Exports() {
             <button className="primary" type="submit" disabled={busy}>
               {busy ? 'Creating...' : 'Create export'}
             </button>
-            {msg && <span className={msg.toLowerCase().includes('error') ? 'msg error' : 'msg'}>{msg}</span>}
+            {msg && <span role="alert" className="msg error">{msg}</span>}
           </div>
         </form>
       </div>

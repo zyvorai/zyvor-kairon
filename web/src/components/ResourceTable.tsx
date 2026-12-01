@@ -189,7 +189,7 @@ export default function ResourceTable<T>({
           {rows.length === 0 && (
             <tr>
               <td colSpan={columns.length + (selectable ? 1 : 0)} className="msg" style={{ textAlign: 'center', padding: 32 }}>
-                {query && items.length > 0 ? `No rows match "${query}".` : emptyText}
+                <div className="emptycell">{query && items.length > 0 ? `No rows match "${query}".` : emptyText}</div>
               </td>
             </tr>
           )}

@@ -6,6 +6,7 @@ package kaironctl
 import (
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"strings"
 
@@ -80,8 +81,12 @@ func exposeService(m model.Machine, ns string, o exposeOptions) (kube.Service, e
 
 // exposeWarning explains why a Service for m cannot route, or "". A
 // user-mode guest sits behind QEMU's NAT, whose address exists only
-// inside the VM.
+// inside the VM; a link-local guest address stays on the node.
 func exposeWarning(m model.Machine) string {
+	if ip := net.ParseIP(m.Status.GuestIP); ip != nil && !kube.RoutableAddress(ip) {
+		return fmt.Sprintf("machine/%s reports guest IP %s, which is reachable only on its node, so the Service gets no endpoint; "+
+			"use a bridged or routed network, or `kaironctl port-forward` for ad-hoc access", m.Metadata.Name, ip)
+	}
 	if mode := m.Spec.Network.Mode; mode != "" && mode != "user" {
 		return ""
 	}
@@ -108,7 +113,7 @@ func validDNSLabel(s string) string {
 
 func writeExposed(w io.Writer, svc kube.Service, slice kube.EndpointSlice) {
 	p := svc.Spec.Ports[0]
-	backend := "no guest IP yet; kairon-controller fills it in once the Machine reports one"
+	backend := "no guest IP yet; kairon-controller fills it in once the Machine reports a routable one"
 	if len(slice.Endpoints) > 0 && len(slice.Endpoints[0].Addresses) > 0 {
 		backend = fmt.Sprintf("%s:%d", slice.Endpoints[0].Addresses[0], *slice.Ports[0].Port)
 	}

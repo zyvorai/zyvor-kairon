@@ -138,7 +138,7 @@ button.wide { width: 100%; min-height: 40px; }
 .login-chapter { width: 100%; box-sizing: border-box; }
 
 /* README benchmark + live-count band on the hero */
-.login-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-top: 36px; text-align: left; }
+.login-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-top: 36px; text-align: left; }
 .login-stat { background: rgba(255, 255, 255, 0.7); border: 1px solid var(--hairline); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(8px); }
 .login-stat b { display: block; font-size: 26px; letter-spacing: -0.04em; font-weight: 650; color: var(--text); }
 .login-stat span { display: block; font-size: 12px; font-weight: 600; color: var(--text-2); }
@@ -148,7 +148,6 @@ button.wide { width: 100%; min-height: 40px; }
 .login-chapter-inner { width: min(760px, 100%); }
 .login-signin .login-chapter-inner { width: min(560px, 100%); }
 
-@media (max-width: 720px) { .login-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .login-stat small { overflow-wrap: anywhere; }
 
 /* Wide screens: hero and credentials side by side, so signing in never needs a
@@ -162,10 +161,6 @@ button.wide { width: 100%; min-height: 40px; }
   .login-hero .loginbrand-tagline,
   .login-hero .login-stats-note { margin-left: 0; }
   .login-hero .login-ctas .primary { display: none; }
-  .login-hero .login-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .login-signin { position: sticky; top: 0; height: 100vh; min-height: 0; align-self: start; }
   .login-signin .login-chapter-inner { width: min(400px, 100%); }
-}
-@media (min-width: 1500px) {
-  .login-hero .login-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }

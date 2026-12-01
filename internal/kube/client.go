@@ -58,6 +58,12 @@ func IsNotFound(err error) bool {
 	return false
 }
 
+// IsForbidden reports a 403: the caller's RBAC does not grant the request.
+func IsForbidden(err error) bool {
+	e, ok := err.(*APIError)
+	return ok && e.StatusCode == http.StatusForbidden
+}
+
 // IsConflict reports whether err is the API server rejecting a write
 // because the object's resourceVersion is stale -- internal/leaderelection
 // relies on this to detect it lost a race to acquire/renew/take over a

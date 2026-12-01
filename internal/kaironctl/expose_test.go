@@ -52,6 +52,13 @@ func TestExposeWarning(t *testing.T) {
 	}
 }
 
+func TestExposeWarningForLinkLocalGuestIP(t *testing.T) {
+	m := model.Machine{Spec: model.MachineSpec{Network: model.NetworkSpec{Mode: "tap"}}, Status: model.MachineStatus{GuestIP: "169.254.0.3"}}
+	if got := exposeWarning(m); !strings.Contains(got, "169.254.0.3") {
+		t.Fatalf("warning %q", got)
+	}
+}
+
 func TestWriteExposed(t *testing.T) {
 	m := model.Machine{Metadata: model.ObjectMeta{Name: "web-1"}, Status: model.MachineStatus{Phase: "Running", GuestIP: "10.0.0.9"}}
 	svc, _ := exposeService(m, "prod", exposeOptions{Type: "ClusterIP", Protocol: "TCP", Port: 80, TargetPort: 8080})

@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
+import NameSuggestions, { MACHINE_LIST, NODE_LIST } from '../components/NameSuggestions';
 import { MachineMigration } from '../types';
 import { useLiveChanges } from '../lib/live';
 import { badgeClass, formatBytes, formatDuration, transferProgress } from '../lib/phase';
@@ -114,6 +115,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
 
   return (
     <div className="grid">
+      <NameSuggestions />
       <div className="card span4">
         <span className="eyebrow">NEW MIGRATION</span>
         <h3>Migrate a machine</h3>
@@ -121,7 +123,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
           <div className="formgrid">
             <label>
               Machine
-              <input required value={form.machine} onChange={(e) => setForm({ ...form, machine: e.target.value })} />
+              <input required list={MACHINE_LIST} value={form.machine} onChange={(e) => setForm({ ...form, machine: e.target.value })} />
             </label>
             <label>
               Strategy
@@ -134,7 +136,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
             </label>
             <label>
               Target node
-              <input value={form.targetNode} onChange={(e) => setForm({ ...form, targetNode: e.target.value })} placeholder="empty lets the scheduler choose" />
+              <input list={NODE_LIST} value={form.targetNode} onChange={(e) => setForm({ ...form, targetNode: e.target.value })} placeholder="empty lets the scheduler choose" />
             </label>
             <label>
               Mode
@@ -188,10 +190,10 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
 
         <h3 style={{ marginTop: 28 }}>Evacuate a node</h3>
         <div className="toolbar">
-          <input value={evacuateNode} onChange={(e) => setEvacuateNode(e.target.value)} placeholder="node name" />
+          <input list={NODE_LIST} value={evacuateNode} onChange={(e) => setEvacuateNode(e.target.value)} placeholder="node name" />
           <button onClick={evacuate}>Evacuate (cold)</button>
         </div>
-        {msg && <p className={msg.toLowerCase().includes('error') ? 'msg error' : 'msg'}>{msg}</p>}
+        {msg && <p className={msg.startsWith('Queued ') ? 'msg' : 'msg error'}>{msg}</p>}
       </div>
 
       <div className="card span4">
