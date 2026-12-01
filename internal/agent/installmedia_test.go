@@ -101,6 +101,14 @@ func TestPopulateSharedBootVolumeIsRaw(t *testing.T) {
 		t.Fatalf("temp files left behind: %v", left)
 	}
 
+	grown := filepath.Join(dir, "a", "grown.img")
+	if err := populateBootVolume(grown, raw, 1, true); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Stat(grown); fi.Size() != 1<<30 {
+		t.Fatalf("an in-place disk must be grown to diskSize, got %d bytes", fi.Size())
+	}
+
 	qemuImg = filepath.Join(dir, "missing-qemu-img")
 	if err := populateBootVolume(filepath.Join(dir, "c.img"), qcow, 0, true); err == nil || !strings.Contains(err.Error(), "qemu-img") {
 		t.Fatalf("a qcow2 image without qemu-img must fail clearly, got %v", err)

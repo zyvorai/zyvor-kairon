@@ -55,6 +55,22 @@ func TestBuildCreateRequestInPlaceRBD(t *testing.T) {
 	}
 }
 
+func TestBuildCreateRequestInPlaceVolume(t *testing.T) {
+	m := model.Machine{Spec: model.MachineSpec{
+		Image:     model.ImageSpec{Path: "/srv/vol/disk.img", Storage: StorageShared},
+		Volumes:   []model.MachineVolume{{Name: "root", ClaimName: "root-pvc"}},
+		Resources: model.ResourceSpec{CPU: "1", Memory: "1Gi"},
+	}}
+	m.Spec.GuestAgent.Console = true
+	req, err := buildCreateRequest(m, "qemu", nil, nil)
+	if err != nil || req.Storage != StorageShared || req.Agent == nil {
+		t.Fatalf("a volume boot keeps the console agent: req=%+v err=%v", req, err)
+	}
+	if _, err := buildCreateRequest(m, "firecracker", nil, nil); err == nil || !strings.Contains(err.Error(), "readOnly") {
+		t.Fatalf("non-qemu backend must say how to opt out: err=%v", err)
+	}
+}
+
 func TestBuildCreateRequestVirtualNetwork(t *testing.T) {
 	m := model.Machine{
 		Metadata: model.ObjectMeta{Name: "web", Namespace: "prod"},

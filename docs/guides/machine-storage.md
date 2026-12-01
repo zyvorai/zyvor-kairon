@@ -32,12 +32,69 @@ spec:
 `kairon-node` resolves `db-root-pvc` → its `status.phase == Bound` check →
 `spec.volumeName` → the matching `PersistentVolume` → that PV's real host
 directory, and boots from `<directory>/disk.img`. If you're hand-provisioning
-storage for a test, that means placing (or copying) your qcow2/raw image at
+storage for a test, that means placing (or copying) your raw image at
 exactly `<PersistentVolume path>/disk.img` before the Machine reconciles.
+
+## Where the guest's writes go
+
+FluxVM opens the boot volume in place (`storage: shared`, whatever the volume
+type): the guest writes straight to `disk.img` or to the block device, so the
+data is still there after the Machine is stopped, recreated or deleted. That
+needs:
+
+- **FluxVM v0.4.22 or later** (`storage: shared`).
+- **A raw disk.** FluxVM refuses a qcow2 `disk.img` and says so in the
+  Machine's status. Convert it first:
+  `qemu-img convert -O raw disk.img disk.raw && mv disk.raw disk.img`.
+- **The `qemu` backend.**
+- **Write access for FluxVM.** Its systemd unit runs with
+  `ProtectSystem=strict` and can write under `/var/lib/fluxvm` and
+  `/var/lib/kubelet`. For a volume anywhere else, add a drop-in, for example
+  `ReadWritePaths=-/srv/volumes` under `[Service]`, and restart FluxVM.
+- **One Machine per volume.** FluxVM writes `disk.img.fluxvm-lock` beside the
+  disk and refuses a second VM on it while the first is running. The lock does
+  not cover a halted or hibernated Machine, so don't point a second Machine at
+  its claim: changing the disk under saved memory corrupts the guest.
+
+Set `readOnly: true` on `spec.volumes[0]` to leave the volume unchanged, for
+example to boot several Machines from one golden disk. Each then boots a
+node-local overlay, and **its writes are lost when the Machine is stopped**.
+`readOnly` has no effect on a [shared hostPath](#shared-hostpath-volumes-live-migration)
+volume or a Block volume of Kairon's own CSI driver, which are always written
+in place.
+
+A volume that only one node can see doesn't live-migrate (the migration is
+`Blocked`), and its saved hibernation state resumes only on that node. A cold
+migration or a re-create on another node does not copy the disk: the data
+stays where it was.
+
+### Machines created before this behaviour
+
+Earlier releases booted most volumes through a qcow2 overlay beside the VM, so
+**writes never reached the volume and `Stop` deleted them**. A runtime created
+that way keeps its overlay until it is stopped or deleted. Such a Machine
+shows the condition `BootVolumePersistent=False` (`LocalOverlay`). To keep
+its data, before stopping it:
+
+1. `kaironctl halt NAME` (not `stop`).
+2. On the node, write the overlay and its base into a new raw disk, then
+   replace the old one. `ID` is `status.runtimeID`:
+   ```bash
+   cd <PersistentVolume path>
+   sudo qemu-img convert -O raw /var/lib/fluxvm/instances/ID/root.qcow2 disk.new
+   sudo mv disk.new disk.img
+   ```
+3. `kaironctl stop NAME`, then `kaironctl start NAME`.
+
+A volume whose `disk.img` is qcow2 and has no overlay to keep only needs the
+`qemu-img convert` shown above.
 
 ## Seeding a boot volume
 
-An empty `spec.volumes[0]` no longer has to be filled by hand. When the
+An empty `spec.volumes[0]` no longer has to be filled by hand. kairon-node
+does the writing, so it must be able to reach the volume's path: the Helm
+chart's kairon-node pod does not mount PersistentVolume directories, while a
+kairon-node installed on the host reaches them. When the
 Machine also sets `spec.image.source` (or `imageRef`), kairon-node copies
 the cached image into `<volume>/disk.img` before the first boot; with
 `spec.image.blank` it creates a sparse empty `disk.img` of
@@ -54,18 +111,19 @@ Seeding only happens when `disk.img` is missing or empty: an existing disk
 is never overwritten, so republishing the image or restarting the Machine
 can't clobber it. A Block-mode volume of Kairon's own CSI driver gets the
 image written onto the device instead, only while its first MiB is still
-zero, and boots from the device in place. A qcow2 image needs `qemu-img`
-on kairon-node's `PATH` for this, so the kairon-node container image
-takes raw images only
-(see [machine-storage-nvmeof.md](machine-storage-nvmeof.md)).
+zero. A seeded `disk.img` is grown to `spec.image.diskSize` when that is
+larger than the image; an existing disk is never resized. The volume ends up raw: a qcow2 image is converted with `qemu-img`,
+which must be on kairon-node's `PATH`. The kairon-node container image does
+not have it, so use raw images there
+(see [machine-storage-nvmeof.md](machine-storage-nvmeof.md)). A `readOnly`
+volume is seeded with the image as downloaded.
 
 ## Shared hostPath volumes (live migration)
 
 A `hostPath` PersistentVolume annotated `kairon.zyvor.dev/shared-storage: "true"`
 says its directory is one shared filesystem (NFS, for example) mounted at the
-same path on every node. A Machine booting from it opens `disk.img` in place
-(FluxVM `storage: shared`) instead of through a node-local overlay, which is
-what lets it live-migrate between nodes. Kairon cannot verify the claim: a
+same path on every node. That is what lets a Machine booting from it
+live-migrate between nodes. Kairon cannot verify the claim: a
 path that is not really shared corrupts the disk on the first migration.
 
 ```yaml

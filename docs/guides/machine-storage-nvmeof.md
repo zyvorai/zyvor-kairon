@@ -91,8 +91,9 @@ kairon-node container image doesn't have it, so use raw images there. A
 kairon-node installed on the host can use either. FluxVM then boots the
 device in place
 (`storage: shared`), so the guest writes straight to the volume and a
-node-local overlay is never involved. A Filesystem-mode claim still boots
-from `disk.img` on the mounted filesystem, as before.
+node-local overlay is never involved. A Filesystem-mode claim boots from a
+raw `disk.img` on the mounted filesystem, also in place (see
+[machine-storage.md](machine-storage.md#where-the-guests-writes-go)).
 
 `spec.image.io` tunes the root disk, which is always virtio-blk.
 `spec.disks[].io` picks each data disk's bus: `scsi` (the default),

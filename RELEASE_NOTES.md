@@ -59,6 +59,10 @@ Upgrading: apply the updated CRDs (`kaironctl upgrade` does; `helm upgrade` alon
 
 - **Lab drill scripts** that could not pass on a single node: `lab-run.sh` stopped without recording results on a note containing an apostrophe, `guest_exec` ignored `KAIRON_UI_CA`, the backup drill waited for the wrong phase after a halt, the hibernate drill's probe did not survive a fresh boot, and the incident drill could not capture packets. Single-node results of 2026-11-30 are in [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md#single-node-re-run-2026-11-30).
 
+- **A Machine booting from a PersistentVolume lost its disk writes on `Stop`.** Except for Atlas rbd, Kairon's own Block volumes and annotated shared hostPaths, the guest wrote to a qcow2 overlay beside the VM, which `Stop` and delete remove; the volume never changed. FluxVM now opens every `spec.volumes[0]` in place. A node-local volume still doesn't live-migrate (Kairon blocks it) and its hibernated state resumes only on its own node ([guide](docs/guides/machine-storage.md#where-the-guests-writes-go)).
+  - **Before you upgrade or stop a volume-booted Machine:** a runtime created earlier keeps its overlay and is now marked `BootVolumePersistent=False`. `Stop` still deletes that data; [copy it to the volume first](docs/guides/machine-storage.md#machines-created-before-this-behaviour).
+  - **Newly required:** a raw `disk.img` (qcow2 is refused), the `qemu` backend, FluxVM write access to the volume path, and one running Machine per volume. `spec.volumes[0].readOnly: true` keeps the old throwaway overlay, for example for a golden disk shared by several Machines.
+
 **Known issue (not changed here)**
 
 - An incremental S3 backup that a synthetic full was built from cannot be restored once an earlier backup of its chain is deleted, although it still shows `Succeeded`. Restore the synthetic full, which holds the same point ([guide](docs/guides/machine-backup-incremental.md)).

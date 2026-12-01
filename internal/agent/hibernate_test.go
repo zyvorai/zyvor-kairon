@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/zyvorai/kairon/internal/fluxvm"
@@ -144,7 +145,7 @@ func TestReconcileDeletesAFailedRuntimeWhoseDiskIsGone(t *testing.T) {
 	fs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/vms/vm-1":
-			_ = json.NewEncoder(w).Encode(fluxvm.Record{UUID: "vm-1", Status: "failed"})
+			_ = json.NewEncoder(w).Encode(fluxvm.Record{UUID: "vm-1", Status: "failed", Error: "disk.img is qcow2"})
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/vms/vm-1/start":
 			http.Error(w, `{"error":"cannot start vm-1: disk no longer exists at /var/lib/fluxvm/instances/vm-1/root.qcow2"}`, http.StatusBadRequest)
 		case r.Method == http.MethodDelete && r.URL.Path == "/v1/vms/vm-1":
@@ -169,6 +170,9 @@ func TestReconcileDeletesAFailedRuntimeWhoseDiskIsGone(t *testing.T) {
 	}
 	if gotStatus.Phase != "Error" {
 		t.Fatalf("phase = %q, want Error until the runtime is recreated", gotStatus.Phase)
+	}
+	if !strings.Contains(gotStatus.Message, "disk.img is qcow2") {
+		t.Fatalf("message = %q, want why the create failed", gotStatus.Message)
 	}
 }
 

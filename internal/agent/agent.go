@@ -440,10 +440,10 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 		} else if bootDisk, vs, err = a.resolveBootDiskPath(ctx, m); err != nil {
 			return err
 		}
-		if (vs.Block && vs.Driver == "") || vs.Shared {
-			// A Block volume of Kairon's own driver, or a disk on a shared
-			// hostPath, is the disk itself; a local qcow2 overlay would keep
-			// the writes on this node.
+		if !rbdBoot && len(m.Spec.Volumes) > 0 && (!m.Spec.Volumes[0].ReadOnly || vs.sharedByNodes()) {
+			// The volume is the disk. A qcow2 overlay would keep the guest's
+			// writes beside the runtime, and Stop deletes them with it.
+			// readOnly asks for exactly that throwaway copy.
 			m.Spec.Image.Storage = fluxvm.StorageShared
 		}
 		if bootDisk == "" {
@@ -454,7 +454,7 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 			if m.Spec.Image.DiskSize != "" {
 				sizeGiB, _ = model.ParseDiskSizeGiB(m.Spec.Image.DiskSize)
 			}
-			if err := populateBootVolume(bootDisk, seedPath, sizeGiB, vs.Shared); err != nil {
+			if err := populateBootVolume(bootDisk, seedPath, sizeGiB, m.Spec.Image.Storage == fluxvm.StorageShared); err != nil {
 				return err
 			}
 		}
@@ -619,7 +619,7 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 		if !ok {
 			break
 		}
-		failedID := rec.ID()
+		failedID, reason := rec.ID(), rec.Error
 		// Report the last failure until a retry is due instead of starting
 		// the runtime again on every resync.
 		if err := a.recentFailure("start/"+failedID, startRetryDelay); err != nil {
@@ -634,6 +634,11 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 				return derr
 			}
 			a.Log.Warn("deleted failed runtime with no disk; recreating", "machine", m.Metadata.Name, "runtimeID", failedID)
+			if reason != "" {
+				// Why the create failed says what to fix; the missing disk
+				// is only its consequence.
+				return fmt.Errorf("%s (creating the runtime again)", reason)
+			}
 			return err
 		}
 		if err != nil {
@@ -681,6 +686,7 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 			Type: "Hibernated", Status: "False", Reason: "Resumed",
 		})
 	}
+	status.Conditions = bootVolumeCondition(status.Conditions, m, rec)
 	status.VolumeStagingPath = volStatus.StagingPath
 	status.VolumePublishPath = volStatus.PublishPath
 	status.VolumeHandle = volStatus.VolumeID
@@ -1265,6 +1271,18 @@ func (a *Agent) reconcileMigration(ctx context.Context, item model.MachineMigrat
 	}
 	if a.MigrationPeer == nil || a.SourceMigrator == nil {
 		return a.blockLiveMigration(ctx, item, "secure migration control plane or source adapter is not configured; source runtime was left untouched")
+	}
+
+	if phase == "Starting" {
+		// FluxVM opens a boot volume in place whether or not another node
+		// can see it, so only Kairon can refuse to migrate a node-local one.
+		local, err := a.bootVolumeNodeLocal(ctx, machine)
+		if err != nil {
+			return err
+		}
+		if local {
+			return a.blockLiveMigration(ctx, item, "live migration needs the disk on shared storage: spec.volumes[0] is local to this node; source runtime was left untouched")
+		}
 	}
 
 	rec, err := a.current(ctx, machine)
