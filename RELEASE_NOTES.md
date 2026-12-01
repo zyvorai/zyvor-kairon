@@ -40,6 +40,7 @@ Process-level VM-edge attribution hooks and richer `kaironctl network` / dashboa
 
 **Fixed**
 
+- **The dashboard image had no logo or tab icon**: `web/public/` was not copied into the build.
 - **MachineSet scale-down now honors `MachineDisruptionBudget`.** When `spec.replicas` drops (HPA, KEDA, `kubectl scale`), kairon-controller deletes not-`Running` replicas first and then only as many `Running` ones as every matching budget in the MachineSet's namespace allows, using the same `LoadBudgetStates`/`AdmitDisruption` check as `kaironctl evacuate` and the fleet `MachineAutoscaler`. Held-back replicas are retried every reconcile tick; the MachineSet shows `ScaleDownBlocked=True` (reason `DisruptionBudget`) in the new `status.conditions` (added to both CRD copies) and records one Warning Event when it becomes blocked. Rollout replacement of outdated replicas is unchanged (paced by `maxUnavailable`/`maxSurge`, not budgets). Example: [`examples/autoscaling/machinedisruptionbudget.yaml`](examples/autoscaling/machinedisruptionbudget.yaml). Covered by unit tests with a fake API server; not run against a live HPA, KEDA or cluster ([guide](docs/guides/machineset-autoscaling.md#real-limits-today)).
 - **Chart: `kairon-node` could not start with `migration.dataplaneTls`.** The `migration-adapter-tls` init container (busybox, image user root) set `runAsNonRoot: true` but no `runAsUser`, so the kubelet refused to start it. It now runs as 65532:65532, which matches `kairon-node`, the 0440/`fsGroup` Secret volumes and the `adapterHostPath` ownership requirement.
 
