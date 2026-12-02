@@ -2,6 +2,16 @@
 
 Read the behaviour changes below before upgrading. Features marked experimental stay experimental, and v0.10.7 has had unit tests and CI only as a release: no install, upgrade or self-test of the published artifacts is recorded.
 
+**Dashboard and `kaironctl` usability pass**
+
+- Destructive actions use an in-page confirmation instead of the browser prompt. Deleting a machine, MachineSet, agent session or warm pool now needs the resource name typed to enable the button; stop, halt, evacuate, restore and recovery actions state their consequence.
+- Sortable table headers are real buttons, so keyboard users can sort; long lists show 50 rows with a "Show more" control; CSV export still exports every row.
+- Timestamps in lists read as relative ("5m ago") with the exact time on hover; an unset or zero time shows "-" instead of "Invalid Date".
+- A rejected session (HTTP 401) returns to sign-in with "Your session expired" and keeps the page you were on. A rate-limited or unreachable server no longer reports "Wrong username or password."
+- Skip-to-content link, per-page browser tab titles, and focus moves to the page content after navigating.
+- `kaironctl get|describe|delete` with an unknown resource suggests the closest kind and points to `kaironctl explain`.
+- Covered by vitest and Go unit tests; checked in a headless browser against a mocked API only, not a live cluster.
+
 **`kaironctl` and dashboard fixes.**
 
 - **Behaviour change:** flag-based verbs (`create`, `edit`, `migrate`, `scale`, `backup` and others) now fail on an unexpected argument. Before, parsing stopped there and every later flag, `--dry-run` included, was silently dropped.

@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import { useConfirm } from '../components/Confirm';
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -52,6 +53,7 @@ function adaptiveBody(form: CreateForm): Record<string, unknown> {
 }
 
 export default function Migrations({ prefillMachine }: { prefillMachine: string }) {
+  const ask = useConfirm();
   const [items, setItems] = useState<MachineMigration[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [form, setForm] = useState<CreateForm>({ ...EMPTY_FORM, machine: prefillMachine });
@@ -106,7 +108,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
 
   async function evacuate() {
     if (!evacuateNode) return;
-    if (!confirm(`Evacuate every machine currently on node "${evacuateNode}"? This creates one migration per machine.`)) return;
+    if (!(await ask({ title: `Evacuate node "${evacuateNode}"?`, body: 'This creates one cold migration per machine currently on the node.', confirmLabel: 'Evacuate', danger: false }))) return;
     setMsg('');
     try {
       const out = await apiJSON<{ created: string[] }>('/api/v1/migrations/evacuate', 'POST', { node: evacuateNode, strategy: 'cold' });
@@ -376,14 +378,17 @@ function AdaptivePanel({ status }: { status: NonNullable<NonNullable<MachineMigr
 }
 
 function CancelButton({ migration, onChanged }: { migration: MachineMigration; onChanged: () => void }) {
+  const ask = useConfirm();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
 
   async function cancel() {
     if (
-      !confirm(
-        'Cancel this in-flight live migration?\n\nThe source and destination transfer will be aborted before the destination commits. The source runtime is left untouched and keeps running on its current node. This cannot be undone.',
-      )
+      !(await ask({
+        title: 'Cancel this in-flight live migration?',
+        body: 'The source and destination transfer will be aborted before the destination commits. The source runtime is left untouched and keeps running on its current node. This cannot be undone.',
+        confirmLabel: 'Cancel migration',
+      }))
     )
       return;
     setBusy(true);
@@ -414,6 +419,7 @@ const DIAGNOSES = ['DestinationCommitted', 'DestinationNotCommitted', 'Unknown']
 function RecoveryPanel({ migration, onChanged }: { migration: MachineMigration; onChanged: () => void }) {
   const [action, setAction] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
+  const ask = useConfirm();
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -427,7 +433,7 @@ function RecoveryPanel({ migration, onChanged }: { migration: MachineMigration; 
         : action === 'ConfirmDestinationCommitted'
           ? 'Kairon will treat the destination as the live copy and proceed with cutover; do this only if you have confirmed the destination guest is actually running'
           : 'Kairon will retry the commit and, if it fails again, mark this migration Failed without deleting the source runtime';
-    if (!confirm(`Apply recovery action "${action}"?\n\n${consequence}\n\nThis cannot be undone.`)) return;
+    if (!(await ask({ title: `Apply recovery action "${action}"?`, body: `${consequence}. This cannot be undone.`, confirmLabel: 'Apply action' }))) return;
     setBusy(true);
     setMsg('');
     try {

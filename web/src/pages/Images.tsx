@@ -1,6 +1,8 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import { useConfirm } from '../components/Confirm';
+import Time from '../components/Time';
 import { useEffect, useRef, useState } from 'react';
 import { api, apiErrorText, authHeaders, isAdmin } from '../api';
 import { formatBytes } from '../lib/phase';
@@ -25,6 +27,7 @@ const FORMATS = ['qcow2', 'raw', 'ova', 'vmdk', 'vhd', 'vhdx'];
 // (internal/uiapi/images.go): list, upload (admin) and delete (admin). Nodes
 // pull uploaded images by digest through spec.image.source.httpURL.
 export default function Images() {
+  const ask = useConfirm();
   const [items, setItems] = useState<UploadedImage[]>([]);
   const [disabled, setDisabled] = useState(false);
   const [msg, setMsg] = useState('');
@@ -70,7 +73,7 @@ export default function Images() {
   }
 
   async function remove(n: string) {
-    if (!confirm(`Delete image "${n}"? Nodes keep their cached copies.`)) return;
+    if (!(await ask({ title: `Delete image "${n}"?`, body: 'Nodes keep their cached copies, but new machines can no longer use it.', confirmLabel: 'Delete image' }))) return;
     try {
       await api(`/api/v1/images/${encodeURIComponent(n)}`, { method: 'DELETE' });
       refresh();
@@ -125,7 +128,12 @@ export default function Images() {
             { header: 'Format', render: (i) => i.format || '-' },
             { header: 'Size', render: (i) => formatBytes(i.sizeBytes) },
             { header: 'Digest', render: (i) => <code>{i.digest.slice(0, 19)}…</code> },
-            { header: 'Uploaded', render: (i) => `${new Date(i.uploadedAt).toLocaleString()}${i.uploadedBy ? ' · ' + i.uploadedBy : ''}` },
+            { header: 'Uploaded', render: (i) => (
+              <>
+                <Time ts={i.uploadedAt} />
+                {i.uploadedBy ? ' · ' + i.uploadedBy : ''}
+              </>
+            ) },
             {
               header: '',
               render: (i) =>

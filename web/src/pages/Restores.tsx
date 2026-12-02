@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import { useConfirm } from '../components/Confirm';
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -20,6 +21,7 @@ import { useLoadError } from '../lib/loadErrors';
 // being introduced here, just the dashboard catching up. See
 // internal/uiapi/restores.go for the backend side of both.
 export default function Restores({ prefillSnapshot }: { prefillSnapshot: string }) {
+  const ask = useConfirm();
   const [items, setItems] = useState<MachineSnapshotRestore[]>([]);
   const [snapshotName, setSnapshotName] = useState(prefillSnapshot);
   const [volumeName, setVolumeName] = useState('');
@@ -74,7 +76,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
   }
 
   const remove = async (name: string) => {
-    if (!confirm(`Delete MachineSnapshotRestore "${name}"? The PersistentVolumeClaim it already restored is left in place, not deleted.`)) return;
+    if (!(await ask({ title: `Delete restore "${name}"?`, body: 'The PersistentVolumeClaim it already restored is left in place, not deleted.', confirmLabel: 'Delete restore' }))) return;
     try {
       await api(`/api/v1/restores/${currentNamespace()}/${encodeURIComponent(name)}`, { method: 'DELETE' });
       refresh();

@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import Time from '../components/Time';
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -89,7 +90,7 @@ export default function SnapshotSchedules() {
                 </span>
               ),
             },
-            { header: 'Last run', render: (s) => (s.status?.lastRunTime ? new Date(s.status.lastRunTime).toLocaleString() : 'never') },
+            { header: 'Last run', render: (s) => <Time ts={s.status?.lastRunTime} empty="never" /> },
             { header: 'Last count', render: (s) => s.status?.lastRunSnapshotCount ?? 0 },
             { header: 'Next run', render: (s) => formatNextRun(s) },
             { header: 'Last error', render: (s) => s.status?.lastRunError || '-' },

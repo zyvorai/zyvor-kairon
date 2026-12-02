@@ -1,10 +1,12 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import GlobalNav from './components/GlobalNav';
 import CommandPalette, { machineVerbEntries, pageEntries, PaletteEntry } from './components/CommandPalette';
 import { ToastProvider } from './components/Toast';
+import { ConfirmProvider } from './components/Confirm';
+import { markSessionExpired } from './lib/session';
 import { namespaceView, NAMESPACE_EVENT } from './lib/namespace';
 import { formatHash, parseHash } from './lib/route';
 import { Page } from './lib/nav';
@@ -98,7 +100,7 @@ export default function App() {
     // Fired by api.ts on any 401, from anywhere in the app -- a stale or
     // revoked session bounces straight back to the login screen instead of
     // leaving the dashboard up with every action silently failing.
-    const onUnauthorized = () => setSignedIn(false);
+    const onUnauthorized = () => (markSessionExpired(), setSignedIn(false));
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, []);
@@ -192,6 +194,26 @@ export default function App() {
     setSignedIn(false);
   }
 
+  // Hooks must run on every render, so this sits above the sign-in early returns.
+  const pageTitle = signedIn ? (page === 'overview' ? 'Kairon' : `${(groupOf(page)?.items as readonly NavItem[] | undefined)?.find((i) => i.id === page)?.label ?? (page === 'account' ? 'Account' : 'Kairon')} · Kairon`) : 'Sign in · Kairon';
+  useEffect(() => {
+    document.title = pageTitle;
+  }, [pageTitle]);
+  // After a page change focus moves to the content, so keyboard and screen
+  // reader users start at the new page rather than at the nav they just used.
+  const firstPage = useRef(true);
+  useEffect(() => {
+    if (firstPage.current) {
+      firstPage.current = false;
+      return;
+    }
+    if (signedIn) document.getElementById('main')?.focus({ preventScroll: true });
+  }, [page, signedIn]);
+  function skipToMain(e: React.MouseEvent) {
+    e.preventDefault();
+    document.getElementById('main')?.focus();
+  }
+
   if (onOIDCCallback) {
     return (
       <OIDCCallback
@@ -247,8 +269,12 @@ export default function App() {
 
   return (
     <ToastProvider>
+     <ConfirmProvider>
+      <a className="skiplink" href="#main" onClick={skipToMain}>
+        Skip to content
+      </a>
       <GlobalNav page={page} go={setPage} username={username()} health={health} onSearch={() => setPalette(true)} onSignOut={signOut} />
-      <main className="stage" key={ns}>
+      <main className="stage" id="main" tabIndex={-1} key={ns}>
         <PageHero
           kicker={page === 'overview' ? 'VM orchestration on FluxVM' : group?.group ?? 'Account'}
           title={page === 'overview' ? 'Run, migrate, and snapshot VMs on FluxVM.' : title}
@@ -259,6 +285,7 @@ export default function App() {
         {body}
       </main>
       {palette && <CommandPalette entries={entries} onClose={() => setPalette(false)} />}
+     </ConfirmProvider>
     </ToastProvider>
   );
 }

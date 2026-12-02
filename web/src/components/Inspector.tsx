@@ -3,6 +3,7 @@
 
 import { X } from 'lucide-react';
 import { ReactNode, useEffect } from 'react';
+import CopyButton from './CopyButton';
 
 export function KV({ rows }: { rows: [string, ReactNode][] }) {
   return (
@@ -46,7 +47,9 @@ export default function Inspector({
       <aside className="inspector" aria-label={`${title} details`}>
         <div className="inspector-head">
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h2>{title}</h2>
+            <h2>
+              {title} <CopyButton value={title} label={`Copy name ${title}`} />
+            </h2>
             <div className="sub">{subtitle}</div>
             {status && <div style={{ marginTop: 8 }}>{status}</div>}
           </div>
