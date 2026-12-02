@@ -23,6 +23,10 @@
 #   KAIRON_LAB_UPGRADE_TO_VERSION   chart version for the opt-in telecom-upgrade drill
 # A drill missing an input is reported "skipped", never "pass".
 #
+#   KAIRON_LAB_NODE_SSH   USER@HOST of KAIRON_LAB_NODE (telecom-realtime: kernel command line, PTP), optional
+#   KAIRON_LAB_RT_DURATION / KAIRON_LAB_RT_MAX_US / KAIRON_LAB_PTP_MAX_NS   telecom-realtime run length and agreed targets
+# telecom-realtime is opt-in too (a 1 hour cyclictest run); it needs KAIRON_UI_URL and
+# KAIRON_UI_TOKEN for its guest cases, which are otherwise reported "not run".
 # telecom-upgrade is opt-in and is NOT in the default ORDER, so the nightly job
 # never upgrades a cluster. It runs only when named (lab-run.sh telecom-upgrade),
 # needs KAIRON_LAB_UPGRADE_TO_VERSION and KAIRON_LAB_UPGRADE_CONFIRM=yes, and
@@ -57,6 +61,7 @@ declare -A SPEC=(
   [telecom-devices]="lab-telecom-devices.sh|NODE IMAGE|"
   [telecom-nic]="lab-telecom-nic.sh|NODE IMAGE|"
   [telecom-upgrade]="lab-telecom-upgrade.sh|NODE IMAGE KAIRON_LAB_UPGRADE_TO_VERSION KAIRON_LAB_UPGRADE_CONFIRM|"
+  [telecom-realtime]="lab-telecom-realtime.sh|NODE IMAGE|"
   [telecom-network]="lab-telecom-network.sh|NODE IMAGE KAIRON_LAB_BRIDGE|"
   [accel]="lab-accel.sh|NODE IMAGE|"
   [vgpu]="lab-vgpu.sh|NODE IMAGE|"
@@ -120,6 +125,13 @@ for f in "${WANT[@]}"; do
     telecom-upgrade)
       args=(--node="$NODE" --image="$IMAGE" --to-version="$KAIRON_LAB_UPGRADE_TO_VERSION")
       [[ "$KAIRON_LAB_UPGRADE_CONFIRM" != yes ]] || args+=(--i-understand-this-upgrades-the-cluster)
+      ;;
+    telecom-realtime)
+      args=(--node="$NODE" --image="$IMAGE")
+      [[ -z "${KAIRON_LAB_NODE_SSH:-}" ]] || args+=(--node-ssh="$KAIRON_LAB_NODE_SSH")
+      [[ -z "${KAIRON_LAB_RT_DURATION:-}" ]] || args+=(--duration="$KAIRON_LAB_RT_DURATION")
+      [[ -z "${KAIRON_LAB_RT_MAX_US:-}" ]] || args+=(--max-us="$KAIRON_LAB_RT_MAX_US")
+      [[ -z "${KAIRON_LAB_PTP_MAX_NS:-}" ]] || args+=(--ptp-max-offset-ns="$KAIRON_LAB_PTP_MAX_NS")
       ;;
     telecom-network)
       args=(--node="$NODE" --image="$IMAGE" --bridge="$KAIRON_LAB_BRIDGE")

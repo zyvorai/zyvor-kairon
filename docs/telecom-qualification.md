@@ -49,6 +49,7 @@ not a code audit, so treat each as "verify first"):
 | Phase | Script | State |
 |---|---|---|
 | 4 (devices) | [`lab-telecom-devices.sh`](../scripts/lab-telecom-devices.sh) | One case run (`Devices: pinned-cpu-exhaustion`, single node); the other three are "not run" in [`COMPATIBILITY.md`](COMPATIBILITY.md) |
+| 6 (timing) | [`lab-telecom-realtime.sh`](../scripts/lab-telecom-realtime.sh) | Opt-in (`lab-run.sh telecom-realtime`). Run once on a single node over ssh: `Realtime: host-isolation` **failed** (no isolation settings on that host); `Realtime: cyclictest` and `Timing: ptp` are "not run" (no guest exec inputs; no `ptp4l`). No real-time measurement exists yet |
 | 7 (network) | [`lab-telecom-network.sh`](../scripts/lab-telecom-network.sh) | Written, offline-checked only. **No case has run**: all eight `Network:` rows are "not run" in [`COMPATIBILITY.md`](COMPATIBILITY.md) |
 
 ## Workload profiles
