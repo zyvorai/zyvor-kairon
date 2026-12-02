@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { friendlyError } from '../lib/errors';
 import { MachineDisruptionBudget } from '../types';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
@@ -16,9 +17,10 @@ function formatSelector(selector: Record<string, string>): string {
 export default function DisruptionBudgets() {
   const [items, setItems] = useState<MachineDisruptionBudget[]>([]);
   const [msg, setMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
 
   const refresh = () =>
-    api<MachineDisruptionBudget[]>('/api/v1/disruption-budgets').then((r) => setItems(r ?? [])).catch((e) => setMsg(String(e)));
+    api<MachineDisruptionBudget[]>('/api/v1/disruption-budgets').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -32,6 +34,7 @@ export default function DisruptionBudgets() {
         <span className="eyebrow">MACHINE DISRUPTION BUDGETS</span>
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
+          loading={!loaded}
           items={items}
           keyFn={(b) => b.metadata.name}
           emptyText={<EmptyHint what="MachineDisruptionBudgets" hint="Budgets limit concurrent voluntary disruptions; see docs/guides/machine-disruption-budgets.md." />}

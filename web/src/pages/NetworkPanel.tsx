@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { api } from '../api';
+import { friendlyError } from '../lib/errors';
 import { DropRow, FlowRow, parseDrops, parseFlows, parseStats, processBadge, StatsSummary } from '../lib/network';
 
 type Tab = 'status' | 'flows' | 'drops' | 'attributed' | 'effective';
@@ -143,7 +144,7 @@ export default function NetworkPanel({
         const body = await api<unknown>(path);
         if (!cancelled) setData(body);
       } catch (e) {
-        if (!cancelled) setErr(String(e));
+        if (!cancelled) setErr(friendlyError(e));
       } finally {
         if (!cancelled) setBusy(false);
       }

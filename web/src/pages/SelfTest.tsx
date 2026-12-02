@@ -3,6 +3,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, apiErrorText, apiJSON, isAdmin } from '../api';
+import { friendlyError } from '../lib/errors';
+import EmptyHint from '../components/EmptyHint';
 import {
   formatAt, formatDuration, GLYPH, Line, mergeLines, Run, scenariosFor, Scenario, stepGlyph, verdict,
 } from '../lib/selftest';
@@ -32,7 +34,7 @@ export default function SelfTest() {
   const admin = isAdmin();
 
   useEffect(() => {
-    api<Scenario[]>('/api/v1/selftest/scenarios').then((r) => setCatalogue(r ?? [])).catch(() => {});
+    api<Scenario[]>('/api/v1/selftest/scenarios').then((r) => setCatalogue(r ?? [])).catch((e) => setErr(friendlyError(e)));
   }, []);
 
   // Re-attach to a run that is still going after a page reload.
@@ -155,6 +157,7 @@ export default function SelfTest() {
 
         <span className="eyebrow" style={{ marginTop: 18 }}>CHECKS</span>
         <ul className="st-steps">
+          {planned.length === 0 && <li className="msg"><EmptyHint what="self-test checks" namespaced={false} hint="The scenario list did not load or this profile has none." command="kaironctl selftest" /></li>}
           {planned.map((sc) => {
             const s = stepById.get(sc.id);
             const st = s?.status ?? (running ? 'queued' : 'idle');

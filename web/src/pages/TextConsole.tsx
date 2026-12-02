@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { getTextConsoleWebSocketURL } from '../api';
+import { friendlyError } from '../lib/errors';
 
 type Status = 'connecting' | 'connected' | 'error' | 'disconnected';
 
@@ -58,7 +59,7 @@ export default function TextConsole({ namespace, name, onClose }: { namespace: s
       } catch (err) {
         if (!cancelled) {
           setStatus('error');
-          setMsg(String(err));
+          setMsg(friendlyError(err));
         }
       }
     })();

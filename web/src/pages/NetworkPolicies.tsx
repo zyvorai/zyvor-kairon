@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { friendlyError } from '../lib/errors';
 import { MachineNetworkPolicy } from '../types';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
@@ -21,9 +22,10 @@ function formatTarget(p: MachineNetworkPolicy): string {
 export default function NetworkPolicies() {
   const [items, setItems] = useState<MachineNetworkPolicy[]>([]);
   const [msg, setMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
 
   const refresh = () =>
-    api<MachineNetworkPolicy[]>('/api/v1/network-policies').then((r) => setItems(r ?? [])).catch((e) => setMsg(String(e)));
+    api<MachineNetworkPolicy[]>('/api/v1/network-policies').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -37,6 +39,7 @@ export default function NetworkPolicies() {
         <span className="eyebrow">NETWORK POLICIES</span>
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
+          loading={!loaded}
           items={items}
           keyFn={(p) => p.metadata.name}
           emptyText={<EmptyHint what="network policies" hint="See docs/guides/network-policy.md." command="kaironctl create networkpolicy NAME …" />}

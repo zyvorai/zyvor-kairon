@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
+import { friendlyError } from '../lib/errors';
 import { MachineSet } from '../types';
 import ResourceTable from '../components/ResourceTable';
 import { badgeClass } from '../lib/phase';
@@ -12,13 +13,14 @@ import EmptyHint from '../components/EmptyHint';
 export default function MachineSets() {
   const [items, setItems] = useState<MachineSet[]>([]);
   const [msg, setMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
   // Per-row draft replica count for the scale input, keyed by name -- kept
   // separate from `items` so typing a new value doesn't get clobbered by
   // the next 5s poll landing mid-edit, mirroring how Machines.tsx keeps
   // its own exec-form drafts out of the polled resource list.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
-  const refresh = () => api<MachineSet[]>('/api/v1/machinesets').then((r) => setItems(r ?? [])).catch((e) => setMsg(String(e)));
+  const refresh = () => api<MachineSet[]>('/api/v1/machinesets').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -32,7 +34,7 @@ export default function MachineSets() {
       await api(`/api/v1/machinesets/${currentNamespace()}/${encodeURIComponent(name)}`, { method: 'DELETE' });
       refresh();
     } catch (e) {
-      setMsg(String(e));
+      setMsg(friendlyError(e));
     }
   };
 
@@ -54,7 +56,7 @@ export default function MachineSets() {
       });
       refresh();
     } catch (e) {
-      setMsg(String(e));
+      setMsg(friendlyError(e));
     }
   };
 
@@ -64,6 +66,7 @@ export default function MachineSets() {
         <span className="eyebrow">MACHINE SETS</span>
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
+          loading={!loaded}
           items={items}
           keyFn={(s) => s.metadata.name}
           emptyText={<EmptyHint what="MachineSets" command="kaironctl create machineset NAME --image PATH --replicas 3" />}
@@ -91,6 +94,7 @@ export default function MachineSets() {
                 <span style={{ display: 'inline-flex', gap: '0.4em', alignItems: 'center' }}>
                   <input
                     type="number"
+                    aria-label={`Replicas for ${s.metadata.name}`}
                     min={0}
                     step={1}
                     value={draftFor(s)}

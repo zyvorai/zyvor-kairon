@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 import { changeOwnPassword, isAdmin, resetUserPassword, username } from '../api';
+import { friendlyError } from '../lib/errors';
 
 // Account replaces "regenerate a bcrypt hash and redeploy" with in-place
 // password management (see POST /api/v1/auth/password and
@@ -39,7 +40,7 @@ export default function Account() {
       setConfirmPassword('');
       setMsg(PASSWORD_CHANGED);
     } catch (err) {
-      setMsg(String(err));
+      setMsg(friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -56,7 +57,7 @@ export default function Account() {
       setResetTarget('');
       setResetNewPassword('');
     } catch (err) {
-      setResetMsg(String(err));
+      setResetMsg(friendlyError(err));
     } finally {
       setResetBusy(false);
     }

@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
+import { friendlyError } from '../lib/errors';
 import NameSuggestions, { MACHINE_LIST } from '../components/NameSuggestions';
 import { MachineSnapshot } from '../types';
 import { badgeClass } from '../lib/phase';
@@ -13,6 +14,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
   const [machine, setMachine] = useState(prefillMachine);
   const [volumeClass, setVolumeClass] = useState('');
   const [msg, setMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const showNs = allNamespaces();
   const here = currentNamespace();
@@ -20,7 +22,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
   useEffect(() => setMachine(prefillMachine), [prefillMachine]);
 
   const refresh = () =>
-    api<MachineSnapshot[]>('/api/v1/snapshots').then((r) => setItems(r ?? [])).catch((e) => setMsg(String(e)));
+    api<MachineSnapshot[]>('/api/v1/snapshots').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -39,7 +41,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
       setVolumeClass('');
       await refresh();
     } catch (err) {
-      setMsg(String(err));
+      setMsg(friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -55,7 +57,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
           <div className="formgrid">
             <label>
               Machine
-              <input required list={MACHINE_LIST} value={machine} onChange={(e) => setMachine(e.target.value)} />
+              <input required list={MACHINE_LIST} aria-autocomplete="list" value={machine} onChange={(e) => setMachine(e.target.value)} />
             </label>
             <label>
               VolumeSnapshotClass
@@ -102,7 +104,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
             {items.length === 0 && (
               <tr>
                 <td colSpan={showNs ? 6 : 5} className="msg">
-                  No snapshots yet.
+                  {loaded ? 'No snapshots yet.' : 'Loading…'}
                 </td>
               </tr>
             )}

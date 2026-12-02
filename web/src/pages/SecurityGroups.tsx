@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { friendlyError } from '../lib/errors';
 import { NetworkSecurityGroup } from '../types';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
@@ -10,9 +11,10 @@ import EmptyHint from '../components/EmptyHint';
 export default function SecurityGroups() {
   const [items, setItems] = useState<NetworkSecurityGroup[]>([]);
   const [msg, setMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
 
   const refresh = () =>
-    api<NetworkSecurityGroup[]>('/api/v1/security-groups').then((r) => setItems(r ?? [])).catch((e) => setMsg(String(e)));
+    api<NetworkSecurityGroup[]>('/api/v1/security-groups').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -26,6 +28,7 @@ export default function SecurityGroups() {
         <span className="eyebrow">SECURITY GROUPS</span>
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
+          loading={!loaded}
           items={items}
           keyFn={(g) => g.metadata.name}
           emptyText={<EmptyHint what="security groups" command="kaironctl create securitygroup NAME …" />}

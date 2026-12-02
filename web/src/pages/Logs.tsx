@@ -4,6 +4,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { logsURL, authHeaders, UNAUTHORIZED_EVENT } from '../api';
+import { friendlyError } from '../lib/errors';
+import EmptyHint from '../components/EmptyHint';
 
 // Logs streams a Machine's captured serial console output --
 // internal/uiapi/logs.go's plain chunked text/plain response, not a
@@ -42,7 +44,7 @@ export default function Logs({ namespace, name, onClose }: { namespace: string; 
       } catch (e) {
         if (!cancelled && (e as Error).name !== 'AbortError') {
           setStatus('error');
-          setErr(String(e));
+          setErr(friendlyError(e));
         }
       }
     })();
@@ -77,7 +79,7 @@ export default function Logs({ namespace, name, onClose }: { namespace: string; 
         </button>
       </div>
       <pre ref={preRef} className="execStream" style={{ flex: 1, margin: 0, borderRadius: 0, maxHeight: 'none', overflow: 'auto' }}>
-        {content || (status === 'connecting' ? '' : '(no output yet)')}
+        {content || (status === 'connecting' ? '' : <EmptyHint what="console output" namespaced={false} hint="The guest has not written to its serial console yet." command={`kaironctl logs ${name}`} />)}
       </pre>
     </div>
   );

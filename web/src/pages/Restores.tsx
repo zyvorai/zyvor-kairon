@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
+import { friendlyError } from '../lib/errors';
 import { MachineSnapshotRestore } from '../types';
 import NameSuggestions, { SNAPSHOT_LIST } from '../components/NameSuggestions';
 import ResourceTable from '../components/ResourceTable';
@@ -27,12 +28,13 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
   const [machineName, setMachineName] = useState('');
   const [startMachine, setStartMachine] = useState(false);
   const [msg, setMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => setSnapshotName(prefillSnapshot), [prefillSnapshot]);
 
   const refresh = () =>
-    api<MachineSnapshotRestore[]>('/api/v1/restores').then((r) => setItems(r ?? [])).catch((e) => setMsg(String(e)));
+    api<MachineSnapshotRestore[]>('/api/v1/restores').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -63,7 +65,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
       setStartMachine(false);
       await refresh();
     } catch (err) {
-      setMsg(String(err));
+      setMsg(friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -75,7 +77,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
       await api(`/api/v1/restores/${currentNamespace()}/${encodeURIComponent(name)}`, { method: 'DELETE' });
       refresh();
     } catch (e) {
-      setMsg(String(e));
+      setMsg(friendlyError(e));
     }
   };
 
@@ -89,7 +91,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
           <div className="formgrid">
             <label>
               Snapshot
-              <input required list={SNAPSHOT_LIST} value={snapshotName} onChange={(e) => setSnapshotName(e.target.value)} />
+              <input required list={SNAPSHOT_LIST} aria-autocomplete="list" value={snapshotName} onChange={(e) => setSnapshotName(e.target.value)} />
             </label>
             <label>
               Volume name
@@ -128,6 +130,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
       <div className="card span4">
         <span className="eyebrow">RESTORES</span>
         <ResourceTable
+          loading={!loaded}
           items={items}
           keyFn={(r) => r.metadata.name}
           emptyText={<EmptyHint what="restores" hint="Restore a snapshot from the Snapshots page, or: kaironctl restore SNAPSHOT --target-claim NAME." />}

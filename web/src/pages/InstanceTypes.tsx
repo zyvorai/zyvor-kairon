@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { friendlyError } from '../lib/errors';
 import { MachineInstanceType, MachinePreference } from '../types';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
@@ -32,7 +33,7 @@ export default function InstanceTypes() {
         ]);
         setMsg('');
       })
-      .catch((e) => setMsg(String(e)));
+      .catch((e) => setMsg(friendlyError(e)));
 
   useEffect(() => {
     refresh();

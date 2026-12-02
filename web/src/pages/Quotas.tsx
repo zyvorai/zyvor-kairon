@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { friendlyError } from '../lib/errors';
 import { MachineQuota } from '../types';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
@@ -10,8 +11,9 @@ import EmptyHint from '../components/EmptyHint';
 export default function Quotas() {
   const [items, setItems] = useState<MachineQuota[]>([]);
   const [msg, setMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
 
-  const refresh = () => api<MachineQuota[]>('/api/v1/quotas').then((r) => setItems(r ?? [])).catch((e) => setMsg(String(e)));
+  const refresh = () => api<MachineQuota[]>('/api/v1/quotas').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -25,6 +27,7 @@ export default function Quotas() {
         <span className="eyebrow">MACHINE QUOTAS</span>
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
+          loading={!loaded}
           items={items}
           keyFn={(q) => q.metadata.name}
           emptyText={<EmptyHint what="MachineQuotas" hint="Quotas cap CPU, memory and Machine count per namespace; see docs/guides/machine-quotas.md." command="kaironctl create quota NAME …" />}
