@@ -29,9 +29,16 @@ not a code audit, so treat each as "verify first"):
    [`guides/machine-cpu-numa.md`](guides/machine-cpu-numa.md) with no tested setup.
 2. No real-time kernel or `isolcpus` guidance, and no PTP or precise time
    sync story.
-3. SCTP handling by the eBPF edge and network policy is unverified.
-4. How migration treats a VM that holds a passthrough or SR-IOV device is
-   unverified.
+3. SCTP: `MachineNetworkPolicy` rules accept `sctp` as a protocol
+   ([network-policy guide](guides/network-policy.md)) and `kaironctl expose`
+   takes `--protocol SCTP`. Whether the eBPF edge forwards SCTP, including
+   multi-homed associations, has not been tested.
+4. Live migration of a VM that holds a passthrough or SR-IOV device is
+   refused: the controller blocks the migration with a message that VFIO
+   devices cannot live-migrate and says to use a cold migration
+   (`internal/controller/controller.go`, documented in the
+   [topology guide](guides/machine-topology.md#migration)). The plan tests
+   the refusal and the cold path rather than hoping for live migration.
 5. No telecom or NFV framing, and no orchestration-layer integration.
    Whether one is needed depends on the target customer (see "Decisions
    needed").
@@ -152,7 +159,7 @@ Exit: either a row, or a gap entry in `STATUS.md` with an owner.
 
 | Case | Pass when |
 |---|---|
-| `Devices: live-migration-with-vf` | Record what happens: refused with a clear reason, or works. Either is acceptable; silent corruption or two running copies is not |
+| `Devices: live-migration-with-vf` | The migration ends `Blocked` with the VFIO reason and the VM keeps running on its source node. A live migration that succeeds, or any sign of two running copies, is a failure |
 | `Devices: cold-migration-with-vf` | The VM moves and gets a VF on the target, on the right NUMA node |
 | `Devices: maintenance-with-vf` | `node maintenance enter` handles VF and pinned VMs as documented; exit restores them |
 | `Devices: node-failure` | With [`lab-node-failure-drill.sh`](../scripts/lab-node-failure-drill.sh): pinned, hugepage, VF VMs recover on the other host. Record time to detect, to fence, and to serve traffic |
@@ -193,7 +200,7 @@ These matter because a VNF is not an ordinary VM.
 
 | Case | Pass when |
 |---|---|
-| `Network: forwarding-guest` | A routing VM forwards traffic for addresses that are not its own through the eBPF edge. The edge's anti-spoofing must either allow this by configuration or be bypassed, and the way is documented. Verify before assuming |
+| `Network: forwarding-guest` | A routing VM forwards traffic for addresses that are not its own. Anti-spoofing (`spec.network.antiSpoof`) is opt-in and off by default, so this should work by default; test it on and off. With it on, source addresses other than the Machine's are dropped (`spoof_ip`), so a forwarding VNF must leave it off, and the guide should say so |
 | `Network: sctp` | SCTP associations (including multi-homing) work through the edge, and `MachineNetworkPolicy` can allow and deny them |
 | `Network: ipv6` | Dual-stack guest, policy and flows work for IPv6 |
 | `Network: vlan-qinq` | Tagged and double-tagged frames pass |
@@ -245,6 +252,19 @@ Until then the README and sales material should not say "telecom-ready".
    PTP support belong in FluxVM, and who owns them.
 5. **Who runs it.** The soak and node-failure runs need a lab that is not
    shared with CI runners or other projects' workloads.
+
+## Drill status
+
+Which cases have a script today. Scripts print `COMPATIBILITY.md` rows and
+report "not run" when the host cannot exercise a case; `scripts/lab-run.sh`
+runs them (`topology`, `telecom-devices`).
+
+| Phase | Script | State |
+|---|---|---|
+| 1 | `scripts/lab-topology.sh` | The three open rows plus `nic-same-numa`, `cross-numa-refused`, `hugepage-1g` and `no-double-allocation`. Only single-NUMA, no-VF runs so far |
+| 4 | `scripts/lab-telecom-devices.sh` | `pinned-cpu-exhaustion` (passed on a single node), `live-migration-with-vf`, `cold-migration-with-vf`, `hotplug-nic` (not run: need a VF, a second node, a bridge). Node failure uses `scripts/lab-node-failure-drill.sh` |
+| 5 | `lab-inject-controller-failover.sh`, `lab-scale-smoke.sh`, `lab-live-soak.sh` | Exist; not yet run with traffic or against the telecom targets. The upgrade and rollback cases have no script |
+| 0, 2, 3, 6, 7 | none | Need a traffic generator, a DPDK guest image, or guest tooling; no script yet |
 
 ## Order of work
 
