@@ -15,7 +15,9 @@
 #   KAIRON_LAB_NODE       node the single-node drills run on
 #   KAIRON_LAB_IMAGE      boot image path on that node
 #   KAIRON_LAB_NODE_B     second node (two-node rows), optional
-#   KAIRON_LAB_BRIDGE     a host bridge on KAIRON_LAB_NODE (NIC hotplug), optional
+#   KAIRON_LAB_BRIDGE     a host bridge on KAIRON_LAB_NODE (NIC hotplug; required by telecom-network)
+#   KAIRON_LAB_BRIDGE_B   a second host bridge (telecom-network multi-nic), optional
+#   KAIRON_LAB_GUEST_SSH_USER / KAIRON_LAB_GUEST_SSH_KEY   ssh into guests (telecom-network), optional
 #   KAIRON_LAB_PRESSURE_CMD / KAIRON_LAB_RELIEF_CMD   elastic memory
 #   KAIRON_LAB_CBT_MACHINE, KAIRON_LAB_MINIO_SSH       incremental backups
 #   KAIRON_LAB_UPGRADE_TO_VERSION   chart version for the opt-in telecom-upgrade drill
@@ -54,6 +56,7 @@ declare -A SPEC=(
   [topology]="lab-topology.sh|NODE IMAGE|"
   [telecom-devices]="lab-telecom-devices.sh|NODE IMAGE|"
   [telecom-upgrade]="lab-telecom-upgrade.sh|NODE IMAGE KAIRON_LAB_UPGRADE_TO_VERSION KAIRON_LAB_UPGRADE_CONFIRM|"
+  [telecom-network]="lab-telecom-network.sh|NODE IMAGE KAIRON_LAB_BRIDGE|"
   [accel]="lab-accel.sh|NODE IMAGE|"
   [vgpu]="lab-vgpu.sh|NODE IMAGE|"
   [virtual-network]="lab-virtual-network.sh|NODE IMAGE|"
@@ -62,7 +65,7 @@ declare -A SPEC=(
   [dr]="lab-dr.sh|IMAGE|"
   [mac-fabric]="lab-mac-fabric.sh|NODE|"
 )
-ORDER=(maintenance drs-pressure hibernate incident-bundle nvmeof topology telecom-devices accel vgpu virtual-network elastic-memory cbt-backup dr mac-fabric)
+ORDER=(maintenance drs-pressure hibernate incident-bundle nvmeof topology telecom-devices telecom-network accel vgpu virtual-network elastic-memory cbt-backup dr mac-fabric)
 
 # Opt-in features: runnable by name, never part of the default run.
 if (( LIST )); then printf '%s\n' "${ORDER[@]}"; exit 0; fi
@@ -116,6 +119,12 @@ for f in "${WANT[@]}"; do
     telecom-upgrade)
       args=(--node="$NODE" --image="$IMAGE" --to-version="$KAIRON_LAB_UPGRADE_TO_VERSION")
       [[ "$KAIRON_LAB_UPGRADE_CONFIRM" != yes ]] || args+=(--i-understand-this-upgrades-the-cluster)
+      ;;
+    telecom-network)
+      args=(--node="$NODE" --image="$IMAGE" --bridge="$KAIRON_LAB_BRIDGE")
+      [[ -z "${KAIRON_LAB_BRIDGE_B:-}" ]] || args+=(--bridge-b="$KAIRON_LAB_BRIDGE_B")
+      [[ -z "${KAIRON_LAB_GUEST_SSH_USER:-}" ]] || args+=(--guest-ssh-user="$KAIRON_LAB_GUEST_SSH_USER")
+      [[ -z "${KAIRON_LAB_GUEST_SSH_KEY:-}" ]] || args+=(--guest-ssh-key="$KAIRON_LAB_GUEST_SSH_KEY")
       ;;
     *) args=(--node="$NODE" --image="$IMAGE") ;;
   esac
