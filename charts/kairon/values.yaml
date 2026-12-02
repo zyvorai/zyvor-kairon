@@ -26,6 +26,11 @@ controller:
   # already running on a node sharing this container's network namespace
   # (found the hard way once already -- see console.port below).
   healthPort: 32301
+  # 0 (default) keeps /metrics on healthPort, as before. A non-zero value moves
+  # /metrics to its own port (--metrics-addr) so a NetworkPolicy can allow only
+  # Prometheus to it while kubelet probes keep healthPort. PodMonitor and the
+  # NetworkPolicy follow automatically. See docs/guides/observability.md.
+  metricsPort: 0
   # A single reconciler is lightweight by design (see internal/controller:
   # no in-memory cache, every tick re-lists from the API) -- raising
   # replicaCount is about HA, not throughput; there's no data yet on this

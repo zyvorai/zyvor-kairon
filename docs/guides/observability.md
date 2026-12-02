@@ -83,6 +83,24 @@ convention -- see `SECURITY.md`'s `kairon-ui` section for the trust
 boundary that implies (aggregate request counts/latencies, not sensitive
 data, but reachable wherever the dashboard itself is).
 
+## Restricting who can scrape `/metrics`
+
+`/metrics` is unauthenticated. By default `kairon-controller` serves it on the
+same port as `/healthz` and `/readyz` (`controller.healthPort`), so any pod
+that can reach that port can read it, and a NetworkPolicy cannot tell a kubelet
+probe from a scrape. To separate them, set `controller.metricsPort` (Helm) or
+pass `--metrics-addr=:PORT` (env `KAIRON_METRICS_ADDR`): `/metrics` then moves
+to that port and the health port serves only `/healthz` and `/readyz`. The chart
+adds a `metrics` container port, points the PodMonitor at it and opens it in
+`controller.networkPolicy`. Default (`0` / empty) is unchanged. Remember to
+restrict that port with a NetworkPolicy (`controller.networkPolicy.enabled=true`
+and `allowIngressFrom` naming your Prometheus namespace); kubelet probes are
+not blocked by NetworkPolicy on the health port in most CNIs, but verify on
+yours. Scrape configs that hard-code the old port must be updated.
+
+The admission webhook caps request bodies at 4 MiB (HTTP 413 above that), and
+the health/metrics listeners set read, write and idle timeouts.
+
 ## `kairon_quota_resource` (`kairon-controller` only)
 
 A later addition on top of the above: `kairon-controller`'s `/metrics` now

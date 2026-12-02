@@ -5,9 +5,16 @@ package admission
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 )
+
+// MaxRequestBytes bounds the AdmissionReview body the webhook will read. The
+// port is reachable from any pod, and real reviews (one object, plus its old
+// copy on UPDATE) are far smaller than the API server's own 3 MiB object limit
+// times two; 4 MiB leaves headroom without letting a client stream unbounded.
+const MaxRequestBytes = 4 << 20
 
 // Validator decides whether to admit req. Implementations never do I/O
 // beyond reading from Kubernetes (see internal/controller/webhook.go) --
@@ -33,7 +40,13 @@ type Validator func(r *http.Request, req *Request) Decision
 func Handler(log *slog.Logger, validate Validator, observe func(resource, operation string, allowed bool)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var in Review
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Request == nil {
+		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxRequestBytes)).Decode(&in)
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			http.Error(w, "AdmissionReview request body too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		if err != nil || in.Request == nil {
 			writeDenied(w, "", "malformed AdmissionReview request")
 			return
 		}
