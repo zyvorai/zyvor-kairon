@@ -26,6 +26,10 @@ const (
 	checkWarn checkStatus = "warn"
 	checkFail checkStatus = "fail"
 	checkSkip checkStatus = "skip"
+	// checkInfo is a fact worth printing that is neither good nor bad
+	// (for example a NUMA node count). It counts toward neither warnings
+	// nor failures.
+	checkInfo checkStatus = "info"
 )
 
 type doctorCheck struct {
@@ -41,6 +45,7 @@ type doctorReport struct {
 	Warn    int           `json:"warn"`
 	Fail    int           `json:"fail"`
 	Skip    int           `json:"skip"`
+	Info    int           `json:"info,omitempty"`
 	Healthy bool          `json:"healthy"`
 }
 
@@ -53,6 +58,8 @@ func (r *doctorReport) add(c doctorCheck) {
 		r.Warn++
 	case checkFail:
 		r.Fail++
+	case checkInfo:
+		r.Info++
 	default:
 		r.Skip++
 	}
@@ -62,6 +69,7 @@ type doctorOpts struct {
 	Namespace   string
 	ReleaseName string
 	PreInstall  bool
+	Telecom     bool
 	Strict      bool
 	Output      string
 }
@@ -89,14 +97,24 @@ and readiness through the API server proxy, capable nodes, the admission webhook
 the Helm release and migrations parked in NeedsRecovery.
 
 Exits non-zero when any check fails (--strict: also on warnings). --pre-install
-only runs the checks that make sense before Kairon exists.`,
+only runs the checks that make sense before Kairon exists.
+
+--telecom adds per-node checks for telecom workloads from what the API already
+has (NodeTopology, node labels, Machines): numaBinding, pinnable CPUs, hugepages,
+NUMA nodes, allocatable devices. It cannot see the kernel command line
+(isolcpus, nohz_full, IOMMU), a real-time kernel or PTP; see
+docs/telecom-qualification.md.`,
 		Example: `  $ kaironctl doctor
   $ kaironctl doctor --pre-install
+  $ kaironctl doctor --telecom
   $ kaironctl doctor -o json --strict`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if d.Output != "" && d.Output != "json" && d.Output != "yaml" {
 				return fmt.Errorf("unknown output %q (want json or yaml)", d.Output)
+			}
+			if d.Telecom && d.PreInstall {
+				return fmt.Errorf("--telecom reads NodeTopology objects and cannot be combined with --pre-install")
 			}
 			kc, err := newKubeClient()
 			if err != nil {
@@ -124,6 +142,7 @@ only runs the checks that make sense before Kairon exists.`,
 	cmd.Flags().StringVarP(&d.Namespace, "namespace", "n", d.Namespace, "namespace where Kairon is installed")
 	cmd.Flags().StringVar(&d.ReleaseName, "helm-release-name", d.ReleaseName, "Helm release name")
 	cmd.Flags().BoolVar(&d.PreInstall, "pre-install", false, "only run checks that apply before Kairon is installed")
+	cmd.Flags().BoolVar(&d.Telecom, "telecom", false, "also check each capable node for telecom readiness from NodeTopology and node labels (docs/telecom-qualification.md)")
 	cmd.Flags().BoolVar(&d.Strict, "strict", false, "exit non-zero on warnings too")
 	cmd.Flags().StringVarP(&d.Output, "output", "o", "", "output format: json|yaml (default: table)")
 	return cmd
@@ -191,6 +210,10 @@ func runDoctor(ctx context.Context, kc *kube.Client, d *doctorOpts) doctorReport
 		} else {
 			rep.add(doctorCheck{Name: "Migrations", Status: checkOK, Detail: fmt.Sprintf("%d migration(s), none parked", len(migs))})
 		}
+	}
+
+	if d.Telecom {
+		runTelecomChecks(ctx, kc, &rep)
 	}
 
 	rep.Healthy = rep.Fail == 0
@@ -379,6 +402,8 @@ func writeDoctor(w io.Writer, rep doctorReport) {
 			icon, color = "✗", style.Red
 		case checkSkip:
 			icon, color = "-", style.Cyan
+		case checkInfo:
+			icon, color = "i", style.Cyan
 		}
 		_, _ = fmt.Fprintf(w, "%s %-24s %s\n", style.Wrap(w, color, icon), c.Name, c.Detail)
 		if c.Hint != "" {
@@ -386,4 +411,7 @@ func writeDoctor(w io.Writer, rep doctorReport) {
 		}
 	}
 	_, _ = fmt.Fprintf(w, "\n%d ok, %d warning(s), %d failure(s), %d skipped\n", rep.OK, rep.Warn, rep.Fail, rep.Skip)
+	if rep.Info > 0 {
+		_, _ = fmt.Fprintf(w, "%d informational\n", rep.Info)
+	}
 }
