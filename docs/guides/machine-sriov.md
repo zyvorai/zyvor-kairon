@@ -71,6 +71,19 @@ A Machine can combine a GPU claim and a NIC-VF claim in the same
 `spec.deviceClaims[]` list -- FluxVM's own `CreateVmRequest.vfio_devices`
 already loops over multiple BDFs with no per-device-type logic.
 
+## Topology-aware alternative: `spec.devices`
+
+A VF in the node's VFIO allowlist can also be requested without a
+`ResourceClaim`, through `spec.devices` with NUMA alignment (`class: nic`,
+`virtualFunction: true`, `alignment: [sameNuma]`). From the CLI:
+`kaironctl create NAME --image PATH --cpu-pinning --device class=nic,count=2,vf,same-numa`;
+from the dashboard, the Machine form's **Advanced / telecom** section. See
+[topology-aware placement](machine-topology.md#from-the-cli).
+`kaironctl node topology NODE` shows each NUMA node's VFs and
+`kaironctl doctor --telecom` warns when a node has no allocatable devices. No SR-IOV row has
+run yet: the lab host has no VF (`Topology: sriov` and the `Dataplane:` rows
+in [`COMPATIBILITY.md`](../COMPATIBILITY.md) are "not run").
+
 ## Guest side
 
 The guest needs its own driver for the passed-through NIC hardware (e.g.
@@ -100,5 +113,8 @@ selection falls back to the original first-IPv4-found behavior.
 - **No VFIO-through-live-migration**, the same tracked, named upstream
   gap `ROADMAP.md` already documents for GPU passthrough -- a Machine
   with `spec.deviceClaims` is refused live migration outright today.
-- **No dashboard support** for device claims of any kind (GPU or NIC) --
-  `spec.deviceClaims` is spec-only, set via `kubectl apply`/`kaironctl create`.
+- **No dashboard support for `spec.deviceClaims`** (GPU or NIC): set it with
+  `kubectl apply`. The dashboard Machine form's **Advanced / telecom**
+  section sets `spec.devices` instead (see above).
+- **No `vhost-user` NIC.** Kairon's DPDK path is a passthrough VF, not a
+  vswitch port; see [`telecom-dpdk-gap.md`](../telecom-dpdk-gap.md).

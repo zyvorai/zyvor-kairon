@@ -82,6 +82,16 @@ Snapshot are hidden for Machine rows, and Restore for Snapshot rows, outside
 that namespace). The API form is `GET /api/v1/{machines,migrations,snapshots}?namespace=_all`
 (see the [API reference](kairon-ui-api.md)).
 
+### Telecom fields on the Machine form
+
+The Machine create form has a collapsed **Advanced / telecom** section:
+topology policy, CPU pinning, hugepages and hugepage size, and a list of
+devices (`spec.devices`). It is checked in the form and again by the API
+(`POST /api/v1/machines` accepts `topology`, `hugepages`, `cpuPinning` and
+`devices`), and devices need the QEMU backend. Nothing in it has been
+qualified on telecom hardware; see
+[topology-aware placement](machine-topology.md#from-the-dashboard).
+
 ### Names and messages in forms
 
 The Migrations form (Machine, target node, evacuate) and the Snapshots form
