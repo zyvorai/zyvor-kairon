@@ -41,7 +41,7 @@ kaironctl fleet create examples/fleet/recovery.json -n default
 
 Recovery plan steps/mode/data-age constraints are immutable; `start` can pause/resume the plan. Completed steps remain completed. Recovery completion indicates all target Machines report Running, not that the application passed a health check. Atlas restore deliberately blocks pending operator attachment and application validation.
 
-The Fleet dashboard lists tenant resources, phases, messages and usage totals and accepts JSON intents according to the authenticated role. Non-admin creation is restricted to template and network claims. Trusted approval creation is unavailable through the shared dashboard credential.
+The Fleet dashboard lists tenant resources, phases, messages and usage totals and accepts JSON intents according to the authenticated role. Non-admin creation is restricted to template and network claims. Trusted approval creation is unavailable through the shared dashboard credential. When the chart was installed without `fleet.enabled=true`, `kairon-ui` has no RBAC for the fleet resources; the API then answers `501` and the dashboard says that fleet operations are not enabled, instead of showing a raw permission error. The page follows the namespace chosen in the top bar.
 
 ## Trusted MCP approvals
 
