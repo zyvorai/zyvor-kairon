@@ -196,6 +196,20 @@ script reports a case "not run" when the node's hardware cannot exercise it.
 | Devices: cold-migration-with-vf | not run | 2026-12-02 | Not yet run: needs two nodes and an allocatable SR-IOV VF on each |
 | Devices: hotplug-nic | not run | 2026-12-02 | Not yet run: needs a host bridge on the node |
 
+## Telecom virtual NIC options
+
+Driven by [`scripts/lab-telecom-nic.sh`](../scripts/lab-telecom-nic.sh),
+phase 3 of the [telecom qualification plan](telecom-qualification.md). It
+creates nothing: it reads the Machine CRD to see whether a `vhost-user-net`
+NIC exists. The throughput rows need the phase 2 DPDK guest image and a
+traffic generator host, so they stay "not run" until those exist.
+
+| Case | Last result | Date | Notes |
+|---|---|---|---|
+| Dataplane: virtio-net-floor | not run | 2026-12-02 | Needs a DPDK guest image with testpmd and a traffic generator host; none wired into the lab |
+| Dataplane: vhost-user-net-support | not run | 2026-12-02 | Gap: the Machine CRD has no `vhost-user-net` NIC (only `vhost-user-blk` disks); read from the CRD on node nldw4-4-16-36. Needs a decision with the FluxVM owner |
+| Dataplane: vhost-user-net | not run | 2026-12-02 | Blocked: no `vhost-user-net` option exists |
+
 ## Telecom upgrade and rollback
 
 Driven by [`scripts/lab-telecom-upgrade.sh`](../scripts/lab-telecom-upgrade.sh),

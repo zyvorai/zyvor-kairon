@@ -55,6 +55,7 @@ declare -A SPEC=(
   [nvmeof]="lab-nvmeof.sh|NODE IMAGE|"
   [topology]="lab-topology.sh|NODE IMAGE|"
   [telecom-devices]="lab-telecom-devices.sh|NODE IMAGE|"
+  [telecom-nic]="lab-telecom-nic.sh|NODE IMAGE|"
   [telecom-upgrade]="lab-telecom-upgrade.sh|NODE IMAGE KAIRON_LAB_UPGRADE_TO_VERSION KAIRON_LAB_UPGRADE_CONFIRM|"
   [telecom-network]="lab-telecom-network.sh|NODE IMAGE KAIRON_LAB_BRIDGE|"
   [accel]="lab-accel.sh|NODE IMAGE|"
@@ -65,7 +66,7 @@ declare -A SPEC=(
   [dr]="lab-dr.sh|IMAGE|"
   [mac-fabric]="lab-mac-fabric.sh|NODE|"
 )
-ORDER=(maintenance drs-pressure hibernate incident-bundle nvmeof topology telecom-devices telecom-network accel vgpu virtual-network elastic-memory cbt-backup dr mac-fabric)
+ORDER=(maintenance drs-pressure hibernate incident-bundle nvmeof topology telecom-devices telecom-network telecom-nic accel vgpu virtual-network elastic-memory cbt-backup dr mac-fabric)
 
 # Opt-in features: runnable by name, never part of the default run.
 if (( LIST )); then printf '%s\n' "${ORDER[@]}"; exit 0; fi
