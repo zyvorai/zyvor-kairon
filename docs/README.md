@@ -15,7 +15,7 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | Install and run a first Machine | [getting-started.md](getting-started.md) |
 | Deploy to a host in one command, no local build | [getting-started.md#fastest-path](getting-started.md#fastest-path) |
 | Check that it all works | [guides/selftest.md](guides/selftest.md) (`kaironctl selftest`) |
-| See what's new in v0.10.4 and how to upgrade | [RELEASE_NOTES.md](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) (v0.10.4 hardening patch and its upgrade notes; v0.10.0: agent sessions, agent sandboxes, cross-cluster DR, Mac Fabric, GPUs, DRS, NVMe-oF, HTTPS and console TLS by default) |
+| See what's new in v0.10.6 and how to upgrade | [RELEASE_NOTES.md](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) (v0.10.6 offline KubeVirt import/export; v0.10.4 hardening patch and its upgrade notes; v0.10.0: agent sessions, agent sandboxes, cross-cluster DR, Mac Fabric, GPUs, DRS, NVMe-oF, HTTPS and console TLS by default) |
 | Upgrade or roll back an install (CRDs first, keep your values) | [getting-started.md#upgrade-rollback-and-node-drains](getting-started.md#upgrade-rollback-and-node-drains) |
 | Install for production (webhook TLS Secret, migration Secrets) | [getting-started.md#evaluation-vs-production](getting-started.md#evaluation-vs-production) |
 | Give an AI coding agent its own VM | [guides/agent-sessions.md](guides/agent-sessions.md) · [guides/agent-sandboxes.md](guides/agent-sandboxes.md) |
@@ -127,6 +127,9 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | [`runbook-velero-backup.md`](runbook-velero-backup.md) | Using generic Velero (no Kairon-specific plugin) instead — what works out of the box, and the one real gap (no disk-content snapshot without a real CSI storage backend) |
 | [`runbook-vm-export.md`](runbook-vm-export.md) | Getting a Machine's disk content out of the cluster entirely, with standard Kubernetes primitives (no new Kairon-specific export tooling) |
 | [`runbook-cross-cluster-dr.md`](runbook-cross-cluster-dr.md) | Standing up a second cluster for cold DR with `MachineProtectionPlan` (restore from S3, no live cross-cluster migration), and its current limits |
+| [`runbook-node-fence.md`](runbook-node-fence.md) · [`runbook-migration-cert-rotation.md`](runbook-migration-cert-rotation.md) · [`runbook-migration-matrix.md`](runbook-migration-matrix.md) | Fencing a dead node and stale evacuation; rotating the live-migration certificates; the multi-host migration matrix from preflight to a green nightly |
+| [`runbook-macos-node.md`](runbook-macos-node.md) · [`runbook-multi-mac-fabric.md`](runbook-multi-mac-fabric.md) | Running `kairon-node` on a Mac; verifying Mac Fabric on several real Macs |
+| [`telecom-qualification.md`](telecom-qualification.md) · [`telecom-dpdk-gap.md`](telecom-dpdk-gap.md) | Telecom qualification plan; DPDK and vhost-user networking gap and design |
 | [`guides/enterprise-fleet.md`](guides/enterprise-fleet.md) · [`guides/enterprise-fleet-reference.md`](guides/enterprise-fleet-reference.md) | Experimental, opt-in fleet automation (`fleet.kairon.zyvor.dev`): feature-status table, installation, trusted MCP action approvals, IPAM and usage accounting; and the field-level reference for those resources |
 | [`guides/developer-ecosystem.md`](guides/developer-ecosystem.md) | Developer kit: dependency-free Python and TypeScript SDKs, deployment recipes, disposable-VM CI, Terraform manifests, orphan cleanup and qualification tooling |
 | [`guides/machine-snapshot-schedules.md`](guides/machine-snapshot-schedules.md) | `MachineSnapshotSchedule`: periodic or `dailyAt` snapshots by label selector, `jitterSeconds`, `keepLast`/`maxAgeSeconds` retention, manual trigger, missed-run deadline |
@@ -146,8 +149,8 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | Doc | Covers |
 |---|---|
 | [`guides/relocating-a-machine.md`](guides/relocating-a-machine.md) | Cold/live migrate, evacuate, enable mTLS, cancel/delete/quiesce behavior |
-| [`guides/admission-webhook.md`](guides/admission-webhook.md) | Enabling the ValidatingWebhook for quotas/budgets (README “Guarding the fleet”) |
-| [`WHAT_SHIPS.md`](WHAT_SHIPS.md) | Full feature inventory (was README “What ships today”) |
+| [`guides/admission-webhook.md`](guides/admission-webhook.md) | Enabling the ValidatingWebhook for quotas/budgets |
+| [`WHAT_SHIPS.md`](WHAT_SHIPS.md) | Full feature inventory |
 | [`CLI.md`](CLI.md) | Full `kaironctl` / `kubectl kairon` command reference (Cobra, embedded Helm, Krew) |
 | [`DEPENDENCIES.md`](DEPENDENCIES.md) | Stdlib-only controller/node vs named exceptions (CLI Helm, OIDC, CSI) |
 | [`STATUS.md`](STATUS.md) | v0.10.6 status + production gaps |

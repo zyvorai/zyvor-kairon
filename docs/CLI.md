@@ -298,6 +298,8 @@ kaironctl container run [--wait] [--rm] [-p H:C] [-e K=V] IMAGE [CMD...]   # exp
 kaironctl container ps|inspect|rm
 kaironctl migrate MACHINE --strategy auto|cold|live --target-node NODE [--fallback-to-cold]
 kaironctl evacuate NODE [--strategy cold|auto] [--dry-run] [--wait] [--timeout 15m] [--poll-interval 10s]
+kaironctl node maintenance enter NODE [--fallback wait|stop|hibernate] [--strategy live|auto|cold] [--wait]   # also: status, exit NODE; see guides/node-maintenance-drs.md
+kaironctl drs plan [--threshold-percent N] [--max-moves N] [--signal reserved|pressure] [-o json]   # read-only DRS preview
 kaironctl recover MIGRATION --action ACTION --diagnosis DIAGNOSIS --reason REASON
 kaironctl cancel-migration MIGRATION
 kaironctl fence MACHINE --reason REASON
