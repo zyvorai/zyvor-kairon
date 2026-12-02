@@ -1,9 +1,11 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
-import { currentNamespace } from '../lib/namespace';
 import { useEffect, useState } from 'react';
-import { api, apiJSON, isAdmin } from '../api';
+import { api, apiErrorText, apiJSON, isAdmin } from '../api';
+import { EmptyState } from '../components/ui';
+import EmptyHint from '../components/EmptyHint';
+import { currentNamespace } from '../lib/namespace';
 import { badgeClass } from '../lib/phase';
 import { factsOf, FleetStatus, isStale } from '../lib/fleet';
 
@@ -18,45 +20,73 @@ const RESOURCES = [
 interface FleetObject { kind: string; metadata: { name: string; namespace: string }; spec: unknown; status?: FleetStatus }
 
 export default function Fleet() {
-  const [namespace, setNamespace] = useState(currentNamespace());
-  const [namespaces, setNamespaces] = useState<string[]>([]);
+  // The namespace follows the picker in the top bar, like every other page.
+  const namespace = currentNamespace();
   const [resource, setResource] = useState('machineautoscalers');
   const [items, setItems] = useState<FleetObject[]>([]);
   const [error, setError] = useState('');
+  const [notEnabled, setNotEnabled] = useState(false);
   const [request, setRequest] = useState('');
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
-  useEffect(() => { let active = true; api<string[]>('/api/v1/namespaces').then(ns => { if (!active) return; ns = ns ?? []; setNamespaces(ns); if (ns.length) setNamespace(ns[0]); }).catch(e => { if (active) setError(String(e)); }); return () => { active = false; }; }, []);
+  const label = RESOURCES.find(([r]) => r === resource)?.[1] ?? resource;
   useEffect(() => {
     let active = true; setError(''); setItems([]);
-    api<FleetObject[]>(`/api/v1/fleet/${resource}?namespace=${encodeURIComponent(namespace)}`).then(rows => { if (active) setItems(rows ?? []); }).catch(e => { if (active) setError(String(e)); });
+    api<FleetObject[]>(`/api/v1/fleet/${resource}?namespace=${encodeURIComponent(namespace)}`)
+      .then(rows => { if (active) setItems(rows ?? []); })
+      .catch(e => {
+        if (!active) return;
+        const t = apiErrorText(e);
+        if (t.includes('not enabled')) setNotEnabled(true);
+        else setError(t);
+      });
     return () => { active = false; };
   }, [namespace, resource, revision]);
   async function create() {
     setBusy(true); setError('');
     try { await apiJSON(`/api/v1/fleet/${resource}?namespace=${encodeURIComponent(namespace)}`, 'POST', JSON.parse(request)); setRequest(''); setRevision(r => r + 1); }
-    catch (e) { setError(String(e)); } finally { setBusy(false); }
+    catch (e) { setError(e instanceof SyntaxError ? 'The resource must be valid JSON.' : apiErrorText(e)); } finally { setBusy(false); }
   }
-  return <section className="panel">
-    <h2>Fleet operations</h2>
-    <p>Manage scaling, balancing, backups, recovery and VM templates. Plans show their current state and any blocked prerequisite.</p>
-    <div className="toolbar">
-      <label>Namespace <select value={namespace} onChange={e => setNamespace(e.target.value)}>{namespaces.map(ns => <option key={ns}>{ns}</option>)}</select></label>
-      <label>Resource <select value={resource} onChange={e => setResource(e.target.value)}>{RESOURCES.filter(([r]) => isAdmin() || !['machinehaprofiles', 'nodefencerequests'].includes(r)).map(([r, label]) => <option value={r} key={r}>{label}</option>)}</select></label>
-      <button onClick={() => setRevision(r => r + 1)}>Refresh</button>
+  if (notEnabled) {
+    return (
+      <EmptyState title="Fleet operations are not enabled">
+        Set <code>fleet.enabled=true</code> in the Helm chart (it also needs the validating webhook) to use autoscaling, balancing, backup groups,
+        recovery plans and VM templates.
+      </EmptyState>
+    );
+  }
+  return (
+    <div className="grid">
+      <div className="card span4">
+        <span className="eyebrow">FLEET RESOURCES</span>
+        <p>Plans show their current state and any blocked prerequisite.</p>
+        <div className="filters">
+          <label>Resource
+            <select value={resource} onChange={e => setResource(e.target.value)}>{RESOURCES.filter(([r]) => isAdmin() || !['machinehaprofiles', 'nodefencerequests'].includes(r)).map(([r, l]) => <option value={r} key={r}>{l}</option>)}</select>
+          </label>
+          <button onClick={() => setRevision(r => r + 1)}>Refresh</button>
+        </div>
+        {error && <p role="alert" className="msg error">{error}</p>}
+        <div className="fleetgrid">{items.map(o => {
+          const phase = o.status?.phase || 'Pending';
+          const facts = factsOf(o.status);
+          return <article className="healthcard fleetcard" key={`${o.metadata.namespace}/${o.metadata.name}`}>
+            <header><strong>{o.metadata.name}</strong><span className={badgeClass(phase)}>{phase}</span></header>
+            {o.status?.message && <p className="fleetmsg">{o.status.message}</p>}
+            {isStale(o.status) && <p className="msg error">Telemetry is stale; decisions may be on old data.</p>}
+            {facts.length > 0 && <dl className="fleetfacts">{facts.map(f => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
+          </article>;
+        })}</div>
+        {!items.length && !error && <p className="msg"><EmptyHint what={`resources of type ${label}`} /></p>}
+        {(isAdmin() || ['machinetemplateclaims', 'machinenetworkclaims'].includes(resource)) && (
+          <details>
+            <summary>Create a resource</summary>
+            <p className="msg">Paste a resource from the documented examples. Changes take effect when the controller processes them.</p>
+            <textarea aria-label="Resource JSON" rows={10} value={request} onChange={e => setRequest(e.target.value)} />
+            <div className="formactions"><button className="primary" disabled={busy || !request.trim()} onClick={create}>{busy ? 'Creating…' : 'Create'}</button></div>
+          </details>
+        )}
+      </div>
     </div>
-    {error && <p role="alert" className="error">{error}</p>}
-    <div className="fleetgrid">{items.map(o => {
-      const phase = o.status?.phase || 'Pending';
-      const facts = factsOf(o.status);
-      return <article className="healthcard fleetcard" key={`${o.metadata.namespace}/${o.metadata.name}`}>
-        <header><strong>{o.metadata.name}</strong><span className={badgeClass(phase)}>{phase}</span></header>
-        {o.status?.message && <p className="fleetmsg">{o.status.message}</p>}
-        {isStale(o.status) && <p className="msg error">Telemetry is stale; decisions may be on old data.</p>}
-        {facts.length > 0 && <dl className="fleetfacts">{facts.map(f => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
-      </article>;
-    })}</div>
-    {!items.length && !error && <p>No resources in this namespace.</p>}
-    {(isAdmin() || ['machinetemplateclaims', 'machinenetworkclaims'].includes(resource)) && <details><summary>Create a resource</summary><p>Paste a resource from the documented examples. Changes take effect when the controller processes them.</p><textarea aria-label="Resource JSON" rows={10} value={request} onChange={e => setRequest(e.target.value)} /><button disabled={busy || !request.trim()} onClick={create}>{busy ? 'Creating…' : 'Create'}</button></details>}
-  </section>;
+  );
 }

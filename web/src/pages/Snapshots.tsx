@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
+import NameSuggestions, { MACHINE_LIST } from '../components/NameSuggestions';
 import { MachineSnapshot } from '../types';
 import { badgeClass } from '../lib/phase';
 import { allNamespaces, currentNamespace } from '../lib/namespace';
@@ -46,6 +47,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
 
   return (
     <div className="grid">
+      <NameSuggestions />
       <div className="card span4">
         <span className="eyebrow">CREATE SNAPSHOT</span>
         <h3>Snapshot a machine</h3>
@@ -53,7 +55,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
           <div className="formgrid">
             <label>
               Machine
-              <input required value={machine} onChange={(e) => setMachine(e.target.value)} />
+              <input required list={MACHINE_LIST} value={machine} onChange={(e) => setMachine(e.target.value)} />
             </label>
             <label>
               VolumeSnapshotClass
@@ -64,7 +66,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
             <button className="primary" type="submit" disabled={busy}>
               {busy ? 'Creating...' : 'Create snapshot'}
             </button>
-            {msg && <span className={msg.toLowerCase().includes('error') ? 'msg error' : 'msg'}>{msg}</span>}
+            {msg && <span role="alert" className="msg error">{msg}</span>}
           </div>
         </form>
       </div>

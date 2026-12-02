@@ -118,7 +118,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
             <button className="primary" type="submit" disabled={busy}>
               {busy ? 'Creating...' : 'Create restore'}
             </button>
-            {msg && <span className={msg.toLowerCase().includes('error') ? 'msg error' : 'msg'}>{msg}</span>}
+            {msg && <span role="alert" className="msg error">{msg}</span>}
           </div>
         </form>
       </div>

@@ -17,6 +17,9 @@ body {
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
 }
+/* the hero glow is wider than the viewport on purpose; clip (not hidden) keeps the nav sticky.
+   Set on #root: on body it would apply to the viewport, where phones still scroll sideways. */
+#root { overflow-x: clip; }
 h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.03em; font-weight: 600; margin: 0; }
 p { margin: 0; }
 code, pre, kbd { font-family: var(--font-mono); }
@@ -102,7 +105,9 @@ main.stage {
   text-transform: uppercase;
   color: var(--tone-color, var(--text-3));
 }
-.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+/* grid children default to min-width:auto, which lets a wide table widen the whole page */
+.grid > * { min-width: 0; }
 .span2 { grid-column: span 2; }
 .span3 { grid-column: span 3; }
 .span4 { grid-column: 1 / -1; }
@@ -119,6 +124,9 @@ main.stage {
 .card h2 { font-size: 28px; margin: 6px 0 12px; }
 .card h3 { font-size: var(--fs-h3); margin: 0 0 10px; }
 .card p { color: var(--text-2); line-height: 1.55; }
+.card > .eyebrow:not(:last-child) { margin-bottom: 10px; }
+.card > .eyebrow + h3 { margin-top: -4px; }
+.card > p:not(:last-child) { margin-bottom: 14px; }
 
 .tile {
   background: var(--fill);
@@ -265,10 +273,12 @@ table.datatable .rowactions { display: flex; gap: 6px; justify-content: flex-end
 }
 
 @media (max-width: 900px) {
-  .grid { grid-template-columns: 1fr; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
   .span2, .span3, .span4 { grid-column: auto; }
   .formgrid { grid-template-columns: 1fr 1fr; }
   table.datatable { display: block; overflow-x: auto; }
+  /* centred in a table wider than the phone, the message would sit off screen */
+  .emptycell { position: sticky; left: 14px; width: calc(100vw - 112px); }
 }
 @media (max-width: 560px) {
   .formgrid { grid-template-columns: 1fr; }

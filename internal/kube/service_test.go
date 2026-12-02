@@ -66,6 +66,17 @@ func TestIntOrStringJSON(t *testing.T) {
 	}
 }
 
+// The apiserver rejects a link-local endpoint with a 422, so a guest that
+// only has one must get an empty slice, not a failing write on every pass.
+func TestDesiredExposeSliceSkipsUnroutableGuestIP(t *testing.T) {
+	for _, ip := range []string{"169.254.0.3", "127.0.0.1", "fe80::1", "0.0.0.0"} {
+		m := &model.Machine{Status: model.MachineStatus{Phase: "Running", GuestIP: ip}}
+		if s := DesiredExposeSlice(exposedSvc(), m); len(s.Endpoints) != 0 {
+			t.Errorf("%s: endpoints %+v", ip, s.Endpoints)
+		}
+	}
+}
+
 func TestSyncExposeSlice(t *testing.T) {
 	stored := DesiredExposeSlice(exposedSvc(), &model.Machine{Status: model.MachineStatus{Phase: "Running", GuestIP: "10.0.0.1"}})
 	stored.Metadata.ResourceVersion = "7"

@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { api, apiErrorText, apiJSON, authHeaders, isAdmin } from '../api';
 import { badgeClass } from '../lib/phase';
+import { ApiError } from '../lib/errors';
 import { currentNamespace } from '../lib/namespace';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
@@ -54,7 +55,7 @@ interface Approval {
 // policy.process.ask), or '' for any other error.
 export function approvalIDOf(e: unknown): string {
   try {
-    const doc = JSON.parse(e instanceof Error ? e.message : String(e));
+    const doc = JSON.parse(e instanceof ApiError ? e.body : e instanceof Error ? e.message : String(e));
     return doc?.approval_required && typeof doc.approval_id === 'string' ? doc.approval_id : '';
   } catch {
     return '';

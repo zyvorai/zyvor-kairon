@@ -170,7 +170,7 @@ func DesiredExposeSlice(svc Service, m *model.Machine) EndpointSlice {
 		return s
 	}
 	ip := net.ParseIP(m.Status.GuestIP)
-	if ip == nil {
+	if ip == nil || !RoutableAddress(ip) {
 		return s
 	}
 	if ip.To4() == nil {
@@ -179,6 +179,13 @@ func DesiredExposeSlice(svc Service, m *model.Machine) EndpointSlice {
 	ready := model.MachineReady(*m)
 	s.Endpoints = []Endpoint{{Addresses: []string{ip.String()}, Conditions: EndpointConditions{Ready: &ready}, NodeName: m.Status.NodeName}}
 	return s
+}
+
+// RoutableAddress reports whether ip can be an endpoint. The apiserver
+// refuses loopback, link-local and unspecified addresses, which a guest in
+// its own network namespace (169.254.0.0/16) reports as its guest IP.
+func RoutableAddress(ip net.IP) bool {
+	return !ip.IsUnspecified() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !ip.IsLinkLocalMulticast()
 }
 
 // SameEndpoints reports whether two slices route the same way.

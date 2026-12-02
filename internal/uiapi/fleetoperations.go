@@ -10,8 +10,11 @@ import (
 	"strconv"
 
 	"github.com/zyvorai/kairon/internal/fleet"
+	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
 )
+
+const fleetNotEnabled = "fleet operations are not enabled: kairon-ui may not read fleet.kairon.zyvor.dev resources (set fleet.enabled=true in the Helm chart)"
 
 func (s *Server) handleListFleet(w http.ResponseWriter, r *http.Request) {
 	resource := r.PathValue("resource")
@@ -24,6 +27,11 @@ func (s *Server) handleListFleet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	objects, err := s.Kube.ListFleet(r.Context(), namespaceParam(r), resource)
+	if kube.IsForbidden(err) {
+		// The chart grants kairon-ui these resources only with fleet.enabled.
+		writeError(w, http.StatusNotImplemented, fleetNotEnabled)
+		return
+	}
 	if err != nil {
 		writeUpstreamError(w, err)
 		return
