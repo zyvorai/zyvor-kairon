@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import RFB from '@novnc/novnc';
 import { getConsoleWebSocketURL } from '../api';
+import { friendlyError } from '../lib/errors';
 
 type Status = 'connecting' | 'connected' | 'error' | 'disconnected';
 
@@ -43,7 +44,7 @@ export default function Console({ namespace, name, onClose }: { namespace: strin
       } catch (err) {
         if (!cancelled) {
           setStatus('error');
-          setMsg(String(err));
+          setMsg(friendlyError(err));
         }
       }
     })();

@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import { getAgentFile, putAgentFile, toBase64, fromBase64 } from '../api';
+import { friendlyError } from '../lib/errors';
 
 // AgentFiles is a one-shot "read/write a guest file" panel -- kairon-ui
 // -> kairon-node -> FluxVM's own bespoke vsock guest agent
@@ -36,7 +37,7 @@ export default function AgentFiles({ namespace, name, onClose }: { namespace: st
         setMsg(`Wrote ${path}.`);
       }
     } catch (e) {
-      setErr(String(e));
+      setErr(friendlyError(e));
     } finally {
       setBusy(false);
     }

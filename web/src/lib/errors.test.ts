@@ -2,7 +2,26 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { describe, expect, it } from 'vitest';
-import { ApiError, readableError } from './errors';
+import { ApiError, friendlyError, readableError } from './errors';
+
+describe('friendlyError', () => {
+  it('keeps the server message of an API error', () => {
+    expect(friendlyError(new ApiError(400, '{"error":"name is required"}'))).toBe('name is required');
+  });
+  it('explains a gateway failure', () => {
+    expect(friendlyError(new ApiError(503, 'upstream down'))).toMatch(/not answering/);
+  });
+  it('explains an unreachable server', () => {
+    expect(friendlyError(new TypeError('Failed to fetch'))).toMatch(/Cannot reach/);
+    expect(friendlyError(new TypeError('Load failed'))).toMatch(/Cannot reach/);
+  });
+  it('falls back for an empty body, plain errors and strings', () => {
+    expect(friendlyError(new ApiError(500, ''))).toBe('Request failed (HTTP 500).');
+    expect(friendlyError(new Error('boom'))).toBe('boom');
+    expect(friendlyError('oops')).toBe('oops');
+    expect(friendlyError('')).toBe('Something went wrong.');
+  });
+});
 
 describe('readableError', () => {
   it('unwraps the error body', () => {

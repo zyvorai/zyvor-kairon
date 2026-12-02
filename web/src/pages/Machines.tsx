@@ -3,6 +3,7 @@
 
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api, apiJSON, getConfig, isAdmin } from '../api';
+import { friendlyError } from '../lib/errors';
 import { Machine } from '../types';
 import { formatBytes } from '../lib/phase';
 import { formatBalloon } from '../lib/capacity';
@@ -107,6 +108,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   const [items, setItems] = useState<Machine[]>([]);
   const [form, setForm] = useState<CreateForm>(EMPTY_FORM);
   const [msg, setMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [consoleFor, setConsoleFor] = useState<string | null>(null);
   const [textConsoleFor, setTextConsoleFor] = useState<string | null>(null);
@@ -149,7 +151,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   }, []);
 
   const refresh = () =>
-    api<Machine[]>('/api/v1/machines').then((r) => setItems(r ?? [])).catch((e) => setMsg(String(e)));
+    api<Machine[]>('/api/v1/machines').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   // Live stream: a Machine change triggers a (debounced) refetch, so the
   // table updates in about a second; polling then only backstops it.
@@ -170,7 +172,10 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   useEffect(() => {
     getConfig()
       .then((cfg) => setConsoleEnabled(cfg.consoleEnabled))
-      .catch(() => setConsoleEnabled(false));
+      .catch((e) => {
+        setConsoleEnabled(false);
+        setMsg(`Console and exec are unavailable: ${friendlyError(e)}`);
+      });
   }, []);
 
   async function create(e: React.FormEvent) {
@@ -193,7 +198,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       toast(`Machine ${form.name} created`);
       await refresh();
     } catch (err) {
-      setMsg(String(err));
+      setMsg(friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -243,7 +248,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       toast(`${done} ${name}`, 'ok', back ? () => void power(ref, back, true) : undefined);
       await refresh();
     } catch (err) {
-      setMsg(String(err));
+      setMsg(friendlyError(err));
       toast(`${action} ${name} failed`, 'err');
     }
   }
@@ -271,7 +276,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       });
       await refresh();
     } catch (err) {
-      setMsg(String(err));
+      setMsg(friendlyError(err));
     }
   }
 
@@ -283,7 +288,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       await api(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`, { method: 'DELETE' });
       await refresh();
     } catch (err) {
-      setMsg(String(err));
+      setMsg(friendlyError(err));
     }
   }
 
@@ -357,6 +362,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
         </div>
       ) : (
         <ResourceTable
+          loading={!loaded}
           items={items}
           columns={columns}
           keyFn={refOf}

@@ -32,21 +32,21 @@ export default function NameSuggestions({ machines = false, nodes = false, snaps
   return (
     <>
       {machines && (
-        <datalist id={MACHINE_LIST}>
+        <datalist aria-hidden id={MACHINE_LIST}>
           {machineNames.map((n) => (
             <option key={n} value={n} />
           ))}
         </datalist>
       )}
       {nodes && (
-        <datalist id={NODE_LIST}>
+        <datalist aria-hidden id={NODE_LIST}>
           {nodeNames.map((n) => (
             <option key={n} value={n} />
           ))}
         </datalist>
       )}
       {snapshots && (
-        <datalist id={SNAPSHOT_LIST}>
+        <datalist aria-hidden id={SNAPSHOT_LIST}>
           {snapshotNames.map((n) => (
             <option key={n} value={n} />
           ))}

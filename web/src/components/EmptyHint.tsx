@@ -17,7 +17,7 @@ export default function EmptyHint({
   command?: string;
 }) {
   return (
-    <>
+    <span role="status">
       No {what}
       {namespaced ? (
         <>
@@ -39,6 +39,6 @@ export default function EmptyHint({
           </small>
         </>
       )}
-    </>
+    </span>
   );
 }

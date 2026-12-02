@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
+import { friendlyError } from '../lib/errors';
 import NameSuggestions, { MACHINE_LIST, NODE_LIST } from '../components/NameSuggestions';
 import { MachineMigration } from '../types';
 import { useLiveChanges } from '../lib/live';
@@ -55,6 +56,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
   const [form, setForm] = useState<CreateForm>({ ...EMPTY_FORM, machine: prefillMachine });
   const [evacuateNode, setEvacuateNode] = useState('');
   const [msg, setMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -62,7 +64,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
   }, [prefillMachine]);
 
   const refresh = () =>
-    api<MachineMigration[]>('/api/v1/migrations').then((r) => setItems(r ?? [])).catch((e) => setMsg(String(e)));
+    api<MachineMigration[]>('/api/v1/migrations').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   // Stream-driven: a migration change refetches immediately; polling is
   // only the backstop (RAM-transfer progress isn't a watch event until the
@@ -94,7 +96,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
       setForm(EMPTY_FORM);
       await refresh();
     } catch (err) {
-      setMsg(String(err));
+      setMsg(friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -109,7 +111,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
       setMsg(`Queued ${out.created.length} migration(s) from ${evacuateNode}.`);
       await refresh();
     } catch (err) {
-      setMsg(String(err));
+      setMsg(friendlyError(err));
     }
   }
 
@@ -123,7 +125,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
           <div className="formgrid">
             <label>
               Machine
-              <input required list={MACHINE_LIST} value={form.machine} onChange={(e) => setForm({ ...form, machine: e.target.value })} />
+              <input required list={MACHINE_LIST} aria-autocomplete="list" value={form.machine} onChange={(e) => setForm({ ...form, machine: e.target.value })} />
             </label>
             <label>
               Strategy
@@ -136,7 +138,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
             </label>
             <label>
               Target node
-              <input list={NODE_LIST} value={form.targetNode} onChange={(e) => setForm({ ...form, targetNode: e.target.value })} placeholder="empty lets the scheduler choose" />
+              <input list={NODE_LIST} aria-autocomplete="list" value={form.targetNode} onChange={(e) => setForm({ ...form, targetNode: e.target.value })} placeholder="empty lets the scheduler choose" />
             </label>
             <label>
               Mode
@@ -190,7 +192,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
 
         <h3 style={{ marginTop: 28 }}>Evacuate a node</h3>
         <div className="toolbar">
-          <input list={NODE_LIST} value={evacuateNode} onChange={(e) => setEvacuateNode(e.target.value)} placeholder="node name" />
+          <input list={NODE_LIST} aria-autocomplete="list" value={evacuateNode} onChange={(e) => setEvacuateNode(e.target.value)} placeholder="node name" />
           <button onClick={evacuate}>Evacuate (cold)</button>
         </div>
         {msg && <p className={msg.startsWith('Queued ') ? 'msg' : 'msg error'}>{msg}</p>}
@@ -227,7 +229,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
             {items.length === 0 && (
               <tr>
                 <td colSpan={showNs ? 7 : 6} className="msg">
-                  No migrations yet.
+                  {loaded ? 'No migrations yet.' : 'Loading…'}
                 </td>
               </tr>
             )}
@@ -387,7 +389,7 @@ function CancelButton({ migration, onChanged }: { migration: MachineMigration; o
       await apiJSON(`/api/v1/migrations/${migration.metadata.namespace || currentNamespace()}/${encodeURIComponent(migration.metadata.name)}/cancel`, 'POST', {});
       onChanged();
     } catch (err) {
-      setMsg(String(err));
+      setMsg(friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -434,7 +436,7 @@ function RecoveryPanel({ migration, onChanged }: { migration: MachineMigration; 
       setMsg('Recovery requested -- the source node agent will validate and apply it on its next reconcile.');
       onChanged();
     } catch (err) {
-      setMsg(String(err));
+      setMsg(friendlyError(err));
     } finally {
       setBusy(false);
     }

@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
+import { friendlyError } from '../lib/errors';
 import { MachineSnapshotSchedule } from '../types';
 import ResourceTable from '../components/ResourceTable';
 import { badgeClass } from '../lib/phase';
@@ -29,9 +30,10 @@ function formatNextRun(s: MachineSnapshotSchedule): string {
 export default function SnapshotSchedules() {
   const [items, setItems] = useState<MachineSnapshotSchedule[]>([]);
   const [msg, setMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
 
   const refresh = () =>
-    api<MachineSnapshotSchedule[]>('/api/v1/snapshot-schedules').then((r) => setItems(r ?? [])).catch((e) => setMsg(String(e)));
+    api<MachineSnapshotSchedule[]>('/api/v1/snapshot-schedules').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -46,7 +48,7 @@ export default function SnapshotSchedules() {
       });
       refresh();
     } catch (e) {
-      setMsg(String(e));
+      setMsg(friendlyError(e));
     }
   };
 
@@ -56,7 +58,7 @@ export default function SnapshotSchedules() {
       setMsg('');
       refresh();
     } catch (e) {
-      setMsg(String(e));
+      setMsg(friendlyError(e));
     }
   };
 
@@ -66,6 +68,7 @@ export default function SnapshotSchedules() {
         <span className="eyebrow">SNAPSHOT SCHEDULES</span>
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
+          loading={!loaded}
           items={items}
           keyFn={(s) => s.metadata.name}
           emptyText={<EmptyHint what="snapshot schedules" command="kaironctl create snapshotschedule NAME --selector k=v --daily-at 02:30" />}

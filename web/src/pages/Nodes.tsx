@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { friendlyError } from '../lib/errors';
 import { KaironNode, NodeUsage } from '../types';
 import { badgeClass, formatBytes, formatCPUPercent, nodeReadyStatus, nodeTaintsSummary } from '../lib/phase';
 import ResourceTable from '../components/ResourceTable';
@@ -49,26 +50,29 @@ export default function Nodes() {
   const [items, setItems] = useState<KaironNode[]>([]);
   const [usage, setUsage] = useState<Record<string, NodeUsage>>({});
   const [msg, setMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
+  // Usage and capacity fail independently of the Node list: the cells fall back to "-" and a note says why.
+  const [sideErr, setSideErr] = useState({ usage: '', cap: '' });
   const [selected, setSelected] = useState<string | null>(null);
   const [cap, setCap] = useState<Record<string, NodeCapacity>>({});
   const [probe, setProbe] = useState({ cpu: '', memory: '' });
 
   const refresh = () => {
-    api<KaironNode[]>('/api/v1/nodes').then((r) => setItems(r ?? [])).catch((e) => setMsg(String(e)));
+    api<KaironNode[]>('/api/v1/nodes').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
     // A dedicated GET request, not derived from `items` above: usage is
     // rolled up cluster-wide from every Machine's own Status.ResourceUsage
     // (internal/uiapi's handleNodeUsage), an entirely different resource
     // than the Node list itself, so it can 404/500 independently -- a
-    // usage fetch failure here is swallowed (falling back to "-" cells
-    // below) rather than clobbering `msg` and hiding an otherwise-healthy
+    // usage fetch failure here is reported in a note (falling back to "-"
+    // cells below) rather than clobbering `msg` and hiding an otherwise-healthy
     // Node list behind an error banner.
     api<NodeUsage[]>('/api/v1/nodes/usage')
-      .then((rows) => setUsage(Object.fromEntries(rows.map((r) => [r.node, r]))))
-      .catch(() => setUsage({}));
+      .then((rows) => (setUsage(Object.fromEntries(rows.map((r) => [r.node, r]))), setSideErr((m) => ({ ...m, usage: '' }))))
+      .catch((e) => (setUsage({}), setSideErr((m) => ({ ...m, usage: friendlyError(e) }))));
     const q = probe.cpu && probe.memory ? `?cpu=${encodeURIComponent(probe.cpu)}&memory=${encodeURIComponent(probe.memory)}` : '';
     api<NodeCapacity[]>('/api/v1/nodes/capacity' + q)
-      .then((rows) => setCap(Object.fromEntries(rows.map((r) => [r.node, r]))))
-      .catch(() => setCap({}));
+      .then((rows) => (setCap(Object.fromEntries(rows.map((r) => [r.node, r]))), setSideErr((m) => ({ ...m, cap: '' }))))
+      .catch((e) => (setCap({}), setSideErr((m) => ({ ...m, cap: friendlyError(e) }))));
   };
 
   useEffect(() => {
@@ -82,12 +86,14 @@ export default function Nodes() {
       <div className="card span4">
         <span className="eyebrow">NODES</span>
         {msg && <p className="msg error">{msg}</p>}
+        {(sideErr.usage || sideErr.cap) && <p className="msg">Showing "-" where data is missing: {[sideErr.usage && `usage: ${sideErr.usage}`, sideErr.cap && `capacity: ${sideErr.cap}`].filter(Boolean).join("; ")}</p>}
         <div className="whatif">
           <span className="usageHint">Will it fit?</span>
           <input aria-label="vCPUs" placeholder="vCPUs, e.g. 4" value={probe.cpu} onChange={(e) => setProbe({ ...probe, cpu: e.target.value })} />
           <input aria-label="Memory" placeholder="memory, e.g. 8Gi" value={probe.memory} onChange={(e) => setProbe({ ...probe, memory: e.target.value })} />
         </div>
         <ResourceTable
+          loading={!loaded}
           items={items}
           keyFn={(n) => n.metadata.name}
           onRowClick={(n) => setSelected(n.metadata.name)}

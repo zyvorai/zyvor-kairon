@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
+import { friendlyError } from '../lib/errors';
 import { MachineExport } from '../types';
 import NameSuggestions, { MACHINE_LIST } from '../components/NameSuggestions';
 import ResourceTable from '../components/ResourceTable';
@@ -28,10 +29,11 @@ export default function Exports() {
   const [format, setFormat] = useState('');
   const [ttl, setTtl] = useState('');
   const [msg, setMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const refresh = () =>
-    api<MachineExport[]>('/api/v1/exports').then((r) => setItems(r ?? [])).catch((e) => setMsg(String(e)));
+    api<MachineExport[]>('/api/v1/exports').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -51,7 +53,7 @@ export default function Exports() {
       setTtl('');
       await refresh();
     } catch (err) {
-      setMsg(String(err));
+      setMsg(friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -62,7 +64,7 @@ export default function Exports() {
       const r = await apiJSON<{ url: string }>(`/api/v1/exports/${currentNamespace()}/${encodeURIComponent(name)}/link`, 'POST', {});
       window.location.assign(r.url);
     } catch (e) {
-      setMsg(String(e));
+      setMsg(friendlyError(e));
     }
   };
 
@@ -72,7 +74,7 @@ export default function Exports() {
       await api(`/api/v1/exports/${currentNamespace()}/${encodeURIComponent(name)}`, { method: 'DELETE' });
       refresh();
     } catch (e) {
-      setMsg(String(e));
+      setMsg(friendlyError(e));
     }
   };
 
@@ -87,7 +89,7 @@ export default function Exports() {
           <div className="formgrid">
             <label>
               Machine
-              <input required list={MACHINE_LIST} value={machineName} onChange={(e) => setMachineName(e.target.value)} placeholder="a Stopped or Halted machine" />
+              <input required list={MACHINE_LIST} aria-autocomplete="list" value={machineName} onChange={(e) => setMachineName(e.target.value)} placeholder="a Stopped or Halted machine" />
             </label>
             <label>
               Format
@@ -114,6 +116,7 @@ export default function Exports() {
       <div className="card span4">
         <span className="eyebrow">EXPORTS</span>
         <ResourceTable
+          loading={!loaded}
           items={items}
           keyFn={(e) => e.metadata.name}
           emptyText={<EmptyHint what="exports" hint="Create one above, or: kaironctl export machine NAME -o disk.qcow2." />}

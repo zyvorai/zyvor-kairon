@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { friendlyError } from '../lib/errors';
 import { MigrationPolicy } from '../types';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
@@ -25,9 +26,10 @@ function adaptiveRemedies(p: MigrationPolicy): string {
 export default function MigrationPolicies() {
   const [items, setItems] = useState<MigrationPolicy[]>([]);
   const [msg, setMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
 
   const refresh = () =>
-    api<MigrationPolicy[]>('/api/v1/migration-policies').then((r) => setItems(r ?? [])).catch((e) => setMsg(String(e)));
+    api<MigrationPolicy[]>('/api/v1/migration-policies').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -41,6 +43,7 @@ export default function MigrationPolicies() {
         <span className="eyebrow">MIGRATION POLICIES</span>
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
+          loading={!loaded}
           items={items}
           keyFn={(p) => p.metadata.name}
           emptyText={<EmptyHint what="migration policies" hint="See docs/guides/migration-policies.md." command="kaironctl create migrationpolicy NAME …" />}

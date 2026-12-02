@@ -4,6 +4,8 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import { execInMachine, ExecResult } from '../api';
+import { friendlyError } from '../lib/errors';
+import EmptyHint from '../components/EmptyHint';
 
 // Exec is a one-shot "run a command in the guest" panel: kairon-ui ->
 // kairon-node -> FluxVM's real qemu-guest-agent guest-exec
@@ -33,7 +35,7 @@ export default function Exec({ namespace, name, onClose }: { namespace: string; 
           : await execInMachine(namespace, name, { path, args: args.trim() ? args.trim().split(/\s+/) : undefined });
       setResult(out);
     } catch (e) {
-      setErr(String(e));
+      setErr(friendlyError(e));
     } finally {
       setBusy(false);
     }
@@ -75,6 +77,11 @@ export default function Exec({ namespace, name, onClose }: { namespace: string; 
         {result && (
           <div className="execResult">
             <div className="execExitCode">Exit code: {result.exitCode}</div>
+            {!result.stdout && !result.stderr && (
+              <p className="msg">
+                <EmptyHint what="output" namespaced={false} hint="The command printed nothing; check the exit code above." />
+              </p>
+            )}
             {result.stdout && (
               <>
                 <div className="execStreamLabel">stdout</div>

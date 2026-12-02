@@ -3,11 +3,13 @@
 
 import { useEffect, useState } from 'react';
 import { api, downloadFile, apiErrorText } from '../api';
+import { friendlyError } from '../lib/errors';
 import { NodeUsage, Overview as OverviewData } from '../types';
 import { formatBytes } from '../lib/phase';
 import { Kpi, KpiStrip, Meter, Reveal, useSeries } from '../components/ui';
 import { currentNamespace } from '../lib/namespace';
 import InsightsStrip from '../components/InsightsStrip';
+import EmptyHint from '../components/EmptyHint';
 
 function phaseTone(phase: string): string {
   if (phase === 'Running' || phase === 'Succeeded') return 'ok';
@@ -26,10 +28,10 @@ export default function Overview() {
     const refresh = () => {
       api<OverviewData>('/api/v1/overview')
         .then((d) => !cancelled && setData(d))
-        .catch((e) => !cancelled && setMsg(String(e)));
+        .catch((e) => !cancelled && setMsg(friendlyError(e)));
       api<NodeUsage[]>('/api/v1/nodes/usage')
         .then((u) => !cancelled && setUsage(u))
-        .catch(() => {});
+        .catch(() => undefined); // the Node usage card shows its empty hint
     };
     refresh();
     const t = setInterval(refresh, 5000);
@@ -91,7 +93,7 @@ export default function Overview() {
             <span className="eyebrow">Machines by phase</span>
             <div className="fleet-hero" style={{ marginTop: 14 }}>
               <div className="phase-bars">
-                {phases.length === 0 && <p>No machines yet.</p>}
+                {phases.length === 0 && <p><EmptyHint what="machines" command="kaironctl create machine NAME --image PATH" /></p>}
                 {phases.map(([phase, count]) => (
                   <div className="phase-bar" key={phase}>
                     <span>{phase}</span>
@@ -108,7 +110,7 @@ export default function Overview() {
           <div className="card span2" data-tone="sky">
             <span className="eyebrow">Node usage</span>
             <div className="phase-bars" style={{ marginTop: 14 }}>
-              {usage.length === 0 && <p>No node usage reported yet.</p>}
+              {usage.length === 0 && <p><EmptyHint what="node usage reported" namespaced={false} hint="Usage is rolled up from running Machines." /></p>}
               {usage.map((u) => (
                 <div className="phase-bar" key={u.node} style={{ gridTemplateColumns: '1fr 90px 90px' }}>
                   <span>
