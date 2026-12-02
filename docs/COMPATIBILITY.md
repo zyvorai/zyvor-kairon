@@ -209,6 +209,24 @@ control-plane downtime and Machine behaviour as numbers.
 | Upgrade: rolling | not run | 2026-12-02 | Not yet run: disruptive, opt-in |
 | Upgrade: rollback | not run | 2026-12-02 | Not yet run: disruptive, opt-in |
 
+## Telecom network behaviour
+
+Driven by [`scripts/lab-telecom-network.sh`](../scripts/lab-telecom-network.sh),
+phase 7 of the [telecom qualification plan](telecom-qualification.md). The
+script reports a case "not run" when it has no way into the guests, a guest
+tool is missing, or the host has no usable bridge.
+
+| Case | Last result | Date | Notes |
+|---|---|---|---|
+| Network: forwarding-guest | not run | 2026-12-02 | Not yet run: needs two guests on a host bridge, a way into them, and ip/sysctl/ping in the guest |
+| Network: sctp | not run | 2026-12-02 | Not yet run: needs two guests on a host bridge, a way into them, and ncat with --sctp in the guest |
+| Network: ipv6 | not run | 2026-12-02 | Not yet run: needs two guests on a host bridge, a way into them, and ip/ping in the guest |
+| Network: vlan-qinq | not run | 2026-12-02 | Not yet run: needs two guests on a host bridge, a way into them, and ip with 802.1ad support in the guest |
+| Network: jumbo | not run | 2026-12-02 | Not yet run: needs two guests on a host bridge with MTU 9000 end to end, and a way into them |
+| Network: multicast | not run | 2026-12-02 | Not yet run: needs two guests on a host bridge, a way into them, and python3 in the guest |
+| Network: multi-nic | not run | 2026-12-02 | Not yet run: needs two host bridges (--bridge-b), a way into the guests, and ip/ping in the guest |
+| Network: policy-overhead | not run | 2026-12-02 | Not yet run: needs two guests on a host bridge, a way into them, and iperf3 in the guest |
+
 ## Elastic memory
 
 Driven by [`scripts/lab-elastic-memory.sh`](../scripts/lab-elastic-memory.sh)

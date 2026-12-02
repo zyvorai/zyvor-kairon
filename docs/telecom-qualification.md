@@ -44,6 +44,13 @@ not a code audit, so treat each as "verify first"):
    Whether one is needed depends on the target customer (see "Decisions
    needed").
 
+## Drill status
+
+| Phase | Script | State |
+|---|---|---|
+| 4 (devices) | [`lab-telecom-devices.sh`](../scripts/lab-telecom-devices.sh) | One case run (`Devices: pinned-cpu-exhaustion`, single node); the other three are "not run" in [`COMPATIBILITY.md`](COMPATIBILITY.md) |
+| 7 (network) | [`lab-telecom-network.sh`](../scripts/lab-telecom-network.sh) | Written, offline-checked only. **No case has run**: all eight `Network:` rows are "not run" in [`COMPATIBILITY.md`](COMPATIBILITY.md) |
+
 ## Workload profiles
 
 The plan tests three profiles, in this order, because each builds on the
@@ -209,6 +216,10 @@ These matter because a VNF is not an ordinary VM.
 | `Network: multicast` | Multicast reaches and leaves the guest |
 | `Network: multi-nic` | Several NICs on different networks, with policy per NIC |
 | `Network: policy-overhead` | Throughput and latency with and without policy on the edge, for non-passthrough NICs |
+
+Driven by [`scripts/lab-telecom-network.sh`](../scripts/lab-telecom-network.sh)
+(`--node`, `--image`, `--bridge`; `--bridge-b` for `multi-nic`; a way into the
+guests by ssh or the guest agent). Not yet run on any host.
 
 Exit: each row passes or becomes a documented limit.
 
