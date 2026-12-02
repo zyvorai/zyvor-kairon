@@ -23,6 +23,8 @@
 #   KAIRON_LAB_DPDK_IMAGE / KAIRON_LAB_TRAFFIC_CMD / KAIRON_LAB_NOISE_CMD / KAIRON_LAB_NODE_SSH
 #                         DPDK guest image, traffic generator wrapper, neighbour stress and
 #                         node ssh target (telecom-dataplane), optional
+#   KAIRON_LAB_NODE_SSH   ssh target (or "local") for KAIRON_LAB_NODE, host readiness (telecom-baseline)
+#   KAIRON_LAB_NODE_B_SSH ssh target for KAIRON_LAB_NODE_B, optional
 #   KAIRON_LAB_UPGRADE_TO_VERSION   chart version for the opt-in telecom-upgrade drill
 # A drill missing an input is reported "skipped", never "pass".
 #
@@ -61,6 +63,7 @@ declare -A SPEC=(
   [incident-bundle]="lab-incident-bundle.sh|NODE IMAGE|"
   [nvmeof]="lab-nvmeof.sh|NODE IMAGE|"
   [topology]="lab-topology.sh|NODE IMAGE|"
+  [telecom-baseline]="lab-telecom-baseline.sh|NODE KAIRON_LAB_NODE_SSH|"
   [telecom-devices]="lab-telecom-devices.sh|NODE IMAGE|"
   [telecom-nic]="lab-telecom-nic.sh|NODE IMAGE|"
   [telecom-dataplane]="lab-telecom-dataplane.sh|NODE IMAGE|"
@@ -75,7 +78,7 @@ declare -A SPEC=(
   [dr]="lab-dr.sh|IMAGE|"
   [mac-fabric]="lab-mac-fabric.sh|NODE|"
 )
-ORDER=(maintenance drs-pressure hibernate incident-bundle nvmeof topology telecom-devices telecom-dataplane telecom-network telecom-nic accel vgpu virtual-network elastic-memory cbt-backup dr mac-fabric)
+ORDER=(maintenance drs-pressure hibernate incident-bundle nvmeof topology telecom-baseline telecom-devices telecom-dataplane telecom-network telecom-nic accel vgpu virtual-network elastic-memory cbt-backup dr mac-fabric)
 
 # Opt-in features: runnable by name, never part of the default run.
 if (( LIST )); then printf '%s\n' "${ORDER[@]}"; exit 0; fi
@@ -121,6 +124,13 @@ for f in "${WANT[@]}"; do
     elastic-memory) args=(--node="$NODE" --image="$IMAGE" --pressure-cmd="$KAIRON_LAB_PRESSURE_CMD" --relief-cmd="$KAIRON_LAB_RELIEF_CMD") ;;
     dr) args=(--image="$IMAGE" --node="$NODE") ;;
     mac-fabric) args=(--node="$NODE") ;;
+    telecom-baseline)
+      args=(--node="$NODE" --ssh="$KAIRON_LAB_NODE_SSH")
+      [[ -z "$IMAGE" ]] || args+=(--image="$IMAGE")
+      [[ -z "${KAIRON_LAB_NODE_B:-}" ]] || args+=(--node-b="$KAIRON_LAB_NODE_B")
+      [[ -z "${KAIRON_LAB_NODE_B_SSH:-}" ]] || args+=(--ssh-b="$KAIRON_LAB_NODE_B_SSH")
+      [[ -z "${KAIRON_LAB_BRIDGE:-}" ]] || args+=(--bridge="$KAIRON_LAB_BRIDGE")
+      ;;
     telecom-devices)
       args=(--node="$NODE" --image="$IMAGE")
       [[ -z "${KAIRON_LAB_NODE_B:-}" ]] || args+=(--node-b="$KAIRON_LAB_NODE_B")

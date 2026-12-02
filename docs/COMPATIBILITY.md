@@ -183,6 +183,29 @@ the memory backend's `policy=bind` and vCPU thread affinity without Kairon.
 | Topology: hugepage-1g | not run | 2026-12-02 | Same node: no 1Gi hugepages reserved. Needs at least 2 free 1Gi pages on a NUMA node |
 | Topology: no-double-allocation | not run | 2026-12-02 | Same node: no allocatable SR-IOV VF |
 
+## Telecom baseline and host readiness
+
+Driven by [`scripts/lab-telecom-baseline.sh`](../scripts/lab-telecom-baseline.sh),
+phase 0 of the [telecom qualification plan](telecom-qualification.md). It
+reads the host over ssh (`--ssh`, or `local`), runs `kaironctl doctor --telecom`
+and `kaironctl selftest --profile full`, and reports a case "not run" when the
+host cannot exercise it (one NUMA node, no SR-IOV NIC, no second node, no
+traffic generator). `host-tuning` fails, and names what is missing, when the
+host has no active IOMMU, no isolated CPUs, no 1Gi hugepages or not the
+performance governor. The two bare-metal numbers are not automated.
+
+| Case | Last result | Date | Notes |
+|---|---|---|---|
+| Baseline: host-description | pass | 2026-12-02 | Node nldw4-4-16-36 (Dell PowerEdge R250, BIOS 1.6.3, Xeon E-2336, 1 socket, 12 threads, 31 GiB, Ubuntu 26.04, kernel 7.0.0-44-generic, no RT kernel, PTP devices present, 2 tg3 NICs): read and recorded. Shared demo host, not a telecom host |
+| Baseline: host-tuning | not run | 2026-12-02 | Not yet run on a telecom host. The shared demo host (nldw4-4-16-36) was read and would fail: no isolated CPUs, no 1Gi hugepages, powersave governor |
+| Baseline: two-socket | not run | 2026-12-02 | Node nldw4-4-16-36 has 1 socket and 1 NUMA node; needs a two-socket host |
+| Baseline: sriov-nic | not run | 2026-12-02 | Node nldw4-4-16-36 has only tg3 NICs, none with SR-IOV VFs; needs an SR-IOV capable NIC |
+| Baseline: second-host | not run | 2026-12-02 | Not yet run: needs a second node |
+| Baseline: doctor | pass | 2026-12-02 | Node nldw4-4-16-36: 9 ok, 3 warn, 0 fail, 1 skip. Warnings: no pinnable-cpus label, no 1Gi hugepages, no allocatable devices. First real-cluster run of doctor --telecom; it only reads the API |
+| Baseline: selftest-full | not run | 2026-12-02 | Node nldw4-4-16-36: 6 pass, 0 fail, 7 skip (console-log, network, nic-hotplug, disk-hotplug, snapshot-restore, fork, cold-migration); needs --image and --bridge so every scenario runs |
+| Baseline: throughput-zero-loss | not run | 2026-12-02 | Needs a traffic generator and a DPDK application; not automated |
+| Baseline: latency | not run | 2026-12-02 | Needs a traffic generator and a DPDK application; not automated |
+
 ## Telecom device and pinned-CPU lifecycle
 
 Driven by [`scripts/lab-telecom-devices.sh`](../scripts/lab-telecom-devices.sh),
