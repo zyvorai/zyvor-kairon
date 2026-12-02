@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { MachineExport } from '../types';
+import NameSuggestions, { MACHINE_LIST } from '../components/NameSuggestions';
 import ResourceTable from '../components/ResourceTable';
 import { badgeClass } from '../lib/phase';
 import { currentNamespace } from '../lib/namespace';
@@ -77,6 +78,7 @@ export default function Exports() {
 
   return (
     <div className="grid">
+      <NameSuggestions machines />
       <div className="card span4">
         <span className="eyebrow">CREATE EXPORT</span>
         <h3>Download a machine's boot disk</h3>
@@ -85,7 +87,7 @@ export default function Exports() {
           <div className="formgrid">
             <label>
               Machine
-              <input required value={machineName} onChange={(e) => setMachineName(e.target.value)} />
+              <input required list={MACHINE_LIST} value={machineName} onChange={(e) => setMachineName(e.target.value)} placeholder="a Stopped or Halted machine" />
             </label>
             <label>
               Format

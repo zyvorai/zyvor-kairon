@@ -5,7 +5,7 @@ Process-level VM-edge attribution hooks and richer `kaironctl network` / dashboa
 - Wide tables no longer make dashboard pages scroll sideways on a phone, and the Overview page no longer does on a desktop.
 - Errors read as sentences: the dashboard unwraps `{"error": ...}` bodies and the Kubernetes status inside them.
 - With `fleet.enabled=false` the Fleet page says fleet operations are not enabled (`GET /api/v1/fleet/...` answers 501) instead of showing a 403 from the API server. The page follows the namespace picker.
-- Migration and snapshot forms suggest existing machine and node names.
+- Migration and snapshot forms suggest existing machine and node names; the export form suggests machines and the restore form suggests snapshots. Each form fetches only the names it uses.
 - `kaironctl expose` on a guest whose only address is link-local (a tap network in its own namespace) warns and writes no endpoint, instead of failing with a 422 that kairon-controller retried on every pass.
 
 **Added** entries, plus one chart **Fixed**. Also: Machine health probes (Go and CRD: `spec.healthCheck`, opt-in, unset by default). Observability and GitOps pack (chart values, dashboards and examples only, with no Go, CRD or default-render changes; every new value is off by default and a default `helm template` is identical to v0.10.6. Verified by `helm lint`, `helm template`, JSON/YAML checks and a LuaJIT run of the Argo CD health scripts; the dashboards were not loaded into a real Grafana, the monitors and health checks were not applied to a real cluster, and nothing was installed or upgraded (see [`TEST_REPORT.md`](TEST_REPORT.md))).

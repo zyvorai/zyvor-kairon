@@ -47,7 +47,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
 
   return (
     <div className="grid">
-      <NameSuggestions />
+      <NameSuggestions machines />
       <div className="card span4">
         <span className="eyebrow">CREATE SNAPSHOT</span>
         <h3>Snapshot a machine</h3>
