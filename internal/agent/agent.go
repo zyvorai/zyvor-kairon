@@ -790,18 +790,35 @@ func (a *Agent) validateImagePath(m model.Machine) error {
 		return fmt.Errorf("resolve image path: %w", err)
 	}
 	// Follow symlinks so a link inside the root that points elsewhere cannot
-	// escape it. A path that does not exist yet keeps its lexical form.
+	// escape it. A path that does not exist yet is resolved through its
+	// deepest existing ancestor, so it is compared in the same form as the
+	// root even when the root itself sits behind a symlink.
 	if r, err := filepath.EvalSymlinks(root); err == nil {
 		root = r
 	}
-	if r, err := filepath.EvalSymlinks(img); err == nil {
-		img = r
-	}
+	img = evalExistingPrefix(img)
 	rel, err := filepath.Rel(root, img)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("image path %q is outside allowed root %q", m.Spec.Image.Path, a.ImageRoot)
 	}
 	return nil
+}
+
+// evalExistingPrefix resolves symlinks in the longest existing prefix of p
+// and appends the not-yet-existing remainder unchanged.
+func evalExistingPrefix(p string) string {
+	rest := ""
+	for cur := p; ; {
+		if r, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(r, rest)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return p
+		}
+		rest = filepath.Join(filepath.Base(cur), rest)
+		cur = parent
+	}
 }
 
 func (a *Agent) current(ctx context.Context, m model.Machine) (*fluxvm.Record, error) {
