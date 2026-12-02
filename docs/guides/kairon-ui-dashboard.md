@@ -82,6 +82,17 @@ Snapshot are hidden for Machine rows, and Restore for Snapshot rows, outside
 that namespace). The API form is `GET /api/v1/{machines,migrations,snapshots}?namespace=_all`
 (see the [API reference](kairon-ui-api.md)).
 
+### Names and messages in forms
+
+The Migrations form (Machine, target node, evacuate) and the Snapshots form
+(Machine) suggest the Machines of the selected namespace and the cluster's
+nodes as you type; you can still enter any name. Errors from the API show as
+one sentence (for example `Kubernetes: machines "x" not found (HTTP 404)`)
+rather than raw JSON. A page whose feature is off shows an explanation, not
+an error: Storage and Images when those features are not enabled, and Fleet when the
+chart was installed without `fleet.enabled` (see
+[Enterprise fleet automation](enterprise-fleet.md)).
+
 ### Adding or changing operators after install
 
 `ui.auth.users` only **seeds** the accounts. The chart renders the `kairon-ui-users`
