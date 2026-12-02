@@ -178,6 +178,10 @@ the memory backend's `policy=bind` and vCPU thread affinity without Kairon.
 | Topology: multi-numa | not run | 2026-10-11 | Lab host has one NUMA node |
 | Topology: gpu-nic | not run | 2026-10-11 | No allowlisted GPU and NIC under one PCIe root in the lab |
 | Topology: sriov | not run | 2026-10-11 | No SR-IOV VF in the lab |
+| Topology: nic-same-numa | not run | 2026-12-02 | Node nldw4-4-16-36 (one NUMA node): no allocatable SR-IOV VF with a known NUMA node. Case added to `lab-topology.sh` |
+| Topology: cross-numa-refused | not run | 2026-12-02 | Same node: one NUMA node. Needs two NUMA nodes and an allocatable VF |
+| Topology: hugepage-1g | not run | 2026-12-02 | Same node: no 1Gi hugepages reserved. Needs at least 2 free 1Gi pages on a NUMA node |
+| Topology: no-double-allocation | not run | 2026-12-02 | Same node: no allocatable SR-IOV VF |
 
 ## Elastic memory
 
