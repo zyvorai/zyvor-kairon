@@ -12,6 +12,8 @@ Process-level VM-edge attribution hooks and richer `kaironctl network` / dashboa
 
 **Added**
 
+- **`kaironctl doctor --telecom` checks each capable node's telecom readiness from the API.** Opt-in, read-only: `numaBinding`, the `pinnable-cpus` label against the node's NUMA CPUs, 2Mi/1Gi hugepages per NUMA node, allocatable SR-IOV VFs, NICs and GPUs, and Machines using `spec.devices` or `spec.topology`, read from NodeTopology, Node labels and Machines only. It adds an `info` level (counted separately) and cannot see the kernel command line (`isolcpus`, `nohz_full`, IOMMU), a real-time kernel or PTP. Covered by unit tests with fake objects; not run against a real cluster ([plan](docs/telecom-qualification.md), [CLI](docs/CLI.md)).
+
 - **`kaironctl machineset status NAME [-n NS]` prints a MachineSet's conditions in one table.** The header shows desired/ready/updated replica counts, `metadata.generation` versus `status.observedGeneration`, and `status.paused`. The table always lists `Progressing`, `Available`, `ReplicaFailure`, `Paused` and `ScaleDownBlocked` (Unknown/- when a type has not been recorded yet), plus any other condition on the object. AGE is `lastTransitionTime` when the controller set one (Paused and ScaleDownBlocked do; Progressing, Available and ReplicaFailure often have none today). No CRD or controller change. Covered by unit tests with a fake API server; not run against a real cluster ([guide](docs/guides/machineset-conditions.md)).
 
 - **`kaironctl edit machineset NAME --max-surge N|N%`** changes `spec.maxSurge`, which until now needed `kubectl`; `--max-surge 0` turns surge off. Covered by unit tests with a fake API server; not run against a real cluster ([guide](docs/guides/machine-sets.md)).
