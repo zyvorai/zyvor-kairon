@@ -20,6 +20,9 @@
 #   KAIRON_LAB_GUEST_SSH_USER / KAIRON_LAB_GUEST_SSH_KEY   ssh into guests (telecom-network), optional
 #   KAIRON_LAB_PRESSURE_CMD / KAIRON_LAB_RELIEF_CMD   elastic memory
 #   KAIRON_LAB_CBT_MACHINE, KAIRON_LAB_MINIO_SSH       incremental backups
+#   KAIRON_LAB_DPDK_IMAGE / KAIRON_LAB_TRAFFIC_CMD / KAIRON_LAB_NOISE_CMD / KAIRON_LAB_NODE_SSH
+#                         DPDK guest image, traffic generator wrapper, neighbour stress and
+#                         node ssh target (telecom-dataplane), optional
 #   KAIRON_LAB_UPGRADE_TO_VERSION   chart version for the opt-in telecom-upgrade drill
 # A drill missing an input is reported "skipped", never "pass".
 #
@@ -60,6 +63,7 @@ declare -A SPEC=(
   [topology]="lab-topology.sh|NODE IMAGE|"
   [telecom-devices]="lab-telecom-devices.sh|NODE IMAGE|"
   [telecom-nic]="lab-telecom-nic.sh|NODE IMAGE|"
+  [telecom-dataplane]="lab-telecom-dataplane.sh|NODE IMAGE|"
   [telecom-upgrade]="lab-telecom-upgrade.sh|NODE IMAGE KAIRON_LAB_UPGRADE_TO_VERSION KAIRON_LAB_UPGRADE_CONFIRM|"
   [telecom-realtime]="lab-telecom-realtime.sh|NODE IMAGE|"
   [telecom-network]="lab-telecom-network.sh|NODE IMAGE KAIRON_LAB_BRIDGE|"
@@ -71,7 +75,7 @@ declare -A SPEC=(
   [dr]="lab-dr.sh|IMAGE|"
   [mac-fabric]="lab-mac-fabric.sh|NODE|"
 )
-ORDER=(maintenance drs-pressure hibernate incident-bundle nvmeof topology telecom-devices telecom-network telecom-nic accel vgpu virtual-network elastic-memory cbt-backup dr mac-fabric)
+ORDER=(maintenance drs-pressure hibernate incident-bundle nvmeof topology telecom-devices telecom-dataplane telecom-network telecom-nic accel vgpu virtual-network elastic-memory cbt-backup dr mac-fabric)
 
 # Opt-in features: runnable by name, never part of the default run.
 if (( LIST )); then printf '%s\n' "${ORDER[@]}"; exit 0; fi
@@ -121,6 +125,13 @@ for f in "${WANT[@]}"; do
       args=(--node="$NODE" --image="$IMAGE")
       [[ -z "${KAIRON_LAB_NODE_B:-}" ]] || args+=(--node-b="$KAIRON_LAB_NODE_B")
       [[ -z "${KAIRON_LAB_BRIDGE:-}" ]] || args+=(--bridge="$KAIRON_LAB_BRIDGE")
+      ;;
+    telecom-dataplane)
+      args=(--node="$NODE" --image="$IMAGE")
+      [[ -z "${KAIRON_LAB_DPDK_IMAGE:-}" ]] || args+=(--dpdk-image="$KAIRON_LAB_DPDK_IMAGE")
+      [[ -z "${KAIRON_LAB_TRAFFIC_CMD:-}" ]] || args+=(--traffic-cmd="$KAIRON_LAB_TRAFFIC_CMD")
+      [[ -z "${KAIRON_LAB_NOISE_CMD:-}" ]] || args+=(--noise-cmd="$KAIRON_LAB_NOISE_CMD")
+      [[ -z "${KAIRON_LAB_NODE_SSH:-}" ]] || args+=(--node-ssh="$KAIRON_LAB_NODE_SSH")
       ;;
     telecom-upgrade)
       args=(--node="$NODE" --image="$IMAGE" --to-version="$KAIRON_LAB_UPGRADE_TO_VERSION")
