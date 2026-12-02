@@ -13,7 +13,8 @@ metrics.serviceMonitor.requireCRD=false.
 {{- $ns := .Release.Namespace }}
 {{- $labels := $sm.labels | default dict }}
 {{- if $hasPM }}
-{{- range $c := list (dict "name" "kairon-controller" "on" $sm.controller.enabled) (dict "name" "kairon-node" "on" $sm.node.enabled) }}
+{{- $ctlPort := ternary "metrics" "health" (.Values.controller.metricsPort | default 0 | ne 0) }}
+{{- range $c := list (dict "name" "kairon-controller" "on" $sm.controller.enabled "port" $ctlPort) (dict "name" "kairon-node" "on" $sm.node.enabled "port" "health") }}
 {{- if $c.on }}
 ---
 apiVersion: monitoring.coreos.com/v1
@@ -31,7 +32,7 @@ spec:
   selector:
     matchLabels: {app.kubernetes.io/name: {{ $c.name }}}
   podMetricsEndpoints:
-    - port: health
+    - port: {{ $c.port }}
       path: /metrics
       interval: {{ $sm.interval }}
 {{- if $sm.scrapeTimeout }}

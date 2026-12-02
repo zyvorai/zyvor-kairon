@@ -33,6 +33,9 @@ spec:
 {{ end }}
       ports:
         - {protocol: TCP, port: {{ .Values.controller.healthPort }}}
+{{ if .Values.controller.metricsPort }}
+        - {protocol: TCP, port: {{ .Values.controller.metricsPort }}}
+{{ end }}
 {{ if .Values.webhook.enabled }}
         - {protocol: TCP, port: {{ .Values.webhook.port }}}
 {{ end }}

@@ -49,6 +49,7 @@ func run() int {
 	fleetNamespace := flag.String("fleet-control-namespace", envDefault("KAIRON_FLEET_CONTROL_NAMESPACE", "kairon-system"), "namespace for trusted HA profiles and BMC credentials")
 	interval := flag.Duration("interval", 5*time.Second, "reconciliation interval")
 	healthAddr := flag.String("health-addr", ":32301", "health server address")
+	metricsAddr := flag.String("metrics-addr", envDefault("KAIRON_METRICS_ADDR", ""), "serve /metrics on this separate address instead of on -health-addr (empty = same port as /healthz and /readyz, the default); lets a NetworkPolicy allow only Prometheus to the metrics port while kubelet probes keep the health port")
 	requireLabel := flag.Bool("require-capable-label", true, "only schedule onto nodes labeled kairon.zyvor.dev/capable=true")
 	maxPerNode := flag.Int("migration-max-concurrent-per-node", 0, "max concurrent non-terminal migrations touching a single node (0 = unlimited)")
 	maxCluster := flag.Int("migration-max-concurrent-cluster", 0, "max concurrent non-terminal migrations cluster-wide (0 = unlimited)")
@@ -160,6 +161,14 @@ func run() int {
 	rec := metrics.NewRecorder()
 	kc.Observe = rec.ObserveAPIRequest
 	hs := &health.Server{Metrics: rec.Handler()}
+	if *metricsAddr != "" && *metricsAddr != *healthAddr {
+		hs.Metrics = nil
+		go func() {
+			if err := health.Serve(ctx, health.NewHTTPServer(*metricsAddr, health.MetricsOnly(rec.Handler()))); err != nil {
+				log.Error("metrics server", "error", err)
+			}
+		}()
+	}
 	go func() {
 		if err := hs.Run(ctx, *healthAddr); err != nil && err != http.ErrServerClosed {
 			log.Error("health server", "error", err)

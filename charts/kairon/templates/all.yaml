@@ -441,6 +441,9 @@ spec:
           args:
             - "--interval={{ .Values.controller.interval }}"
             - "--health-addr=:{{ .Values.controller.healthPort }}"
+{{- if .Values.controller.metricsPort }}
+            - "--metrics-addr=:{{ .Values.controller.metricsPort }}"
+{{- end }}
 {{ if .Values.migration.maxConcurrentPerNode }}
             - "--migration-max-concurrent-per-node={{ .Values.migration.maxConcurrentPerNode }}"
 {{ end }}
@@ -527,6 +530,9 @@ spec:
 {{- end }}
           ports:
             - {name: health, containerPort: {{ .Values.controller.healthPort }}}
+{{- if .Values.controller.metricsPort }}
+            - {name: metrics, containerPort: {{ .Values.controller.metricsPort }}}
+{{- end }}
 {{ if .Values.webhook.enabled }}
             - {name: webhook, containerPort: {{ .Values.webhook.port }}}
 {{ end }}
