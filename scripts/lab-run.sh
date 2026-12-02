@@ -15,6 +15,7 @@
 #   KAIRON_LAB_NODE       node the single-node drills run on
 #   KAIRON_LAB_IMAGE      boot image path on that node
 #   KAIRON_LAB_NODE_B     second node (two-node rows), optional
+#   KAIRON_LAB_BRIDGE     a host bridge on KAIRON_LAB_NODE (NIC hotplug), optional
 #   KAIRON_LAB_PRESSURE_CMD / KAIRON_LAB_RELIEF_CMD   elastic memory
 #   KAIRON_LAB_CBT_MACHINE, KAIRON_LAB_MINIO_SSH       incremental backups
 # A drill missing an input is reported "skipped", never "pass".
@@ -45,6 +46,7 @@ declare -A SPEC=(
   [incident-bundle]="lab-incident-bundle.sh|NODE IMAGE|"
   [nvmeof]="lab-nvmeof.sh|NODE IMAGE|"
   [topology]="lab-topology.sh|NODE IMAGE|"
+  [telecom-devices]="lab-telecom-devices.sh|NODE IMAGE|"
   [accel]="lab-accel.sh|NODE IMAGE|"
   [vgpu]="lab-vgpu.sh|NODE IMAGE|"
   [virtual-network]="lab-virtual-network.sh|NODE IMAGE|"
@@ -53,7 +55,7 @@ declare -A SPEC=(
   [dr]="lab-dr.sh|IMAGE|"
   [mac-fabric]="lab-mac-fabric.sh|NODE|"
 )
-ORDER=(maintenance drs-pressure hibernate incident-bundle nvmeof topology accel vgpu virtual-network elastic-memory cbt-backup dr mac-fabric)
+ORDER=(maintenance drs-pressure hibernate incident-bundle nvmeof topology telecom-devices accel vgpu virtual-network elastic-memory cbt-backup dr mac-fabric)
 
 if (( LIST )); then printf '%s\n' "${ORDER[@]}"; exit 0; fi
 ((${#WANT[@]})) || WANT=("${ORDER[@]}")
@@ -98,6 +100,11 @@ for f in "${WANT[@]}"; do
     elastic-memory) args=(--node="$NODE" --image="$IMAGE" --pressure-cmd="$KAIRON_LAB_PRESSURE_CMD" --relief-cmd="$KAIRON_LAB_RELIEF_CMD") ;;
     dr) args=(--image="$IMAGE" --node="$NODE") ;;
     mac-fabric) args=(--node="$NODE") ;;
+    telecom-devices)
+      args=(--node="$NODE" --image="$IMAGE")
+      [[ -z "${KAIRON_LAB_NODE_B:-}" ]] || args+=(--node-b="$KAIRON_LAB_NODE_B")
+      [[ -z "${KAIRON_LAB_BRIDGE:-}" ]] || args+=(--bridge="$KAIRON_LAB_BRIDGE")
+      ;;
     *) args=(--node="$NODE" --image="$IMAGE") ;;
   esac
   lab_log "$f: running $script"

@@ -183,6 +183,19 @@ the memory backend's `policy=bind` and vCPU thread affinity without Kairon.
 | Topology: hugepage-1g | not run | 2026-12-02 | Same node: no 1Gi hugepages reserved. Needs at least 2 free 1Gi pages on a NUMA node |
 | Topology: no-double-allocation | not run | 2026-12-02 | Same node: no allocatable SR-IOV VF |
 
+## Telecom device and pinned-CPU lifecycle
+
+Driven by [`scripts/lab-telecom-devices.sh`](../scripts/lab-telecom-devices.sh),
+phase 4 of the [telecom qualification plan](telecom-qualification.md). The
+script reports a case "not run" when the node's hardware cannot exercise it.
+
+| Case | Last result | Date | Notes |
+|---|---|---|---|
+| Devices: pinned-cpu-exhaustion | pass | 2026-12-02 | Node nldw4-4-16-36 (single node, k3s, QEMU backend), pinnable-cpus set to 10-11 for the run: one Machine took both CPUs, a second stayed Pending (`cpuPinning requests 1 vCPU(s), only 0 free`) and ran once the first was deleted. Guest IP not required (user-mode networking) |
+| Devices: live-migration-with-vf | not run | 2026-12-02 | Not yet run: needs two nodes and an allocatable SR-IOV VF |
+| Devices: cold-migration-with-vf | not run | 2026-12-02 | Not yet run: needs two nodes and an allocatable SR-IOV VF on each |
+| Devices: hotplug-nic | not run | 2026-12-02 | Not yet run: needs a host bridge on the node |
+
 ## Elastic memory
 
 Driven by [`scripts/lab-elastic-memory.sh`](../scripts/lab-elastic-memory.sh)
