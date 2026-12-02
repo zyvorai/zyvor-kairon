@@ -7,6 +7,7 @@ import { friendlyError } from '../lib/errors';
 import { Machine } from '../types';
 import { formatBytes } from '../lib/phase';
 import { formatBalloon } from '../lib/capacity';
+import { DEVICE_CLASSES, EMPTY_TELECOM, HUGEPAGE_SIZES, TOPOLOGY_POLICIES, emptyDevice, hasTelecomErrors, telecomBody, validateTelecom, type DeviceRow, type TelecomForm } from '../lib/machineTelecom';
 import { parseHash } from '../lib/route';
 import { useLiveChanges } from '../lib/live';
 import { PowerAction, undoFor } from '../lib/undo';
@@ -107,6 +108,9 @@ const toRef = (target: string) => (target.includes('/') ? target : `${currentNam
 export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machine: string) => void; onSnapshot: (machine: string) => void }) {
   const [items, setItems] = useState<Machine[]>([]);
   const [form, setForm] = useState<CreateForm>(EMPTY_FORM);
+  const [telecom, setTelecom] = useState<TelecomForm>(EMPTY_TELECOM);
+  const telecomErrors = validateTelecom(telecom, form.backend);
+  const setDevice = (i: number, patch: Partial<DeviceRow>) => setTelecom({ ...telecom, devices: telecom.devices.map((d, j) => (j === i ? { ...d, ...patch } : d)) });
   const [msg, setMsg] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -180,11 +184,15 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
+    if (hasTelecomErrors(telecomErrors)) {
+      setMsg('Fix the highlighted Advanced / telecom fields first.');
+      return;
+    }
     setBusy(true);
     setMsg('');
     try {
       const { hostname, sshAuthorizedKey, forward, ...base } = form;
-      const body: Record<string, unknown> = { ...base };
+      const body: Record<string, unknown> = { ...base, ...telecomBody(telecom) };
       if (hostname) body.hostname = hostname;
       if (sshAuthorizedKey) body.sshAuthorizedKeys = [sshAuthorizedKey];
       if (forward) {
@@ -194,6 +202,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       }
       await apiJSON('/api/v1/machines', 'POST', body);
       setForm(EMPTY_FORM);
+      setTelecom(EMPTY_TELECOM);
       setCreating(false);
       toast(`Machine ${form.name} created`);
       await refresh();
@@ -430,12 +439,91 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                 <input value={form.sshAuthorizedKey} onChange={(e) => setForm({ ...form, sshAuthorizedKey: e.target.value })} placeholder="ssh-ed25519 AAAA... (authorized via cloud-init)" />
               </label>
             </div>
+            <details className="advanced">
+              <summary>Advanced / telecom</summary>
+              <div className="formgrid">
+                <label>
+                  Topology policy
+                  <select value={telecom.policy} onChange={(e) => setTelecom({ ...telecom, policy: e.target.value })} aria-invalid={!!telecomErrors.policy} aria-describedby={telecomErrors.policy ? 'tp-policy-err' : undefined}>
+                    <option value="">(unset)</option>
+                    {TOPOLOGY_POLICIES.map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                  {telecomErrors.policy && <span id="tp-policy-err" role="alert" className="msg error">{telecomErrors.policy}</span>}
+                </label>
+                <div className="check">
+                  <input type="checkbox" id="tp-pin" checked={telecom.cpuPinning} onChange={(e) => setTelecom({ ...telecom, cpuPinning: e.target.checked })} aria-invalid={!!telecomErrors.cpuPinning} aria-describedby={telecomErrors.cpuPinning ? 'tp-pin-err' : undefined} />
+                  <label htmlFor="tp-pin">CPU pinning</label>
+                </div>
+                {telecomErrors.cpuPinning && <span id="tp-pin-err" role="alert" className="msg error full">{telecomErrors.cpuPinning}</span>}
+                <div className="check">
+                  <input type="checkbox" id="tp-huge" checked={telecom.hugepages} onChange={(e) => setTelecom({ ...telecom, hugepages: e.target.checked })} />
+                  <label htmlFor="tp-huge">Hugepages</label>
+                </div>
+                <label>
+                  Hugepage size
+                  <select value={telecom.hugepageSize} onChange={(e) => setTelecom({ ...telecom, hugepageSize: e.target.value })} aria-invalid={!!telecomErrors.hugepageSize} aria-describedby={telecomErrors.hugepageSize ? 'tp-hp-err' : undefined}>
+                    <option value="">(node default)</option>
+                    {HUGEPAGE_SIZES.map((z) => <option key={z} value={z}>{z}</option>)}
+                  </select>
+                  {telecomErrors.hugepageSize && <span id="tp-hp-err" role="alert" className="msg error">{telecomErrors.hugepageSize}</span>}
+                </label>
+              </div>
+              <fieldset className="devicerows">
+                <legend>Devices</legend>
+                {telecomErrors.backend && <span role="alert" className="msg error">{telecomErrors.backend}</span>}
+                {telecom.devices.map((d, i) => {
+                  const err = telecomErrors.devices[i] ?? {};
+                  const id = `tp-dev-${i}`;
+                  return (
+                    <div key={i} className="formgrid" role="group" aria-label={`Device ${i + 1}`}>
+                      <label>
+                        Class
+                        <select value={d.class} onChange={(e) => setDevice(i, { class: e.target.value })} aria-invalid={!!err.class}>
+                          {DEVICE_CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                      </label>
+                      <label>
+                        Count
+                        <input inputMode="numeric" value={d.count} onChange={(e) => setDevice(i, { count: e.target.value })} aria-invalid={!!err.count} aria-describedby={err.count ? `${id}-count` : undefined} />
+                        {err.count && <span id={`${id}-count`} role="alert" className="msg error">{err.count}</span>}
+                      </label>
+                      <label>
+                        Vendor
+                        <input value={d.vendor} onChange={(e) => setDevice(i, { vendor: e.target.value.trim().toLowerCase() })} placeholder="nvidia, mellanox or 15b3" aria-invalid={!!err.vendor} aria-describedby={err.vendor ? `${id}-vendor` : undefined} />
+                        {err.vendor && <span id={`${id}-vendor`} role="alert" className="msg error">{err.vendor}</span>}
+                      </label>
+                      <label>
+                        Model (PCI device ID)
+                        <input value={d.model} onChange={(e) => setDevice(i, { model: e.target.value.trim().toLowerCase() })} placeholder="101d" aria-invalid={!!err.model} aria-describedby={err.model ? `${id}-model` : undefined} />
+                        {err.model && <span id={`${id}-model`} role="alert" className="msg error">{err.model}</span>}
+                      </label>
+                      <div className="check">
+                        <input type="checkbox" id={`${id}-vf`} checked={d.virtualFunction} onChange={(e) => setDevice(i, { virtualFunction: e.target.checked })} />
+                        <label htmlFor={`${id}-vf`}>Virtual function</label>
+                      </div>
+                      <div className="check">
+                        <input type="checkbox" id={`${id}-numa`} checked={d.sameNuma} onChange={(e) => setDevice(i, { sameNuma: e.target.checked })} />
+                        <label htmlFor={`${id}-numa`}>Same NUMA</label>
+                      </div>
+                      <div className="check">
+                        <input type="checkbox" id={`${id}-root`} checked={d.samePcieRoot} onChange={(e) => setDevice(i, { samePcieRoot: e.target.checked })} />
+                        <label htmlFor={`${id}-root`}>Same PCIe root</label>
+                      </div>
+                      <div className="check">
+                        <button type="button" onClick={() => setTelecom({ ...telecom, devices: telecom.devices.filter((_, j) => j !== i) })} aria-label={`Remove device ${i + 1}`}>Remove</button>
+                      </div>
+                    </div>
+                  );
+                })}
+                <button type="button" onClick={() => setTelecom({ ...telecom, devices: [...telecom.devices, emptyDevice()] })}>Add device</button>
+              </fieldset>
+            </details>
             <div className="formactions">
               <button className="primary" type="submit" disabled={busy}>
                 {busy ? 'Creating...' : 'Create machine'}
               </button>
               <button type="button" onClick={() => setCreating(false)}>Cancel</button>
-              {msg && <span className="msg error">{msg}</span>}
+              {msg && <span role="alert" className="msg error">{msg}</span>}
             </div>
           </form>
         </Sheet>
