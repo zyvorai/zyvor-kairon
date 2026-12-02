@@ -397,7 +397,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		items = getFilter(items, selector, names, func(n model.MacNetwork) model.ObjectMeta { return n.Metadata })
 		printMacNetworks(os.Stdout, items)
 	default:
-		fatal(fmt.Errorf("unknown resource %q", resource))
+		fatal(unknownResource(resource))
 	}
 }
 

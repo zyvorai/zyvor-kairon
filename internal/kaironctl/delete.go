@@ -99,7 +99,7 @@ func canonicalKind(kind string) (string, error) {
 	case "virtualnetwork", "virtualnetworks", "vnet", "vnets":
 		return "virtualnetwork", nil
 	default:
-		return "", fmt.Errorf("unknown resource %q", kind)
+		return "", unknownResource(kind)
 	}
 }
 
@@ -159,7 +159,7 @@ func deleteByKindName(ctx context.Context, kc *kube.Client, ns, kind, name strin
 	case "securitygroup":
 		return canonical, kc.DeleteNetworkSecurityGroup(ctx, ns, name)
 	default:
-		return "", fmt.Errorf("unknown resource %q", kind) // unreachable: canonicalKind above already rejected anything else
+		return "", unknownResource(kind) // unreachable: canonicalKind above already rejected anything else
 	}
 }
 
@@ -347,7 +347,7 @@ func matchingNames(ctx context.Context, kc *kube.Client, ns, kind string, select
 			names = appendIfMatch(names, it.Metadata.Name, it.Metadata.Labels, selector)
 		}
 	default:
-		return nil, fmt.Errorf("unknown resource %q", kind)
+		return nil, unknownResource(kind)
 	}
 	return names, nil
 }
