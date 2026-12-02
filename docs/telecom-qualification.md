@@ -269,14 +269,15 @@ Until then the README and sales material should not say "telecom-ready".
 
 Which cases have a script today. Scripts print `COMPATIBILITY.md` rows and
 report "not run" when the host cannot exercise a case; `scripts/lab-run.sh`
-runs them (`topology`, `telecom-devices`).
+runs them (`topology`, `telecom-devices`, `telecom-nic`).
 
 | Phase | Script | State |
 |---|---|---|
 | 1 | `scripts/lab-topology.sh` | The three open rows plus `nic-same-numa`, `cross-numa-refused`, `hugepage-1g` and `no-double-allocation`. Only single-NUMA, no-VF runs so far |
+| 3 | `scripts/lab-telecom-nic.sh` | `vhost-user-net-support` reads the Machine CRD: no `vhost-user-net` NIC exists, recorded as a gap (needs an owner decision, not yet in `STATUS.md`). `virtio-net-floor` and `vhost-user-net` are not run: they need the DPDK guest image and a traffic generator |
 | 4 | `scripts/lab-telecom-devices.sh` | `pinned-cpu-exhaustion` (passed on a single node), `live-migration-with-vf`, `cold-migration-with-vf`, `hotplug-nic` (not run: need a VF, a second node, a bridge). Node failure uses `scripts/lab-node-failure-drill.sh` |
 | 5 | `lab-inject-controller-failover.sh`, `lab-scale-smoke.sh`, `lab-live-soak.sh` | Exist; not yet run with traffic or against the telecom targets. The upgrade and rollback cases have no script |
-| 0, 2, 3, 6, 7 | none | Need a traffic generator, a DPDK guest image, or guest tooling; no script yet |
+| 0, 2, 6, 7 | none | Need a traffic generator, a DPDK guest image, or guest tooling; no script yet |
 
 ## Order of work
 
