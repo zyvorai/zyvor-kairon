@@ -132,7 +132,7 @@ func cmdDescribe(ctx context.Context, kc *kube.Client, args []string) {
 	case "acceleratorprofile", "acceleratorprofiles", "machineacceleratorprofile", "machineacceleratorprofiles", "kmap":
 		out, err = kc.GetMachineAcceleratorProfile(ctx, name)
 	default:
-		fatal(fmt.Errorf("unknown resource %q", kind))
+		fatal(unknownResource(kind))
 		return
 	}
 	if err != nil {
