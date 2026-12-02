@@ -48,13 +48,19 @@ kaironctl node topology worker-1
 
 ```text
 worker-1 (numa binding: yes)
-├── numa0  cpus 0-23  mem 192000MiB (150311MiB free)  hugepages 1Gi 40/64 free
+├── numa0  cpus 0-23 (free 0-1,18-23)  mem 192000MiB (150311MiB free)  hugepages 1Gi 40/64 free  vfs 1
 │   ├── gpu 0000:3b:00.0 10de:2330 root pci0000:3a 80GiB -> ml/trainer
 │   ├── nic 0000:3c:00.2 15b3:101e root pci0000:3a vf-of 0000:3c:00.0 -> ml/trainer
 │   └── machine ml/trainer cpus=2-17 mem=65536MiB
-└── numa1  cpus 24-47  mem 192000MiB (190002MiB free)
+└── numa1  cpus 24-47 (free 24-47)  mem 192000MiB (190002MiB free)
     └── nvme 0000:d8:00.0 8086:0a54 root pci0000:d7 [not in VFIO allowlist]
 ```
+
+`free` lists the CPUs no Machine's `spec.topologyAllocation` holds (NodeTopology
+does not publish free CPUs, so `kaironctl` derives them from the Machines), and
+`vfs` counts SR-IOV virtual functions on that NUMA node. `get nodetopologies`
+adds the same summary per node (free CPUs, free/total hugepages, VFs per NUMA
+node). `-o json|yaml` on either command prints the NodeTopology as stored.
 
 The dashboard's **Nodes** page shows the same tree in the node inspector
 (`GET /api/v1/nodes/{node}/topology`; the SDKs' `topology(node)`).
@@ -86,6 +92,26 @@ spec:
       alignment: [samePcieRoot]
   runtime: {backend: qemu}
 ```
+
+## From the CLI
+
+`kaironctl create` (and `create machineset|machinepool`) sets these fields
+without hand-written YAML:
+
+```bash
+kaironctl create du-1 --image /var/lib/fluxvm/images/du.qcow2 --cpu 8 --memory 16Gi \
+  --hugepages --hugepage-size 1Gi --cpu-pinning --topology-policy single-numa-node \
+  --device class=nic,count=2,vf,same-numa --dry-run -o yaml
+```
+
+`--topology-policy` and `--hugepage-size` map to `spec.topology.policy` and
+`spec.topology.hugepageSize`; `--hugepages` and `--cpu-pinning` to
+`spec.resources.hugepages` and `cpuPinning`. `--device` (repeatable) is one
+`spec.devices` entry: `class=` is required, `name=`, `count=`, `vendor=`,
+`model=`, `min-memory=` and `profile=` are optional, and the bare words `vf`,
+`same-numa` and `same-pcie-root` set `virtualFunction` and `alignment`. An
+unnamed device is named after its class. The same rules as the webhook run
+before anything is sent.
 
 ## Policies
 

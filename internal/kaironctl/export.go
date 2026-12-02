@@ -128,6 +128,7 @@ func newExportListCmd(opts *Options) *cobra.Command {
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "List MachineExports in the namespace",
+		Example: `  $ kaironctl export list -n prod`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kc, err := newKubeClient()
@@ -216,6 +217,7 @@ func newExportDeleteCmd(opts *Options) *cobra.Command {
 		Use:     "delete NAME...",
 		Aliases: []string{"rm"},
 		Short:   "Delete MachineExports",
+		Example: `  $ kaironctl export delete web-1-export`,
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kc, err := newKubeClient()

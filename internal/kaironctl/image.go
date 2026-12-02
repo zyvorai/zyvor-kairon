@@ -79,9 +79,10 @@ func newImageUploadCmd() *cobra.Command {
 
 func newImageListCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "list",
-		Short: "List uploaded images",
-		Args:  cobra.NoArgs,
+		Use:     "list",
+		Short:   "List uploaded images",
+		Example: `  $ kaironctl image list`,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var imgs []uploadedImage
 			if err := uiJSON(cmd.Context(), http.MethodGet, "/api/v1/images", &imgs); err != nil {
@@ -99,9 +100,10 @@ func newImageListCmd() *cobra.Command {
 
 func newImageDeleteCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "delete NAME",
-		Short: "Delete an uploaded image (nodes keep their cached copies)",
-		Args:  cobra.ExactArgs(1),
+		Use:     "delete NAME",
+		Short:   "Delete an uploaded image (nodes keep their cached copies)",
+		Example: `  $ kaironctl image delete ubuntu-24.04`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := uiJSON(cmd.Context(), http.MethodDelete, "/api/v1/images/"+url.PathEscape(args[0]), nil); err != nil {
 				return err

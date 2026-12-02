@@ -56,6 +56,7 @@ func newCdromCmd(opts *Options) *cobra.Command {
 	list := &cobra.Command{
 		Use:               "list MACHINE",
 		Short:             "List a Machine's CD-ROM drives",
+		Example:           `  $ kaironctl cdrom list web-1`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeMachineNames(&opts.Namespace),
 		RunE: func(cmd *cobra.Command, args []string) error {
