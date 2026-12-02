@@ -177,8 +177,8 @@ a customer will ask for.
 | Controller failover | [`lab-inject-controller-failover.sh`](../scripts/lab-inject-controller-failover.sh) | Takeover time recorded; running VMs and traffic unaffected |
 | Scale | [`lab-scale-smoke.sh`](../scripts/lab-scale-smoke.sh) | The agreed VM count creates, runs and deletes within the agreed time; record controller and node CPU and memory |
 | Soak | [`lab-live-soak.sh`](../scripts/lab-live-soak.sh), with traffic running | 72 hours with no VM restart, no leaked VF, hugepage or tap, and p99.9 within the bound |
-| **new** `Upgrade: rolling` | `kaironctl upgrade` | Controller, node and UI upgrade with running traffic; VMs keep running and packet loss during the upgrade is recorded |
-| **new** `Upgrade: rollback` | `kaironctl rollback` | The same, back to the previous release |
+| `Upgrade: rolling` | [`lab-telecom-upgrade.sh`](../scripts/lab-telecom-upgrade.sh) (`kaironctl upgrade`); script written, not run; disruptive and opt-in | Controller, node and UI upgrade with running traffic; VMs keep running and packet loss during the upgrade is recorded |
+| `Upgrade: rollback` | [`lab-telecom-upgrade.sh`](../scripts/lab-telecom-upgrade.sh) (`kaironctl rollback`); script written, not run; disruptive and opt-in | The same, back to the previous release |
 
 Exit: availability numbers measured, not estimated.
 

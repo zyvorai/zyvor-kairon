@@ -181,7 +181,7 @@ func telecomPinnable(rep *doctorReport, name string, labels map[string]string, n
 
 func telecomHugepages(rep *doctorReport, name string, numa []model.TopologyNUMANode) {
 	type pool struct{ total, free int64 }
-	var parts []string
+	parts := make([]string, 0, len(numa))
 	var total1Gi int64
 	for _, nn := range numa {
 		p := map[string]pool{}

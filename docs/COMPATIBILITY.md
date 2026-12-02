@@ -196,6 +196,19 @@ script reports a case "not run" when the node's hardware cannot exercise it.
 | Devices: cold-migration-with-vf | not run | 2026-12-02 | Not yet run: needs two nodes and an allocatable SR-IOV VF on each |
 | Devices: hotplug-nic | not run | 2026-12-02 | Not yet run: needs a host bridge on the node |
 
+## Telecom upgrade and rollback
+
+Driven by [`scripts/lab-telecom-upgrade.sh`](../scripts/lab-telecom-upgrade.sh),
+phase 5 of the [telecom qualification plan](telecom-qualification.md). It
+upgrades the Kairon release and rolls it back, so it is opt-in
+(`lab-run.sh telecom-upgrade`) and never part of the nightly run. It records
+control-plane downtime and Machine behaviour as numbers.
+
+| Case | Last result | Date | Notes |
+|---|---|---|---|
+| Upgrade: rolling | not run | 2026-12-02 | Not yet run: disruptive, opt-in |
+| Upgrade: rollback | not run | 2026-12-02 | Not yet run: disruptive, opt-in |
+
 ## Elastic memory
 
 Driven by [`scripts/lab-elastic-memory.sh`](../scripts/lab-elastic-memory.sh)

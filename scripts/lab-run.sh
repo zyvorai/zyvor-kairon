@@ -18,7 +18,13 @@
 #   KAIRON_LAB_BRIDGE     a host bridge on KAIRON_LAB_NODE (NIC hotplug), optional
 #   KAIRON_LAB_PRESSURE_CMD / KAIRON_LAB_RELIEF_CMD   elastic memory
 #   KAIRON_LAB_CBT_MACHINE, KAIRON_LAB_MINIO_SSH       incremental backups
+#   KAIRON_LAB_UPGRADE_TO_VERSION   chart version for the opt-in telecom-upgrade drill
 # A drill missing an input is reported "skipped", never "pass".
+#
+# telecom-upgrade is opt-in and is NOT in the default ORDER, so the nightly job
+# never upgrades a cluster. It runs only when named (lab-run.sh telecom-upgrade),
+# needs KAIRON_LAB_UPGRADE_TO_VERSION and KAIRON_LAB_UPGRADE_CONFIRM=yes, and
+# upgrades then rolls back the Kairon Helm release (see lab-telecom-upgrade.sh).
 #
 # Exit: 1 if any row is `fail` or a drill exits non-zero; 0 otherwise.
 set -euo pipefail
@@ -47,6 +53,7 @@ declare -A SPEC=(
   [nvmeof]="lab-nvmeof.sh|NODE IMAGE|"
   [topology]="lab-topology.sh|NODE IMAGE|"
   [telecom-devices]="lab-telecom-devices.sh|NODE IMAGE|"
+  [telecom-upgrade]="lab-telecom-upgrade.sh|NODE IMAGE KAIRON_LAB_UPGRADE_TO_VERSION KAIRON_LAB_UPGRADE_CONFIRM|"
   [accel]="lab-accel.sh|NODE IMAGE|"
   [vgpu]="lab-vgpu.sh|NODE IMAGE|"
   [virtual-network]="lab-virtual-network.sh|NODE IMAGE|"
@@ -57,6 +64,7 @@ declare -A SPEC=(
 )
 ORDER=(maintenance drs-pressure hibernate incident-bundle nvmeof topology telecom-devices accel vgpu virtual-network elastic-memory cbt-backup dr mac-fabric)
 
+# Opt-in features: runnable by name, never part of the default run.
 if (( LIST )); then printf '%s\n' "${ORDER[@]}"; exit 0; fi
 ((${#WANT[@]})) || WANT=("${ORDER[@]}")
 
@@ -104,6 +112,10 @@ for f in "${WANT[@]}"; do
       args=(--node="$NODE" --image="$IMAGE")
       [[ -z "${KAIRON_LAB_NODE_B:-}" ]] || args+=(--node-b="$KAIRON_LAB_NODE_B")
       [[ -z "${KAIRON_LAB_BRIDGE:-}" ]] || args+=(--bridge="$KAIRON_LAB_BRIDGE")
+      ;;
+    telecom-upgrade)
+      args=(--node="$NODE" --image="$IMAGE" --to-version="$KAIRON_LAB_UPGRADE_TO_VERSION")
+      [[ "$KAIRON_LAB_UPGRADE_CONFIRM" != yes ]] || args+=(--i-understand-this-upgrades-the-cluster)
       ;;
     *) args=(--node="$NODE" --image="$IMAGE") ;;
   esac
