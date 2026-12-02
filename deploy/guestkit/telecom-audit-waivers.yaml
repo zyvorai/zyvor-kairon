@@ -1,0 +1,16 @@
+# Example waivers for `guestkit image-audit --waivers`: accepted risks, each
+# with a reason and an optional owner and expiry (YYYY-MM-DD, valid through
+# that day). `id`, `path` and `subject` accept * and ? wildcards. guestkit
+# keeps waived findings in the report's "waived" list as an audit trail.
+#
+#   kaironctl import preflight ./vnf.qcow2 --audit --audit-waivers deploy/guestkit/telecom-audit-waivers.yaml
+waivers:
+  - id: TEL-003
+    reason: The host clock is passed through by PTP; the guest does not run chrony.
+    owner: network-platform
+    expires: 2027-06-30
+
+  - id: SSH-*
+    path: /etc/ssh/sshd_config.d/*
+    reason: Lab-only image, sshd drop-ins reviewed by security.
+    owner: sec

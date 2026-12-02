@@ -1,0 +1,44 @@
+# Example custom rules for `guestkit image-audit --rules` on telecom (SR-IOV /
+# DPDK) guest images. Use with:
+#
+#   kaironctl import preflight ./vnf.qcow2 --audit --audit-rules deploy/guestkit/telecom-audit-rules.yaml
+#
+# Rule kinds, fields and the severity scale (info, low, medium, high,
+# critical) are guestkit's; guestkit rejects an unknown field or kind before it
+# scans. These are starting points: adjust paths and patterns to your image.
+rules:
+  - id: TEL-001
+    title: No hugepages reserved on the kernel command line
+    severity: medium
+    category: telecom
+    kind: line-missing
+    path: /etc/default/grub
+    pattern: 'hugepages(sz)?='
+    description: DPDK workloads expect hugepages to be reserved at boot.
+    remediation: Add default_hugepagesz=1G hugepagesz=1G hugepages=N to GRUB_CMDLINE_LINUX.
+
+  - id: TEL-002
+    title: IOMMU not enabled on the kernel command line
+    severity: medium
+    category: telecom
+    kind: line-missing
+    path: /etc/default/grub
+    pattern: '(intel|amd)_iommu=on|iommu=pt'
+    description: vfio-pci passthrough of SR-IOV virtual functions needs the IOMMU.
+    remediation: Add intel_iommu=on iommu=pt (or amd_iommu=on iommu=pt) to GRUB_CMDLINE_LINUX.
+
+  - id: TEL-003
+    title: No chrony configuration for time sync
+    severity: low
+    category: telecom
+    kind: file-missing
+    path: /etc/chrony.conf
+    remediation: Install chrony (or linuxptp) and configure the clock source for the site.
+
+  - id: TEL-004
+    title: Root shell history left in the image
+    severity: high
+    category: telecom
+    kind: file-present
+    path: /root/.bash_history
+    remediation: Remove shell history before capturing the image.
