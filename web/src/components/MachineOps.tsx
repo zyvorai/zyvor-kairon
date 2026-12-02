@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import { useConfirm } from './Confirm';
 import { useState } from 'react';
 import { api, apiErrorText, apiJSON, downloadFile, isAdmin } from '../api';
 import JsonTerminal, { Field } from './JsonTerminal';
@@ -25,6 +26,7 @@ interface Capture {
 export default function MachineOps({ namespace, name }: { namespace: string; name: string }) {
   const base = `/api/v1/machines/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
   const admin = isAdmin();
+  const ask = useConfirm();
   const [out, setOut] = useState<{ title: string; value?: unknown; error?: string }>();
   const [busy, setBusy] = useState('');
   const [tag, setTag] = useState('');
@@ -98,7 +100,7 @@ export default function MachineOps({ namespace, name }: { namespace: string; nam
             <button
               className="danger"
               disabled={!!busy || !tag}
-              onClick={() => confirm(`Restore "${tag}"? This stops and restarts the VM in place.`) && post('vm-restore-snapshot', 'vm-restore-snapshot', { tag })}
+              onClick={async () => (await ask({ title: `Restore VM snapshot "${tag}"?`, body: 'This stops and restarts the VM in place; changes since the snapshot are lost.', confirmLabel: 'Restore' })) && post('vm-restore-snapshot', 'vm-restore-snapshot', { tag })}
             >
               Restore
             </button>

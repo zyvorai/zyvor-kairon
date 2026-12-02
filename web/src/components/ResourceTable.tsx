@@ -3,6 +3,7 @@
 
 import { ArrowDown, ArrowUp, Download, Search, X } from 'lucide-react';
 import { ReactNode, useMemo, useState } from 'react';
+import { PAGE_SIZE, visibleRows } from '../lib/paging';
 
 export interface Column<T> {
   header: string;
@@ -71,7 +72,8 @@ export default function ResourceTable<T>({
 }) {
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
   const [query, setQuery] = useState('');
-  const rows = useMemo(() => {
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const allRows = useMemo(() => {
     const kept = filterRows(items, columns, query);
     if (!sort) return kept;
     const sv = columns[sort.col]?.sortValue;
@@ -82,9 +84,10 @@ export default function ResourceTable<T>({
       return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * sort.dir;
     });
   }, [items, sort, columns, query]);
+  const { rows, hidden } = visibleRows(allRows, shown);
 
   function download() {
-    const blob = new Blob([toCsv(rows, columns)], { type: 'text/csv' });
+    const blob = new Blob([toCsv(allRows, columns)], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = (csvName || 'kairon-export') + '.csv';
@@ -125,7 +128,7 @@ export default function ResourceTable<T>({
               <input
                 type="text"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => (setQuery(e.target.value), setShown(PAGE_SIZE))}
                 placeholder="Filter…"
                 aria-label="Filter rows"
                 style={{ flex: 1, minWidth: 0 }}
@@ -137,7 +140,7 @@ export default function ResourceTable<T>({
               )}
               {query && (
                 <span className="msg" style={{ whiteSpace: 'nowrap' }}>
-                  {rows.length} of {items.length}
+                  {allRows.length} of {items.length}
                 </span>
               )}
             </label>
@@ -160,14 +163,19 @@ export default function ResourceTable<T>({
               </th>
             )}
             {columns.map((c, i) => (
-              <th
-                key={c.header}
-                className={c.sortValue ? 'sortable' : undefined}
-                aria-sort={sort?.col === i ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}
-                onClick={c.sortValue ? () => setSort((s) => (s?.col === i ? { col: i, dir: (s.dir * -1) as 1 | -1 } : { col: i, dir: 1 })) : undefined}
-              >
-                {c.header}
-                {sort?.col === i && (sort.dir === 1 ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
+              <th key={c.header} className={c.sortValue ? 'sortable' : undefined} aria-sort={sort?.col === i ? (sort.dir === 1 ? 'ascending' : 'descending') : c.sortValue ? 'none' : undefined}>
+                {c.sortValue ? (
+                  <button
+                    type="button"
+                    className="thsort"
+                    onClick={() => setSort((s) => (s?.col === i ? { col: i, dir: (s.dir * -1) as 1 | -1 } : { col: i, dir: 1 }))}
+                  >
+                    {c.header}
+                    {sort?.col === i && (sort.dir === 1 ? <ArrowUp size={11} aria-hidden /> : <ArrowDown size={11} aria-hidden />)}
+                  </button>
+                ) : (
+                  c.header
+                )}
               </th>
             ))}
           </tr>
@@ -201,6 +209,16 @@ export default function ResourceTable<T>({
           )}
         </tbody>
       </table>
+      {hidden > 0 && (
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, padding: '10px 0' }}>
+          <span className="msg" style={{ margin: 0 }}>
+            Showing {rows.length} of {allRows.length}
+          </span>
+          <button className="sm" onClick={() => setShown((n) => n + PAGE_SIZE)}>
+            Show {Math.min(PAGE_SIZE, hidden)} more
+          </button>
+        </div>
+      )}
     </div>
   );
 }

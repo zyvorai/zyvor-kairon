@@ -304,3 +304,11 @@ table.datatable .rowactions { display: flex; gap: 6px; justify-content: flex-end
 .devicerows legend { font-size: 11px; font-weight: 500; color: var(--text-2); padding: 0; margin-bottom: 6px; }
 .devicerows .formgrid { padding: 10px; border: 1px solid rgba(128, 128, 128, 0.3); border-radius: 6px; }
 .devicerows > button { justify-self: start; }
+/* Sortable column header: a real button so keyboard users can sort. */
+table.datatable th button.thsort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; border-radius: 4px; }
+table.datatable th button.thsort:hover { color: var(--text); }
+table.datatable th button.thsort:focus-visible { outline: 2px solid var(--blue, #0a6cf0); outline-offset: 2px; }
+/* Skip link: first tab stop, visible only on focus. */
+.skiplink { position: fixed; left: 12px; top: -48px; z-index: 900; padding: 8px 14px; border-radius: 8px; background: var(--surface, #fff); color: var(--text); border: 1px solid var(--hairline); transition: top 0.12s; }
+.skiplink:focus { top: 10px; }
+.loginnotice { display: flex; gap: 8px; align-items: center; padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; background: var(--hairline); color: var(--text); font-size: 13px; }

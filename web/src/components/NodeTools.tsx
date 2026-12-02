@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import { useConfirm } from './Confirm';
 import { useCallback, useEffect, useState } from 'react';
 import { api, apiErrorText, apiJSON, isAdmin } from '../api';
 import JsonTerminal, { Field } from './JsonTerminal';
@@ -31,6 +32,7 @@ const nameOf = (i: Item) => String(i.name ?? i.id ?? i.tag ?? '');
 export default function NodeTools({ node }: { node: string }) {
   const base = `/api/v1/nodes/${encodeURIComponent(node)}`;
   const admin = isAdmin();
+  const ask = useConfirm();
   const [tab, setTab] = useState<Tab>('capabilities');
   const [data, setData] = useState<unknown>();
   const [err, setErr] = useState('');
@@ -94,7 +96,7 @@ export default function NodeTools({ node }: { node: string }) {
                     <button className="sm" disabled={busy} onClick={() => { const t = prompt('Clone to name:'); if (t) post(`catalog/${encodeURIComponent(nameOf(i))}/clone`, { targetName: t }); }}>Clone</button>
                     <button className="sm" disabled={busy} onClick={() => { const t = prompt('Rename to:'); if (t) post(`catalog/${encodeURIComponent(nameOf(i))}/rename`, { newName: t }); }}>Rename</button>
                     <button className="sm" disabled={busy} onClick={() => { const t = prompt('Export to node-local path:'); if (t) post(`catalog/${encodeURIComponent(nameOf(i))}/export`, { path: t }); }}>Export</button>
-                    <button className="sm danger" disabled={busy} onClick={() => confirm(`Delete ${nameOf(i)} from the catalog?`) && del(`catalog/${encodeURIComponent(nameOf(i))}`)}>Delete</button>
+                    <button className="sm danger" disabled={busy} onClick={async () => (await ask({ title: `Delete ${nameOf(i)} from the catalog?`, body: 'The image is removed from this node\'s catalog.', confirmLabel: 'Delete image' })) && del(`catalog/${encodeURIComponent(nameOf(i))}`)}>Delete</button>
                   </span>
                 )}
               </li>
@@ -108,7 +110,7 @@ export default function NodeTools({ node }: { node: string }) {
               <button disabled={busy || !form.cname || !form.csource} onClick={() => post('catalog', { name: form.cname, source: form.csource, format: form.cformat || undefined })}>
                 {busy ? 'Adding…' : 'Add image'}
               </button>
-              <button disabled={busy} onClick={() => confirm('Remove unreferenced catalog entries?') && post('catalog/clean')}>Clean</button>
+              <button disabled={busy} onClick={async () => (await ask({ title: 'Remove unreferenced catalog entries?', body: 'Catalog images no VM uses are deleted from this node.', confirmLabel: 'Clean catalog' })) && post('catalog/clean')}>Clean</button>
             </div>
           )}
         </>
@@ -125,7 +127,7 @@ export default function NodeTools({ node }: { node: string }) {
                 </span>
                 <span className="rowactions">
                   <button className="sm" disabled={busy} onClick={() => post(`pools/${encodeURIComponent(nameOf(p))}/claim`, {})}>Claim</button>
-                  {admin && <button className="sm danger" disabled={busy} onClick={() => confirm(`Delete pool ${nameOf(p)} and ALL its VMs (including claimed)?`) && del(`pools/${encodeURIComponent(nameOf(p))}`)}>Delete</button>}
+                  {admin && <button className="sm danger" disabled={busy} onClick={async () => (await ask({ title: `Delete pool ${nameOf(p)}?`, body: 'This deletes the pool and ALL its VMs, including claimed ones. It cannot be undone.', confirmLabel: 'Delete pool', typeName: nameOf(p) })) && del(`pools/${encodeURIComponent(nameOf(p))}`)}>Delete</button>}
                 </span>
               </li>
             ))}

@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import { loginFailure, peekSessionExpired, clearSessionExpired } from '../lib/session';
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { AuthConfig, getAuthConfig, loginOrToken } from '../api';
@@ -149,6 +150,9 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [msg, setMsg] = useState('');
   const [shake, setShake] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [expired] = useState(() => peekSessionExpired());
+
+  useEffect(() => clearSessionExpired(), []);
 
   useEffect(() => {
     getAuthConfig()
@@ -172,9 +176,9 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
       const how = await loginOrToken(u, p, config);
       remember(rememberMe && how === 'password' ? u : null);
       onSignedIn();
-    } catch {
+    } catch (err) {
       setPassword('');
-      setMsg('Wrong username or password.');
+      setMsg(loginFailure(err));
       setShake((n) => n + 1);
     } finally {
       setBusy(false);
@@ -213,6 +217,12 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
       <div className="loginstep">
         <form onSubmit={signIn} key={shake} className={shake ? 'shake' : undefined}>
           <h3>Sign in.</h3>
+          {expired && (
+            <div className="loginnotice" role="status">
+              <AlertCircle size={16} aria-hidden />
+              <span>Your session expired. Sign in again to continue where you were.</span>
+            </div>
+          )}
           <div className="siw stacked">
             <Field label="Username" name="username" autoComplete="username" autoFocus={!user} value={user} onChange={setUser} />
             <Field

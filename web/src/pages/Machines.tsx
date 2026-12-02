@@ -1,6 +1,8 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import { useConfirm } from '../components/Confirm';
+import Time from '../components/Time';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api, apiJSON, getConfig, isAdmin } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -107,6 +109,7 @@ const splitRef = (ref: string) => {
 const toRef = (target: string) => (target.includes('/') ? target : `${currentNamespace()}/${target}`);
 
 export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machine: string) => void; onSnapshot: (machine: string) => void }) {
+  const ask = useConfirm();
   const [items, setItems] = useState<Machine[]>([]);
   const [form, setForm] = useState<CreateForm>(EMPTY_FORM);
   const [telecom, setTelecom] = useState<TelecomForm>(EMPTY_TELECOM);
@@ -228,7 +231,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       toast(`None of the selected machines can be ${action === 'stop' ? 'stopped' : 'started'}`, 'err');
       return;
     }
-    if (action === 'stop' && !confirm(`Stop ${targets.length} machine${targets.length === 1 ? '' : 's'}? Guests are shut down.`)) return;
+    if (action === 'stop' && !(await ask({ title: `Stop ${targets.length} machine${targets.length === 1 ? '' : 's'}?`, body: 'Guests are shut down.', confirmLabel: 'Stop', danger: false }))) return;
     setMsg('');
     const failed: string[] = [];
     for (const x of targets) {
@@ -249,8 +252,8 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   async function power(ref: string, action: PowerAction, isUndo = false) {
     const { ns, name } = splitRef(ref);
     // Stop and halt interrupt a running guest: ask first, like delete does.
-    if (!isUndo && action === 'stop' && !confirm(`Stop machine "${name}"? The guest is shut down.`)) return;
-    if (action === 'halt' && !confirm(`Halt machine "${name}"? The guest is powered off without a clean shutdown.`)) return;
+    if (!isUndo && action === 'stop' && !(await ask({ title: `Stop machine "${name}"?`, body: 'The guest is shut down.', confirmLabel: 'Stop', danger: false }))) return;
+    if (action === 'halt' && !(await ask({ title: `Halt machine "${name}"?`, body: 'The guest is powered off without a clean shutdown; unsaved guest data can be lost.', confirmLabel: 'Halt' }))) return;
     setMsg('');
     try {
       await api(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}/${action}`, { method: 'POST' });
@@ -293,7 +296,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
 
   async function remove(ref: string) {
     const { ns, name } = splitRef(ref);
-    if (!confirm(`Delete machine "${name}"? This deletes the underlying VM runtime too.`)) return;
+    if (!(await ask({ title: `Delete machine "${name}"?`, body: 'This deletes the underlying VM runtime and its disk. It cannot be undone.', confirmLabel: 'Delete machine', typeName: name }))) return;
     setMsg('');
     try {
       await api(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`, { method: 'DELETE' });
@@ -564,7 +567,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
               ['Image', m.spec.image?.path],
               ['Backend', m.spec.runtime?.backend],
               ['Network', m.spec.network?.mode],
-              ['Created', m.metadata.creationTimestamp],
+              ['Created', <Time ts={m.metadata.creationTimestamp} />],
             ]}
           />
           <MachineMetrics namespace={nsOf(m)} name={m.metadata.name} />

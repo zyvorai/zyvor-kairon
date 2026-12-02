@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import Time from '../components/Time';
 import { useEffect, useState } from 'react';
 import { api, apiErrorText, apiJSON } from '../api';
 import { currentNamespace } from '../lib/namespace';
@@ -35,7 +36,7 @@ interface BackupPolicy {
   status?: { machines?: PolicyMachine[] };
 }
 
-const when = (t?: string) => (t ? new Date(t).toLocaleString() : '-');
+const when = (t?: string) => <Time ts={t} />;
 
 const note = (m: PolicyMachine) =>
   [m.lastError && `error: ${m.lastError}`, m.skipped, m.retentionHeld?.length ? `Object Lock holds ${m.retentionHeld.join(', ')}` : '']

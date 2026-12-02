@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import { useConfirm } from '../components/Confirm';
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -12,6 +13,7 @@ import EmptyHint from '../components/EmptyHint';
 import { useLoadError } from '../lib/loadErrors';
 
 export default function MachineSets() {
+  const ask = useConfirm();
   const [items, setItems] = useState<MachineSet[]>([]);
   const [msg, setMsg] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -31,7 +33,7 @@ export default function MachineSets() {
   }, []);
 
   const remove = async (name: string) => {
-    if (!confirm(`Delete MachineSet "${name}"? This also deletes every Machine it created.`)) return;
+    if (!(await ask({ title: `Delete MachineSet "${name}"?`, body: 'This also deletes every Machine it created. It cannot be undone.', confirmLabel: 'Delete MachineSet', typeName: name }))) return;
     try {
       await api(`/api/v1/machinesets/${currentNamespace()}/${encodeURIComponent(name)}`, { method: 'DELETE' });
       refresh();

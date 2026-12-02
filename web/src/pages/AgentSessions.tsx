@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import { useConfirm } from '../components/Confirm';
 import { useEffect, useState } from 'react';
 import { api, apiErrorText, apiJSON, authHeaders, isAdmin } from '../api';
 import { badgeClass } from '../lib/phase';
@@ -86,6 +87,7 @@ function until(ts?: string): string {
 // exec, checkpoint, previews and its trajectory. Verbs need an admin, or an
 // operator when kairon-ui allows sandbox exec.
 export default function AgentSessions() {
+  const ask = useConfirm();
   const [items, setItems] = useState<Session[]>([]);
   const [msg, setMsg] = useState('');
   const poll = useLoadError();
@@ -124,7 +126,7 @@ export default function AgentSessions() {
   }
 
   const remove = async (name: string) => {
-    if (!confirm(`Delete AgentSession "${name}"? Its VM, workspace and checkpoints are deleted.`)) return;
+    if (!(await ask({ title: `Delete agent session "${name}"?`, body: 'Its VM, workspace and checkpoints are deleted. It cannot be undone.', confirmLabel: 'Delete session', typeName: name }))) return;
     try {
       await api(`/api/v1/agentsessions/${encodeURIComponent(currentNamespace())}/${encodeURIComponent(name)}`, { method: 'DELETE' });
       if (selected === name) setSelected('');

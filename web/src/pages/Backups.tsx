@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import Time from '../components/Time';
 import { useEffect, useState } from 'react';
 import { api, apiErrorText, apiJSON } from '../api';
 import { currentNamespace } from '../lib/namespace';
@@ -53,7 +54,7 @@ interface BackupRestore {
   status?: { phase?: string; message?: string; machineName?: string; completionTime?: string };
 }
 
-const when = (t?: string) => (t ? new Date(t).toLocaleString() : '-');
+const when = (t?: string) => <Time ts={t} />;
 const mib = (n?: number) => (n === undefined ? '-' : `${(n / 1048576).toFixed(1)} MiB`);
 const kindOf = (b: Backup) => (b.spec.target?.s3 ? b.status?.kind || b.spec.mode || 'full' : 'local');
 const MARK: Record<string, string> = { full: '●', incremental: '└', 'synthetic-full': '≡' };

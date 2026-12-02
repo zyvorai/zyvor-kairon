@@ -1,6 +1,8 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import { useConfirm } from '../components/Confirm';
+import Time from '../components/Time';
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -25,6 +27,7 @@ function formatBytes(n?: number): string {
 }
 
 export default function Exports() {
+  const ask = useConfirm();
   const [items, setItems] = useState<MachineExport[]>([]);
   const [machineName, setMachineName] = useState('');
   const [format, setFormat] = useState('');
@@ -71,7 +74,7 @@ export default function Exports() {
   };
 
   const remove = async (name: string) => {
-    if (!confirm(`Delete MachineExport "${name}"? The node stops serving the disk.`)) return;
+    if (!(await ask({ title: `Delete export "${name}"?`, body: 'The node stops serving the disk; any download in progress fails.', confirmLabel: 'Delete export' }))) return;
     try {
       await api(`/api/v1/exports/${currentNamespace()}/${encodeURIComponent(name)}`, { method: 'DELETE' });
       refresh();
@@ -133,7 +136,7 @@ export default function Exports() {
               render: (e) => <span className={badgeClass(e.status?.phase || '')}>{e.status?.phase || 'Pending'}</span>,
             },
             { header: 'Size', render: (e) => formatBytes(e.status?.sizeBytes) },
-            { header: 'Expires', render: (e) => (e.status?.expiresAt ? new Date(e.status.expiresAt).toLocaleString() : '-') },
+            { header: 'Expires', render: (e) => <Time ts={e.status?.expiresAt} /> },
             { header: 'Message', render: (e) => e.status?.message || '-' },
             {
               header: '',
