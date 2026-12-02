@@ -272,7 +272,9 @@ func newHistoryCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "history",
 		Short: "Show the revision history of the Kairon release",
-		Args:  cobra.NoArgs,
+		Example: `  $ kaironctl history
+  $ kaironctl history -o json`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			revs, err := releaseHistoryFn(ref)
 			if err != nil {
