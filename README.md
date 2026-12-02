@@ -241,6 +241,8 @@ Full write-up: [ARCHITECTURE.md](ARCHITECTURE.md) · [docs/architecture.md](docs
 | MCP server for AI agents | Preview, CI end-to-end with the official SDK |
 | CPU/memory hotplug | Grow-only (QEMU) |
 
+**Telecom workloads: not telecom-ready.** The pieces exist (NUMA and CPU pinning, hugepages, topology-aware placement with `spec.topology` and `spec.devices`, VFIO and SR-IOV passthrough on the QEMU backend) and there is tooling around them: `kaironctl create --topology-policy/--hugepage-size/--device`, `kaironctl node topology`, `kaironctl doctor --telecom` (with `--node-ssh` to read the host's isolation, IOMMU, hugepages, governor and PTP devices), the dashboard Machine form's Advanced / telecom section and `kaironctl import preflight --audit`. None of it has run on telecom hardware: the only lab host has one socket, no SR-IOV VF and no 1Gi hugepages, so the multi-NUMA, SR-IOV, data-plane, network and upgrade rows are "not run" and the one real-time host check failed on that untuned host. There is no `vhost-user` or multi-queue virtio-net NIC ([gap and design](docs/telecom-dpdk-gap.md)). The plan, drill status and exit criteria are in [docs/telecom-qualification.md](docs/telecom-qualification.md); evidence is in [COMPATIBILITY](docs/COMPATIBILITY.md).
+
 **What was actually run.** Two-host live migration ran on a real lab on 2026-10-14: cold, source failure, controller failover, all three adaptive cases and post-copy source failure pass in both directions on matched QEMU 10.2.1. Plain pre-copy under a heavy write load did not converge, and the `NeedsRecovery` drill passed 5 of 6 runs with one unexplained failure that left a migration in `Adopting`. There is no live + eBPF run and no nightly CI yet, so it stays Preview. v0.10.4 and later were verified by unit tests and CI; see [TEST_REPORT.md](TEST_REPORT.md) for what was run on real hosts. Honest gaps live in [docs/STATUS.md](docs/STATUS.md); what comes next is in [ROADMAP.md](ROADMAP.md).
 
 **Latest: v0.10.6.** Offline KubeVirt import and export, `preflight`, `new machine`, multi-VM OVF import and chart scheduling values. v0.10.3 fixed the install and upgrade path. v0.10.2's default `helm install` cannot pull its images (it asks for `0.10.2`, the images are tagged `v0.10.2`); upgrade to v0.10.3 or later, or pin the image tags as the [release notes](RELEASE_NOTES.md) describe.
@@ -269,6 +271,7 @@ Kairon builds and runs natively on Apple silicon and can schedule Machines onto 
 | Developer ecosystem | [SDKs, templates, CI and integrations](ecosystem/README.md) |
 | Status and gaps | [docs/STATUS.md](docs/STATUS.md) |
 | Hardware matrix | [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
+| Telecom qualification | [docs/telecom-qualification.md](docs/telecom-qualification.md) · [DPDK and vhost-user gap](docs/telecom-dpdk-gap.md) |
 | Roadmap | [ROADMAP.md](ROADMAP.md) |
 | Security | [SECURITY.md](SECURITY.md) · [OpenSSF](docs/OPENSSF_BEST_PRACTICES.md) |
 | Runbooks | [NeedsRecovery](docs/runbook-migration-failures.md) · [relocating a Machine](docs/guides/relocating-a-machine.md) |

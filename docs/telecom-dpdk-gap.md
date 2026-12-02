@@ -26,7 +26,7 @@ exactly this question.
 `vfio_devices` (`internal/fluxvm/client.go:155`, set at `:628`), qemu only
 (`:562-564`). This is the supported DPDK path today: the guest runs a vendor
 PMD on a VF. The qualification plan lists it as shipped but "not exercised
-with a NIC under load" (`docs/telecom-qualification.md:19`).
+with a NIC under load" ("Where we are" in `docs/telecom-qualification.md`).
 
 **Hugepages and NUMA.** `spec.resources.hugepages`, `numaNode` and `cpuSet`
 map straight to FluxVM's `hugepages`, `numa_node` and `cpuset`
@@ -76,7 +76,7 @@ FluxVM).
 
 1. **No vhost-user NIC.** No API field, no wire field, no validation, no
    docs. The qualification plan already records this as a finding
-   (`docs/telecom-qualification.md:28-30`, `:150-157`); the code read here
+   ("Known gaps" and phase 3 in `docs/telecom-qualification.md`); the code read here
    agrees.
 2. **No multi-queue virtio-net.** A single-queue virtio-net caps a guest
    DPDK or kernel data plane at one core of RX and TX. Nothing in
@@ -85,7 +85,7 @@ FluxVM).
 3. **No vhost-user host prerequisites check.** `kaironctl doctor --telecom`
    checks topology, hugepages and VFs, but not a vhost-user socket
    directory, a shared hugepage mount or the vswitch
-   (`docs/telecom-qualification.md:20`).
+   ("Where we are" in `docs/telecom-qualification.md`).
 4. **No capability signal.** `GetRuntimeCapabilities` returns migration,
    snapshot, backup and host fields only (`internal/fluxvm/diagnostics.go:49-57`),
    and the file says its answers are diagnostic, not used for gating
@@ -98,7 +98,7 @@ FluxVM).
    and moving a hibernated VM to another node needs no direct-datapath or macvtap NIC
    (`docs/guides/machine-hibernate.md:114-115`); a vhost-user NIC needs its own
    rule.
-6. **No tested DPDK guest or traffic path** (`docs/telecom-qualification.md:268`).
+6. **No tested DPDK guest or traffic path** ("Drill status", phase 2 in `docs/telecom-qualification.md`).
 
 ## Minimal design
 
@@ -200,8 +200,8 @@ programming, vDPA, and the primary-NIC case.
 New rows for `COMPATIBILITY.md`, in `scripts/lab-telecom-devices.sh` or a new
 `scripts/lab-telecom-dpdk.sh` run by `scripts/lab-run.sh`, following the
 "not run" convention of the existing drills
-(`docs/telecom-qualification.md:78-90`). Hardware as in the plan's lab table
-(`:60-73`) plus a vswitch (OVS-DPDK or VPP) on each host.
+("Method" in `docs/telecom-qualification.md`). Hardware as in the plan's lab table
+("Lab requirements") plus a vswitch (OVS-DPDK or VPP) on each host.
 
 | Case | Pass when |
 |---|---|
@@ -209,7 +209,7 @@ New rows for `COMPATIBILITY.md`, in `scripts/lab-telecom-devices.sh` or a new
 | `Dataplane: virtio-queues` | A Machine with `queues: 4` shows 4 queue pairs in the guest (`ethtool -l`) and traffic spreads across them (`/proc/interrupts`) |
 | `Dataplane: virtio-queues-throughput` | Multi-queue throughput exceeds single-queue at the same vCPU count; report numbers, no pass threshold until targets are agreed |
 | `Dataplane: vhost-user-attach` | A vhost-user extra NIC attaches to a vswitch socket; guest `testpmd` (virtio PMD, hugepages) sees the port and the link comes up |
-| `Dataplane: vhost-user-net` | The plan's phase 2 measures (`docs/telecom-qualification.md:132-134`) against the agreed fraction of the bare-metal baseline, and against the kernel virtio floor from phase 3 |
+| `Dataplane: vhost-user-net` | The plan's phase 2 measures (phase 2 in `docs/telecom-qualification.md`) against the agreed fraction of the bare-metal baseline, and against the kernel virtio floor from phase 3 |
 | `Dataplane: vhost-user-no-share-refused` | A VM booted without shared memory and then given a vhost-user NIC is refused with the restart message, and the VM keeps running |
 | `Dataplane: vhost-user-stop-start` | Stop, start and delete the VM: the vswitch socket and ports survive, traffic resumes, no leaked hugepage, tap or process |
 | `Dataplane: vhost-user-migration-refused` | Live migration ends `Blocked` with the vhost-user reason; the VM keeps running on the source |
@@ -219,7 +219,7 @@ New rows for `COMPATIBILITY.md`, in `scripts/lab-telecom-devices.sh` or a new
 ## Order of work
 
 1. Confirm the FluxVM requirements above and who owns them (decision 4,
-   `docs/telecom-qualification.md:252`). Nothing else starts before this.
+   "Decisions needed" in `docs/telecom-qualification.md`). Nothing else starts before this.
 2. Multi-queue virtio-net on the existing tap path: smallest change, no new
    host dependency, useful on its own.
 3. vhost-user extra NIC: validation first, then wire, then agent.

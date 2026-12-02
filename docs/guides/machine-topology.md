@@ -44,6 +44,7 @@ flowchart LR
 ```bash
 kaironctl get nodetopologies
 kaironctl node topology worker-1
+kaironctl node topology worker-1 -o json   # the NodeTopology as stored (or -o yaml)
 ```
 
 ```text
@@ -112,6 +113,39 @@ kaironctl create du-1 --image /var/lib/fluxvm/images/du.qcow2 --cpu 8 --memory 1
 `same-numa` and `same-pcie-root` set `virtualFunction` and `alignment`. An
 unnamed device is named after its class. The same rules as the webhook run
 before anything is sent.
+
+## From the dashboard
+
+The dashboard's Machine create form has a collapsed **Advanced / telecom**
+section: topology policy, CPU pinning, hugepages and hugepage size, and
+a list of devices (class, count, vendor, model, virtual function, same NUMA,
+same PCIe root). Leaving it untouched sends the same request as before. The
+form checks the same rules as the CLI (a policy other than `none` needs CPU
+pinning, a hugepage size needs hugepages, devices need the QEMU backend) and
+the API runs the topology validation again on `POST /api/v1/machines`
+(`internal/uiapi/machines.go`). It sets `spec.devices` only, not
+`spec.deviceClaims`.
+
+## Checking a node
+
+- `kaironctl node topology NODE` shows what the allocator sees (above).
+- `kaironctl doctor --telecom` reads NodeTopology, Node labels and Machines
+  and reports, per capable node, `numaBinding`, the `pinnable-cpus` label,
+  hugepages per NUMA node, allocatable VFs, NICs and GPUs and which Machines
+  use `spec.topology` or `spec.devices`. It cannot see the kernel command
+  line (`isolcpus`, `nohz_full`, IOMMU), a real-time kernel or PTP.
+- `kaironctl doctor --telecom --node-ssh TARGET [--node NAME]` (`TARGET` can
+  be `local`) also reads those from the host, read-only over ssh, and warns on
+  gaps. It reports; it does not tune the host.
+- `kaironctl import preflight DISK --audit` (optionally `--audit-scope
+  telecom`) audits a guest image before import; see
+  [image import](machine-image-import.md#optional-hardening-and-identity-audit).
+
+The checks have run against one single-socket lab host only
+([`COMPATIBILITY.md`](../COMPATIBILITY.md#telecom-baseline-and-host-readiness)).
+They are not a telecom qualification: see the
+[telecom qualification plan](../telecom-qualification.md), which says Kairon is
+not yet telecom-ready.
 
 ## Policies
 
@@ -216,3 +250,6 @@ difference from `spec.topologyAllocation`.
   only reaches the receiver through the source record Kairon relays.
 - Only single-NUMA hosts have run in this repository's lab. Multi-NUMA,
   GPU with NIC, and SR-IOV placement are unit-tested only.
+- **No `vhost-user` or multi-queue virtio-net NIC.** DPDK on a guest today
+  means a passthrough VF. The gap and a proposed design are in
+  [`telecom-dpdk-gap.md`](../telecom-dpdk-gap.md); nothing in it is built.

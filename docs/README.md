@@ -106,7 +106,9 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | [`guides/tenant-fence.md`](guides/tenant-fence.md) | `spec.tenant` + `tenant-fence`: east-west deny of other tenants' observed guest addresses in a namespace |
 | [`guides/machine-resource-limits.md`](guides/machine-resource-limits.md) | `spec.resources.limits`: real, kernel-enforced cgroup v2 caps, and `status.resourceUsage` live usage |
 | [`guides/machine-placement.md`](guides/machine-placement.md) | Scheduler internals: affinity/anti-affinity, weighted soft scoring, `topologySpreadConstraints`, DRA topology hints |
-| [`guides/machine-sriov.md`](guides/machine-sriov.md) | SR-IOV NIC passthrough by reusing the existing GPU/VFIO DRA mechanism — why Multus doesn't apply to Kairon Machines at all |
+| [`telecom-qualification.md`](telecom-qualification.md) | The telecom qualification plan, its drill status and what has and has not run. Kairon is not yet telecom-ready |
+| [`telecom-dpdk-gap.md`](telecom-dpdk-gap.md) | The `vhost-user` and multi-queue virtio-net gap for DPDK guests, with a proposed design (nothing built) |
+| [`guides/machine-sriov.md`](guides/machine-sriov.md)(guides/machine-sriov.md) | SR-IOV NIC passthrough by reusing the existing GPU/VFIO DRA mechanism — why Multus doesn't apply to Kairon Machines at all |
 | [`guides/machine-guest-agent.md`](guides/machine-guest-agent.md) | `spec.guestAgent`: real `qemu-guest-agent`-reported `status.guestIP`, including `user`/SLIRP networking |
 | [`guides/machine-health-probes.md`](guides/machine-health-probes.md) | `spec.healthCheck`: readiness and liveness probes (guest agent, TCP, exec), the `Ready` condition that gates `kaironctl expose` endpoints, and opt-in auto-restart with backoff and a cap |
 | [`guides/machine-guest-exec.md`](guides/machine-guest-exec.md) | Guest exec (`qemu-guest-agent`), and the smaller API-only fsfreeze-status/firewall endpoints alongside it |

@@ -1,12 +1,16 @@
 # Telecom qualification plan
 
-**Status: a plan. Nothing in this document has been run.** Kairon is not
-yet qualified for telecom workloads (virtual network functions, 5G core,
-IMS, vRouter or UPF-style data planes). This plan lists what has to be
-tested, on what hardware, and what each result lets us claim. Results go
+**Status: a plan with a little single-node lab evidence.** Kairon is **not**
+telecom-ready and is not qualified for telecom workloads (virtual network
+functions, 5G core, IMS, vRouter or UPF-style data planes). Only a few cases
+have produced a result, all on one shared single-socket host (see "Drill
+status"); every case that needs two NUMA nodes, an SR-IOV VF, 1Gi hugepages,
+a second node or a traffic generator is "not run". This plan lists what has
+to be tested, on what hardware, and what each result lets us claim. Results go
 into [`COMPATIBILITY.md`](COMPATIBILITY.md) as dated rows, the same way the
 other lab drills do, and a feature's label changes only through
-[`stability.json`](stability.json) once its rows pass.
+[`stability.json`](stability.json) once its rows pass. A drill counts as
+passed only when its `COMPATIBILITY.md` row says `pass`.
 
 ## Where we are
 
@@ -15,9 +19,10 @@ What exists, with the evidence behind it (see [`STATUS.md`](STATUS.md)):
 | Building block | State |
 |---|---|
 | NUMA binding, CPU pinning, hugepages (qemu backend only) | Shipped. Single-NUMA case passed on a 12-CPU, one-NUMA-node host on 2026-10-11. |
-| Topology-aware placement (`spec.topology`, `spec.devices`) | Experimental. The multi-NUMA, GPU+NIC and SR-IOV rows are **not run**: the lab host had one NUMA node and no SR-IOV function. |
+| Topology-aware placement (`spec.topology`, `spec.devices`) | Experimental. Three single-NUMA rows passed on 2026-10-11. The multi-NUMA, GPU+NIC and SR-IOV rows and the four phase 1 rows added since (`nic-same-numa`, `cross-numa-refused`, `hugepage-1g`, `no-double-allocation`) are **not run**: the lab host has one NUMA node, no SR-IOV function and no 1Gi hugepages. |
 | VFIO passthrough with an administrator allowlist, DRA claims | Shipped, not exercised with a NIC under load. |
-| `kaironctl doctor --telecom` | Exists, unit-tested with fake objects only, **ran on the demo host: 9 ok, 3 warn, 0 fail**. Per capable node, from NodeTopology, Node labels and Machines: NodeTopology published and `numaBinding`, `pinnable-cpus` label parses and every CPU is on a NUMA node (count per node), 2Mi and 1Gi hugepages per NUMA node (warns without 1Gi), allocatable SR-IOV VFs, NICs and GPUs (warns on none or an unknown NUMA node), and which Machines use `spec.devices` or `spec.topology`. From the API alone it **cannot see** the kernel command line (`isolcpus`, `nohz_full`, IOMMU), a real-time kernel or PTP, and says so in an info line. With `--node-ssh TARGET` (or `local`; `--node NAME` when there are several capable nodes) it reads those from the host over ssh and warns on gaps: isolation vs the `pinnable-cpus` label, IOMMU groups, 1Gi hugepages, cpufreq governor, `/dev/ptp*`; RT kernel is info. Unit-tested with a fake runner only; read-only probe checked by hand against the demo host |
+| `kaironctl doctor --telecom` | Exists, unit-tested with fake objects only, **ran once on the demo host, API checks only (no `--node-ssh`): 9 ok, 3 warn, 0 fail, 1 skip** (`Baseline: doctor`). Per capable node, from NodeTopology, Node labels and Machines: NodeTopology published and `numaBinding`, `pinnable-cpus` label parses and every CPU is on a NUMA node (count per node), 2Mi and 1Gi hugepages per NUMA node (warns without 1Gi), allocatable SR-IOV VFs, NICs and GPUs (warns on none or an unknown NUMA node), and which Machines use `spec.devices` or `spec.topology`. From the API alone it **cannot see** the kernel command line (`isolcpus`, `nohz_full`, IOMMU), a real-time kernel or PTP, and says so in an info line. With `--node-ssh TARGET` (or `local`; `--node NAME` when there are several capable nodes) it reads those from the host over ssh and warns on gaps: isolation vs the `pinnable-cpus` label, IOMMU groups, 1Gi hugepages, cpufreq governor, `/dev/ptp*`; RT kernel is info. Unit-tested with a fake runner only; the read-only probe was checked by hand against the demo host, and the `Realtime: host-isolation` row is the only recorded `--node-ssh`-style reading (it **failed**: that host is untuned) |
+| Authoring and inspection | `kaironctl create --topology-policy/--hugepage-size/--hugepages/--cpu-pinning/--device` ([guide](guides/machine-topology.md#from-the-cli)), `kaironctl node topology NODE [-o json\|yaml]`, the dashboard Machine form's **Advanced / telecom** section (`spec.topology`, hugepages, CPU pinning, `spec.devices`; QEMU only, checked in the form and by the API) and `kaironctl import preflight --audit` with the `telecom` scope ([guide](guides/machine-image-import.md#optional-hardening-and-identity-audit); the rules files have not been run through a live `guestkit`). Unit-tested; none of them has been used in a lab drill |
 | Live migration | Preview. Two-host lab run on 2026-10-14; the `NeedsRecovery` drill passed 5 of 6 runs. |
 | Controller HA | Leader-election takeover is "coarse" (up to about a minute); not measured against a target. |
 | eBPF edge on every VM interface | Preview, single-host lab. Behaviour for VMs that forward other hosts' traffic is untested. |
@@ -25,12 +30,16 @@ What exists, with the evidence behind it (see [`STATUS.md`](STATUS.md)):
 Known gaps this plan has to close or document (grep of the docs and charts,
 not a code audit, so treat each as "verify first"):
 
-1. No `vhost-user` network interface. `vhost-user` appears only for disks and
-   virtiofs. DPDK is mentioned as a use case in
-   [`guides/machine-cpu-numa.md`](guides/machine-cpu-numa.md) with no tested setup.
-2. No real-time kernel or `isolcpus` guidance, and no PTP or precise time
-   sync story.
-3. SCTP: `MachineNetworkPolicy` rules accept `sctp` as a protocol
+1. No `vhost-user` network interface and no multi-queue virtio-net.
+   `vhost-user` appears only for disks and virtiofs. DPDK is mentioned as a
+   use case in [`guides/machine-cpu-numa.md`](guides/machine-cpu-numa.md) with
+   no tested setup. The code read, a minimal design and the lab cases it would
+   need are in [`telecom-dpdk-gap.md`](telecom-dpdk-gap.md); that is a proposal,
+   nothing in it is built.
+2. No real-time kernel guidance and no PTP or precise time sync story.
+   `doctor --telecom --node-ssh` now reports `isolcpus`, `nohz_full`, the
+   governor and `/dev/ptp*` on a host, but only reports; it does not set them.
+3. SCTP (untested): `MachineNetworkPolicy` rules accept `sctp` as a protocol
    ([network-policy guide](guides/network-policy.md)) and `kaironctl expose`
    takes `--protocol SCTP`. Whether the eBPF edge forwards SCTP, including
    multi-homed associations, has not been tested.
@@ -46,12 +55,27 @@ not a code audit, so treat each as "verify first"):
 
 ## Drill status
 
-| Phase | Script | State |
+Which cases have a script, and what the rows in
+[`COMPATIBILITY.md`](COMPATIBILITY.md) say today (all dated 2026-12-02 unless
+noted, all on the one shared single-socket demo host). Scripts print
+`COMPATIBILITY.md` rows and report "not run" when the host cannot exercise a
+case; `scripts/lab-run.sh` runs them (`topology`, `telecom-baseline`,
+`telecom-devices`, `telecom-nic`, `telecom-dataplane`, `telecom-network`; the
+disruptive or hour-long `telecom-upgrade` and `telecom-realtime` run only when
+named).
+
+| Phase | Script | Recorded results |
 |---|---|---|
-| 2 (data plane) | [`lab-telecom-dataplane.sh`](../scripts/lab-telecom-dataplane.sh) | Written, offline-checked only. **No case has run**: all seven `Dataplane:` rows are "not run" in [`COMPATIBILITY.md`](COMPATIBILITY.md). Needs a VF, 1Gi hugepages, a DPDK guest image and a traffic generator wrapper (`--traffic-cmd`); the script does not generate traffic |
-| 4 (devices) | [`lab-telecom-devices.sh`](../scripts/lab-telecom-devices.sh) | One case run (`Devices: pinned-cpu-exhaustion`, single node); the other three are "not run" in [`COMPATIBILITY.md`](COMPATIBILITY.md) |
-| 6 (timing) | [`lab-telecom-realtime.sh`](../scripts/lab-telecom-realtime.sh) | Opt-in (`lab-run.sh telecom-realtime`). Run once on a single node over ssh: `Realtime: host-isolation` **failed** (no isolation settings on that host); `Realtime: cyclictest` and `Timing: ptp` are "not run" (no guest exec inputs; no `ptp4l`). No real-time measurement exists yet |
-| 7 (network) | [`lab-telecom-network.sh`](../scripts/lab-telecom-network.sh) | Written, offline-checked only. **No case has run**: all eight `Network:` rows are "not run" in [`COMPATIBILITY.md`](COMPATIBILITY.md) |
+| 0 | [`lab-telecom-baseline.sh`](../scripts/lab-telecom-baseline.sh) | `host-description` and `doctor` **pass** (one NUMA node, tg3 NICs only; doctor 9 ok, 3 warn). `host-tuning`, `two-socket`, `sriov-nic`, `second-host`, `selftest-full`, `throughput-zero-loss` and `latency` are "not run" (the last two need a traffic generator and are not automated) |
+| 1 | [`lab-topology.sh`](../scripts/lab-topology.sh) | `nodetopology`, `single-numa` and `unsatisfiable` **pass** (2026-10-11). `multi-numa`, `gpu-nic`, `sriov` and the four new cases `nic-same-numa`, `cross-numa-refused`, `hugepage-1g`, `no-double-allocation` are "not run" |
+| 2 | [`lab-telecom-dataplane.sh`](../scripts/lab-telecom-dataplane.sh) | All seven `Dataplane:` cases "not run" (need a VF, 1Gi hugepages, a DPDK guest image and a traffic generator via `--traffic-cmd`; the script does not generate traffic). `cross-numa` stays manual |
+| 3 | [`lab-telecom-nic.sh`](../scripts/lab-telecom-nic.sh) | All three rows "not run". `vhost-user-net-support` records the gap (no `vhost-user-net` NIC in the Machine CRD) rather than passing or failing; the decision is open, see [`telecom-dpdk-gap.md`](telecom-dpdk-gap.md). It is not yet in `STATUS.md` |
+| 4 | [`lab-telecom-devices.sh`](../scripts/lab-telecom-devices.sh) | `pinned-cpu-exhaustion` **passes** (single node). `live-migration-with-vf`, `cold-migration-with-vf` and `hotplug-nic` are "not run". `maintenance-with-vf` has no row; node failure uses [`lab-node-failure-drill.sh`](../scripts/lab-node-failure-drill.sh) and has no telecom row |
+| 5 | [`lab-telecom-upgrade.sh`](../scripts/lab-telecom-upgrade.sh); [`lab-inject-controller-failover.sh`](../scripts/lab-inject-controller-failover.sh), [`lab-scale-smoke.sh`](../scripts/lab-scale-smoke.sh), [`lab-live-soak.sh`](../scripts/lab-live-soak.sh) | `Upgrade: rolling` and `Upgrade: rollback` "not run" (disruptive, opt-in). The other three scripts exist; no run with traffic or against telecom targets is recorded |
+| 6 | [`lab-telecom-realtime.sh`](../scripts/lab-telecom-realtime.sh) | Opt-in. `Realtime: host-isolation` **fail** (host has no isolation settings, as expected of an untuned host); `Realtime: cyclictest` and `Timing: ptp` "not run" (no guest exec inputs; no `ptp4l`). No real-time measurement exists |
+| 7 | [`lab-telecom-network.sh`](../scripts/lab-telecom-network.sh) | All eight `Network:` cases "not run" |
+
+Phase 8 is a checklist, not a drill.
 
 ## Workload profiles
 
@@ -121,7 +145,7 @@ Run [`scripts/lab-topology.sh`](../scripts/lab-topology.sh) with
 | `Topology: sriov` | An allowlisted VF on the Machine's NUMA node |
 | `Topology: gpu-nic` | A GPU and a NIC under one PCIe root; skip if no GPU in the lab and record "not run" |
 
-Add (**new**, extend the script):
+Added to the script (their rows are "not run" so far):
 
 | Case | Pass when |
 |---|---|
@@ -160,7 +184,9 @@ software path.
    test as a floor.
 2. Establish with FluxVM whether `vhost-user` networking exists or is
    planned. If it does not, record the gap as a finding and decide, with the
-   owner of FluxVM, whether to build it. Do not claim it.
+   owner of FluxVM, whether to build it. Do not claim it. The Kairon side of
+   that finding, with a proposed design, is in
+   [`telecom-dpdk-gap.md`](telecom-dpdk-gap.md).
 3. If it exists, add `Dataplane: vhost-user-net` with the phase 2 measures.
 
 Exit: either a row, or a gap entry in `STATUS.md` with an owner.
@@ -267,26 +293,15 @@ Until then the README and sales material should not say "telecom-ready".
 5. **Who runs it.** The soak and node-failure runs need a lab that is not
    shared with CI runners or other projects' workloads.
 
-## Drill status
-
-Which cases have a script today. Scripts print `COMPATIBILITY.md` rows and
-report "not run" when the host cannot exercise a case; `scripts/lab-run.sh`
-runs them (`topology`, `telecom-baseline`, `telecom-devices`, `telecom-nic`, `telecom-dataplane`).
-
-| Phase | Script | State |
-|---|---|---|
-| 0 | `scripts/lab-telecom-baseline.sh` | Host description and tuning, `two-socket`, `sriov-nic`, `second-host`, `doctor --telecom` and `selftest --profile full`. Bare-metal throughput and latency need a traffic generator and are always "not run". Single-node, untuned run only so far |
-| 1 | `scripts/lab-topology.sh` | The three open rows plus `nic-same-numa`, `cross-numa-refused`, `hugepage-1g` and `no-double-allocation`. Only single-NUMA, no-VF runs so far |
-| 2 | `scripts/lab-telecom-dataplane.sh` | All seven cases written; none run (need a VF, 1Gi hugepages, a DPDK image and `--traffic-cmd`). `cross-numa` stays manual |
-| 3 | `scripts/lab-telecom-nic.sh` | `vhost-user-net-support` reads the Machine CRD: no `vhost-user-net` NIC exists, recorded as a gap (needs an owner decision, not yet in `STATUS.md`). `virtio-net-floor` and `vhost-user-net` are not run: they need the DPDK guest image and a traffic generator |
-| 4 | `scripts/lab-telecom-devices.sh` | `pinned-cpu-exhaustion` (passed on a single node), `live-migration-with-vf`, `cold-migration-with-vf`, `hotplug-nic` (not run: need a VF, a second node, a bridge). Node failure uses `scripts/lab-node-failure-drill.sh` |
-| 5 | `lab-inject-controller-failover.sh`, `lab-scale-smoke.sh`, `lab-live-soak.sh` | Exist; not yet run with traffic or against the telecom targets. The upgrade and rollback cases have no script |
-| 6 | `scripts/lab-telecom-realtime.sh` | Opt-in. Run once on a single node: `host-isolation` failed, `cyclictest` and `ptp` not run. No real-time measurement yet |
-| 7 | `scripts/lab-telecom-network.sh` | Written, offline-checked only; all eight `Network:` cases not run |
-
 ## Order of work
 
 Phase 0 and 1 first: they need only the hardware and the existing scripts.
 Phases 2 and 4 follow. Phase 3 can run in parallel as a FluxVM question.
 Phase 5's soak starts as soon as phase 2 passes, because it runs for days.
 Phases 6 to 8 can run alongside the soak.
+
+Where that stands: the single-node parts of phases 0, 1, 4 and 6 have been run
+(see "Drill status"), and they mostly confirm what the hardware lacks. The
+next real step is hardware, not code: two identical two-socket hosts with an
+SR-IOV NIC, reserved 1Gi hugepages and isolated CPUs, plus a traffic
+generator host. Until phases 0 and 1 pass there, phases 2 and 4 stay "not run".

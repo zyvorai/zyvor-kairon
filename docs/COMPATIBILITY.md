@@ -162,13 +162,18 @@ a stopped VM only, through qemu-storage-daemon, without Kairon.
 
 ## Topology-aware placement
 
-Driven by [`scripts/lab-topology.sh`](../scripts/lab-topology.sh) against one
+Phase 1 of the [telecom qualification plan](telecom-qualification.md), driven
+by [`scripts/lab-topology.sh`](../scripts/lab-topology.sh) against one
 node with the `kairon.zyvor.dev/pinnable-cpus` label and a FluxVM that
 reports `host.topology`; the script prints these rows and reports a case
 "not run" when the node's hardware cannot exercise it. Topology-aware
 placement stays Experimental until the multi-NUMA, GPU+NIC and SR-IOV rows
 pass. FluxVM's QEMU-gated `numa_qemu` test (passed on QEMU 10.2.1) checks
 the memory backend's `policy=bind` and vCPU thread affinity without Kairon.
+The four `nic-same-numa`, `cross-numa-refused`, `hugepage-1g` and
+`no-double-allocation` rows were added with the telecom plan and have only
+ever been "not run". The telecom sections that follow are in phase order
+(0, 2 to 7); none of them is a telecom-readiness claim.
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
@@ -206,33 +211,6 @@ performance governor. The two bare-metal numbers are not automated.
 | Baseline: throughput-zero-loss | not run | 2026-12-02 | Needs a traffic generator and a DPDK application; not automated |
 | Baseline: latency | not run | 2026-12-02 | Needs a traffic generator and a DPDK application; not automated |
 
-## Telecom device and pinned-CPU lifecycle
-
-Driven by [`scripts/lab-telecom-devices.sh`](../scripts/lab-telecom-devices.sh),
-phase 4 of the [telecom qualification plan](telecom-qualification.md). The
-script reports a case "not run" when the node's hardware cannot exercise it.
-
-| Case | Last result | Date | Notes |
-|---|---|---|---|
-| Devices: pinned-cpu-exhaustion | pass | 2026-12-02 | Node nldw4-4-16-36 (single node, k3s, QEMU backend), pinnable-cpus set to 10-11 for the run: one Machine took both CPUs, a second stayed Pending (`cpuPinning requests 1 vCPU(s), only 0 free`) and ran once the first was deleted. Guest IP not required (user-mode networking) |
-| Devices: live-migration-with-vf | not run | 2026-12-02 | Not yet run: needs two nodes and an allocatable SR-IOV VF |
-| Devices: cold-migration-with-vf | not run | 2026-12-02 | Not yet run: needs two nodes and an allocatable SR-IOV VF on each |
-| Devices: hotplug-nic | not run | 2026-12-02 | Not yet run: needs a host bridge on the node |
-
-## Telecom virtual NIC options
-
-Driven by [`scripts/lab-telecom-nic.sh`](../scripts/lab-telecom-nic.sh),
-phase 3 of the [telecom qualification plan](telecom-qualification.md). It
-creates nothing: it reads the Machine CRD to see whether a `vhost-user-net`
-NIC exists. The throughput rows need the phase 2 DPDK guest image and a
-traffic generator host, so they stay "not run" until those exist.
-
-| Case | Last result | Date | Notes |
-|---|---|---|---|
-| Dataplane: virtio-net-floor | not run | 2026-12-02 | Needs a DPDK guest image with testpmd and a traffic generator host; none wired into the lab |
-| Dataplane: vhost-user-net-support | not run | 2026-12-02 | Gap: the Machine CRD has no `vhost-user-net` NIC (only `vhost-user-blk` disks); read from the CRD on node nldw4-4-16-36. Needs a decision with the FluxVM owner |
-| Dataplane: vhost-user-net | not run | 2026-12-02 | Blocked: no `vhost-user-net` option exists |
-
 ## Telecom SR-IOV and DPDK data plane
 
 Driven by [`scripts/lab-telecom-dataplane.sh`](../scripts/lab-telecom-dataplane.sh),
@@ -252,6 +230,33 @@ inputs cannot exercise is reported "not run" with the reason, never `pass`.
 | Dataplane: vf-stop-start | not run | 2026-12-02 | Not yet run: needs a VF, a DPDK guest image and a traffic generator |
 | Dataplane: vf-delete | not run | 2026-12-02 | Not yet run: needs an allocatable SR-IOV VF, a free 1Gi hugepage and ssh to the node |
 
+## Telecom virtual NIC options
+
+Driven by [`scripts/lab-telecom-nic.sh`](../scripts/lab-telecom-nic.sh),
+phase 3 of the [telecom qualification plan](telecom-qualification.md). It
+creates nothing: it reads the Machine CRD to see whether a `vhost-user-net`
+NIC exists. The throughput rows need the phase 2 DPDK guest image and a
+traffic generator host, so they stay "not run" until those exist.
+
+| Case | Last result | Date | Notes |
+|---|---|---|---|
+| Dataplane: virtio-net-floor | not run | 2026-12-02 | Needs a DPDK guest image with testpmd and a traffic generator host; none wired into the lab |
+| Dataplane: vhost-user-net-support | not run | 2026-12-02 | Gap: the Machine CRD has no `vhost-user-net` NIC (only `vhost-user-blk` disks); read from the CRD on node nldw4-4-16-36. Needs a decision with the FluxVM owner |
+| Dataplane: vhost-user-net | not run | 2026-12-02 | Blocked: no `vhost-user-net` option exists |
+
+## Telecom device and pinned-CPU lifecycle
+
+Driven by [`scripts/lab-telecom-devices.sh`](../scripts/lab-telecom-devices.sh),
+phase 4 of the [telecom qualification plan](telecom-qualification.md). The
+script reports a case "not run" when the node's hardware cannot exercise it.
+
+| Case | Last result | Date | Notes |
+|---|---|---|---|
+| Devices: pinned-cpu-exhaustion | pass | 2026-12-02 | Node nldw4-4-16-36 (single node, k3s, QEMU backend), pinnable-cpus set to 10-11 for the run: one Machine took both CPUs, a second stayed Pending (`cpuPinning requests 1 vCPU(s), only 0 free`) and ran once the first was deleted. Guest IP not required (user-mode networking) |
+| Devices: live-migration-with-vf | not run | 2026-12-02 | Not yet run: needs two nodes and an allocatable SR-IOV VF |
+| Devices: cold-migration-with-vf | not run | 2026-12-02 | Not yet run: needs two nodes and an allocatable SR-IOV VF on each |
+| Devices: hotplug-nic | not run | 2026-12-02 | Not yet run: needs a host bridge on the node |
+
 ## Telecom upgrade and rollback
 
 Driven by [`scripts/lab-telecom-upgrade.sh`](../scripts/lab-telecom-upgrade.sh),
@@ -264,6 +269,22 @@ control-plane downtime and Machine behaviour as numbers.
 |---|---|---|---|
 | Upgrade: rolling | not run | 2026-12-02 | Not yet run: disruptive, opt-in |
 | Upgrade: rollback | not run | 2026-12-02 | Not yet run: disruptive, opt-in |
+
+## Telecom timing and real-time
+
+Driven by [`scripts/lab-telecom-realtime.sh`](../scripts/lab-telecom-realtime.sh),
+phase 6 of the [telecom qualification plan](telecom-qualification.md), the
+profile C gap assessment. It is opt-in (`lab-run.sh telecom-realtime`, one
+hour of cyclictest) and never part of the nightly run. A failing row is a
+finding, not a drill error. The script reports "not run" when it has no way
+into the guest or the host, the hardware is missing, or no target was agreed
+beforehand. A `cyclictest` run shorter than 3600 seconds is also "not run".
+
+| Case | Last result | Date | Notes |
+|---|---|---|---|
+| Realtime: cyclictest | not run | 2026-12-02 | Node nldw4-4-16-36: no guest ran. Needs KAIRON_UI_URL and KAIRON_UI_TOKEN, 2 pinnable CPUs and an image with qemu-guest-agent and cyclictest |
+| Realtime: host-isolation | fail | 2026-12-02 | Node nldw4-4-16-36 (read over ssh): no `pinnable-cpus` label; `isolcpus`, `nohz_full` and `rcu_nocbs` not set; IOMMU groups present (11); no real-time kernel. The host is not tuned for profile C |
+| Timing: ptp | not run | 2026-12-02 | Node nldw4-4-16-36: PTP hardware clocks present (`/dev/ptp0`, `/dev/ptp1`) but `ptp4l` is not running, so there is no grandmaster to measure against |
 
 ## Telecom network behaviour
 
@@ -282,22 +303,6 @@ tool is missing, or the host has no usable bridge.
 | Network: multicast | not run | 2026-12-02 | Not yet run: needs two guests on a host bridge, a way into them, and python3 in the guest |
 | Network: multi-nic | not run | 2026-12-02 | Not yet run: needs two host bridges (--bridge-b), a way into the guests, and ip/ping in the guest |
 | Network: policy-overhead | not run | 2026-12-02 | Not yet run: needs two guests on a host bridge, a way into them, and iperf3 in the guest |
-
-## Telecom timing and real-time
-
-Driven by [`scripts/lab-telecom-realtime.sh`](../scripts/lab-telecom-realtime.sh),
-phase 6 of the [telecom qualification plan](telecom-qualification.md), the
-profile C gap assessment. It is opt-in (`lab-run.sh telecom-realtime`, one
-hour of cyclictest) and never part of the nightly run. A failing row is a
-finding, not a drill error. The script reports "not run" when it has no way
-into the guest or the host, the hardware is missing, or no target was agreed
-beforehand. A `cyclictest` run shorter than 3600 seconds is also "not run".
-
-| Case | Last result | Date | Notes |
-|---|---|---|---|
-| Realtime: cyclictest | not run | 2026-12-02 | Node nldw4-4-16-36: no guest ran. Needs KAIRON_UI_URL and KAIRON_UI_TOKEN, 2 pinnable CPUs and an image with qemu-guest-agent and cyclictest |
-| Realtime: host-isolation | fail | 2026-12-02 | Node nldw4-4-16-36 (read over ssh): no `pinnable-cpus` label; `isolcpus`, `nohz_full` and `rcu_nocbs` not set; IOMMU groups present (11); no real-time kernel. The host is not tuned for profile C |
-| Timing: ptp | not run | 2026-12-02 | Node nldw4-4-16-36: PTP hardware clocks present (`/dev/ptp0`, `/dev/ptp1`) but `ptp4l` is not running, so there is no grandmaster to measure against |
 
 ## Elastic memory
 
@@ -750,6 +755,7 @@ Kairon built from commit `98e4a6a`. Notes:
   `--vnet-uplink`, which this node did not set. Their rows keep the earlier
   result.
 - Cases that need two nodes or other hardware were not re-run.
+- The telecom rows dated 2026-12-02 are also single-node, run by hand on the same node; most of them are "not run" because it has one socket, no SR-IOV VF and no 1Gi hugepages.
 
 ## Component versions (fill per run)
 
