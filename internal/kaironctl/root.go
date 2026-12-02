@@ -360,6 +360,7 @@ const describeExamples = `  $ kaironctl describe machine demo
 const createExamples = `  $ kaironctl create demo --image /var/lib/fluxvm/images/ubuntu.qcow2 --cpu 2 --memory 2Gi
   $ kaironctl create machineset web --image /img.qcow2 --replicas 3 --label tier=web
   $ kaironctl create web-2 --image /img.qcow2 --instance-type m.large --dry-run -o yaml > web-2.yaml
+  $ kaironctl create du-1 --image /img.qcow2 --cpu 8 --memory 16Gi --hugepages --hugepage-size 1Gi --cpu-pinning --topology-policy single-numa-node --device class=nic,count=2,vf,same-numa --dry-run -o yaml
   $ kaironctl create clone web-1 --name web-1-copy --label-filter 'app*' --label-filter '!app.kubernetes.io/version'`
 
 const deleteExamples = `  $ kaironctl delete machine demo

@@ -34,10 +34,10 @@ func TestPrintNodeTopologyTree(t *testing.T) {
 	out := b.String()
 	for _, want := range []string{
 		"w1 (numa binding: yes)",
-		"├── numa0  cpus 0-7  mem 16384MiB (8000MiB free)  hugepages 1Gi 6/8 free",
+		"├── numa0  cpus 0-7 (free 4-7)  mem 16384MiB (8000MiB free)  hugepages 1Gi 6/8 free",
 		"│   ├── gpu 0000:3b:00.0 10de:2330 root pci0000:3a -> ml/train",
 		"│   └── machine ml/train cpus=0-3 mem=4096MiB",
-		"├── numa1  cpus 8-15",
+		"├── numa1  cpus 8-15 (free 8-15)",
 		"└── no NUMA node",
 		"    └── nvme 0000:d8:00.0 8086:0a54 root pci0000:d7 [not in VFIO allowlist]",
 	} {

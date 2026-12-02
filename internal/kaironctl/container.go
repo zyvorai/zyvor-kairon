@@ -268,9 +268,10 @@ func containerState(m model.Machine) string {
 func newContainerPsCmd(opts *Options) *cobra.Command {
 	var all bool
 	cmd := &cobra.Command{
-		Use:   "ps",
-		Short: "List container Machines",
-		Args:  cobra.NoArgs,
+		Use:     "ps",
+		Short:   "List container Machines",
+		Example: `  $ kaironctl container ps`,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			kc, err := newKubeClient()
 			if err != nil {
@@ -304,9 +305,10 @@ func writeContainerTable(out io.Writer, ms []model.Machine, all bool) error {
 
 func newContainerInspectCmd(opts *Options) *cobra.Command {
 	return &cobra.Command{
-		Use:   "inspect NAME",
-		Short: "Show a container's spec and process state as JSON",
-		Args:  cobra.ExactArgs(1),
+		Use:     "inspect NAME",
+		Short:   "Show a container's spec and process state as JSON",
+		Example: `  $ kaironctl container inspect web`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kc, err := newKubeClient()
 			if err != nil {
@@ -339,6 +341,7 @@ func newContainerRmCmd(opts *Options) *cobra.Command {
 		Use:     "rm NAME...",
 		Aliases: []string{"delete"},
 		Short:   "Delete container Machines",
+		Example: `  $ kaironctl container rm web worker`,
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kc, err := newKubeClient()

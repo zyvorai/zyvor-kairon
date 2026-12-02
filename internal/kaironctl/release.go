@@ -123,7 +123,9 @@ func newConfigViewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "view",
 		Short: "Print the release's user-supplied values (or all values with --all)",
-		Args:  cobra.NoArgs,
+		Example: `  $ kaironctl config view
+  $ kaironctl config view --all -o yaml`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			vals, err := releaseValuesFn(ref, all)
 			if err != nil {
@@ -145,9 +147,10 @@ func newConfigGetCmd() *cobra.Command {
 	ref := newReleaseRef()
 	var output string
 	cmd := &cobra.Command{
-		Use:   "get KEY",
-		Short: "Print one value by dotted path (for example ui.enabled)",
-		Args:  cobra.ExactArgs(1),
+		Use:     "get KEY",
+		Short:   "Print one value by dotted path (for example ui.enabled)",
+		Example: `  $ kaironctl config get ui.enabled`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			vals, err := releaseValuesFn(ref, true)
 			if err != nil {
@@ -173,9 +176,10 @@ func newConfigGetCmd() *cobra.Command {
 func newConfigSetCmd() *cobra.Command {
 	h := &helmInstallOpts{ReleaseName: "kairon", Namespace: "kairon-system", Chart: defaultChartPath(), Timeout: 5 * time.Minute}
 	cmd := &cobra.Command{
-		Use:   "set KEY=VALUE [KEY=VALUE...]",
-		Short: "Change one or more values of the installed release",
-		Args:  cobra.MinimumNArgs(1),
+		Use:     "set KEY=VALUE [KEY=VALUE...]",
+		Short:   "Change one or more values of the installed release",
+		Example: `  $ kaironctl config set ui.enabled=true`,
+		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			for _, a := range args {
 				if !strings.Contains(a, "=") || strings.HasPrefix(a, "=") {
@@ -193,9 +197,10 @@ func newConfigSetCmd() *cobra.Command {
 func newConfigUnsetCmd() *cobra.Command {
 	h := &helmInstallOpts{ReleaseName: "kairon", Namespace: "kairon-system", Chart: defaultChartPath(), Timeout: 5 * time.Minute}
 	cmd := &cobra.Command{
-		Use:   "unset KEY [KEY...]",
-		Short: "Remove one or more user-supplied values (falls back to the chart default)",
-		Args:  cobra.MinimumNArgs(1),
+		Use:     "unset KEY [KEY...]",
+		Short:   "Remove one or more user-supplied values (falls back to the chart default)",
+		Example: `  $ kaironctl config unset ui.enabled`,
+		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			for _, a := range args {
 				if strings.Contains(a, "=") || a == "" {

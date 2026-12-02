@@ -41,6 +41,12 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 	idleAction := fs.String("idle-action", "", "Pause (default), Hibernate, Halt, Stop or Delete")
 	maxLifetime := fs.Duration("max-lifetime", 0, "delete the Machine this long after creation (or after a claim binds it), e.g. 24h")
 	wakeOnConnect := fs.Bool("wake-on-connect", false, "resume an idle-suspended Machine when console, exec, port-forward or the sandbox proxy connects")
+	hugepages := fs.Bool("hugepages", false, "back guest memory with hugepages (qemu only)")
+	cpuPinning := fs.Bool("cpu-pinning", false, "real, exclusive host-core allocation (qemu only); required by --topology-policy other than none")
+	topologyPolicy := fs.String("topology-policy", "", "spec.topology.policy: none|best-effort|restricted|single-numa-node (place CPUs, memory and devices by host NUMA locality; needs --cpu-pinning)")
+	hugepageSize := fs.String("hugepage-size", "", "spec.topology.hugepageSize: 2Mi|1Gi (page size to account guest memory against; needs --hugepages)")
+	var devices stringSliceFlag
+	fs.Var(&devices, "device", "spec.devices entry, comma-separated: class=gpu|nic|nvme|accelerator (required) [name=N] [count=N] [vendor=ID] [model=ID] [min-memory=SIZE] [profile=P] [vf] [same-numa] [same-pcie-root] (repeatable; qemu only), e.g. class=nic,count=2,vf,same-numa")
 	return func() model.MachineSpec {
 		pf, err := parseForwards(forwards)
 		if err != nil {
@@ -75,7 +81,13 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 		if *clusterPreference {
 			prefKind = model.KindMachineClusterPreference
 		}
-		return model.MachineSpec{
+		resources.Hugepages = *hugepages
+		resources.CPUPinning = *cpuPinning
+		devs, err := parseDeviceFlags(devices)
+		if err != nil {
+			fatal(err)
+		}
+		spec := model.MachineSpec{
 			InstanceTypeName: *instanceType,
 			InstanceTypeKind: itKind,
 			PreferenceName:   *preference,
@@ -95,7 +107,13 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 			PowerState: "Running",
 			Priority:   int32(*priority),
 			Lifecycle:  lifecycle,
+			Topology:   topologyFromFlags(*topologyPolicy, *hugepageSize),
+			Devices:    devs,
 		}
+		if err := model.ValidateTopology(spec); err != nil {
+			fatal(err)
+		}
+		return spec
 	}, image
 }
 

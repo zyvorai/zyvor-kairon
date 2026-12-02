@@ -17,16 +17,23 @@ import (
 )
 
 func newNodeTopologyCmd() *cobra.Command {
-	return &cobra.Command{
+	var output string
+	cmd := &cobra.Command{
 		Use:   "topology NODE",
 		Short: "Show a node's NUMA nodes, devices and which Machines hold them",
 		Long: `Prints the node's NodeTopology as a tree: each NUMA node with its CPUs,
 memory and hugepages, the PCI devices attached to it, and the Machines whose
 spec.topologyAllocation uses them. kairon-node publishes NodeTopology from
-FluxVM's GET /v1/host/topology.`,
-		Example: `  kaironctl node topology worker-1`,
-		Args:    cobra.ExactArgs(1),
+FluxVM's GET /v1/host/topology. Each NUMA node also shows the CPUs no Machine
+holds (free cpus) and how many SR-IOV virtual functions sit on it. -o json|yaml
+prints the NodeTopology object as stored.`,
+		Example: `  $ kaironctl node topology worker-1
+  $ kaironctl node topology worker-1 -o json`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkOutput(output); err != nil {
+				return err
+			}
 			kc, err := newKubeClient()
 			if err != nil {
 				return err
@@ -35,6 +42,9 @@ FluxVM's GET /v1/host/topology.`,
 			if err != nil {
 				return fmt.Errorf("NodeTopology %s: %w", args[0], err)
 			}
+			if output != "" {
+				return printStructured(os.Stdout, nt, output)
+			}
 			machines, err := kc.ListMachines(cmd.Context())
 			if err != nil {
 				return err
@@ -42,6 +52,139 @@ FluxVM's GET /v1/host/topology.`,
 			printNodeTopology(os.Stdout, nt, machines)
 			return nil
 		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "", "output format: json|yaml (default: tree)")
+	return cmd
+}
+
+// freeCPUsByNUMA returns, per NUMA node, the CPUs of the NodeTopology that no
+// Machine's spec.topologyAllocation on that node holds. NodeTopology does not
+// publish free CPUs itself, so this is derived from the Machines.
+func freeCPUsByNUMA(nt model.NodeTopology, machines []model.Machine) map[int][]uint32 {
+	held := map[int]map[uint32]bool{}
+	for _, m := range machines {
+		a := m.Spec.TopologyAllocation
+		if m.Spec.NodeName != nt.Metadata.Name || a == nil {
+			continue
+		}
+		for _, n := range a.NUMANodes {
+			list, err := model.ParseCPUList(n.CPUs)
+			if err != nil {
+				continue
+			}
+			if held[n.ID] == nil {
+				held[n.ID] = map[uint32]bool{}
+			}
+			for _, c := range list {
+				held[n.ID][c] = true
+			}
+		}
+	}
+	out := make(map[int][]uint32, len(nt.Status.NUMANodes))
+	for _, n := range nt.Status.NUMANodes {
+		list, err := model.ParseCPUList(n.CPUs)
+		if err != nil {
+			continue
+		}
+		free := make([]uint32, 0, len(list))
+		for _, c := range list {
+			if !held[n.ID][c] {
+				free = append(free, c)
+			}
+		}
+		out[n.ID] = free
+	}
+	return out
+}
+
+// vfsByNUMA counts the SR-IOV virtual functions on each NUMA node; -1 keys
+// the VFs with no known node.
+func vfsByNUMA(nt model.NodeTopology) map[int]int {
+	out := map[int]int{}
+	for _, d := range nt.Status.Devices {
+		if d.PhysFn == "" {
+			continue
+		}
+		node := -1
+		if d.NUMANode != nil {
+			node = *d.NUMANode
+		}
+		out[node]++
+	}
+	return out
+}
+
+// vfNUMASummary renders vfsByNUMA as "0:4 1:2", "-" when there are none.
+func vfNUMASummary(nt model.NodeTopology) string {
+	by := vfsByNUMA(nt)
+	if len(by) == 0 {
+		return "-"
+	}
+	ids := make([]int, 0, len(by))
+	for id := range by {
+		ids = append(ids, id)
+	}
+	sort.Ints(ids)
+	parts := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id < 0 {
+			parts = append(parts, fmt.Sprintf("?:%d", by[id]))
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%d:%d", id, by[id]))
+	}
+	return strings.Join(parts, " ")
+}
+
+// hugepageTotals sums free/total pages across NUMA nodes per page size,
+// rendered "1Gi 12/16", "-" when the node reports none.
+func hugepageTotals(nt model.NodeTopology) string {
+	type pair struct{ free, total int64 }
+	sums := map[string]pair{}
+	for _, n := range nt.Status.NUMANodes {
+		for _, h := range n.Hugepages {
+			p := sums[h.Size]
+			p.free += h.Free
+			p.total += h.Total
+			sums[h.Size] = p
+		}
+	}
+	if len(sums) == 0 {
+		return "-"
+	}
+	parts := make([]string, 0, len(sums))
+	for size, p := range sums {
+		parts = append(parts, fmt.Sprintf("%s %d/%d", size, p.free, p.total))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, ",")
+}
+
+// printNodeTopologyTable is the `get nodetopologies` table. machines may be
+// nil (FREE-CPUS then shows "-" because it is derived from them).
+func printNodeTopologyTable(w io.Writer, items []model.NodeTopology, machines []model.Machine, machinesKnown bool) {
+	_, _ = fmt.Fprintf(w, "NAME\tNUMA\tCPUS\tFREE-CPUS\tHUGEPAGES(FREE/TOTAL)\tDEVICES\tALLOCATABLE\tVFS(NUMA:N)\tBINDING\n")
+	for _, t := range items {
+		cpus, allocatable := 0, 0
+		for _, n := range t.Status.NUMANodes {
+			if list, err := model.ParseCPUList(n.CPUs); err == nil {
+				cpus += len(list)
+			}
+		}
+		for _, d := range t.Status.Devices {
+			if d.Allocatable {
+				allocatable++
+			}
+		}
+		free := "-"
+		if machinesKnown {
+			n := 0
+			for _, c := range freeCPUsByNUMA(t, machines) {
+				n += len(c)
+			}
+			free = fmt.Sprint(n)
+		}
+		_, _ = fmt.Fprintf(w, "%s\t%d\t%d\t%s\t%s\t%d\t%d\t%s\t%t\n", t.Metadata.Name, len(t.Status.NUMANodes), cpus, free, hugepageTotals(t), len(t.Status.Devices), allocatable, vfNUMASummary(t), t.Status.NUMABinding)
 	}
 }
 
@@ -79,10 +222,20 @@ func printNodeTopology(w io.Writer, nt model.NodeTopology, machines []model.Mach
 		}
 		byNUMA[*d.NUMANode] = append(byNUMA[*d.NUMANode], d)
 	}
+	free := freeCPUsByNUMA(nt, machines)
+	vfs := vfsByNUMA(nt)
 	for i, n := range nt.Status.NUMANodes {
 		last := i == len(nt.Status.NUMANodes)-1 && len(remote) == 0
 		branch, pad := treeBranch(last)
-		_, _ = fmt.Fprintf(w, "%snuma%d  cpus %s  mem %dMiB (%dMiB free)%s\n", branch, n.ID, n.CPUs, n.MemoryMiB, n.FreeMemoryMiB, hugepageSummary(n.Hugepages))
+		vfNote := ""
+		if vfs[n.ID] > 0 {
+			vfNote = fmt.Sprintf("  vfs %d", vfs[n.ID])
+		}
+		freeList := model.FormatCPUList(free[n.ID])
+		if freeList == "" {
+			freeList = "none"
+		}
+		_, _ = fmt.Fprintf(w, "%snuma%d  cpus %s (free %s)  mem %dMiB (%dMiB free)%s%s\n", branch, n.ID, n.CPUs, freeList, n.MemoryMiB, n.FreeMemoryMiB, hugepageSummary(n.Hugepages), vfNote)
 		var lines []string
 		for _, d := range byNUMA[n.ID] {
 			lines = append(lines, deviceLine(d, devOwner[d.BDF]))

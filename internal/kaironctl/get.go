@@ -327,21 +327,8 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 			fatal(err)
 		}
 		items = selectorFilter(items, selector, func(t model.NodeTopology) map[string]string { return t.Metadata.Labels })
-		fmt.Printf("NAME\tNUMA\tCPUS\tDEVICES\tALLOCATABLE\tBINDING\n")
-		for _, t := range items {
-			cpus, allocatable := 0, 0
-			for _, n := range t.Status.NUMANodes {
-				if list, err := model.ParseCPUList(n.CPUs); err == nil {
-					cpus += len(list)
-				}
-			}
-			for _, d := range t.Status.Devices {
-				if d.Allocatable {
-					allocatable++
-				}
-			}
-			fmt.Printf("%s\t%d\t%d\t%d\t%d\t%t\n", t.Metadata.Name, len(t.Status.NUMANodes), cpus, len(t.Status.Devices), allocatable, t.Status.NUMABinding)
-		}
+		machines, merr := kc.ListMachines(ctx)
+		printNodeTopologyTable(os.Stdout, items, machines, merr == nil)
 	case "acceleratorprofile", "acceleratorprofiles", "machineacceleratorprofile", "machineacceleratorprofiles", "kmap":
 		items, err := kc.ListMachineAcceleratorProfiles(ctx)
 		if err != nil {
