@@ -227,6 +227,22 @@ tool is missing, or the host has no usable bridge.
 | Network: multi-nic | not run | 2026-12-02 | Not yet run: needs two host bridges (--bridge-b), a way into the guests, and ip/ping in the guest |
 | Network: policy-overhead | not run | 2026-12-02 | Not yet run: needs two guests on a host bridge, a way into them, and iperf3 in the guest |
 
+## Telecom timing and real-time
+
+Driven by [`scripts/lab-telecom-realtime.sh`](../scripts/lab-telecom-realtime.sh),
+phase 6 of the [telecom qualification plan](telecom-qualification.md), the
+profile C gap assessment. It is opt-in (`lab-run.sh telecom-realtime`, one
+hour of cyclictest) and never part of the nightly run. A failing row is a
+finding, not a drill error. The script reports "not run" when it has no way
+into the guest or the host, the hardware is missing, or no target was agreed
+beforehand. A `cyclictest` run shorter than 3600 seconds is also "not run".
+
+| Case | Last result | Date | Notes |
+|---|---|---|---|
+| Realtime: cyclictest | not run | 2026-12-02 | Node nldw4-4-16-36: no guest ran. Needs KAIRON_UI_URL and KAIRON_UI_TOKEN, 2 pinnable CPUs and an image with qemu-guest-agent and cyclictest |
+| Realtime: host-isolation | fail | 2026-12-02 | Node nldw4-4-16-36 (read over ssh): no `pinnable-cpus` label; `isolcpus`, `nohz_full` and `rcu_nocbs` not set; IOMMU groups present (11); no real-time kernel. The host is not tuned for profile C |
+| Timing: ptp | not run | 2026-12-02 | Node nldw4-4-16-36: PTP hardware clocks present (`/dev/ptp0`, `/dev/ptp1`) but `ptp4l` is not running, so there is no grandmaster to measure against |
+
 ## Elastic memory
 
 Driven by [`scripts/lab-elastic-memory.sh`](../scripts/lab-elastic-memory.sh)
