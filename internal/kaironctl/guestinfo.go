@@ -318,6 +318,8 @@ func newGuestInfoCmds(opts *Options) []*cobra.Command {
 		Long: `Like virtctl guestosinfo. Reads /etc/os-release, uname and /proc/uptime through the
 guest agent, or Win32_OperatingSystem on a Windows guest. Needs
 spec.guestAgent.enabled and an administrator KAIRON_UI_TOKEN.`,
+		Example: `  $ kaironctl guest osinfo web-1
+  $ kaironctl guest osinfo web-1 -o json`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeMachineNames(&opts.Namespace),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -349,6 +351,8 @@ spec.guestAgent.enabled and an administrator KAIRON_UI_TOKEN.`,
 		Short:   "List the guest's mounted filesystems and their usage (guest agent)",
 		Long: `Like virtctl fslist. Runs df -PTk in the guest (Win32_LogicalDisk on Windows).
 Pseudo filesystems (tmpfs, overlay, squashfs, ...) are hidden unless --all.`,
+		Example: `  $ kaironctl guest fslist web-1
+  $ kaironctl guest fslist web-1 --all -o yaml`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeMachineNames(&opts.Namespace),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -380,7 +384,9 @@ Pseudo filesystems (tmpfs, overlay, squashfs, ...) are hidden unless --all.`,
 		Aliases: []string{"who"},
 		Short:   "List users logged in to the guest (guest agent)",
 		Long:    `Like virtctl userlist. Runs who(1) in the guest; on Windows reports the console user.`,
-		Args:    cobra.ExactArgs(1),
+		Example: `  $ kaironctl guest userlist web-1
+  $ kaironctl guest userlist web-1 -o json`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := checkOutput(userOut); err != nil {
 				return err
