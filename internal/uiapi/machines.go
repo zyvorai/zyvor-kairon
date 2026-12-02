@@ -38,6 +38,12 @@ type createMachineRequest struct {
 	SSHAuthorizedKeys []string            `json:"sshAuthorizedKeys,omitempty"`
 	Packages          []string            `json:"packages,omitempty"`
 	RunCmd            []string            `json:"runCmd,omitempty"`
+	// Telecom fields (the dashboard's advanced section). Absent on the
+	// default request, which then builds exactly the spec it always did.
+	Topology   *model.TopologySpec   `json:"topology,omitempty"`
+	Hugepages  bool                  `json:"hugepages,omitempty"`
+	CPUPinning bool                  `json:"cpuPinning,omitempty"`
+	Devices    []model.MachineDevice `json:"devices,omitempty"`
 }
 
 func (s *Server) handleListMachines(w http.ResponseWriter, r *http.Request) {
@@ -124,7 +130,17 @@ func (s *Server) handleCreateMachine(w http.ResponseWriter, r *http.Request) {
 				RunCmd:            req.RunCmd,
 			},
 			PowerState: "Running",
+			Topology:   req.Topology,
+			Devices:    req.Devices,
 		},
+	}
+	m.Spec.Resources.Hugepages = req.Hugepages
+	m.Spec.Resources.CPUPinning = req.CPUPinning
+	// Same check kaironctl create and the admission webhook run, so a bad
+	// combination fails here with the webhook's message instead of upstream.
+	if err := model.ValidateTopology(m.Spec); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
 	}
 	out, err := s.Kube.CreateMachine(r.Context(), ns, m)
 	if err != nil {
