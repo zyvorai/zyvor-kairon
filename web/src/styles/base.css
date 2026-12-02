@@ -297,3 +297,10 @@ table.datatable .rowactions { display: flex; gap: 6px; justify-content: flex-end
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--hairline); margin: 14px 0 10px; }
 .tabs button { background: transparent; border: 0; border-radius: 0; padding: 8px 10px; font-size: 13px; color: var(--text-2); border-bottom: 2px solid transparent; min-height: 0; }
 .tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+
+.advanced { margin: 14px 0; }
+.advanced > summary { cursor: pointer; font-size: 12px; font-weight: 500; color: var(--text-2); margin-bottom: 10px; }
+.devicerows { border: 0; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; }
+.devicerows legend { font-size: 11px; font-weight: 500; color: var(--text-2); padding: 0; margin-bottom: 6px; }
+.devicerows .formgrid { padding: 10px; border: 1px solid rgba(128, 128, 128, 0.3); border-radius: 6px; }
+.devicerows > button { justify-self: start; }
