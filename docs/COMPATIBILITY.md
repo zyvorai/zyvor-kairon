@@ -210,6 +210,25 @@ traffic generator host, so they stay "not run" until those exist.
 | Dataplane: vhost-user-net-support | not run | 2026-12-02 | Gap: the Machine CRD has no `vhost-user-net` NIC (only `vhost-user-blk` disks); read from the CRD on node nldw4-4-16-36. Needs a decision with the FluxVM owner |
 | Dataplane: vhost-user-net | not run | 2026-12-02 | Blocked: no `vhost-user-net` option exists |
 
+## Telecom SR-IOV and DPDK data plane
+
+Driven by [`scripts/lab-telecom-dataplane.sh`](../scripts/lab-telecom-dataplane.sh),
+phase 2 of the [telecom qualification plan](telecom-qualification.md). The
+script cannot generate traffic: the measuring cases call a `--traffic-cmd`
+you supply (TRex or pktgen on the generator host) and take its exit status
+and last line as the result. Any case the node's hardware or the missing
+inputs cannot exercise is reported "not run" with the reason, never `pass`.
+
+| Case | Last result | Date | Notes |
+|---|---|---|---|
+| Dataplane: vf-l2fwd | not run | 2026-12-02 | Not yet run: needs an allocatable SR-IOV VF, 1Gi hugepages, a DPDK guest image and a traffic generator |
+| Dataplane: latency | not run | 2026-12-02 | Not yet run: same inputs as vf-l2fwd |
+| Dataplane: pinning-effect | not run | 2026-12-02 | Not yet run: report only; same inputs as vf-l2fwd |
+| Dataplane: cross-numa | not run | 2026-12-02 | Not yet run: needs two NUMA nodes; nothing forces a VF onto a non-local node yet, so this stays a manual measurement |
+| Dataplane: noisy-neighbour | not run | 2026-12-02 | Not yet run: same inputs as vf-l2fwd, plus a neighbour stress command |
+| Dataplane: vf-stop-start | not run | 2026-12-02 | Not yet run: needs a VF, a DPDK guest image and a traffic generator |
+| Dataplane: vf-delete | not run | 2026-12-02 | Not yet run: needs an allocatable SR-IOV VF, a free 1Gi hugepage and ssh to the node |
+
 ## Telecom upgrade and rollback
 
 Driven by [`scripts/lab-telecom-upgrade.sh`](../scripts/lab-telecom-upgrade.sh),

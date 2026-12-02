@@ -48,6 +48,7 @@ not a code audit, so treat each as "verify first"):
 
 | Phase | Script | State |
 |---|---|---|
+| 2 (data plane) | [`lab-telecom-dataplane.sh`](../scripts/lab-telecom-dataplane.sh) | Written, offline-checked only. **No case has run**: all seven `Dataplane:` rows are "not run" in [`COMPATIBILITY.md`](COMPATIBILITY.md). Needs a VF, 1Gi hugepages, a DPDK guest image and a traffic generator wrapper (`--traffic-cmd`); the script does not generate traffic |
 | 4 (devices) | [`lab-telecom-devices.sh`](../scripts/lab-telecom-devices.sh) | One case run (`Devices: pinned-cpu-exhaustion`, single node); the other three are "not run" in [`COMPATIBILITY.md`](COMPATIBILITY.md) |
 | 6 (timing) | [`lab-telecom-realtime.sh`](../scripts/lab-telecom-realtime.sh) | Opt-in (`lab-run.sh telecom-realtime`). Run once on a single node over ssh: `Realtime: host-isolation` **failed** (no isolation settings on that host); `Realtime: cyclictest` and `Timing: ptp` are "not run" (no guest exec inputs; no `ptp4l`). No real-time measurement exists yet |
 | 7 (network) | [`lab-telecom-network.sh`](../scripts/lab-telecom-network.sh) | Written, offline-checked only. **No case has run**: all eight `Network:` rows are "not run" in [`COMPATIBILITY.md`](COMPATIBILITY.md) |
@@ -270,7 +271,7 @@ Until then the README and sales material should not say "telecom-ready".
 
 Which cases have a script today. Scripts print `COMPATIBILITY.md` rows and
 report "not run" when the host cannot exercise a case; `scripts/lab-run.sh`
-runs them (`topology`, `telecom-devices`, `telecom-nic`).
+runs them (`topology`, `telecom-devices`, `telecom-nic`, `telecom-dataplane`).
 
 | Phase | Script | State |
 |---|---|---|
@@ -278,7 +279,8 @@ runs them (`topology`, `telecom-devices`, `telecom-nic`).
 | 3 | `scripts/lab-telecom-nic.sh` | `vhost-user-net-support` reads the Machine CRD: no `vhost-user-net` NIC exists, recorded as a gap (needs an owner decision, not yet in `STATUS.md`). `virtio-net-floor` and `vhost-user-net` are not run: they need the DPDK guest image and a traffic generator |
 | 4 | `scripts/lab-telecom-devices.sh` | `pinned-cpu-exhaustion` (passed on a single node), `live-migration-with-vf`, `cold-migration-with-vf`, `hotplug-nic` (not run: need a VF, a second node, a bridge). Node failure uses `scripts/lab-node-failure-drill.sh` |
 | 5 | `lab-inject-controller-failover.sh`, `lab-scale-smoke.sh`, `lab-live-soak.sh` | Exist; not yet run with traffic or against the telecom targets. The upgrade and rollback cases have no script |
-| 0, 2, 6, 7 | none | Need a traffic generator, a DPDK guest image, or guest tooling; no script yet |
+| 2 | `scripts/lab-telecom-dataplane.sh` | All seven cases written; none run (need a VF, 1Gi hugepages, a DPDK image and `--traffic-cmd`). `cross-numa` stays manual |
+| 0 | none | Needs a traffic generator, a DPDK guest image, or guest tooling; no script yet |
 
 ## Order of work
 
