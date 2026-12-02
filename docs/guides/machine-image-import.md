@@ -117,6 +117,46 @@ inspection actually exposes:
 | `cloud-init` | GuestKit `BOOT-008`, including "Cloud-init not configured" |
 | `guest-agent` | Only when inspect JSON lists a qemu-guest-agent package or service — a short `packages.sample` is not treated as absence. GuestKit doctor has no dedicated guest-agent check today. |
 
+### Optional hardening and identity audit
+
+`--audit` adds a second, read-only pass: `guestkit image-audit -o json` on the
+same disk, with its findings merged into the report (hardening, boot and
+identity rule sets by default).
+
+```bash
+kaironctl import preflight ./vnf.qcow2 --audit
+kaironctl import preflight ./vnf.qcow2 --audit-scope telecom \
+  --audit-rules deploy/guestkit/telecom-audit-rules.yaml \
+  --audit-waivers deploy/guestkit/telecom-audit-waivers.yaml -o json
+```
+
+| Flag | Passed to guestkit as |
+| --- | --- |
+| `--audit-scope SCOPE` | `--scope SCOPE`, verbatim. Kairon does not validate it. |
+| `--audit-rules FILE` | `--rules FILE` (your own rules) |
+| `--audit-waivers FILE` | `--waivers FILE` (accepted risks, with reason and optional expiry) |
+
+Any `--audit-*` flag implies `--audit`. It needs a local disk, so it cannot be
+combined with `--from-json` and is skipped (with a warning) for an OVA or URL.
+
+Each finding becomes one row (check `audit-<category>`, with the guestkit rule
+id in the JSON `id` field and `source: image-audit`). `critical` and `high`
+findings are `FAIL`; `medium` and `low` are `WARN`; `info` is recorded as
+`PASS` so `--strict` is not tripped by notes. A leading `audit` row gives the
+scope, finding count and how many findings were waived.
+
+If the installed guestkit has no `image-audit` command, or does not know the
+scope you asked for (the `telecom` scope ships separately from the command),
+preflight adds a single `audit` `WARN` saying so and keeps the doctor results.
+Any other `image-audit` failure, such as an invalid rules file, is a `FAIL`
+with guestkit's error line.
+
+`deploy/guestkit/telecom-audit-rules.yaml` and `telecom-audit-waivers.yaml` are
+starting points in guestkit's rules and waivers formats; adjust paths and
+patterns to your image. The Go tests check their field names against
+guestkit's strict parsers, but they have not been run through a live
+`guestkit`.
+
 An OVA/OVF is parsed for firmware and OS, but is not handed to `guestkit`
 (it is an archive). Preflight the VMDK (or converted qcow2) for virtio,
 fstab and cloud-init. `guestkit` must be on `PATH` unless you pass

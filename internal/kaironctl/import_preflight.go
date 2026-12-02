@@ -25,6 +25,8 @@ type importPreflightEnv struct {
 	lookPath  func(string) (string, error)
 	runDoctor func(ctx context.Context, bin, image string) ([]byte, error)
 	readFile  func(path string) ([]byte, error)
+	// runAudit runs `guestkit image-audit`; nil means the real binary.
+	runAudit func(ctx context.Context, bin string, a guestkitAuditArgs) ([]byte, error)
 }
 
 func defaultImportPreflightEnv() importPreflightEnv {
@@ -39,7 +41,40 @@ func defaultImportPreflightEnv() importPreflightEnv {
 			return exec.CommandContext(ctx, bin, guestkitDoctorArgs(image)...).Output()
 		},
 		readFile: os.ReadFile,
+		runAudit: runGuestkitAuditExec,
 	}
+}
+
+func runGuestkitAuditExec(ctx context.Context, bin string, a guestkitAuditArgs) ([]byte, error) {
+	return exec.CommandContext(ctx, bin, a.argv()...).Output()
+}
+
+// guestkitAuditArgs is one `guestkit image-audit` invocation. Scope, Rules and
+// Waivers are passed through untouched: guestkit validates them.
+type guestkitAuditArgs struct {
+	Image   string
+	Scope   string
+	Rules   string
+	Waivers string
+}
+
+// argv is `image-audit [--scope S] -o json [--rules F] [--waivers F] -- IMAGE`.
+// guestkit's JSON report is `-o json`; no --fail-on is passed, so a run exits 0
+// whatever it finds and Kairon maps severities itself.
+func (a guestkitAuditArgs) argv() []string {
+	args := make([]string, 0, 10)
+	args = append(args, "image-audit")
+	if a.Scope != "" {
+		args = append(args, "--scope", a.Scope)
+	}
+	args = append(args, "-o", "json")
+	if a.Rules != "" {
+		args = append(args, "--rules", a.Rules)
+	}
+	if a.Waivers != "" {
+		args = append(args, "--waivers", a.Waivers)
+	}
+	return append(args, "--", a.Image)
 }
 
 func guestkitDoctorArgs(image string) []string {
@@ -53,9 +88,14 @@ type importPreflightOpts struct {
 	fromJSON string
 	firmware string
 	strict   bool
+
+	audit        bool
+	auditScope   string
+	auditRules   string
+	auditWaivers string
 }
 
-const importPreflightUsage = "usage: kaironctl import preflight SOURCE [-o table|json|yaml] [--strict] [--firmware bios|efi] [--from-json PATH]"
+const importPreflightUsage = "usage: kaironctl import preflight SOURCE [-o table|json|yaml] [--strict] [--firmware bios|efi] [--from-json PATH] [--audit] [--audit-scope SCOPE] [--audit-rules FILE] [--audit-waivers FILE]"
 
 func parseImportPreflightArgs(args []string) (importPreflightOpts, error) {
 	var opts importPreflightOpts
@@ -66,6 +106,10 @@ func parseImportPreflightArgs(args []string) (importPreflightOpts, error) {
 	fs.BoolVar(&opts.strict, "strict", false, "exit non-zero on warnings as well as failures")
 	fs.StringVar(&opts.firmware, "firmware", "", "expected firmware (bios or efi); compared with OVF firmware when present")
 	fs.StringVar(&opts.fromJSON, "from-json", "", "read a saved guestkit doctor (or inspect) JSON instead of running guestkit; PATH may be - for stdin")
+	fs.BoolVar(&opts.audit, "audit", false, "also run guestkit image-audit on the disk and merge its findings")
+	fs.StringVar(&opts.auditScope, "audit-scope", "", "image-audit rule set (passed to guestkit as --scope, for example telecom); implies --audit")
+	fs.StringVar(&opts.auditRules, "audit-rules", "", "image-audit custom rules YAML (guestkit --rules); implies --audit")
+	fs.StringVar(&opts.auditWaivers, "audit-waivers", "", "image-audit waivers YAML (guestkit --waivers); implies --audit")
 	// Match `import ova SOURCE [flags]`: the source may come before the
 	// flags. Go's flag package otherwise stops at the first positional.
 	flagArgs := args
@@ -99,6 +143,12 @@ func parseImportPreflightArgs(args []string) (importPreflightOpts, error) {
 		}
 	default:
 		return opts, fmt.Errorf("unknown output %q (want table, json or yaml)", opts.output)
+	}
+	if opts.auditScope != "" || opts.auditRules != "" || opts.auditWaivers != "" {
+		opts.audit = true
+	}
+	if opts.audit && opts.fromJSON != "" {
+		return opts, errors.New("--audit needs a disk image and cannot be combined with --from-json")
 	}
 	fw, err := normalizeFirmware(opts.firmware)
 	if err != nil {
@@ -234,12 +284,21 @@ func runImportPreflight(ctx context.Context, opts importPreflightOpts, stdin io.
 	}
 	switch {
 	case isOVAName(opts.source):
+		if opts.audit {
+			rep.add(pfWarn, "audit", "guestkit image-audit was not run: an OVA/OVF is an archive. Audit a disk from the package.", "image-audit", "")
+		}
 		rep.add(pfWarn, "guestkit", "guestkit doctor was not run: an OVA/OVF is an archive. Run import preflight on a disk from the package (vmdk, qcow2, raw, vhd, vhdx) for virtio, fstab and cloud-init checks.", "format", "")
 	case isHTTPSource(opts.source):
+		if opts.audit {
+			rep.add(pfWarn, "audit", "guestkit image-audit was not run: it needs a local file. Download the disk first.", "image-audit", "")
+		}
 		rep.add(pfWarn, "guestkit", "guestkit doctor was not run: it needs a local file. Download the disk and run import preflight on it for virtio, fstab and cloud-init checks.", "format", "")
 	default:
 		if err := runGuestkitDoctor(ctx, rep, opts.source, windows, env); err != nil {
 			return nil, err
+		}
+		if opts.audit {
+			runGuestkitAudit(ctx, rep, opts, env)
 		}
 	}
 	return rep, nil
@@ -868,4 +927,108 @@ func objectList(m map[string]any, key string) []map[string]any {
 		}
 	}
 	return out
+}
+
+// guestkitAuditReport is the part of `guestkit image-audit -o json`
+// (schema guestkit.offline-audit/1) that preflight reads.
+type guestkitAuditReport struct {
+	Schema    string                 `json:"schema"`
+	ChecksRun int                    `json:"checks_run"`
+	Findings  []guestkitAuditFinding `json:"findings"`
+	Waived    []any                  `json:"waived"`
+}
+
+type guestkitAuditFinding struct {
+	ID          string `json:"id"`
+	Category    string `json:"category"`
+	Severity    string `json:"severity"`
+	Title       string `json:"title"`
+	Detail      string `json:"detail"`
+	Location    string `json:"location"`
+	Remediation string `json:"remediation"`
+}
+
+// runGuestkitAudit is the optional second pass. It never aborts the report:
+// an old guestkit without image-audit (or without the scope) becomes a WARN.
+func runGuestkitAudit(ctx context.Context, rep *importPreflightReport, opts importPreflightOpts, env importPreflightEnv) {
+	if st, err := os.Stat(opts.source); err != nil || st.IsDir() {
+		return // runGuestkitDoctor already reported this
+	}
+	bin, err := env.lookPath("guestkit")
+	if err != nil {
+		rep.add(pfFail, "audit", "guestkit not found on PATH; image-audit was not run", "image-audit", "")
+		return
+	}
+	run := env.runAudit
+	if run == nil {
+		run = runGuestkitAuditExec
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	out, err := run(ctx, bin, guestkitAuditArgs{Image: opts.source, Scope: opts.auditScope, Rules: opts.auditRules, Waivers: opts.auditWaivers})
+	if err != nil {
+		var stderr string
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			stderr = strings.TrimSpace(string(exit.Stderr))
+		}
+		low := strings.ToLower(stderr)
+		switch {
+		case strings.Contains(low, "unrecognized subcommand") || strings.Contains(low, "unknown command") || strings.Contains(low, "unknown subcommand"):
+			rep.add(pfWarn, "audit", "the installed guestkit has no image-audit command; upgrade guestkit to audit hardening and identity (doctor results above are unaffected)", "image-audit", "")
+		case opts.auditScope != "" && strings.Contains(low, "scope"):
+			rep.add(pfWarn, "audit", fmt.Sprintf("the installed guestkit does not know image-audit scope %q (%s); upgrade guestkit or use another --audit-scope", opts.auditScope, lastLine([]byte(stderr))), "image-audit", "")
+		default:
+			msg := "guestkit image-audit failed: " + err.Error()
+			if stderr != "" {
+				msg += ": " + lastLine([]byte(stderr))
+			}
+			rep.add(pfFail, "audit", msg, "image-audit", "")
+		}
+		return
+	}
+	var ar guestkitAuditReport
+	if err := json.Unmarshal(bytes.TrimSpace(out), &ar); err != nil {
+		rep.add(pfFail, "audit", "guestkit image-audit output is not JSON: "+err.Error(), "image-audit", "")
+		return
+	}
+	scope := opts.auditScope
+	if scope == "" {
+		scope = "default"
+	}
+	summary := fmt.Sprintf("guestkit image-audit (scope %s): %d finding(s)", scope, len(ar.Findings))
+	if n := len(ar.Waived); n > 0 {
+		summary += fmt.Sprintf(", %d waived", n)
+	}
+	rep.add(pfPass, "audit", summary, "image-audit", "")
+	for _, f := range ar.Findings {
+		msg := f.Title
+		if f.Detail != "" && !strings.EqualFold(f.Detail, f.Title) {
+			msg += ": " + f.Detail
+		}
+		if f.Location != "" {
+			msg += " [" + f.Location + "]"
+		}
+		if f.Remediation != "" {
+			msg += " (" + f.Remediation + ")"
+		}
+		check := "audit"
+		if f.Category != "" {
+			check = "audit-" + strings.ToLower(f.Category)
+		}
+		rep.add(auditSeverityStatus(f.Severity), check, strings.TrimSpace(msg), "image-audit", f.ID)
+	}
+}
+
+// auditSeverityStatus: only high and critical fail the preflight; info is
+// recorded as a pass so --strict is not tripped by notes; the rest warn.
+// An unknown severity warns rather than fails.
+func auditSeverityStatus(sev string) string {
+	switch strings.ToLower(sev) {
+	case "critical", "high":
+		return pfFail
+	case "info":
+		return pfPass
+	}
+	return pfWarn
 }
