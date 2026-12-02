@@ -115,7 +115,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
 
   return (
     <div className="grid">
-      <NameSuggestions />
+      <NameSuggestions machines nodes />
       <div className="card span4">
         <span className="eyebrow">NEW MIGRATION</span>
         <h3>Migrate a machine</h3>

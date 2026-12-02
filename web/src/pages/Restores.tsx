@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { MachineSnapshotRestore } from '../types';
+import NameSuggestions, { SNAPSHOT_LIST } from '../components/NameSuggestions';
 import ResourceTable from '../components/ResourceTable';
 import { badgeClass } from '../lib/phase';
 import { currentNamespace } from '../lib/namespace';
@@ -80,6 +81,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
 
   return (
     <div className="grid">
+      <NameSuggestions snapshots />
       <div className="card span4">
         <span className="eyebrow">CREATE RESTORE</span>
         <h3>Restore a snapshot into a new volume</h3>
@@ -87,7 +89,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
           <div className="formgrid">
             <label>
               Snapshot
-              <input required value={snapshotName} onChange={(e) => setSnapshotName(e.target.value)} />
+              <input required list={SNAPSHOT_LIST} value={snapshotName} onChange={(e) => setSnapshotName(e.target.value)} />
             </label>
             <label>
               Volume name
