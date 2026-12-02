@@ -173,7 +173,7 @@ func TestTelecomNodeChecks(t *testing.T) {
 func TestTelecomReportCountsInfoAndLimits(t *testing.T) {
 	var rep doctorReport
 	telecomNodeChecks(&rep, fakeTelecomNode("w1", "2-15", true), fakeTopo(true, 4, goodDevs()), nil, true)
-	addTelecomLimits(&rep)
+	addTelecomLimits(&rep, nil)
 	if rep.Fail != 0 || rep.Warn != 0 || rep.Info < 2 {
 		t.Fatalf("healthy node must not warn or fail: %+v", rep)
 	}

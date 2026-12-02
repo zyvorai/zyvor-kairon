@@ -70,6 +70,8 @@ type doctorOpts struct {
 	ReleaseName string
 	PreInstall  bool
 	Telecom     bool
+	NodeSSH     string
+	NodeName    string
 	Strict      bool
 	Output      string
 }
@@ -101,12 +103,15 @@ only runs the checks that make sense before Kairon exists.
 
 --telecom adds per-node checks for telecom workloads from what the API already
 has (NodeTopology, node labels, Machines): numaBinding, pinnable CPUs, hugepages,
-NUMA nodes, allocatable devices. It cannot see the kernel command line
-(isolcpus, nohz_full, IOMMU), a real-time kernel or PTP; see
+NUMA nodes, allocatable devices. The API cannot see the kernel command line
+(isolcpus, nohz_full, IOMMU), a real-time kernel or PTP; with --node-ssh TARGET
+(or local) it reads those from the node's host (read-only, system ssh with
+BatchMode) and compares isolation with the pinnable-cpus label. See
 docs/telecom-qualification.md.`,
 		Example: `  $ kaironctl doctor
   $ kaironctl doctor --pre-install
   $ kaironctl doctor --telecom
+  $ kaironctl doctor --telecom --node-ssh root@node1 --node node1
   $ kaironctl doctor -o json --strict`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -115,6 +120,12 @@ docs/telecom-qualification.md.`,
 			}
 			if d.Telecom && d.PreInstall {
 				return fmt.Errorf("--telecom reads NodeTopology objects and cannot be combined with --pre-install")
+			}
+			if d.NodeSSH != "" && !d.Telecom {
+				return fmt.Errorf("--node-ssh only applies with --telecom")
+			}
+			if d.NodeName != "" && d.NodeSSH == "" {
+				return fmt.Errorf("--node only applies with --node-ssh")
 			}
 			kc, err := newKubeClient()
 			if err != nil {
@@ -143,6 +154,8 @@ docs/telecom-qualification.md.`,
 	cmd.Flags().StringVar(&d.ReleaseName, "helm-release-name", d.ReleaseName, "Helm release name")
 	cmd.Flags().BoolVar(&d.PreInstall, "pre-install", false, "only run checks that apply before Kairon is installed")
 	cmd.Flags().BoolVar(&d.Telecom, "telecom", false, "also check each capable node for telecom readiness from NodeTopology and node labels (docs/telecom-qualification.md)")
+	cmd.Flags().StringVar(&d.NodeSSH, "node-ssh", "", "with --telecom, also read the node's host (kernel command line, IOMMU, hugepages, governor, PTP): an ssh target (BatchMode) or 'local'")
+	cmd.Flags().StringVar(&d.NodeName, "node", "", "with --node-ssh, the capable node that host is (needed when there is more than one)")
 	cmd.Flags().BoolVar(&d.Strict, "strict", false, "exit non-zero on warnings too")
 	cmd.Flags().StringVarP(&d.Output, "output", "o", "", "output format: json|yaml (default: table)")
 	return cmd
@@ -213,7 +226,11 @@ func runDoctor(ctx context.Context, kc *kube.Client, d *doctorOpts) doctorReport
 	}
 
 	if d.Telecom {
-		runTelecomChecks(ctx, kc, &rep)
+		var host *telecomHostOpts
+		if d.NodeSSH != "" {
+			host = &telecomHostOpts{Target: d.NodeSSH, Node: d.NodeName}
+		}
+		runTelecomChecks(ctx, kc, &rep, host)
 	}
 
 	rep.Healthy = rep.Fail == 0

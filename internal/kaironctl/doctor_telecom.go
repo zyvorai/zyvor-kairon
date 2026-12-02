@@ -26,8 +26,9 @@ type telecomNode struct {
 
 // runTelecomChecks adds the opt-in `doctor --telecom` group. It reads only
 // what the Kubernetes API already has: capable Nodes and their labels,
-// NodeTopology objects and Machines. It cannot see the host kernel.
-func runTelecomChecks(ctx context.Context, kc *kube.Client, rep *doctorReport) {
+// NodeTopology objects and Machines. It cannot see the host kernel; with host
+// set it also reads the node's host over ssh (telecomHostChecks).
+func runTelecomChecks(ctx context.Context, kc *kube.Client, rep *doctorReport, host *telecomHostOpts) {
 	var nl struct {
 		Items []telecomNode `json:"items"`
 	}
@@ -35,13 +36,13 @@ func runTelecomChecks(ctx context.Context, kc *kube.Client, rep *doctorReport) {
 	if err := kubeGetJSON(ctx, kc, path, &nl); err != nil {
 		rep.add(doctorCheck{Name: "Telecom: nodes", Status: checkWarn, Detail: err.Error(),
 			Hint: "the current identity cannot list nodes; check RBAC"})
-		addTelecomLimits(rep)
+		addTelecomLimits(rep, host)
 		return
 	}
 	if len(nl.Items) == 0 {
 		rep.add(doctorCheck{Name: "Telecom: nodes", Status: checkWarn, Detail: "no capable node to check",
 			Hint: "kubectl label node <name> " + model.CapableLabel + "=true"})
-		addTelecomLimits(rep)
+		addTelecomLimits(rep, host)
 		return
 	}
 	topos := map[string]model.NodeTopology{}
@@ -66,12 +67,22 @@ func runTelecomChecks(ctx context.Context, kc *kube.Client, rep *doctorReport) {
 		}
 		telecomNodeChecks(rep, n, topo, machines, merr == nil)
 	}
-	addTelecomLimits(rep)
+	if host != nil {
+		telecomHostFor(ctx, rep, nl.Items, host)
+	}
+	addTelecomLimits(rep, host)
 }
 
-func addTelecomLimits(rep *doctorReport) {
+// telecomHostOpts selects the host to read: Target is an ssh target or
+// "local", Node the capable node it is (optional when only one exists).
+type telecomHostOpts struct{ Target, Node string }
+
+func addTelecomLimits(rep *doctorReport, host *telecomHostOpts) {
+	if host != nil {
+		return
+	}
 	rep.add(doctorCheck{Name: "Telecom: not checked", Status: checkInfo,
-		Detail: "the API cannot show the kernel command line (isolcpus, nohz_full, IOMMU), a real-time kernel or PTP; verify those on the host",
+		Detail: "the API cannot show the kernel command line (isolcpus, nohz_full, IOMMU), a real-time kernel or PTP; verify those on the host or pass --node-ssh TARGET (or local)",
 		Hint:   "see " + telecomDoc})
 }
 
@@ -241,4 +252,24 @@ func telecomDevices(rep *doctorReport, name string, devs []model.TopologyDevice)
 	default:
 		rep.add(doctorCheck{Name: name, Status: checkOK, Detail: detail})
 	}
+}
+
+// telecomHostFor picks the node the --node-ssh host is and reads it.
+func telecomHostFor(ctx context.Context, rep *doctorReport, nodes []telecomNode, host *telecomHostOpts) {
+	var pick *telecomNode
+	for i := range nodes {
+		if host.Node == nodes[i].Metadata.Name || (host.Node == "" && len(nodes) == 1) {
+			pick = &nodes[i]
+		}
+	}
+	if pick == nil {
+		detail := fmt.Sprintf("%d capable nodes and no --node to say which one %s is", len(nodes), host.Target)
+		if host.Node != "" {
+			detail = "node " + host.Node + " is not a capable node"
+		}
+		rep.add(doctorCheck{Name: "Telecom: host", Status: checkWarn, Detail: detail,
+			Hint: "pass --node NAME with --node-ssh"})
+		return
+	}
+	telecomHostChecks(ctx, rep, pick.Metadata.Name, pick.Metadata.Labels, newHostRunner(host.Target))
 }
