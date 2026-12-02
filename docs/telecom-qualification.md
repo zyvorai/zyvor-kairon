@@ -17,7 +17,7 @@ What exists, with the evidence behind it (see [`STATUS.md`](STATUS.md)):
 | NUMA binding, CPU pinning, hugepages (qemu backend only) | Shipped. Single-NUMA case passed on a 12-CPU, one-NUMA-node host on 2026-10-11. |
 | Topology-aware placement (`spec.topology`, `spec.devices`) | Experimental. The multi-NUMA, GPU+NIC and SR-IOV rows are **not run**: the lab host had one NUMA node and no SR-IOV function. |
 | VFIO passthrough with an administrator allowlist, DRA claims | Shipped, not exercised with a NIC under load. |
-| `kaironctl doctor --telecom` | Exists, unit-tested with fake objects only, **not run against a real cluster**. Per capable node, from NodeTopology, Node labels and Machines: NodeTopology published and `numaBinding`, `pinnable-cpus` label parses and every CPU is on a NUMA node (count per node), 2Mi and 1Gi hugepages per NUMA node (warns without 1Gi), allocatable SR-IOV VFs, NICs and GPUs (warns on none or an unknown NUMA node), and which Machines use `spec.devices` or `spec.topology`. It **cannot see** the kernel command line (`isolcpus`, `nohz_full`, IOMMU), a real-time kernel or PTP, and says so in an info line |
+| `kaironctl doctor --telecom` | Exists, unit-tested with fake objects only, **ran on the demo host: 9 ok, 3 warn, 0 fail**. Per capable node, from NodeTopology, Node labels and Machines: NodeTopology published and `numaBinding`, `pinnable-cpus` label parses and every CPU is on a NUMA node (count per node), 2Mi and 1Gi hugepages per NUMA node (warns without 1Gi), allocatable SR-IOV VFs, NICs and GPUs (warns on none or an unknown NUMA node), and which Machines use `spec.devices` or `spec.topology`. It **cannot see** the kernel command line (`isolcpus`, `nohz_full`, IOMMU), a real-time kernel or PTP, and says so in an info line |
 | Live migration | Preview. Two-host lab run on 2026-10-14; the `NeedsRecovery` drill passed 5 of 6 runs. |
 | Controller HA | Leader-election takeover is "coarse" (up to about a minute); not measured against a target. |
 | eBPF edge on every VM interface | Preview, single-host lab. Behaviour for VMs that forward other hosts' traffic is untested. |
@@ -271,10 +271,11 @@ Until then the README and sales material should not say "telecom-ready".
 
 Which cases have a script today. Scripts print `COMPATIBILITY.md` rows and
 report "not run" when the host cannot exercise a case; `scripts/lab-run.sh`
-runs them (`topology`, `telecom-devices`, `telecom-nic`, `telecom-dataplane`).
+runs them (`topology`, `telecom-baseline`, `telecom-devices`, `telecom-nic`, `telecom-dataplane`).
 
 | Phase | Script | State |
 |---|---|---|
+| 0 | `scripts/lab-telecom-baseline.sh` | Host description and tuning, `two-socket`, `sriov-nic`, `second-host`, `doctor --telecom` and `selftest --profile full`. Bare-metal throughput and latency need a traffic generator and are always "not run". Single-node, untuned run only so far |
 | 1 | `scripts/lab-topology.sh` | The three open rows plus `nic-same-numa`, `cross-numa-refused`, `hugepage-1g` and `no-double-allocation`. Only single-NUMA, no-VF runs so far |
 | 2 | `scripts/lab-telecom-dataplane.sh` | All seven cases written; none run (need a VF, 1Gi hugepages, a DPDK image and `--traffic-cmd`). `cross-numa` stays manual |
 | 3 | `scripts/lab-telecom-nic.sh` | `vhost-user-net-support` reads the Machine CRD: no `vhost-user-net` NIC exists, recorded as a gap (needs an owner decision, not yet in `STATUS.md`). `virtio-net-floor` and `vhost-user-net` are not run: they need the DPDK guest image and a traffic generator |
@@ -282,7 +283,6 @@ runs them (`topology`, `telecom-devices`, `telecom-nic`, `telecom-dataplane`).
 | 5 | `lab-inject-controller-failover.sh`, `lab-scale-smoke.sh`, `lab-live-soak.sh` | Exist; not yet run with traffic or against the telecom targets. The upgrade and rollback cases have no script |
 | 6 | `scripts/lab-telecom-realtime.sh` | Opt-in. Run once on a single node: `host-isolation` failed, `cyclictest` and `ptp` not run. No real-time measurement yet |
 | 7 | `scripts/lab-telecom-network.sh` | Written, offline-checked only; all eight `Network:` cases not run |
-| 0 | none | Needs a traffic generator, a DPDK guest image, or guest tooling; no script yet |
 
 ## Order of work
 
