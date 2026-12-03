@@ -215,9 +215,11 @@ there, the Machine stays `Pending` and the message says so:
 ...; the joint device search stopped at its limit of 5000 steps, so an assignment may exist
 ```
 
-Without that note, the refusal means no assignment of the node's free
-devices satisfies the entries. This covers devices; how vCPUs and memory are
-split over NUMA nodes (see [Policies](#policies)) is not searched.
+Without that note, no choice of the node's free devices satisfies the
+entries on any NUMA node set whose vCPUs and memory fit. The message is the
+one from filling the entries one at a time, so it names the entry that ran
+out there. Only devices are searched: vCPUs and memory are split over NUMA
+nodes as described under [Policies](#policies).
 
 ## DRA device claims
 
