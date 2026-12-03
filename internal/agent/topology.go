@@ -157,12 +157,56 @@ func (a *Agent) topologyVFIODevices(ctx context.Context, m model.Machine) ([]str
 		if _, ok := a.VFIOAllowlist[bdf]; !ok {
 			return nil, fmt.Errorf("device %s (%s) is not in this node's VFIO allowlist", bdf, d.Name)
 		}
+		if err := a.checkFunctionsFree(ctx, bdf); err != nil {
+			return nil, fmt.Errorf("not binding %s (%s) to vfio-pci: %w", bdf, d.Name, err)
+		}
 		if err := a.Flux.BindHostPCI(ctx, bdf); err != nil {
 			return nil, fmt.Errorf("bind %s (%s) to vfio-pci: %w", bdf, d.Name, err)
 		}
 		out = append(out, bdf)
 	}
 	return out, nil
+}
+
+// checkFunctionsFree refuses to take an SR-IOV physical function from under
+// virtual functions in use: rebinding its driver removes them. The scheduler
+// does not allocate such a PF; this looks at the host as it is now, which
+// also covers a controller older than that rule. A device without VFs passes.
+func (a *Agent) checkFunctionsFree(ctx context.Context, bdf string) error {
+	host, err := a.Flux.GetHostTopology(ctx)
+	if err != nil {
+		return fmt.Errorf("read FluxVM host topology: %w", err)
+	}
+	vfs := map[string]bool{}
+	for _, d := range host.Devices {
+		if !strings.EqualFold(d.PhysFn, bdf) {
+			continue
+		}
+		if d.Allocated {
+			return fmt.Errorf("its virtual function %s is in use by a VM", d.BDF)
+		}
+		vfs[strings.ToLower(d.BDF)] = true
+	}
+	if len(vfs) == 0 {
+		return nil
+	}
+	caps, err := a.Flux.GetRuntimeCapabilities(ctx)
+	if err != nil {
+		return fmt.Errorf("read FluxVM capabilities: %w", err)
+	}
+	if !caps.Host.Mdev {
+		return nil
+	}
+	mdev, err := a.Flux.GetHostMdev(ctx)
+	if err != nil {
+		return fmt.Errorf("read FluxVM mdev inventory: %w", err)
+	}
+	for _, p := range mdev.Parents {
+		if vfs[strings.ToLower(p.Parent)] {
+			return fmt.Errorf("its virtual function %s is a vGPU parent", p.Parent)
+		}
+	}
+	return nil
 }
 
 // releaseMediatedDevices removes the Machine's mediated devices once its

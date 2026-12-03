@@ -72,11 +72,11 @@ func TestTopologyVFIODevices(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, []string{"0000:3b:00.0", "abc-123"}) {
 		t.Fatalf("got %v, %v", got, err)
 	}
-	if !reflect.DeepEqual(f.calls, []string{"POST /v1/host/pci/bind", "POST /v1/host/mdev"}) {
+	if !reflect.DeepEqual(f.calls, []string{"GET /v1/host/topology", "POST /v1/host/pci/bind", "POST /v1/host/mdev"}) {
 		t.Fatalf("calls: %v", f.calls)
 	}
 	var mdev map[string]string
-	_ = json.Unmarshal([]byte(f.bodies[1]), &mdev)
+	_ = json.Unmarshal([]byte(f.bodies[2]), &mdev)
 	if mdev["parent"] != "0000:41:00.0" || mdev["type"] != "nvidia-558" || mdev["uuid"] != "ABC-123" {
 		t.Fatalf("mdev create body: %v", mdev)
 	}
@@ -87,7 +87,7 @@ func TestTopologyVFIODevices(t *testing.T) {
 	if _, err := a.topologyVFIODevices(ctx, alloc(model.AllocatedDevice{Name: "x", BDF: "0000:99:00.0"})); err == nil || !strings.Contains(err.Error(), "allowlist") {
 		t.Fatalf("a device outside the allowlist must never be bound: %v", err)
 	}
-	if len(f.calls) != 2 {
+	if len(f.calls) != 3 {
 		t.Fatal("refused devices must not reach FluxVM")
 	}
 
