@@ -58,7 +58,7 @@ func cmdEditMachine(ctx context.Context, kc *kube.Client, name string, args []st
 	ns := fs.String("namespace", "default", "namespace")
 	priority := fs.Int("priority", 0, "new scheduling priority (higher wins a scarce reconcile-tick race for node capacity or MachineQuota headroom; see kaironctl create --priority)")
 	hibernate := fs.Bool("hibernate", false, "true sets powerState Hibernated (save RAM and device state, free the node); false resumes a hibernated Machine (powerState Running)")
-	_ = fs.Parse(args)
+	parseFlags(fs, args)
 	spec := map[string]any{}
 	hibernateSet := false
 	fs.Visit(func(f *flag.Flag) {
@@ -145,7 +145,7 @@ func hibernatePowerState(current string, want bool) (string, error) {
 // detail used when no flag was passed, and patch applies the resulting
 // spec (the caller wraps it as {"spec": spec}) via kube.Client.
 func editSpecFromFlags(fs *flag.FlagSet, args []string, setField func(spec map[string]any, flagName string), emptyErr string, patch func(spec map[string]any) error, kind, resourceName string) {
-	_ = fs.Parse(args)
+	parseFlags(fs, args)
 	spec := map[string]any{}
 	fs.Visit(func(f *flag.Flag) { setField(spec, f.Name) })
 	if len(spec) == 0 {
@@ -215,7 +215,7 @@ func cmdEditSnapshotSchedule(ctx context.Context, kc *kube.Client, name string, 
 	dailyAt := fs.String("daily-at", "", "switch to once a day at HH:MM UTC (clears intervalSeconds)")
 	jitterSeconds := fs.Int("jitter-seconds", 0, "stable per-schedule offset in [0, N) seconds (0 disables)")
 	maxAgeSeconds := fs.Int("max-age-seconds", 0, "prune this schedule's snapshots older than N seconds (0 disables)")
-	_ = fs.Parse(args)
+	parseFlags(fs, args)
 	spec := map[string]any{}
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
@@ -258,7 +258,7 @@ func cmdEditQuota(ctx context.Context, kc *kube.Client, name string, args []stri
 	maxMachines := fs.Int("max-machines", 0, "new cap on scheduled Machine count in this namespace")
 	maxTotalCPU := fs.String("max-total-cpu", "", "new cap on total vCPUs scheduled in this namespace")
 	maxTotalMemory := fs.String("max-total-memory", "", "new cap on total memory scheduled in this namespace")
-	_ = fs.Parse(args)
+	parseFlags(fs, args)
 	spec := map[string]any{}
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
@@ -295,7 +295,7 @@ func cmdEditBudget(ctx context.Context, kc *kube.Client, name string, args []str
 	fs.Var(&selector, "selector", "new label key=value selector (repeatable; replaces the entire existing selector when passed)")
 	minAvailable := fs.String("min-available", "", "new integer or \"N%\" floor on healthy matching Machines")
 	maxUnavailable := fs.String("max-unavailable", "", "new integer or \"N%\" ceiling on unhealthy/disrupted matching Machines")
-	_ = fs.Parse(args)
+	parseFlags(fs, args)
 	if *minAvailable != "" && *maxUnavailable != "" {
 		fatal(fmt.Errorf("cannot pass both --min-available and --max-unavailable in the same edit"))
 	}
@@ -386,7 +386,7 @@ func cmdEditNetworkPolicy(ctx context.Context, kc *kube.Client, name string, arg
 	var selector stringSliceFlag
 	fs.Var(&selector, "selector", "new label key=value selector (repeatable; replaces the entire existing selector when passed)")
 	policyFn := editableVmNetworkPolicyFlags(fs)
-	_ = fs.Parse(args)
+	parseFlags(fs, args)
 	spec := map[string]any{}
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
@@ -424,7 +424,7 @@ func cmdEditSecurityGroup(ctx context.Context, kc *kube.Client, name string, arg
 	priority := fs.Uint("priority", 0, "new priority (lower wins on a rate/deny tie against another group)")
 	description := fs.String("description", "", "new human-readable note")
 	policyFn := editableVmNetworkPolicyFlags(fs)
-	_ = fs.Parse(args)
+	parseFlags(fs, args)
 	spec := map[string]any{}
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {

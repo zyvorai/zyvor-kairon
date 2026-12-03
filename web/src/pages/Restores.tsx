@@ -10,6 +10,7 @@ import ResourceTable from '../components/ResourceTable';
 import { badgeClass } from '../lib/phase';
 import { currentNamespace } from '../lib/namespace';
 import EmptyHint from '../components/EmptyHint';
+import { useLoadError } from '../lib/loadErrors';
 
 // Restores is the dashboard counterpart of Snapshots.tsx: create form plus
 // a live table, following that page's shape (not ResourceTable's read-only
@@ -29,12 +30,13 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
   const [startMachine, setStartMachine] = useState(false);
   const [msg, setMsg] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const load = useLoadError();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => setSnapshotName(prefillSnapshot), [prefillSnapshot]);
 
   const refresh = () =>
-    api<MachineSnapshotRestore[]>('/api/v1/restores').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
+    api<MachineSnapshotRestore[]>('/api/v1/restores').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -122,6 +124,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
             <button className="primary" type="submit" disabled={busy}>
               {busy ? 'Creating...' : 'Create restore'}
             </button>
+            {load.error && <span role="alert" className="msg error">{load.error}</span>}
             {msg && <span role="alert" className="msg error">{msg}</span>}
           </div>
         </form>
@@ -131,6 +134,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
         <span className="eyebrow">RESTORES</span>
         <ResourceTable
           loading={!loaded}
+          failed={!!load.error}
           items={items}
           keyFn={(r) => r.metadata.name}
           emptyText={<EmptyHint what="restores" hint="Restore a snapshot from the Snapshots page, or: kaironctl restore SNAPSHOT --target-claim NAME." />}

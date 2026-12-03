@@ -46,6 +46,7 @@ export default function ResourceTable<T>({
   keyFn,
   emptyText,
   loading = false,
+  failed = false,
   onRowClick,
   selectedKey,
   csvName,
@@ -58,6 +59,8 @@ export default function ResourceTable<T>({
   emptyText: ReactNode;
   // True until the first fetch answers, so a slow list is not shown as an empty one.
   loading?: boolean;
+  // True while the list cannot be fetched, so it is not shown as an empty one.
+  failed?: boolean;
   onRowClick?: (item: T) => void;
   selectedKey?: string;
   csvName?: string;
@@ -192,7 +195,7 @@ export default function ResourceTable<T>({
           {rows.length === 0 && (
             <tr>
               <td colSpan={columns.length + (selectable ? 1 : 0)} className="msg" style={{ textAlign: 'center', padding: 32 }}>
-                <div className="emptycell">{loading && items.length === 0 ? <span role="status">Loading…</span> : query && items.length > 0 ? `No rows match "${query}".` : emptyText}</div>
+                <div className="emptycell">{loading && items.length === 0 ? <span role="status">Loading…</span> : failed && items.length === 0 ? 'Could not load this list.' : query && items.length > 0 ? `No rows match "${query}".` : emptyText}</div>
               </td>
             </tr>
           )}

@@ -8,6 +8,7 @@ import { ApiError } from '../lib/errors';
 import { currentNamespace } from '../lib/namespace';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
+import { useLoadError } from '../lib/loadErrors';
 
 interface Session {
   metadata: { name: string; namespace?: string };
@@ -87,12 +88,13 @@ function until(ts?: string): string {
 export default function AgentSessions() {
   const [items, setItems] = useState<Session[]>([]);
   const [msg, setMsg] = useState('');
+  const poll = useLoadError();
   const [form, setForm] = useState({ name: '', agent: '', git: '', preset: '', ttl: '60' });
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState('');
 
   const refresh = () =>
-    api<Session[]>('/api/v1/agentsessions').then((r) => setItems(r ?? [])).catch((e) => setMsg(apiErrorText(e)));
+    api<Session[]>('/api/v1/agentsessions').then((r) => (setItems(r ?? []), poll.ok())).catch((e) => poll.fail(e));
 
   useEffect(() => {
     refresh();
@@ -172,6 +174,7 @@ export default function AgentSessions() {
             <button className="primary" type="submit" disabled={busy}>
               {busy ? 'Creating...' : 'Create session'}
             </button>
+            {poll.error && <span role="alert" className="msg error">{poll.error}</span>}
             {msg && <span className="msg error">{msg}</span>}
           </div>
         </form>
@@ -182,6 +185,7 @@ export default function AgentSessions() {
         <ResourceTable
           items={items}
           keyFn={(s) => s.metadata.name}
+          failed={poll.failed()}
           emptyText={<EmptyHint what="agent sessions" hint="Create one above, or: kaironctl session run NAME --agent codex." />}
           columns={[
             { header: 'Name', render: (s) => s.metadata.name },

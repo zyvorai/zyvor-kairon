@@ -16,7 +16,7 @@ metadata:
 spec:
   replicas: 3
   strategy: RollingUpdate
-  maxUnavailable: 1
+  maxUnavailable: "1"
   template:
     labels:
       app: web

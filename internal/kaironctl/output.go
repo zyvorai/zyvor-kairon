@@ -15,6 +15,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/zyvorai/kairon/internal/kube"
+	"github.com/zyvorai/kairon/internal/model"
 )
 
 // extractOutput removes -o/--output VALUE (also -o=VALUE, --output=VALUE) from
@@ -115,7 +116,7 @@ func listPath(plural string, core bool, ns string) string {
 	if core {
 		return "/api/v1/" + plural
 	}
-	if plural == "nodetopologies" || plural == "machineclusterinstancetypes" || plural == "machineclusterpreferences" {
+	if plural == "nodetopologies" || plural == "machineclusterinstancetypes" || plural == "machineclusterpreferences" || plural == "machineacceleratorprofiles" {
 		return fmt.Sprintf("/apis/%s/v1/%s", crdGroup, plural)
 	}
 	return fmt.Sprintf("/apis/%s/v1/namespaces/%s/%s", crdGroup, url.PathEscape(ns), plural)
@@ -192,6 +193,53 @@ func getStructured(ctx context.Context, kc *kube.Client, w io.Writer, resource, 
 		_, _ = fmt.Fprintf(w, "%s/%s\n", prefix, it.Metadata.Name)
 	}
 	return nil
+}
+
+// getNamed fetches each named object of `kaironctl get RESOURCE NAME...`, so
+// a name that does not exist is an error rather than an empty table.
+func getNamed(ctx context.Context, kc *kube.Client, resource, ns string, names []string) ([]json.RawMessage, error) {
+	plural, core, ok := resourcePlural(resource)
+	if !ok {
+		return nil, fmt.Errorf("unknown resource %q", resource)
+	}
+	objects := make([]json.RawMessage, 0, len(names))
+	for _, name := range names {
+		raw, err := kubeGetObject(ctx, kc, objectPath(plural, core, ns, name))
+		if err != nil {
+			return nil, err
+		}
+		objects = append(objects, raw)
+	}
+	return objects, nil
+}
+
+// printNamed writes named objects: one as itself, several as a List.
+func printNamed(w io.Writer, resource string, objects []json.RawMessage, format string) error {
+	if format == "name" {
+		plural, core, _ := resourcePlural(resource)
+		prefix := plural + "." + crdGroup
+		if core {
+			prefix = "node"
+		}
+		for _, raw := range objects {
+			var obj struct {
+				Metadata model.ObjectMeta `json:"metadata"`
+			}
+			if err := json.Unmarshal(raw, &obj); err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintf(w, "%s/%s\n", prefix, obj.Metadata.Name)
+		}
+		return nil
+	}
+	if len(objects) == 1 {
+		return printRawStructured(w, objects[0], format)
+	}
+	list, err := json.Marshal(map[string]any{"apiVersion": "v1", "kind": "List", "items": objects})
+	if err != nil {
+		return err
+	}
+	return printRawStructured(w, list, format)
 }
 
 // describeStructured implements `kaironctl describe RESOURCE NAME -o json|yaml`:

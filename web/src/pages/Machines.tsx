@@ -29,6 +29,7 @@ import Logs from './Logs';
 import NetworkPanel from './NetworkPanel';
 import { allNamespaces, currentNamespace } from '../lib/namespace';
 import EmptyHint from '../components/EmptyHint';
+import { useLoadError } from '../lib/loadErrors';
 // Lazy-loaded: @xterm/xterm alone adds ~300kB to the bundle, not worth
 // shipping to every visitor when only a Machine with
 // spec.guestAgent.console even shows this button.
@@ -113,6 +114,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   const setDevice = (i: number, patch: Partial<DeviceRow>) => setTelecom({ ...telecom, devices: telecom.devices.map((d, j) => (j === i ? { ...d, ...patch } : d)) });
   const [msg, setMsg] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const load = useLoadError();
   const [busy, setBusy] = useState(false);
   const [consoleFor, setConsoleFor] = useState<string | null>(null);
   const [textConsoleFor, setTextConsoleFor] = useState<string | null>(null);
@@ -155,7 +157,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   }, []);
 
   const refresh = () =>
-    api<Machine[]>('/api/v1/machines').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
+    api<Machine[]>('/api/v1/machines').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
 
   // Live stream: a Machine change triggers a (debounced) refetch, so the
   // table updates in about a second; polling then only backstops it.
@@ -364,14 +366,16 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
           <button className="sm ghost" onClick={() => setChecked(new Set())}>Clear</button>
         </div>
       )}
+      {load.error && <p role="alert" className="msg error">{load.error}</p>}
       {msg && <p className="msg error">{msg}</p>}
-      {items.length === 0 && !msg ? (
+      {loaded && items.length === 0 && !msg && !load.error ? (
         <div className="card">
           <EmptyState title="No machines yet">Create one to get started — pick an image path on the node and a size.</EmptyState>
         </div>
       ) : (
         <ResourceTable
           loading={!loaded}
+          failed={!!load.error}
           items={items}
           columns={columns}
           keyFn={refOf}

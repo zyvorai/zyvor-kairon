@@ -9,6 +9,7 @@ import ResourceTable from '../components/ResourceTable';
 import { badgeClass } from '../lib/phase';
 import { currentNamespace } from '../lib/namespace';
 import EmptyHint from '../components/EmptyHint';
+import { useLoadError } from '../lib/loadErrors';
 
 function formatSelector(selector: Record<string, string>): string {
   const entries = Object.entries(selector || {});
@@ -31,9 +32,10 @@ export default function SnapshotSchedules() {
   const [items, setItems] = useState<MachineSnapshotSchedule[]>([]);
   const [msg, setMsg] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const load = useLoadError();
 
   const refresh = () =>
-    api<MachineSnapshotSchedule[]>('/api/v1/snapshot-schedules').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
+    api<MachineSnapshotSchedule[]>('/api/v1/snapshot-schedules').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -66,9 +68,11 @@ export default function SnapshotSchedules() {
     <div className="grid">
       <div className="card span4">
         <span className="eyebrow">SNAPSHOT SCHEDULES</span>
+        {load.error && <p role="alert" className="msg error">{load.error}</p>}
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
           loading={!loaded}
+          failed={!!load.error}
           items={items}
           keyFn={(s) => s.metadata.name}
           emptyText={<EmptyHint what="snapshot schedules" command="kaironctl create snapshotschedule NAME --selector k=v --daily-at 02:30" />}

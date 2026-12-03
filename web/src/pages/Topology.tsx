@@ -10,6 +10,7 @@ import { formatHash } from '../lib/route';
 import { buildLanes, canMigrateTo, Lane, TopoPod, UNSCHEDULED } from '../lib/topology';
 import { useToast } from '../components/Toast';
 import EmptyHint from '../components/EmptyHint';
+import { useLoadError } from '../lib/loadErrors';
 
 const TONE: Record<string, string> = {
   Running: 'ok', Succeeded: 'ok',
@@ -26,6 +27,7 @@ export default function Topology() {
   const [nodes, setNodes] = useState<KaironNode[]>([]);
   const [pods, setPods] = useState<TopoPod[]>([]);
   const [msg, setMsg] = useState('');
+  const poll = useLoadError();
   const [drag, setDrag] = useState<Machine | null>(null);
   const [over, setOver] = useState('');
   const [pending, setPending] = useState<{ machine: Machine; node: string } | null>(null);
@@ -33,7 +35,7 @@ export default function Topology() {
   const liveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const load = () => {
-    api<Machine[]>('/api/v1/machines').then((r) => (setMachines(r ?? []), setMsg(''))).catch((e) => setMsg(apiErrorText(e)));
+    api<Machine[]>('/api/v1/machines').then((r) => (setMachines(r ?? []), poll.ok())).catch((e) => poll.fail(e));
     api<KaironNode[]>('/api/v1/nodes').then((r) => setNodes(r ?? [])).catch(() => setNodes([]));
     api<TopoPod[]>('/api/v1/pods?scope=all').then((r) => setPods(r ?? [])).catch(() => setPods([]));
   };
@@ -55,6 +57,7 @@ export default function Topology() {
   async function confirmMove() {
     if (!pending) return;
     setBusy(true);
+    setMsg('');
     try {
       await apiJSON('/api/v1/migrations', 'POST', { machine: pending.machine.metadata.name, targetNode: pending.node, strategy: 'auto' });
       toast(`Migrating ${pending.machine.metadata.name} to ${pending.node}`);
@@ -74,7 +77,8 @@ export default function Topology() {
 
   return (
     <div>
-      {msg && <p className="msg error">{msg}</p>}
+      {poll.error && <p role="alert" className="msg error">{poll.error}</p>}
+      {msg && <p role="alert" className="msg error">{msg}</p>}
       {pending && (
         <div className="tile topo-confirm" role="alertdialog" aria-label="Confirm migration">
           <span>
@@ -86,7 +90,7 @@ export default function Topology() {
           </span>
         </div>
       )}
-      {lanes.length === 0 && !msg && <EmptyHint what="nodes or machines" namespaced={false} />}
+      {lanes.length === 0 && !poll.error && <EmptyHint what="nodes or machines" namespaced={false} />}
       <div className="topo">
         {lanes.map((l) => (
           <section

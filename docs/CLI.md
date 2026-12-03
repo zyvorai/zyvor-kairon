@@ -120,9 +120,9 @@ Starts a proxy on `127.0.0.1` that forwards to the `kairon-ui` Service through t
 ## Resources & power
 
 ```text
-kaironctl get [machines|migrations|snapshots|restores|quotas|budgets|machinesets|machinepools|machineclaims|instancetypes|clusterinstancetypes|preferences|clusterpreferences|migrationpolicies|snapshotschedules|networkpolicies|securitygroups|backups|backuprestores|protectionplans|macnetworks|nodes|nodetopologies|acceleratorprofiles] [--selector k=v]
+kaironctl get [machines|migrations|snapshots|restores|quotas|budgets|machinesets|machinepools|machineclaims|instancetypes|clusterinstancetypes|preferences|clusterpreferences|migrationpolicies|snapshotschedules|networkpolicies|securitygroups|backups|backuprestores|protectionplans|macnetworks|nodes|nodetopologies|acceleratorprofiles] [NAME... | --selector k=v] [-o json|yaml|name]
 kaironctl describe [RESOURCE] NAME   # machine: adds an elastic-memory line from status.memory
-kaironctl create NAME --image PATH [--cpu N] [--memory SIZE] [--backend qemu|…]
+kaironctl create [machine] NAME --image PATH [--cpu N] [--memory SIZE] [--backend qemu|…]
 kaironctl create NAME --image PATH --cpu-pinning [--hugepages --hugepage-size 2Mi|1Gi] [--topology-policy none|best-effort|restricted|single-numa-node] [--device class=nic,count=2,vf,same-numa]...   # spec.topology, spec.devices; see guides/machine-topology.md
                  [--forward hostPort:guestPort[/proto]] [--hostname NAME] [--user NAME]
                  [--ssh-key KEY] [--package PKG] [--runcmd CMD] [--priority N]

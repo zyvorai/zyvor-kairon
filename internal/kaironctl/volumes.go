@@ -65,7 +65,7 @@ func cmdVolumes(ctx context.Context, kc *kube.Client, args []string) {
 	output := fs.String("output", "table", "table or json")
 	fs.StringVar(ns, "n", "default", "namespace (shorthand)")
 	fs.StringVar(output, "o", "table", "output (shorthand)")
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	m, err := kc.GetMachine(ctx, *ns, args[0])
 	if err != nil {
 		fatal(err)

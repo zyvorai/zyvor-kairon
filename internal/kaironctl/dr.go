@@ -43,7 +43,7 @@ func cmdDR(ctx context.Context, kc *kube.Client, args []string) {
 		if len(args) < 2 || strings.HasPrefix(args[1], "-") {
 			fatal(fmt.Errorf("%s", drUsage))
 		}
-		_ = fs.Parse(args[2:])
+		parseFlags(fs, args[2:])
 		return args[1]
 	}
 	switch args[0] {
@@ -52,7 +52,7 @@ func cmdDR(ctx context.Context, kc *kube.Client, args []string) {
 		if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 			name, rest = rest[0], rest[1:]
 		}
-		_ = fs.Parse(rest)
+		parseFlags(fs, rest)
 		var items []model.MachineProtectionPlan
 		if name != "" {
 			p, err := kc.GetMachineProtectionPlan(ctx, *ns, name)

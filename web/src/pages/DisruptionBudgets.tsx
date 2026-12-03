@@ -20,7 +20,7 @@ export default function DisruptionBudgets() {
   const [loaded, setLoaded] = useState(false);
 
   const refresh = () =>
-    api<MachineDisruptionBudget[]>('/api/v1/disruption-budgets').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
+    api<MachineDisruptionBudget[]>('/api/v1/disruption-budgets').then((r) => (setItems(r ?? []), setLoaded(true), setMsg(''))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -35,6 +35,7 @@ export default function DisruptionBudgets() {
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
           loading={!loaded}
+          failed={!!msg}
           items={items}
           keyFn={(b) => b.metadata.name}
           emptyText={<EmptyHint what="MachineDisruptionBudgets" hint="Budgets limit concurrent voluntary disruptions; see docs/guides/machine-disruption-budgets.md." />}

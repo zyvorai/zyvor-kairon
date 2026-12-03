@@ -29,7 +29,7 @@ export default function MigrationPolicies() {
   const [loaded, setLoaded] = useState(false);
 
   const refresh = () =>
-    api<MigrationPolicy[]>('/api/v1/migration-policies').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
+    api<MigrationPolicy[]>('/api/v1/migration-policies').then((r) => (setItems(r ?? []), setLoaded(true), setMsg(''))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -44,6 +44,7 @@ export default function MigrationPolicies() {
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
           loading={!loaded}
+          failed={!!msg}
           items={items}
           keyFn={(p) => p.metadata.name}
           emptyText={<EmptyHint what="migration policies" hint="See docs/guides/migration-policies.md." command="kaironctl create migrationpolicy NAME …" />}

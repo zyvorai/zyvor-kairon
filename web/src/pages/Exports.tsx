@@ -10,6 +10,7 @@ import ResourceTable from '../components/ResourceTable';
 import { badgeClass } from '../lib/phase';
 import { currentNamespace } from '../lib/namespace';
 import EmptyHint from '../components/EmptyHint';
+import { useLoadError } from '../lib/loadErrors';
 
 function formatBytes(n?: number): string {
   if (!n) return '-';
@@ -30,10 +31,11 @@ export default function Exports() {
   const [ttl, setTtl] = useState('');
   const [msg, setMsg] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const load = useLoadError();
   const [busy, setBusy] = useState(false);
 
   const refresh = () =>
-    api<MachineExport[]>('/api/v1/exports').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
+    api<MachineExport[]>('/api/v1/exports').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -108,6 +110,7 @@ export default function Exports() {
             <button className="primary" type="submit" disabled={busy}>
               {busy ? 'Creating...' : 'Create export'}
             </button>
+            {load.error && <span role="alert" className="msg error">{load.error}</span>}
             {msg && <span role="alert" className="msg error">{msg}</span>}
           </div>
         </form>
@@ -117,6 +120,7 @@ export default function Exports() {
         <span className="eyebrow">EXPORTS</span>
         <ResourceTable
           loading={!loaded}
+          failed={!!load.error}
           items={items}
           keyFn={(e) => e.metadata.name}
           emptyText={<EmptyHint what="exports" hint="Create one above, or: kaironctl export machine NAME -o disk.qcow2." />}

@@ -34,7 +34,7 @@ func cmdTop(ctx context.Context, kc *kube.Client, args []string) {
 	fs := flag.NewFlagSet("top", flag.ExitOnError)
 	var selectorFlag stringSliceFlag
 	fs.Var(&selectorFlag, "selector", "label key=value every counted Machine must carry (repeatable -- every pair must match); omitted counts every Machine, exactly as `kaironctl get`'s own --selector does")
-	_ = fs.Parse(args)
+	parseFlags(fs, args)
 	selector, err := parseKeyValues(selectorFlag)
 	if err != nil {
 		fatal(err)

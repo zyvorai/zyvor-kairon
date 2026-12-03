@@ -50,7 +50,7 @@ and the other `kaironctl create` flags override the OVF. With `--sha256`,
 An OVF with a `VirtualSystemCollection` (a vApp) or several `VirtualSystem`
 entries is handled too. `kaironctl import ova` prints one Machine per VM as a
 multi-document YAML stream on stdout and never creates anything, so review it
-and pipe it to `kaironctl apply -f -`. Names come from the VM names, made
+and pipe it to `kubectl apply -f -`. Names come from the VM names, made
 DNS-safe and unique (`Web 01` and `web-01` become `web-01` and `web-01-2`);
 `--name` is rejected. vCPUs and memory come from each VM's own hardware
 section and `--cpu`/`--memory` override all of them. Every Machine points at

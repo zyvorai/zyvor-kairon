@@ -31,10 +31,34 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 	fs := flag.NewFlagSet("get", flag.ExitOnError)
 	var selectorFlag stringSliceFlag
 	fs.Var(&selectorFlag, "selector", "label key=value every listed resource must carry (repeatable -- every pair must match); omitted lists every resource of this kind, exactly as before this flag existed")
-	_ = fs.Parse(args)
+	// Parse repeatedly: flag.Parse stops at the first name, and flags may follow it.
+	var names []string
+	for {
+		_ = fs.Parse(args)
+		if fs.NArg() == 0 {
+			break
+		}
+		names = append(names, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
 	selector, err := parseKeyValues(selectorFlag)
 	if err != nil {
 		fatal(err)
+	}
+	if len(names) > 0 {
+		if len(selector) > 0 {
+			fatal(fmt.Errorf("get: give names or --selector, not both"))
+		}
+		objects, err := getNamed(ctx, kc, resource, ns, names)
+		if err != nil {
+			fatal(err)
+		}
+		if format != "" {
+			if err := printNamed(os.Stdout, resource, objects, format); err != nil {
+				fatal(err)
+			}
+			return
+		}
 	}
 	if format != "" {
 		if err := getStructured(ctx, kc, os.Stdout, resource, ns, selector, format); err != nil {
@@ -48,7 +72,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(m model.Machine) map[string]string { return m.Metadata.Labels })
+		items = getFilter(items, selector, names, func(m model.Machine) model.ObjectMeta { return m.Metadata })
 		fmt.Printf("NAME\tNODE\tPHASE\tCPU\tMEMORY\tIP\tHIBERNATED\n")
 		for _, m := range items {
 			fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\t%s\n", m.Metadata.Name, dash(m.Spec.NodeName), style.Phase(os.Stdout, m.Status.Phase), m.Spec.Resources.CPU, m.Spec.Resources.Memory, dash(m.Status.GuestIP), hibernatedColumn(m))
@@ -58,7 +82,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(m model.MachineMigration) map[string]string { return m.Metadata.Labels })
+		items = getFilter(items, selector, names, func(m model.MachineMigration) model.ObjectMeta { return m.Metadata })
 		fmt.Printf("NAME\tMACHINE\tSTRATEGY\tSOURCE\tTARGET\tPHASE\n")
 		for _, m := range items {
 			fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\n", m.Metadata.Name, m.Spec.MachineName, dash(m.Status.EffectiveStrategy), dash(m.Status.SourceNode), dash(m.Status.TargetNode), style.Phase(os.Stdout, m.Status.Phase))
@@ -68,7 +92,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(s model.MachineSnapshot) map[string]string { return s.Metadata.Labels })
+		items = getFilter(items, selector, names, func(s model.MachineSnapshot) model.ObjectMeta { return s.Metadata })
 		fmt.Printf("NAME\tMACHINE\tPHASE\tREADY\n")
 		for _, s := range items {
 			fmt.Printf("%s\t%s\t%s\t%s\n", s.Metadata.Name, s.Spec.MachineName, style.Phase(os.Stdout, s.Status.Phase), style.BoolReady(os.Stdout, s.Status.ReadyToUse))
@@ -78,7 +102,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(r model.MachineSnapshotRestore) map[string]string { return r.Metadata.Labels })
+		items = getFilter(items, selector, names, func(r model.MachineSnapshotRestore) model.ObjectMeta { return r.Metadata })
 		fmt.Printf("NAME\tSNAPSHOT\tCLAIM\tPHASE\n")
 		for _, r := range items {
 			fmt.Printf("%s\t%s\t%s\t%s\n", r.Metadata.Name, r.Spec.SnapshotName, dash(r.Status.RestoredClaimName), style.Phase(os.Stdout, r.Status.Phase))
@@ -88,7 +112,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(e model.MachineExport) map[string]string { return e.Metadata.Labels })
+		items = getFilter(items, selector, names, func(e model.MachineExport) model.ObjectMeta { return e.Metadata })
 		fmt.Printf("NAME\tMACHINE\tFORMAT\tPHASE\tNODE\n")
 		for _, e := range items {
 			fmt.Printf("%s\t%s\t%s\t%s\t%s\n", e.Metadata.Name, e.Spec.MachineName, dash(e.Status.Format), style.Phase(os.Stdout, e.Status.Phase), dash(e.Status.NodeName))
@@ -98,14 +122,14 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(b model.MachineBackup) map[string]string { return b.Metadata.Labels })
+		items = getFilter(items, selector, names, func(b model.MachineBackup) model.ObjectMeta { return b.Metadata })
 		printBackups(items)
 	case "backuprestore", "backuprestores", "machinebackuprestores":
 		items, err := kc.ListMachineBackupRestoresNamespace(ctx, ns)
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(r model.MachineBackupRestore) map[string]string { return r.Metadata.Labels })
+		items = getFilter(items, selector, names, func(r model.MachineBackupRestore) model.ObjectMeta { return r.Metadata })
 		fmt.Printf("NAME\tBACKUP\tMACHINE\tPHASE\tMESSAGE\n")
 		for _, r := range items {
 			fmt.Printf("%s\t%s\t%s\t%s\t%s\n", r.Metadata.Name, r.Spec.BackupName, dash(r.Status.MachineName), style.Phase(os.Stdout, r.Status.Phase), dash(r.Status.Message))
@@ -115,7 +139,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(q model.MachineQuota) map[string]string { return q.Metadata.Labels })
+		items = getFilter(items, selector, names, func(q model.MachineQuota) model.ObjectMeta { return q.Metadata })
 		fmt.Printf("NAME\tMAXMACHINES\tMAXCPU\tMAXMEMORY\tUSEDMACHINES\tUSEDCPU\tUSEDMEMORYMIB\n")
 		for _, q := range items {
 			maxMachines := "-"
@@ -129,7 +153,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(b model.MachineDisruptionBudget) map[string]string { return b.Metadata.Labels })
+		items = getFilter(items, selector, names, func(b model.MachineDisruptionBudget) model.ObjectMeta { return b.Metadata })
 		fmt.Printf("NAME\tMINAVAILABLE\tMAXUNAVAILABLE\tEXPECTED\tHEALTHY\tDESIRED\tALLOWED\n")
 		for _, b := range items {
 			fmt.Printf("%s\t%s\t%s\t%d\t%d\t%d\t%d\n", b.Metadata.Name, dash(b.Spec.MinAvailable), dash(b.Spec.MaxUnavailable), b.Status.ExpectedMachines, b.Status.CurrentHealthy, b.Status.DesiredHealthy, b.Status.DisruptionsAllowed)
@@ -139,7 +163,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(s model.MachineSet) map[string]string { return s.Metadata.Labels })
+		items = getFilter(items, selector, names, func(s model.MachineSet) model.ObjectMeta { return s.Metadata })
 		fmt.Printf("NAME\tSTRATEGY\tREPLICAS\tREADY\tUPDATED\tPAUSED\n")
 		for _, s := range items {
 			fmt.Printf("%s\t%s\t%d\t%d\t%d\t%t\n", s.Metadata.Name, dash(defaultStrategy(s.Spec.Strategy)), s.Spec.Replicas, s.Status.ReadyReplicas, s.Status.UpdatedReplicas, s.Spec.Paused)
@@ -149,7 +173,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(p model.MachinePool) map[string]string { return p.Metadata.Labels })
+		items = getFilter(items, selector, names, func(p model.MachinePool) model.ObjectMeta { return p.Metadata })
 		fmt.Printf("NAME\tWARM\tREADY\tCLAIMED\tWARM-STATE\n")
 		for _, p := range items {
 			warm := p.Spec.WarmPowerState
@@ -163,7 +187,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(c model.MachineClaim) map[string]string { return c.Metadata.Labels })
+		items = getFilter(items, selector, names, func(c model.MachineClaim) model.ObjectMeta { return c.Metadata })
 		fmt.Printf("NAME\tPOOL\tPHASE\tMACHINE\tBIND-MS\tACTIVE\tSUSPENDED\tVCPU-S\n")
 		for _, c := range items {
 			u := c.Status.Usage
@@ -175,14 +199,14 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(s model.AgentSession) map[string]string { return s.Metadata.Labels })
+		items = getFilter(items, selector, names, func(s model.AgentSession) model.ObjectMeta { return s.Metadata })
 		printAgentSessions(items)
 	case "instancetype", "instancetypes", "machineinstancetypes":
 		items, err := kc.ListMachineInstanceTypesNamespace(ctx, ns)
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(it model.MachineInstanceType) map[string]string { return it.Metadata.Labels })
+		items = getFilter(items, selector, names, func(it model.MachineInstanceType) model.ObjectMeta { return it.Metadata })
 		fmt.Printf("NAME\tCPU\tMEMORY\n")
 		for _, it := range items {
 			fmt.Printf("%s\t%s\t%s\n", it.Metadata.Name, dash(it.Spec.Resources.CPU), dash(it.Spec.Resources.Memory))
@@ -192,7 +216,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(it model.MachineClusterInstanceType) map[string]string { return it.Metadata.Labels })
+		items = getFilter(items, selector, names, func(it model.MachineClusterInstanceType) model.ObjectMeta { return it.Metadata })
 		fmt.Printf("NAME\tCPU\tMEMORY\n")
 		for _, it := range items {
 			fmt.Printf("%s\t%s\t%s\n", it.Metadata.Name, dash(it.Spec.Resources.CPU), dash(it.Spec.Resources.Memory))
@@ -202,14 +226,14 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(p model.MachinePreference) map[string]string { return p.Metadata.Labels })
+		items = getFilter(items, selector, names, func(p model.MachinePreference) model.ObjectMeta { return p.Metadata })
 		printPreferences(itemsPreferenceRows(items, func(p model.MachinePreference) (string, model.MachinePreferenceSpec) { return p.Metadata.Name, p.Spec }))
 	case "clusterpreference", "clusterpreferences", "machineclusterpreferences", "mcpref":
 		items, err := kc.ListMachineClusterPreferences(ctx)
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(p model.MachineClusterPreference) map[string]string { return p.Metadata.Labels })
+		items = getFilter(items, selector, names, func(p model.MachineClusterPreference) model.ObjectMeta { return p.Metadata })
 		printPreferences(itemsPreferenceRows(items, func(p model.MachineClusterPreference) (string, model.MachinePreferenceSpec) {
 			return p.Metadata.Name, p.Spec
 		}))
@@ -218,7 +242,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(p model.MigrationPolicy) map[string]string { return p.Metadata.Labels })
+		items = getFilter(items, selector, names, func(p model.MigrationPolicy) model.ObjectMeta { return p.Metadata })
 		fmt.Printf("NAME\tBANDWIDTHMBPS\tACTIVEMIGRATIONS\n")
 		for _, p := range items {
 			bw := "-"
@@ -232,21 +256,21 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(v model.VirtualNetwork) map[string]string { return v.Metadata.Labels })
+		items = getFilter(items, selector, names, func(v model.VirtualNetwork) model.ObjectMeta { return v.Metadata })
 		printVirtualNetworks(os.Stdout, items)
 	case "backuppolicy", "backuppolicies", "machinebackuppolicies":
 		items, err := kc.ListMachineBackupPoliciesNamespace(ctx, ns)
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(p model.MachineBackupPolicy) map[string]string { return p.Metadata.Labels })
+		items = getFilter(items, selector, names, func(p model.MachineBackupPolicy) model.ObjectMeta { return p.Metadata })
 		printBackupPolicies(os.Stdout, items)
 	case "snapshotschedule", "snapshotschedules", "machinesnapshotschedules":
 		items, err := kc.ListMachineSnapshotSchedulesNamespace(ctx, ns)
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(s model.MachineSnapshotSchedule) map[string]string { return s.Metadata.Labels })
+		items = getFilter(items, selector, names, func(s model.MachineSnapshotSchedule) model.ObjectMeta { return s.Metadata })
 		fmt.Printf("NAME\tINTERVALSECONDS\tSTARTINGDEADLINE\tSUSPEND\tLASTRUN\tLASTCOUNT\tNEXTRUN\n")
 		for _, s := range items {
 			lastRun := "-"
@@ -275,7 +299,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(p model.MachineNetworkPolicy) map[string]string { return p.Metadata.Labels })
+		items = getFilter(items, selector, names, func(p model.MachineNetworkPolicy) model.ObjectMeta { return p.Metadata })
 		fmt.Printf("NAME\tTARGET\tDEFAULTALLOW\tPHASE\tSYNCED\n")
 		for _, p := range items {
 			target := dash(p.Spec.MachineName)
@@ -289,7 +313,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(g model.NetworkSecurityGroup) map[string]string { return g.Metadata.Labels })
+		items = getFilter(items, selector, names, func(g model.NetworkSecurityGroup) model.ObjectMeta { return g.Metadata })
 		fmt.Printf("NAME\tGROUPNAME\tPRIORITY\tDEFAULTALLOW\tPHASE\tAPPLIEDON\n")
 		for _, g := range items {
 			groupName := g.Spec.GroupName
@@ -316,7 +340,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(n model.Node) map[string]string { return n.Metadata.Labels })
+		items = getFilter(items, selector, names, func(n model.Node) model.ObjectMeta { return n.Metadata })
 		fmt.Printf("NAME\tREADY\tUNSCHEDULABLE\tTAINTS\n")
 		for _, n := range items {
 			fmt.Printf("%s\t%s\t%t\t%s\n", n.Metadata.Name, nodeReadyStatus(n), n.Spec.Unschedulable, nodeTaintsSummary(n))
@@ -326,7 +350,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(t model.NodeTopology) map[string]string { return t.Metadata.Labels })
+		items = getFilter(items, selector, names, func(t model.NodeTopology) model.ObjectMeta { return t.Metadata })
 		machines, merr := kc.ListMachines(ctx)
 		printNodeTopologyTable(os.Stdout, items, machines, merr == nil)
 	case "acceleratorprofile", "acceleratorprofiles", "machineacceleratorprofile", "machineacceleratorprofiles", "kmap":
@@ -334,7 +358,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(p model.MachineAcceleratorProfile) map[string]string { return p.Metadata.Labels })
+		items = getFilter(items, selector, names, func(p model.MachineAcceleratorProfile) model.ObjectMeta { return p.Metadata })
 		fmt.Printf("NAME\tCLASS\tCOUNT\tPROFILE\tREADY\tCAPACITY\tMACHINES\n")
 		for _, p := range items {
 			class, count := p.Spec.Class, p.Spec.Count
@@ -355,7 +379,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		items = selectorFilter(items, selector, func(p model.MachineProtectionPlan) map[string]string { return p.Metadata.Labels })
+		items = getFilter(items, selector, names, func(p model.MachineProtectionPlan) model.ObjectMeta { return p.Metadata })
 		printProtectionPlans(os.Stdout, items)
 	case "macnetwork", "macnetworks", "kmn":
 		// ListMacNetworks is cluster-wide; keep -n/--namespace's meaning
@@ -370,7 +394,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 				items = append(items, n)
 			}
 		}
-		items = selectorFilter(items, selector, func(n model.MacNetwork) map[string]string { return n.Metadata.Labels })
+		items = getFilter(items, selector, names, func(n model.MacNetwork) model.ObjectMeta { return n.Metadata })
 		printMacNetworks(os.Stdout, items)
 	default:
 		fatal(fmt.Errorf("unknown resource %q", resource))

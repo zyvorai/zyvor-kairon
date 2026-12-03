@@ -217,7 +217,7 @@ func writeMachinesYAML(w io.Writer, ms []model.Machine) error {
 
 // importOVAMulti handles an OVA that holds several VMs: it prints one Machine
 // per VM as a multi-document YAML stream on stdout (it never creates anything;
-// review it and pipe it to `kaironctl apply -f -`) and reports what was not
+// review it and pipe it to `kubectl apply -f -`) and reports what was not
 // converted as `warning:` lines on stderr.
 func importOVAMulti(_ context.Context, infos []ovfInfo, warns []string, o multiImportOpts) {
 	if o.name != "" {

@@ -111,7 +111,7 @@ func cmdCreateClone(ctx context.Context, kc *kube.Client, args []string) {
 	wait := fs.Duration("wait", 5*time.Minute, "how long to wait for the clone to run")
 	noWait := fs.Bool("no-wait", false, "create the clone and return immediately")
 	co := createOutputFlags(fs)
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	if kc == nil {
 		fatal(fmt.Errorf("create clone reads the source Machine, so --dry-run still needs cluster access"))
 	}
