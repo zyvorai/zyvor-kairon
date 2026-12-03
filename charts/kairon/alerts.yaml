@@ -224,6 +224,70 @@ groups:
             for the specific replica(s) not reaching Running.
           runbook: "docs/guides/machine-sets.md"
 
+  # Incident bundles (kaironctl diagnose machine --deep). The node counters
+  # come from kairon-node's relay, the request counter from kairon-ui. See
+  # docs/guides/machine-incident-bundle.md#metrics-and-alerts.
+  - name: kairon-incident-bundles
+    rules:
+      - alert: KaironIncidentBundleFailed
+        expr: increase(kairon_node_incident_bundle_jobs_total{result=~"failed|lost"}[1h]) > 0
+        labels:
+          severity: warn
+        annotations:
+          summary: "An incident bundle job {{ $labels.result }} on {{ $labels.instance }} in the last hour"
+          description: >-
+            failed: FluxVM could not write the bundle (its job names the error;
+            a FluxVM restart during collection reads as failed). lost:
+            kairon-node could no longer read the job (FluxVM unreachable, the
+            VM deleted) or it was still running after 35 minutes.
+          runbook: "docs/guides/machine-incident-bundle.md#metrics-and-alerts"
+
+      - alert: KaironIncidentBundleMemoryDumpFailed
+        expr: increase(kairon_node_incident_bundle_section_errors_total{section="memory-dump"}[1h]) > 0
+        labels:
+          severity: warn
+        annotations:
+          summary: "A requested guest memory dump failed on {{ $labels.instance }}"
+          description: >-
+            The bundle finished without the dump. The error is under
+            memory-dump in the bundle's node/manifest.json; check free space in
+            FluxVM's diagnostics_dir.
+          runbook: "docs/guides/machine-incident-bundle.md#metrics-and-alerts"
+
+      - alert: KaironIncidentBundleNodeStartErrors
+        expr: increase(kairon_node_incident_bundle_requests_total{result="error"}[15m]) > 0
+        labels:
+          severity: warn
+        annotations:
+          summary: "kairon-node on {{ $labels.instance }} could not start an incident bundle on its FluxVM"
+          description: >-
+            FluxVM was unreachable or answered 5xx. Refusals (bundle already
+            running, memory dump not allowed) do not count.
+          runbook: "docs/guides/machine-incident-bundle.md#metrics-and-alerts"
+
+      - alert: KaironIncidentBundleRelayErrors
+        expr: sum by (instance) (increase(kairon_ui_incident_bundle_requests_total{result="error"}[15m])) > 3
+        labels:
+          severity: warn
+        annotations:
+          summary: "kairon-ui failed more than 3 incident bundle requests in 15 minutes"
+          description: >-
+            kairon-ui could not reach a node's console relay, the relay
+            rejected its token, or FluxVM failed. This is the only signal for a
+            node kairon-ui cannot reach at all.
+          runbook: "docs/guides/machine-incident-bundle.md#metrics-and-alerts"
+
+      - alert: KaironIncidentBundleAccessDenied
+        expr: sum by (instance) (increase(kairon_ui_incident_bundle_requests_total{result="denied"}[15m])) > 5
+        labels:
+          severity: info
+        annotations:
+          summary: "More than 5 incident bundle requests were denied in 15 minutes"
+          description: >-
+            A bundle can hold guest secrets and memory. kairon-ui logs each
+            admin denial with the username ("incident bundle denied").
+          runbook: "docs/guides/machine-incident-bundle.md#access"
+
   # Recording rules (not alerts) for autoscaling a MachineSet through its
   # scale subresource with HPA (prometheus-adapter) or KEDA -- see
   # docs/guides/machineset-autoscaling.md and examples/autoscaling/.
