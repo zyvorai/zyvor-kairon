@@ -4,12 +4,14 @@
 // Package topology places a Machine's CPUs, memory and PCI devices on a
 // node's NUMA nodes and PCIe roots, from the node's NodeTopology and the
 // allocations other Machines already hold. Allocate is deterministic: the
-// same graph and request always give the same answer.
+// same graph and request always give the same answer, including where its
+// bounded search for a joint device assignment gives up.
 package topology
 
 import (
 	"crypto/sha1" //nolint:gosec // a name-based UUID, not a security digest
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -45,25 +47,6 @@ type MediatedParent struct {
 	// counts do not include them.
 	PendingMiB int64
 	Pending    map[string]int
-}
-
-// Free is how many more instances of t fit on p after pending ones and
-// extraMiB of framebuffer / extraN instances of t picked by this request.
-// With a known framebuffer the parent is treated as one memory pool, which
-// is exact for the kernel's mbochs and NVIDIA's mixed-size vGPU, and
-// optimistic for parents that allow one profile at a time (FluxVM's
-// create is the final word there).
-func (p MediatedParent) Free(t model.TopologyMediatedType, extraMiB int64, extraN int) int {
-	var n int64
-	if t.FramebufferMiB > 0 {
-		n = (int64(t.Available)*t.FramebufferMiB - p.PendingMiB - extraMiB) / t.FramebufferMiB
-	} else {
-		n = int64(t.Available - p.Pending[t.ID] - extraN)
-	}
-	if n < 0 {
-		return 0
-	}
-	return int(n)
 }
 
 // PCI reports whether the parent is a PCI device (Parent is its BDF).
@@ -306,7 +289,9 @@ const (
 )
 
 // Allocate places r on g. It returns the allocation and a locality score
-// (0-100), or a reason when nothing fits. Mediated devices get UUIDs
+// (0-100), or a reason when nothing fits. Device requests are filled one at
+// a time, lowest address first; only when that leaves r unplaced are they
+// searched jointly (see placeJointly). Mediated devices get UUIDs
 // derived from r.Seed, so placing the same Machine again names the same
 // instances.
 func Allocate(g Graph, r Request) (Allocation, int, string) {
@@ -335,12 +320,61 @@ func MediatedUUID(seed, name string, n int) string {
 }
 
 func place(g Graph, r Request) (Allocation, int, string) {
+	a, score, reason := placeWith(g, r, func(allowed map[int]bool) ([]model.AllocatedDevice, string) {
+		return pickDevices(g, r.Devices, allowed)
+	})
+	// One request on its own is filled completely by pickDevices.
+	if reason == "" || len(r.Devices) < 2 {
+		return a, score, reason
+	}
+	return placeJointly(g, r, reason)
+}
+
+// placeJointly places a Machine that filling its device requests one at a
+// time could not, searching for devices that satisfy all of them together.
+// reason is why that failed; it stays the answer when there is no
+// assignment, with a note when the search gave up before knowing that.
+func placeJointly(g Graph, r Request, reason string) (Allocation, int, string) {
+	var anywhere, local searcher
+	reqs := rootedFirst(r.Devices)
+	devs, found := anywhere.search(g, reqs, nil)
+	if !found && !anywhere.exhausted {
+		return Allocation{}, 0, reason
+	}
+	a, score, jointReason := placeWith(g, r, func(allowed map[int]bool) ([]model.AllocatedDevice, string) {
+		if allowed == nil {
+			if found {
+				return devs, ""
+			}
+			return nil, reason
+		}
+		if d, ok := local.search(g, reqs, allowed); ok {
+			return d, ""
+		}
+		return nil, reason
+	})
+	if jointReason == "" {
+		return a, score, ""
+	}
+	if anywhere.exhausted || local.exhausted {
+		reason += searchLimitReason()
+	}
+	return Allocation{}, 0, reason
+}
+
+// picker chooses every device request's devices on the allowed NUMA nodes
+// (nil: anywhere), or says why it cannot.
+type picker func(allowed map[int]bool) ([]model.AllocatedDevice, string)
+
+// placeWith chooses NUMA nodes, CPUs and memory for r, with pick for its
+// devices.
+func placeWith(g Graph, r Request, pick picker) (Allocation, int, string) {
 	hard := r.Policy == model.TopologyPolicyRestricted || r.Policy == model.TopologyPolicySingleNUMANode
 	if hard && !g.Binding {
 		return Allocation{}, 0, "the node's FluxVM cannot bind guest NUMA memory"
 	}
 	if r.Policy == model.TopologyPolicyNone || r.Policy == "" {
-		devs, reason := pickDevices(g, r.Devices, nil)
+		devs, reason := pick(nil)
 		if reason != "" {
 			return Allocation{}, 0, reason
 		}
@@ -372,7 +406,7 @@ func place(g Graph, r Request) (Allocation, int, string) {
 		var best *Allocation
 		bestSlack := 0
 		for _, combo := range combinations(len(g.NUMANodes), size) {
-			a, slack, reason := tryNodes(g, r, combo, true)
+			a, slack, reason := tryNodes(g, r, combo, true, pick)
 			if reason != "" {
 				if size == 1 {
 					singleReasons = append(singleReasons, fmt.Sprintf("numa%d: %s", g.NUMANodes[combo[0]].ID, reason))
@@ -397,7 +431,7 @@ func place(g Graph, r Request) (Allocation, int, string) {
 	}
 	if r.Policy == model.TopologyPolicyBestEffort {
 		all := combinations(len(g.NUMANodes), len(g.NUMANodes))[0]
-		a, _, reason := tryNodes(g, r, all, false)
+		a, _, reason := tryNodes(g, r, all, false, pick)
 		if reason != "" {
 			return Allocation{}, 0, reason
 		}
@@ -475,7 +509,7 @@ func combinations(n, k int) [][]int {
 
 // tryNodes fits r onto the NUMA nodes at indexes combo. slack is the free
 // CPUs left on those nodes, for best-fit packing.
-func tryNodes(g Graph, r Request, combo []int, local bool) (Allocation, int, string) {
+func tryNodes(g Graph, r Request, combo []int, local bool, pick picker) (Allocation, int, string) {
 	inSet := map[int]bool{}
 	for _, i := range combo {
 		inSet[g.NUMANodes[i].ID] = true
@@ -527,7 +561,7 @@ func tryNodes(g Graph, r Request, combo []int, local bool) (Allocation, int, str
 	if local {
 		allowed = inSet
 	}
-	devs, reason := pickDevices(g, r.Devices, allowed)
+	devs, reason := pick(allowed)
 	if reason != "" {
 		return Allocation{}, 0, reason
 	}
@@ -621,26 +655,31 @@ func describe(req model.MachineDevice) string {
 }
 
 // usage is what one allocation has picked so far: whole devices by BDF,
-// and mediated framebuffer by parent and instances by parent/type.
+// and mediated instances by parent and type ID.
 type usage struct {
-	bdf     map[string]bool
-	mdevMiB map[string]int64
-	mdevN   map[string]int
+	bdf  map[string]bool
+	mdev map[string]map[string]int
 }
 
 func newUsage() *usage {
-	return &usage{bdf: map[string]bool{}, mdevMiB: map[string]int64{}, mdevN: map[string]int{}}
+	return &usage{bdf: map[string]bool{}, mdev: map[string]map[string]int{}}
+}
+
+func (u *usage) take(parent, typeID string, n int) {
+	if u.mdev[parent] == nil {
+		u.mdev[parent] = map[string]int{}
+	}
+	u.mdev[parent][typeID] += n
 }
 
 func (u *usage) merge(o *usage) {
 	for k := range o.bdf {
 		u.bdf[k] = true
 	}
-	for k, v := range o.mdevMiB {
-		u.mdevMiB[k] += v
-	}
-	for k, v := range o.mdevN {
-		u.mdevN[k] += v
+	for parent, types := range o.mdev {
+		for id, n := range types {
+			u.take(parent, id, n)
+		}
 	}
 }
 
@@ -651,31 +690,17 @@ func pickDevices(g Graph, reqs []model.MachineDevice, allowed map[int]bool) ([]m
 	if len(reqs) == 0 {
 		return nil, ""
 	}
-	var rooted, rest []model.MachineDevice
-	for _, r := range reqs {
-		if r.Aligned(model.AlignSamePCIeRoot) {
-			rooted = append(rooted, r)
-		} else {
-			rest = append(rest, r)
-		}
+	ordered := rootedFirst(reqs)
+	n := 0
+	for n < len(ordered) && ordered[n].Aligned(model.AlignSamePCIeRoot) {
+		n++
 	}
+	rooted, rest := ordered[:n], ordered[n:]
 	used := newUsage()
 	var out []model.AllocatedDevice
 	if len(rooted) > 0 {
-		roots := map[string]bool{}
-		for _, d := range g.Devices {
-			roots[d.root()] = true
-		}
-		for _, p := range g.Mediated {
-			roots[p.root()] = true
-		}
-		names := make([]string, 0, len(roots))
-		for r := range roots {
-			names = append(names, r)
-		}
-		sort.Strings(names)
 		found := false
-		for _, root := range names {
+		for _, root := range rootNames(g) {
 			tryUsed := newUsage()
 			var picked []model.AllocatedDevice
 			ok := true
@@ -710,6 +735,35 @@ func pickDevices(g Graph, reqs []model.MachineDevice, allowed map[int]bool) ([]m
 		out = append(out, p...)
 	}
 	return out, ""
+}
+
+// rootedFirst orders requests as they are filled: the samePcieRoot ones,
+// then the rest.
+func rootedFirst(reqs []model.MachineDevice) []model.MachineDevice {
+	out := slices.Clone(reqs)
+	slices.SortStableFunc(out, func(a, b model.MachineDevice) int {
+		switch ar, br := a.Aligned(model.AlignSamePCIeRoot), b.Aligned(model.AlignSamePCIeRoot); {
+		case ar == br:
+			return 0
+		case ar:
+			return -1
+		}
+		return 1
+	})
+	return out
+}
+
+// rootNames lists the PCIe roots g's devices and vGPU parents are on.
+func rootNames(g Graph) []string {
+	out := make([]string, 0, len(g.Devices)+len(g.Mediated))
+	for _, d := range g.Devices {
+		out = append(out, d.root())
+	}
+	for _, p := range g.Mediated {
+		out = append(out, p.root())
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func localSuffix(allowed map[int]bool) string {
@@ -775,14 +829,53 @@ func pickOne(g Graph, req model.MachineDevice, allowed map[int]bool, root string
 	out := make([]model.AllocatedDevice, 0, need)
 	for _, d := range cands[:need] {
 		used.bdf[d.BDF] = true
-		ad := model.AllocatedDevice{Name: req.Name, BDF: d.BDF, PCIeRoot: d.PCIeRoot}
-		if d.NUMA >= 0 {
-			n := d.NUMA
-			ad.NUMANode = &n
-		}
-		out = append(out, ad)
+		out = append(out, wholeDevice(req.Name, d))
 	}
 	return out, ""
+}
+
+func wholeDevice(name string, d Device) model.AllocatedDevice {
+	ad := model.AllocatedDevice{Name: name, BDF: d.BDF, PCIeRoot: d.PCIeRoot}
+	if d.NUMA >= 0 {
+		n := d.NUMA
+		ad.NUMANode = &n
+	}
+	return ad
+}
+
+func mediatedDevice(name string, p MediatedParent, t model.TopologyMediatedType) model.AllocatedDevice {
+	ad := model.AllocatedDevice{
+		Name: name, PCIeRoot: p.PCIeRoot,
+		Parent: p.Parent, Profile: t.ID, FramebufferMiB: t.FramebufferMiB,
+	}
+	if p.PCI() {
+		ad.BDF = p.Parent
+	}
+	if p.NUMA >= 0 {
+		n := p.NUMA
+		ad.NUMANode = &n
+	}
+	return ad
+}
+
+// mediatedType is the profile of p that req asks for.
+func mediatedType(p MediatedParent, req model.MachineDevice) (model.TopologyMediatedType, bool) {
+	if req.Profile == "" || p.Class != req.Class {
+		return model.TopologyMediatedType{}, false
+	}
+	if req.Vendor != "" && !strings.EqualFold(p.Vendor, model.PCIVendorID(req.Vendor)) {
+		return model.TopologyMediatedType{}, false
+	}
+	if req.Model != "" && !strings.EqualFold(p.Device, req.Model) {
+		return model.TopologyMediatedType{}, false
+	}
+	minMiB := minMemoryMiB(req)
+	for _, t := range p.Types {
+		if t.Matches(req.Profile) && (minMiB == 0 || uint64(t.FramebufferMiB) >= minMiB) {
+			return t, true
+		}
+	}
+	return model.TopologyMediatedType{}, false
 }
 
 type mediatedCand struct {
@@ -794,32 +887,14 @@ type mediatedCand struct {
 // pickMediated picks req.Count instances of req.Profile, filling the
 // lowest-named parent before the next one.
 func pickMediated(g Graph, req model.MachineDevice, allowed map[int]bool, root string, used *usage) ([]model.AllocatedDevice, string) {
-	minMiB := minMemoryMiB(req)
 	var cands []mediatedCand
 	for _, p := range g.Mediated {
-		if p.Class != req.Class {
+		t, ok := mediatedType(p, req)
+		if !ok || (root != "" && p.root() != root) || (allowed != nil && !allowed[p.NUMA]) {
 			continue
 		}
-		if req.Vendor != "" && !strings.EqualFold(p.Vendor, model.PCIVendorID(req.Vendor)) {
-			continue
-		}
-		if req.Model != "" && !strings.EqualFold(p.Device, req.Model) {
-			continue
-		}
-		if root != "" && p.root() != root {
-			continue
-		}
-		if allowed != nil && !allowed[p.NUMA] {
-			continue
-		}
-		for _, t := range p.Types {
-			if !t.Matches(req.Profile) || (minMiB > 0 && uint64(t.FramebufferMiB) < minMiB) {
-				continue
-			}
-			if free := p.Free(t, used.mdevMiB[p.Parent], used.mdevN[p.Parent+"/"+t.ID]); free > 0 {
-				cands = append(cands, mediatedCand{parent: p, typ: t, free: free})
-			}
-			break
+		if free := p.Free(t, used.mdev[p.Parent]); free > 0 {
+			cands = append(cands, mediatedCand{parent: p, typ: t, free: free})
 		}
 	}
 	need := req.DeviceCount()
@@ -856,21 +931,8 @@ func pickMediated(g Graph, req model.MachineDevice, allowed map[int]bool, root s
 	out := make([]model.AllocatedDevice, 0, need)
 	for _, c := range cands {
 		for k := 0; k < c.free && len(out) < need; k++ {
-			p := c.parent
-			used.mdevMiB[p.Parent] += c.typ.FramebufferMiB
-			used.mdevN[p.Parent+"/"+c.typ.ID]++
-			ad := model.AllocatedDevice{
-				Name: req.Name, PCIeRoot: p.PCIeRoot,
-				Parent: p.Parent, Profile: c.typ.ID, FramebufferMiB: c.typ.FramebufferMiB,
-			}
-			if p.PCI() {
-				ad.BDF = p.Parent
-			}
-			if p.NUMA >= 0 {
-				n := p.NUMA
-				ad.NUMANode = &n
-			}
-			out = append(out, ad)
+			used.take(c.parent.Parent, c.typ.ID, 1)
+			out = append(out, mediatedDevice(req.Name, c.parent, c.typ))
 		}
 	}
 	return out, ""
@@ -880,23 +942,14 @@ func pickMediated(g Graph, req model.MachineDevice, allowed map[int]bool, root s
 // limit, ignoring CPUs and memory. When fewer than limit fit, reason says
 // what the next one lacks.
 func DeviceCapacity(g Graph, reqs []model.MachineDevice, limit int) (int, string) {
-	devices := append([]Device(nil), g.Devices...)
-	mediated := make([]MediatedParent, len(g.Mediated))
-	for i, p := range g.Mediated {
-		p.Pending = map[string]int{}
-		for k, v := range g.Mediated[i].Pending {
-			p.Pending[k] = v
-		}
-		mediated[i] = p
-	}
-	g.Devices, g.Mediated = devices, mediated
+	g.Devices, g.Mediated = slices.Clone(g.Devices), clonePending(g.Mediated)
 	for n := 0; n < limit; n++ {
-		picked, reason := pickDevices(g, reqs, nil)
+		alloc, _, reason := place(g, Request{Devices: reqs})
 		if reason != "" {
 			return n, reason
 		}
 		taken := map[string]bool{}
-		for _, d := range picked {
+		for _, d := range alloc.Devices {
 			if d.Profile == "" {
 				taken[d.BDF] = true
 				continue
