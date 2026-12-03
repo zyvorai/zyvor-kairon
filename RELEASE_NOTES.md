@@ -1,4 +1,6 @@
-# Kairon Unreleased
+# Kairon v0.10.7 (2026-12-03)
+
+Read the behaviour changes below before upgrading. Features marked experimental stay experimental, and v0.10.7 has had unit tests and CI only as a release: no install, upgrade or self-test of the published artifacts is recorded.
 
 **`kaironctl` and dashboard fixes.**
 
