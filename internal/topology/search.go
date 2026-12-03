@@ -5,7 +5,6 @@ package topology
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -47,13 +46,23 @@ type group struct {
 	numa    int
 	// class numbers groups no request can tell apart.
 	class int
+	index int // in problem.groups
 
 	used   int            // whole devices taken
 	picked map[string]int // vGPU instances taken, by type ID
+	shared *sharedUse     // set on a function of an SR-IOV GPU
 
 	// free and key describe the current usage; add resets them.
 	free map[string]int
 	key  string
+}
+
+// sharedUse is what the groups on one SR-IOV GPU's functions have taken from
+// it together.
+type sharedUse struct {
+	gpu     *SharedGPU
+	picked  map[string]int
+	members []*group
 }
 
 // maxUnits is the most devices all requests can ask for together.
@@ -107,17 +116,32 @@ func (p *problem) free(c candidate, limit int) int {
 		return min(limit, n)
 	}
 	had := g.picked[c.typ.ID]
+	var gpu map[string]int
+	if g.shared != nil {
+		gpu = g.shared.picked
+	}
 	var n int
-	if g.only(c.typ.ID) {
-		// Each instance of a type lowers its Free by exactly one.
-		n = min(maxUnits, g.parent.Free(c.typ, g.picked))
+	if only(g.picked, c.typ.ID) && only(gpu, c.typ.ID) {
+		// Each instance of a type lowers its room by exactly one.
+		n = min(maxUnits, g.parent.room(c.typ, g.picked, gpu))
 	} else {
 		// The most that fits, by bisection: fewer always fit too.
+		gpuHad := gpu[c.typ.ID]
 		n = sort.Search(maxUnits, func(k int) bool {
 			g.picked[c.typ.ID] = had + k + 1
-			return !g.parent.fits(g.picked)
+			if !g.parent.fits(g.picked) {
+				return true
+			}
+			if gpu == nil {
+				return false
+			}
+			gpu[c.typ.ID] = gpuHad + k + 1
+			return !g.shared.gpu.fits(gpu)
 		})
 		g.picked[c.typ.ID] = had
+		if gpu != nil {
+			gpu[c.typ.ID] = gpuHad
+		}
 	}
 	if g.free == nil {
 		g.free = map[string]int{}
@@ -126,9 +150,9 @@ func (p *problem) free(c candidate, limit int) int {
 	return min(limit, n)
 }
 
-// only says whether g has given nothing but instances of type id.
-func (g *group) only(id string) bool {
-	for other, n := range g.picked {
+// only says whether picked holds nothing but instances of type id.
+func only(picked map[string]int, id string) bool {
+	for other, n := range picked {
 		if n > 0 && other != id {
 			return false
 		}
@@ -148,6 +172,12 @@ func (p *problem) add(c candidate, k int) {
 		return
 	}
 	g.picked[c.typ.ID] += k
+	if g.shared != nil {
+		g.shared.picked[c.typ.ID] += k
+		for _, m := range g.shared.members {
+			clear(m.free)
+		}
+	}
 }
 
 // newProblem builds the search for reqs, all rooted ones under root.
@@ -172,6 +202,7 @@ func newProblem(s *searcher, g Graph, reqs []model.MachineDevice, allowed map[in
 	}
 
 	classes, wholeAt := map[string]int{}, map[string]int{}
+	shared := map[*SharedGPU]*sharedUse{}
 	for _, d := range g.Devices {
 		if allowed != nil && !allowed[d.NUMA] {
 			continue
@@ -215,13 +246,26 @@ func newProblem(s *searcher, g Graph, reqs []model.MachineDevice, allowed map[in
 		if wants.Len() == 0 {
 			continue
 		}
-		class := onNUMA(fmt.Sprintf("vgpu%s types=%+v pending=%v/%d", wants.String(), mp.Types, mp.Pending, mp.PendingMiB), mp.NUMA)
+		pf := ""
+		if mp.GPU != nil {
+			pf = mp.GPU.PhysFn
+		}
+		class := onNUMA(fmt.Sprintf("vgpu%s gpu=%s types=%+v pending=%v/%d", wants.String(), pf, mp.Types, mp.Pending, mp.PendingMiB), mp.NUMA)
 		id, ok := classes[class]
 		if !ok {
 			id = len(classes)
 			classes[class] = id
 		}
-		p.groups = append(p.groups, &group{parent: &mp, numa: mp.NUMA, class: id, picked: map[string]int{}})
+		gr := &group{parent: &mp, numa: mp.NUMA, class: id, picked: map[string]int{}}
+		if mp.GPU != nil {
+			if shared[mp.GPU] == nil {
+				shared[mp.GPU] = &sharedUse{gpu: mp.GPU, picked: map[string]int{}}
+			}
+			gr.shared = shared[mp.GPU]
+			gr.shared.members = append(gr.shared.members, gr)
+		}
+		gr.index = at
+		p.groups = append(p.groups, gr)
 	}
 	return p
 }
@@ -250,11 +294,20 @@ func (p *problem) supply(r *searchReq, numa int) int {
 	return n
 }
 
+// node is where group g sits in the flow: the functions of one SR-IOV GPU are
+// one node.
+func (p *problem) node(g int) int {
+	if s := p.groups[g].shared; s != nil {
+		return s.members[0].index
+	}
+	return g
+}
+
 // promising rules out states the requests from i on cannot be filled from:
 // each one alone, then all together as a flow of devices from groups to
 // requests. The flow ignores that vGPU profiles take different shares of a
-// parent, and which NUMA node a sameNuma request settles on, so it never
-// rules out a state that has an assignment.
+// parent or GPU, and which NUMA node a sameNuma request settles on, so it
+// never rules out a state that has an assignment.
 func (p *problem) promising(i int) bool {
 	rest := p.order[i:]
 	need := make([]int, len(rest))
@@ -276,13 +329,22 @@ func (p *problem) promising(i int) bool {
 				return false
 			}
 		}
-		have := 0
 		for _, c := range r.cands {
 			if numas != nil && !slices.Contains(numas, p.groups[c.group].numa) {
 				continue
 			}
 			n := p.free(c, need[k])
-			edges[k][c.group] = n
+			if n == 0 {
+				continue
+			}
+			at := p.node(c.group)
+			edges[k][at] = min(need[k], edges[k][at]+n)
+			if s := p.groups[c.group].shared; s != nil {
+				edges[k][at] = min(edges[k][at], s.gpu.Free(c.typ, s.picked))
+			}
+		}
+		have := 0
+		for _, n := range edges[k] {
 			have += n
 		}
 		if have < need[k] {
@@ -294,19 +356,33 @@ func (p *problem) promising(i int) bool {
 			room[g] = len(gr.devices) - gr.used
 		}
 	}
-	// A vGPU parent: at most the sum over the profiles asked for.
+	// A vGPU parent: at most the sum over the profiles asked for. An SR-IOV
+	// GPU: also at most that sum over the profiles asked of the GPU.
 	counted := map[candidate]bool{}
+	onGPU := map[candidate]bool{}
+	gpuRoom := map[int]int{}
 	for k, r := range rest {
 		for _, c := range r.cands {
-			if p.groups[c.group].parent == nil || edges[k][c.group] == 0 {
+			at := p.node(c.group)
+			if p.groups[c.group].parent == nil || edges[k][at] == 0 {
 				continue
 			}
 			key := candidate{group: c.group, typ: model.TopologyMediatedType{ID: c.typ.ID}}
 			if !counted[key] {
 				counted[key] = true
-				room[c.group] += p.free(c, total)
+				room[at] = min(maxUnits, room[at]+p.free(c, total))
+			}
+			if s := p.groups[c.group].shared; s != nil {
+				key.group = at
+				if !onGPU[key] {
+					onGPU[key] = true
+					gpuRoom[at] += min(total, s.gpu.Free(c.typ, s.picked))
+				}
 			}
 		}
+	}
+	for at, n := range gpuRoom {
+		room[at] = min(room[at], n)
 	}
 	return maxFlow(need, edges, room) == total
 }
@@ -426,6 +502,10 @@ func (p *problem) distribute(i, numa int) bool {
 			return false
 		}
 		most := min(need, caps[c])
+		if p.groups[r.cands[c].group].shared != nil {
+			// Its siblings may have taken from the GPU since caps.
+			most = min(most, p.free(r.cands[c], need))
+		}
 		// Of two vGPU parents that are alike so far, the earlier one
 		// gives at least as much: the other way round is the same.
 		if p.groups[r.cands[c].group].parent != nil {
@@ -459,24 +539,27 @@ func (p *problem) distribute(i, numa int) bool {
 // search finds devices for every request at once. reqs is in the order
 // pickDevices fills and reports them: samePcieRoot requests first.
 func (s *searcher) search(g Graph, reqs []model.MachineDevice, allowed map[int]bool) ([]model.AllocatedDevice, bool) {
-	roots := []string{""}
-	if slices.ContainsFunc(reqs, func(r model.MachineDevice) bool { return r.Aligned(model.AlignSamePCIeRoot) }) {
-		roots = rootNames(g)
-	}
-	for _, root := range roots {
-		p := newProblem(s, g, reqs, allowed, root)
-		asked := slices.Clone(p.order)
-		// The request with the fewest spare candidates first.
-		spare := map[*searchReq]int{}
-		for _, r := range p.order {
-			spare[r] = p.supply(r, -1) - r.req.DeviceCount()
+	rooted := slices.ContainsFunc(reqs, func(r model.MachineDevice) bool { return r.Aligned(model.AlignSamePCIeRoot) })
+	for _, v := range familyVariants(g, reqs) {
+		roots := []string{""}
+		if rooted {
+			roots = rootNames(v)
 		}
-		slices.SortStableFunc(p.order, func(a, b *searchReq) int { return spare[a] - spare[b] })
-		if p.promising(0) && p.solve(0) {
-			return p.allocated(asked), true
-		}
-		if s.exhausted {
-			break
+		for _, root := range roots {
+			p := newProblem(s, v, reqs, allowed, root)
+			asked := slices.Clone(p.order)
+			// The request with the fewest spare candidates first.
+			spare := map[*searchReq]int{}
+			for _, r := range p.order {
+				spare[r] = p.supply(r, -1) - r.req.DeviceCount()
+			}
+			slices.SortStableFunc(p.order, func(a, b *searchReq) int { return spare[a] - spare[b] })
+			if p.promising(0) && p.solve(0) {
+				return p.allocated(asked), true
+			}
+			if s.exhausted {
+				return nil, false
+			}
 		}
 	}
 	return nil, false
@@ -506,18 +589,6 @@ func (p *problem) allocated(asked []*searchReq) []model.AllocatedDevice {
 		sort.Slice(whole, func(i, j int) bool { return whole[i].BDF < whole[j].BDF })
 		for _, d := range whole {
 			out = append(out, wholeDevice(r.req.Name, d))
-		}
-	}
-	return out
-}
-
-// clonePending copies the parents' pending counts so they can be added to.
-func clonePending(mediated []MediatedParent) []MediatedParent {
-	out := slices.Clone(mediated)
-	for i := range out {
-		out[i].Pending = maps.Clone(out[i].Pending)
-		if out[i].Pending == nil {
-			out[i].Pending = map[string]int{}
 		}
 	}
 	return out

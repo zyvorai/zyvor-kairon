@@ -11,6 +11,8 @@ package topology
 import (
 	"crypto/sha1" //nolint:gosec // a name-based UUID, not a security digest
 	"fmt"
+	"maps"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -47,6 +49,9 @@ type MediatedParent struct {
 	// counts do not include them.
 	PendingMiB int64
 	Pending    map[string]int
+	// GPU is set on a function of an SR-IOV GPU: an instance must fit both
+	// the parent and the GPU its functions share.
+	GPU *SharedGPU
 }
 
 // PCI reports whether the parent is a PCI device (Parent is its BDF).
@@ -143,7 +148,8 @@ func RequestFor(m model.Machine) (Request, error) {
 
 // BuildGraph is node's NodeTopology minus what every other live Machine on
 // it holds: pinned CPUs (allocatedCpuSet), NUMA memory and hugepages
-// (topologyAllocation) and devices.
+// (topologyAllocation) and devices. The functions of an SR-IOV device share
+// it: see functions and SharedGPU.
 func BuildGraph(nt model.NodeTopology, node model.Node, machines []model.Machine, self model.Machine) Graph {
 	pinnable, _ := model.ParseCPUList(node.Metadata.Labels[model.PinnableCPUsLabel])
 	pinnableSet := map[uint32]bool{}
@@ -164,6 +170,7 @@ func BuildGraph(nt model.NodeTopology, node model.Node, machines []model.Machine
 	}
 	pendingMiB := map[string]int64{}
 	pending := map[string]map[string]int{}
+	var notCreated []model.AllocatedDevice
 	for _, o := range machines {
 		if o.Spec.NodeName != node.Metadata.Name || o.Metadata.DeletionTimestamp != nil {
 			continue
@@ -200,6 +207,7 @@ func BuildGraph(nt model.NodeTopology, node model.Node, machines []model.Machine
 			if instances[strings.ToLower(d.UUID)] {
 				continue
 			}
+			notCreated = append(notCreated, d)
 			pendingMiB[d.Parent] += d.FramebufferMiB
 			if pending[d.Parent] == nil {
 				pending[d.Parent] = map[string]int{}
@@ -238,22 +246,40 @@ func BuildGraph(nt model.NodeTopology, node model.Node, machines []model.Machine
 		}
 		return -1
 	}
+	// lost are PFs whose VFs cannot be used: held whole, or Unhealthy.
+	// busy are PFs that cannot go to a guest whole: a VF of theirs is held,
+	// or runs a vGPU host driver that lives on the PF.
+	fn := functionsOf(nt)
+	lost, busy := map[string]bool{}, map[string]bool{}
+	for _, d := range nt.Status.Devices {
+		if fn.hasVF[d.BDF] && (d.Allocated || usedBDF[d.BDF] || d.Health == model.DeviceUnhealthy) {
+			lost[d.BDF] = true
+		}
+		if d.PhysFn != "" && (d.Allocated || usedBDF[d.BDF] || mdevParent[d.BDF] || pending[d.BDF] != nil) {
+			busy[d.PhysFn] = true
+		}
+	}
 	// A vGPU parent runs the vendor's host driver, so it cannot also go
 	// to a guest whole.
 	for _, d := range nt.Status.Devices {
 		if !d.Allocatable || d.Allocated || usedBDF[d.BDF] || d.Health == model.DeviceUnhealthy || mdevParent[d.BDF] {
 			continue
 		}
+		if lost[d.PhysFn] || busy[d.BDF] {
+			continue
+		}
 		g.Devices = append(g.Devices, Device{TopologyDevice: d, NUMA: numaOf(d.NUMANode)})
 	}
 	sort.Slice(g.Devices, func(i, j int) bool { return g.Devices[i].BDF < g.Devices[j].BDF })
+	shared := sharedGPUs(nt, fn, node.Metadata.Name, machines, notCreated)
 	for _, p := range nt.Status.MediatedDevices {
-		if !p.Allocatable || p.Health == model.DeviceUnhealthy {
+		pf := fn.gpu(p.Parent)
+		if !p.Allocatable || p.Health == model.DeviceUnhealthy || lost[pf] {
 			continue
 		}
 		g.Mediated = append(g.Mediated, MediatedParent{
 			TopologyMediatedParent: p, NUMA: numaOf(p.NUMANode),
-			PendingMiB: pendingMiB[p.Parent], Pending: pending[p.Parent],
+			PendingMiB: pendingMiB[p.Parent], Pending: pending[p.Parent], GPU: shared[pf],
 		})
 	}
 	sort.Slice(g.Mediated, func(i, j int) bool { return g.Mediated[i].Parent < g.Mediated[j].Parent })
@@ -654,33 +680,72 @@ func describe(req model.MachineDevice) string {
 	return s
 }
 
-// usage is what one allocation has picked so far: whole devices by BDF,
-// and mediated instances by parent and type ID.
+// usage is what one allocation has picked so far: whole devices by BDF, the
+// PFs of the VFs among them, and mediated instances by parent and type ID and,
+// on SR-IOV GPUs, by physical function and type ID.
 type usage struct {
 	bdf  map[string]bool
+	vfOf map[string]bool
 	mdev map[string]map[string]int
+	gpu  map[string]map[string]int
 }
 
 func newUsage() *usage {
-	return &usage{bdf: map[string]bool{}, mdev: map[string]map[string]int{}}
+	return &usage{bdf: map[string]bool{}, vfOf: map[string]bool{}, mdev: map[string]map[string]int{}, gpu: map[string]map[string]int{}}
 }
 
-func (u *usage) take(parent, typeID string, n int) {
-	if u.mdev[parent] == nil {
-		u.mdev[parent] = map[string]int{}
+func addCount(m map[string]map[string]int, key, typeID string, n int) {
+	if m[key] == nil {
+		m[key] = map[string]int{}
 	}
-	u.mdev[parent][typeID] += n
+	m[key][typeID] += n
+}
+
+// taken says whether d is gone: picked itself, or the other end of a picked
+// PF or VF.
+func (u *usage) taken(d Device) bool {
+	return u.bdf[d.BDF] || u.vfOf[d.BDF] || (d.PhysFn != "" && u.bdf[d.PhysFn])
+}
+
+func (u *usage) takeWhole(d Device) {
+	u.bdf[d.BDF] = true
+	if d.PhysFn != "" {
+		u.vfOf[d.PhysFn] = true
+	}
+}
+
+// room is how many more instances of t parent p can give next to u.
+func (u *usage) room(p MediatedParent, t model.TopologyMediatedType) int {
+	var gpu map[string]int
+	if p.GPU != nil {
+		gpu = u.gpu[p.GPU.PhysFn]
+	}
+	return p.room(t, u.mdev[p.Parent], gpu)
+}
+
+func (u *usage) take(p MediatedParent, typeID string, n int) {
+	addCount(u.mdev, p.Parent, typeID, n)
+	if p.GPU != nil {
+		addCount(u.gpu, p.GPU.PhysFn, typeID, n)
+	}
 }
 
 func (u *usage) merge(o *usage) {
-	for k := range o.bdf {
-		u.bdf[k] = true
-	}
-	for parent, types := range o.mdev {
-		for id, n := range types {
-			u.take(parent, id, n)
+	maps.Copy(u.bdf, o.bdf)
+	maps.Copy(u.vfOf, o.vfOf)
+	for to, from := range map[*map[string]map[string]int]map[string]map[string]int{&u.mdev: o.mdev, &u.gpu: o.gpu} {
+		for key, types := range from {
+			for id, n := range types {
+				addCount(*to, key, id, n)
+			}
 		}
 	}
+}
+
+func (u *usage) clone() *usage {
+	c := newUsage()
+	c.merge(u)
+	return c
 }
 
 // pickDevices chooses devices for every request, lowest BDF first. allowed
@@ -790,7 +855,7 @@ func pickOne(g Graph, req model.MachineDevice, allowed map[int]bool, root string
 	minMiB := minMemoryMiB(req)
 	var cands []Device
 	for _, d := range g.Devices {
-		if used.bdf[d.BDF] || !matches(d, req, minMiB) {
+		if used.taken(d) || !matches(d, req, minMiB) {
 			continue
 		}
 		if root != "" && d.root() != root {
@@ -828,7 +893,7 @@ func pickOne(g Graph, req model.MachineDevice, allowed map[int]bool, root string
 	}
 	out := make([]model.AllocatedDevice, 0, need)
 	for _, d := range cands[:need] {
-		used.bdf[d.BDF] = true
+		used.takeWhole(d)
 		out = append(out, wholeDevice(req.Name, d))
 	}
 	return out, ""
@@ -881,7 +946,18 @@ func mediatedType(p MediatedParent, req model.MachineDevice) (model.TopologyMedi
 type mediatedCand struct {
 	parent MediatedParent
 	typ    model.TopologyMediatedType
-	free   int
+}
+
+// takeMediated takes up to need instances from cands next to used, filling
+// each parent before the next, and reports how many each gave.
+func takeMediated(cands []mediatedCand, used *usage, need int) (int, []int) {
+	took, n := make([]int, len(cands)), 0
+	for i, c := range cands {
+		took[i] = min(used.room(c.parent, c.typ), need-n)
+		used.take(c.parent, c.typ.ID, took[i])
+		n += took[i]
+	}
+	return n, took
 }
 
 // pickMediated picks req.Count instances of req.Profile, filling the
@@ -893,14 +969,19 @@ func pickMediated(g Graph, req model.MachineDevice, allowed map[int]bool, root s
 		if !ok || (root != "" && p.root() != root) || (allowed != nil && !allowed[p.NUMA]) {
 			continue
 		}
-		if free := p.Free(t, used.mdev[p.Parent]); free > 0 {
-			cands = append(cands, mediatedCand{parent: p, typ: t, free: free})
+		if used.room(p, t) > 0 {
+			cands = append(cands, mediatedCand{parent: p, typ: t})
 		}
+	}
+	// available is how many instances cs can give together, which on one
+	// SR-IOV GPU is less than the sum of what each gives alone.
+	available := func(cs []mediatedCand) int {
+		n, _ := takeMediated(cs, used.clone(), math.MaxInt)
+		return n
 	}
 	need := req.DeviceCount()
 	if req.Aligned(model.AlignSameNUMA) {
 		byNode := map[int][]mediatedCand{}
-		total := map[int]int{}
 		var ids []int
 		for _, c := range cands {
 			if c.parent.NUMA < 0 {
@@ -910,28 +991,23 @@ func pickMediated(g Graph, req model.MachineDevice, allowed map[int]bool, root s
 				ids = append(ids, c.parent.NUMA)
 			}
 			byNode[c.parent.NUMA] = append(byNode[c.parent.NUMA], c)
-			total[c.parent.NUMA] += c.free
 		}
 		sort.Ints(ids)
 		cands = nil
 		for _, id := range ids {
-			if total[id] >= need {
+			if available(byNode[id]) >= need {
 				cands = byNode[id]
 				break
 			}
 		}
 	}
-	free := 0
-	for _, c := range cands {
-		free += c.free
-	}
-	if free < need {
+	if free := available(cands); free < need {
 		return nil, fmt.Sprintf("needs %s, %d free%s", describe(req), free, localSuffix(allowed))
 	}
+	_, took := takeMediated(cands, used, need)
 	out := make([]model.AllocatedDevice, 0, need)
-	for _, c := range cands {
-		for k := 0; k < c.free && len(out) < need; k++ {
-			used.take(c.parent.Parent, c.typ.ID, 1)
+	for i, c := range cands {
+		for range took[i] {
 			out = append(out, mediatedDevice(req.Name, c.parent, c.typ))
 		}
 	}
@@ -955,19 +1031,28 @@ func DeviceCapacity(g Graph, reqs []model.MachineDevice, limit int) (int, string
 				continue
 			}
 			for i := range g.Mediated {
-				if g.Mediated[i].Parent == d.Parent {
-					g.Mediated[i].PendingMiB += d.FramebufferMiB
-					g.Mediated[i].Pending[d.Profile]++
+				if p := &g.Mediated[i]; p.Parent == d.Parent {
+					p.PendingMiB += d.FramebufferMiB
+					p.Pending[d.Profile]++
+					if p.GPU != nil {
+						p.GPU.add(d.Profile, d.FramebufferMiB, 1)
+					}
 				}
 			}
 		}
-		kept := g.Devices[:0:0]
+		// A PF taken whole takes its VFs along, and a VF its PF.
+		vfOf := map[string]bool{}
 		for _, d := range g.Devices {
-			if !taken[d.BDF] {
-				kept = append(kept, d)
+			if taken[d.BDF] && d.PhysFn != "" {
+				vfOf[d.PhysFn] = true
 			}
 		}
-		g.Devices = kept
+		g.Devices = slices.DeleteFunc(slices.Clone(g.Devices), func(d Device) bool {
+			return taken[d.BDF] || vfOf[d.BDF] || taken[d.PhysFn]
+		})
+		g.Mediated = slices.DeleteFunc(g.Mediated, func(p MediatedParent) bool {
+			return p.GPU != nil && taken[p.GPU.PhysFn]
+		})
 	}
 	return limit, ""
 }
@@ -980,8 +1065,10 @@ type VRAM struct {
 
 // VRAMUsage adds up nt's GPU memory: whole GPUs by their VRAM, vGPU parents
 // by their reported VRAM or, when the host does not say, by what their
-// existing instances use plus the largest free profile pool. Allocated is
-// whole GPUs held by Machines on the node plus their vGPU framebuffers.
+// existing instances use plus the largest free profile pool. The functions of
+// one SR-IOV GPU count once, by the physical function's VRAM when known.
+// Allocated is whole GPUs held by Machines on the node plus their vGPU
+// framebuffers.
 func VRAMUsage(nt model.NodeTopology, node string, machines []model.Machine) VRAM {
 	whole := map[string]int64{}
 	for _, d := range nt.Status.Devices {
@@ -1004,25 +1091,43 @@ func VRAMUsage(nt model.NodeTopology, node string, machines []model.Machine) VRA
 			v.AllocatedMiB += whole[d.BDF]
 		}
 	}
+	// By physical GPU: a parent on its own, or an SR-IOV GPU's functions.
+	fn := functionsOf(nt)
+	type memory struct{ reported, proven, instances int64 }
+	gpus := map[string]*memory{}
 	for _, p := range nt.Status.MediatedDevices {
-		total := p.VRAMMiB
-		if total == 0 {
-			total = whole[p.Parent]
+		key := fn.gpu(p.Parent)
+		if key == "" {
+			key = p.Parent
+		}
+		m := gpus[key]
+		if m == nil {
+			m = &memory{}
+			gpus[key] = m
+		}
+		m.reported = max(m.reported, p.VRAMMiB)
+		for _, t := range p.Types {
+			m.proven = max(m.proven, int64(t.Available)*t.FramebufferMiB)
+		}
+		for _, u := range p.Instances {
+			m.instances += existing[p.Parent+"/"+strings.ToLower(u)]
+		}
+	}
+	for key, m := range gpus {
+		total := m.reported
+		if total == 0 || (fn.hasVF[key] && whole[key] > 0) {
+			total = whole[key]
 		}
 		if total == 0 {
-			var pool int64
-			for _, t := range p.Types {
-				if s := int64(t.Available) * t.FramebufferMiB; s > pool {
-					pool = s
-				}
-			}
-			for _, u := range p.Instances {
-				pool += existing[p.Parent+"/"+strings.ToLower(u)]
-			}
-			total = pool
+			total = m.proven + m.instances
 		}
 		v.TotalMiB += total
-		delete(whole, p.Parent)
+		delete(whole, key)
+		for vf, pf := range fn.pf {
+			if pf == key {
+				delete(whole, vf)
+			}
+		}
 	}
 	for _, mib := range whole {
 		v.TotalMiB += mib
