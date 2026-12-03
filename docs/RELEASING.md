@@ -1,10 +1,10 @@
 # Releasing Kairon
 
-A tag `vX.Y.Z` runs `.github/workflows/release.yml`: it scans, pushes, signs and attests the images, builds the CLI (which embeds `charts/kairon`), pushes the Helm chart, creates the GitHub Release, publishes the MCP Registry entry, and only then moves `latest`.
+A tag `vX.Y.Z` runs `.github/workflows/release.yml`: it first tests the tagged tree (the `verify` job: Go tests with the race detector, coverage, smoke, manifest, RBAC and chart checks, dashboard tests) and stops there if anything fails; then it scans, pushes, signs and attests the images, builds the CLI (which embeds `charts/kairon`), pushes the Helm chart, creates the GitHub Release, publishes the MCP Registry entry, and only then moves `latest`.
 
 ## Files that must equal the tag
 
-The first step of the `release-assets` job fails the release unless these match (before anything is built):
+The first step of the `verify` job fails the release unless these match (before anything is built or pushed):
 
 | File | Value for tag `v0.10.6` |
 |---|---|
