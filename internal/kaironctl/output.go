@@ -166,7 +166,7 @@ func printRawStructured(w io.Writer, raw json.RawMessage, format string) error {
 func getStructured(ctx context.Context, kc *kube.Client, w io.Writer, resource, ns string, selector map[string]string, format string) error {
 	plural, core, ok := resourcePlural(resource)
 	if !ok {
-		return fmt.Errorf("unknown resource %q", resource)
+		return unknownResource(resource)
 	}
 	raw, err := kubeGetObject(ctx, kc, listPath(plural, core, ns)+labelSelectorQuery(selector))
 	if err != nil {
@@ -200,7 +200,7 @@ func getStructured(ctx context.Context, kc *kube.Client, w io.Writer, resource, 
 func getNamed(ctx context.Context, kc *kube.Client, resource, ns string, names []string) ([]json.RawMessage, error) {
 	plural, core, ok := resourcePlural(resource)
 	if !ok {
-		return nil, fmt.Errorf("unknown resource %q", resource)
+		return nil, unknownResource(resource)
 	}
 	objects := make([]json.RawMessage, 0, len(names))
 	for _, name := range names {
@@ -248,7 +248,7 @@ func printNamed(w io.Writer, resource string, objects []json.RawMessage, format 
 func describeStructured(ctx context.Context, kc *kube.Client, w io.Writer, resource, ns, name, format string) error {
 	plural, core, ok := resourcePlural(resource)
 	if !ok {
-		return fmt.Errorf("unknown resource %q", resource)
+		return unknownResource(resource)
 	}
 	raw, err := kubeGetObject(ctx, kc, objectPath(plural, core, ns, name))
 	if err != nil {

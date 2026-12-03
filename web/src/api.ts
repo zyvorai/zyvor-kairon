@@ -3,6 +3,7 @@
 
 import { withNamespace } from './lib/namespace';
 import { ApiError, readableError } from './lib/errors';
+import { sessionRejected } from './lib/session';
 
 export const token = () => sessionStorage.getItem('kairon-token') || '';
 export const username = () => sessionStorage.getItem('kairon-username') || '';
@@ -47,10 +48,11 @@ export const UNAUTHORIZED_EVENT = 'kairon:unauthorized';
 
 export async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
   const r = await fetch(withNamespace(path, undefined, { method: init.method }), { ...init, headers: headers((init.headers as Record<string, string>) || {}) });
-  if (r.status === 401) {
-    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  if (!r.ok) {
+    const body = (await r.text()) || r.statusText;
+    if (r.status === 401 && sessionRejected(path, body)) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    throw new ApiError(r.status, body);
   }
-  if (!r.ok) throw new ApiError(r.status, (await r.text()) || r.statusText);
   if (r.status === 204) return undefined as T;
   return r.json();
 }

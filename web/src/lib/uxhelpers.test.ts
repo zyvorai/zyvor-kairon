@@ -6,7 +6,7 @@ import { confirmReady } from './confirm';
 import { PAGE_SIZE, visibleRows } from './paging';
 import { absoluteTime, relativeTime } from './time';
 import { ApiError } from './errors';
-import { loginFailure, markSessionExpired, peekSessionExpired, clearSessionExpired } from './session';
+import { loginFailure, markSessionExpired, peekSessionExpired, clearSessionExpired, sessionRejected } from './session';
 
 describe('confirmReady', () => {
   it('needs no typing when no name is required', () => {
@@ -77,5 +77,15 @@ describe('loginFailure', () => {
     expect(loginFailure(new ApiError(429, 'slow down'))).toMatch(/Too many/);
     expect(loginFailure(new ApiError(503, 'x'))).toMatch(/not answering/);
     expect(loginFailure(new TypeError('Failed to fetch'))).toMatch(/Cannot reach/);
+  });
+});
+
+describe('sessionRejected', () => {
+  it('keeps the session when only the current password was mistyped', () => {
+    expect(sessionRejected('/api/v1/auth/password', '{"error":"current password is incorrect"}')).toBe(false);
+  });
+  it('ends it for every other 401, the password route included', () => {
+    expect(sessionRejected('/api/v1/auth/password', '{"error":"invalid or missing bearer token"}')).toBe(true);
+    expect(sessionRejected('/api/v1/machines', '{"error":"current password is incorrect"}')).toBe(true);
   });
 });

@@ -129,13 +129,14 @@ if (what === 'all' || what === 'clips') {
   await clip('bulk-stop', async (page) => {
     await page.evaluate(() => { location.hash = '#/machines'; });
     await settle(page, 1200);
-    page.on('dialog', (d) => d.accept());
     const boxes = page.locator('tbody input[type=checkbox]');
     for (const i of [0, 1, 2]) {
       await boxes.nth(i).check();
       await page.waitForTimeout(450);
     }
     await page.getByRole('button', { name: 'Stop', exact: true }).first().click();
+    await page.waitForTimeout(900);
+    await page.getByRole('dialog').getByRole('button', { name: 'Stop', exact: true }).click();
     await page.waitForTimeout(3500);
   });
   await clip('namespaces', async (page) => {

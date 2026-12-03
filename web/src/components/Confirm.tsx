@@ -1,7 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
-import { createContext, ReactNode, useCallback, useContext, useRef, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { confirmReady } from '../lib/confirm';
 import Sheet from './Sheet';
 
@@ -36,11 +36,17 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       setOpen({ ...o, id: Date.now() });
     });
   }, []);
-  const settle = (ok: boolean) => {
+  const settle = useCallback((ok: boolean) => {
     resolver.current?.(ok);
     resolver.current = null;
     setOpen(null);
-  };
+  }, []);
+  // Back, forward or a typed address leaves the page the question was about.
+  useEffect(() => {
+    const cancel = () => settle(false);
+    window.addEventListener('hashchange', cancel);
+    return () => window.removeEventListener('hashchange', cancel);
+  }, [settle]);
   return (
     <Ctx.Provider value={ask}>
       {children}
