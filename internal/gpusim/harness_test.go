@@ -37,6 +37,17 @@ type migShape struct {
 type catalog struct {
 	GPUs map[string]gpuShape `json:"gpus"`
 	MIG  map[string]migShape `json:"mig"`
+	// VGPU are time-sliced vGPU shapes: no compute slices.
+	VGPU map[string]migShape `json:"vgpu"`
+}
+
+// vgpu is what GPU model offers as a vGPU parent.
+func (c catalog) vgpu(model string) (migShape, bool) {
+	if s, ok := c.MIG[model]; ok {
+		return s, true
+	}
+	s, ok := c.VGPU[model]
+	return s, ok
 }
 
 type simGPU struct {
@@ -45,9 +56,13 @@ type simGPU struct {
 	NUMA    int    `json:"numa"`
 	Root    string `json:"root"`
 	Health  string `json:"health,omitempty"`
-	// MIG makes the GPU a vGPU parent offering MIG-backed profiles instead
-	// of a whole device.
+	// MIG makes the GPU a vGPU parent offering the catalog's profiles for
+	// its model (MIG-backed or time-sliced) instead of a whole device.
 	MIG bool `json:"mig,omitempty"`
+	// VFs, on such a GPU, makes it SR-IOV: the vGPU parents are that many
+	// virtual functions, each holding at most one instance and reporting
+	// only whether it could create one.
+	VFs int `json:"vfs,omitempty"`
 }
 
 type simNIC struct {
@@ -121,6 +136,25 @@ type cluster struct {
 
 func bdf(i int) string { return fmt.Sprintf("0000:%02x:00.0", i+1) }
 
+// vfBDF is virtual function k of GPU i.
+func vfBDF(i, k int) string { return fmt.Sprintf("0000:%02x:%02x.%d", i+1, 1+k/8, k%8) }
+
+// gpuAt is the index of node n's GPU at addr, a physical or virtual
+// function, or -1.
+func gpuAt(n simNode, addr string) int {
+	for i, g := range n.GPUs {
+		if bdf(i) == addr {
+			return i
+		}
+		for k := range g.VFs {
+			if vfBDF(i, k) == addr {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
 func rootName(r string) string {
 	if r == "" {
 		return ""
@@ -158,13 +192,35 @@ func newCluster(cat catalog, nodes []simNode) *cluster {
 				NUMANode: &numa, PCIeRoot: rootName(g.Root), VRAMMiB: int64(shape.MemoryGiB) * 1024,
 				Allocatable: true, Health: g.Health,
 			}
-			for _, m := range cat.MIG[g.Profile].Profiles {
-				p.Types = append(p.Types, model.TopologyMediatedType{
-					ID: "sim-" + m.Name, Name: m.Name, Available: m.MaxPerGPU,
-					FramebufferMiB: int64(m.MemoryGiB) * 1024, MIGSlices: m.Slices, MIGMemoryGiB: m.MemoryGiB,
-				})
+			vgpu, _ := cat.vgpu(g.Profile)
+			for _, m := range vgpu.Profiles {
+				mt := model.TopologyMediatedType{
+					ID: "sim-" + m.Name, Name: m.Name, Available: m.MaxPerGPU, FramebufferMiB: int64(m.MemoryGiB) * 1024,
+				}
+				if m.Slices > 0 {
+					mt.MIGSlices, mt.MIGMemoryGiB = m.Slices, m.MemoryGiB
+				}
+				if g.VFs > 0 {
+					mt.Available = 1
+				}
+				p.Types = append(p.Types, mt)
 			}
-			nt.Status.MediatedDevices = append(nt.Status.MediatedDevices, p)
+			if g.VFs == 0 {
+				nt.Status.MediatedDevices = append(nt.Status.MediatedDevices, p)
+				continue
+			}
+			// As FluxVM reports SR-IOV: the physical function is a PCI
+			// device that creates nothing; its VFs are the vGPU parents.
+			nt.Status.Devices[len(nt.Status.Devices)-1].TotalVFs = g.VFs
+			for k := range g.VFs {
+				nt.Status.Devices = append(nt.Status.Devices, model.TopologyDevice{
+					BDF: vfBDF(i, k), PhysFn: bdf(i), Class: model.DeviceClassGPU, Vendor: shape.Vendor, Device: shape.Device,
+					NUMANode: &numa, PCIeRoot: rootName(g.Root), Allocatable: true,
+				})
+				vf := p
+				vf.Parent, vf.VRAMMiB, vf.Types = vfBDF(i, k), 0, slices.Clone(p.Types)
+				nt.Status.MediatedDevices = append(nt.Status.MediatedDevices, vf)
+			}
 		}
 		for i, nic := range n.NICs {
 			numa := nic.NUMA
@@ -258,10 +314,8 @@ func (c *cluster) deviceID(node string, d model.AllocatedDevice) string {
 		if n.Name != node {
 			continue
 		}
-		for i, g := range n.GPUs {
-			if bdf(i) == addr {
-				return g.ID
-			}
+		if i := gpuAt(n, addr); i >= 0 {
+			return n.GPUs[i].ID
 		}
 		for i, nic := range n.NICs {
 			if fmt.Sprintf("0000:%02x:00.0", 0x80+i) == addr {
@@ -285,56 +339,64 @@ func (c *cluster) release(name string) {
 
 // setInstance creates or removes a vGPU instance and recomputes what the
 // simulated driver reports as available. The driver model is free memory,
-// free compute slices and the per-profile maximum; it ignores the placement
-// positions real MIG hardware also enforces.
+// free compute slices and the per-profile maximum, shared by the virtual
+// functions of an SR-IOV GPU, each of which holds one instance; it ignores
+// the placement positions real MIG hardware also enforces.
 func (c *cluster) setInstance(node, parent, uuid string, present bool) {
 	nt := c.topo[node]
 	parents := slices.Clone(nt.Status.MediatedDevices)
-	for i := range parents {
-		p := &parents[i]
-		if p.Parent != parent {
+	i := slices.IndexFunc(parents, func(p model.TopologyMediatedParent) bool { return p.Parent == parent })
+	switch has := slices.Contains(parents[i].Instances, uuid); {
+	case present && !has:
+		parents[i].Instances = append(slices.Clone(parents[i].Instances), uuid)
+	case !present && has:
+		parents[i].Instances = slices.DeleteFunc(slices.Clone(parents[i].Instances), func(u string) bool { return u == uuid })
+	default:
+		return
+	}
+	n := c.nodes[slices.IndexFunc(c.nodes, func(n simNode) bool { return n.Name == node })]
+	k := gpuAt(n, parent)
+	g := n.GPUs[k]
+	shape, _ := c.cat.vgpu(g.Profile)
+	var instances []string
+	for _, p := range parents {
+		if gpuAt(n, p.Parent) == k {
+			instances = append(instances, p.Instances...)
+		}
+	}
+	usedSlices, usedGiB, count := 0, 0, map[string]int{}
+	for _, m := range c.machines {
+		if m.Spec.NodeName != node {
 			continue
 		}
-		has := slices.Contains(p.Instances, uuid)
-		switch {
-		case present && !has:
-			p.Instances = append(slices.Clone(p.Instances), uuid)
-		case !present && has:
-			p.Instances = slices.DeleteFunc(slices.Clone(p.Instances), func(u string) bool { return u == uuid })
-		default:
-			continue
-		}
-		var shape migShape
-		for _, n := range c.nodes {
-			for k, g := range n.GPUs {
-				if n.Name == node && bdf(k) == parent {
-					shape = c.cat.MIG[g.Profile]
-				}
-			}
-		}
-		usedSlices, usedGiB, count := 0, 0, map[string]int{}
-		for _, m := range c.machines {
-			if m.Spec.NodeName != node {
+		for _, d := range m.Spec.TopologyAllocation.Devices {
+			if gpuAt(n, d.Parent) != k || !slices.Contains(instances, d.UUID) {
 				continue
 			}
-			for _, d := range m.Spec.TopologyAllocation.Devices {
-				if d.Parent != parent || !slices.Contains(p.Instances, d.UUID) {
-					continue
-				}
-				for _, mp := range shape.Profiles {
-					if "sim-"+mp.Name == d.Profile {
-						usedSlices += mp.Slices
-						usedGiB += mp.MemoryGiB
-						count[d.Profile]++
-					}
+			for _, mp := range shape.Profiles {
+				if "sim-"+mp.Name == d.Profile {
+					usedSlices += mp.Slices
+					usedGiB += mp.MemoryGiB
+					count[d.Profile]++
 				}
 			}
 		}
+	}
+	for j := range parents {
+		p := &parents[j]
+		if gpuAt(n, p.Parent) != k {
+			continue
+		}
 		p.Types = slices.Clone(p.Types)
-		for k, mp := range shape.Profiles {
-			free := min(mp.MaxPerGPU-count["sim-"+mp.Name], (shape.Slices-usedSlices)/mp.Slices,
-				(int(p.VRAMMiB/1024)-usedGiB)/mp.MemoryGiB)
-			p.Types[k].Available = max(free, 0)
+		for x, mp := range shape.Profiles {
+			free := min(mp.MaxPerGPU-count["sim-"+mp.Name], (c.cat.GPUs[g.Profile].MemoryGiB-usedGiB)/mp.MemoryGiB)
+			if mp.Slices > 0 {
+				free = min(free, (shape.Slices-usedSlices)/mp.Slices)
+			}
+			if g.VFs > 0 {
+				free = min(free, 1-len(p.Instances))
+			}
+			p.Types[x].Available = max(free, 0)
 		}
 	}
 	nt.Status.MediatedDevices = parents
@@ -354,6 +416,7 @@ func (c *cluster) violations(jobs map[string]simJob) []string {
 		count       map[string]int
 	}
 	mig := map[string]*use{}
+	functions := map[string]string{}
 	for _, m := range c.machines {
 		j := jobs[m.Metadata.Name]
 		var node simNode
@@ -411,6 +474,13 @@ func (c *cluster) violations(jobs map[string]simJob) []string {
 						bad("instance %s held by %s and %s", d.UUID, other, j.Name)
 					}
 					uuids[d.UUID] = j.Name
+					if g.VFs > 0 {
+						fn := node.Name + "/" + d.Parent
+						if other := functions[fn]; other != "" || d.Parent == bdf(k) {
+							bad("%s: virtual function %s held by %q and %s", key, d.Parent, other, j.Name)
+						}
+						functions[fn] = j.Name
+					}
 					if d.Profile != "sim-"+j.MIG {
 						bad("%s asked for %s, got %s", j.Name, j.MIG, d.Profile)
 					}
@@ -419,7 +489,7 @@ func (c *cluster) violations(jobs map[string]simJob) []string {
 						u = &use{count: map[string]int{}}
 						mig[key] = u
 					}
-					shape := c.cat.MIG[g.Profile]
+					shape, _ := c.cat.vgpu(g.Profile)
 					for _, mp := range shape.Profiles {
 						if "sim-"+mp.Name != d.Profile {
 							continue

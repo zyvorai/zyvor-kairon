@@ -1,5 +1,5 @@
 {
-  "comment": "SIMULATED GPU shapes. name, memoryGiB and the MIG table come from github.com/zyvorai/janus configs/hardware/*.yaml and configs/mig/h100_80gb.yaml at commit 6ba304d (both repositories are LicenseRef-Zyvor-Production-2.0). PCI vendor IDs are real; device IDs are made up.",
+  "comment": "SIMULATED GPU shapes. name, memoryGiB and the MIG table come from github.com/zyvorai/janus configs/hardware/*.yaml and configs/mig/h100_80gb.yaml at commit 6ba304d (both repositories are LicenseRef-Zyvor-Production-2.0). PCI vendor IDs are real; device IDs are made up, and so are the time-sliced vgpu profiles.",
   "gpus": {
     "H100_80GB": {"vendor": "10de", "device": "f001", "memoryGiB": 80},
     "H200_141GB": {"vendor": "10de", "device": "f002", "memoryGiB": 141},
@@ -9,6 +9,17 @@
     "L4_24GB": {"vendor": "10de", "device": "f006", "memoryGiB": 24},
     "MI300X_192GB": {"vendor": "1002", "device": "f007", "memoryGiB": 192},
     "GAUDI3_128GB": {"vendor": "1da3", "device": "f008", "memoryGiB": 128}
+  },
+  "vgpu": {
+    "A100_40GB": {
+      "slices": 0,
+      "profiles": [
+        {"name": "4q", "memoryGiB": 4, "maxPerGPU": 10},
+        {"name": "8q", "memoryGiB": 8, "maxPerGPU": 5},
+        {"name": "20q", "memoryGiB": 20, "maxPerGPU": 2},
+        {"name": "40q", "memoryGiB": 40, "maxPerGPU": 1}
+      ]
+    }
   },
   "mig": {
     "H100_80GB": {

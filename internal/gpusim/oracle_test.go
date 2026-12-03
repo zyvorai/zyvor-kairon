@@ -56,6 +56,9 @@ type hardware struct {
 	items []item
 	whole map[int]bool
 	mig   map[int]map[string]int // instances by GPU and profile
+	// provable limits a MIG-backed SR-IOV GPU to one instance and only
+	// when it holds none: all its virtual functions' counts prove.
+	provable bool
 }
 
 func (c *cluster) hardware(t *testing.T, n simNode) *hardware {
@@ -129,14 +132,21 @@ func (h *hardware) take(r model.MachineDevice, k int) bool {
 		return true
 	}
 	g := h.items[k].gpu
-	shape := h.cat.MIG[g.Profile]
+	shape, _ := h.cat.vgpu(g.Profile)
+	if !slices.ContainsFunc(shape.Profiles, func(p migProfile) bool { return p.Name == r.Profile }) {
+		return false
+	}
 	h.addMIG(k, r.Profile, 1)
-	used, gib, ok := 0, 0, true
+	used, gib, held, ok := 0, 0, 0, true
 	for _, p := range shape.Profiles {
 		n := h.mig[k][p.Name]
 		used += n * p.Slices
 		gib += n * p.MemoryGiB
+		held += n
 		ok = ok && n <= p.MaxPerGPU
+	}
+	if g.VFs > 0 {
+		ok = ok && held <= g.VFs && (!h.provable || shape.Slices == 0 || held <= 1)
 	}
 	if !ok || used > shape.Slices || gib > h.cat.GPUs[g.Profile].MemoryGiB {
 		h.addMIG(k, r.Profile, -1)
@@ -249,14 +259,19 @@ func oracleCluster(cat catalog, r *rand.Rand) *cluster {
 		for i := range 3 + r.IntN(4) {
 			root := r.IntN(3)
 			g := simGPU{
-				ID: fmt.Sprintf("g%d", i), Profile: pick("H100_80GB", "H100_80GB", "L4_24GB"),
+				ID: fmt.Sprintf("g%d", i), Profile: pick("H100_80GB", "H100_80GB", "L4_24GB", "A100_40GB"),
 				NUMA: root % 2, Root: fmt.Sprintf("r%d", root), Health: pick("", "", "", "Degraded", "Unhealthy"),
 			}
 			if r.IntN(8) == 0 {
 				g.Root = ""
 			}
-			if _, ok := cat.MIG[g.Profile]; ok {
+			if _, ok := cat.vgpu(g.Profile); ok {
 				g.MIG = r.IntN(2) == 0
+				if g.MIG && r.IntN(2) == 0 {
+					g.VFs = 1 + r.IntN(8)
+					// A host always reports a function's PCIe root.
+					g.Root = fmt.Sprintf("r%d", root)
+				}
 			}
 			node.GPUs = append(node.GPUs, g)
 		}
@@ -286,6 +301,9 @@ func oracleMachine(cat catalog, r *rand.Rand, name string, requests int) model.M
 			d.MinMemory = "40Gi"
 		case 4, 5, 6:
 			profiles := cat.MIG["H100_80GB"].Profiles
+			if r.IntN(3) == 0 {
+				profiles = cat.VGPU["A100_40GB"].Profiles
+			}
 			d.Profile = profiles[r.IntN(len(profiles))].Name
 			d.Count = 1 + r.IntN(4)
 		}
@@ -312,11 +330,33 @@ func oracleMachine(cat catalog, r *rand.Rand, name string, requests int) model.M
 	return m
 }
 
-// materialised says whether the node has created any vGPU instance.
-func (c *cluster) materialised(node string) bool {
+// unproven says whether the node has created an instance on a MIG-backed GPU
+// that is its own vGPU parent.
+func (c *cluster) unproven(node string) bool {
+	n := c.nodes[slices.IndexFunc(c.nodes, func(n simNode) bool { return n.Name == node })]
 	return slices.ContainsFunc(c.topo[node].Status.MediatedDevices, func(p model.TopologyMediatedParent) bool {
-		return len(p.Instances) > 0
+		g := n.GPUs[gpuAt(n, p.Parent)]
+		_, mig := c.cat.MIG[g.Profile]
+		return mig && g.VFs == 0 && len(p.Instances) > 0
 	})
+}
+
+// provableExists is exists where only what the node's driver reports proves
+// counts for MIG-backed SR-IOV GPUs. GPUs already holding instances there are
+// left out altogether.
+func (c *cluster) provableExists(t *testing.T, n simNode, m model.Machine) bool {
+	h := c.hardware(t, n)
+	h.provable = true
+	for k, it := range h.items {
+		if it.gpu == nil || it.gpu.VFs == 0 || len(h.mig[k]) == 0 {
+			continue
+		}
+		if _, mig := c.cat.MIG[it.gpu.Profile]; mig {
+			h.whole[k], it.gpu = true, nil
+			h.items[k] = item{id: it.id, numa: it.numa, root: it.root}
+		}
+	}
+	return h.exists(m)
 }
 
 // TestSimulatedOracle asks, for many small clusters with Machines already on
@@ -324,9 +364,10 @@ func (c *cluster) materialised(node string) bool {
 // search of the hardware agrees with Kairon's allocator on every node: no
 // valid assignment is missed and no invalid one is produced.
 //
-// One kind of miss is allowed and counted. Once the node has created MIG
-// instances, the driver's free counts no longer say how much of each GPU is
-// left, and Kairon trusts only what they prove.
+// Two kinds of miss are allowed and counted, both where the driver's free
+// counts do not prove what is left and Kairon trusts only what they do: MIG
+// GPUs once the node has created instances, and MIG-backed SR-IOV GPUs beyond
+// one instance on an idle one.
 func TestSimulatedOracle(t *testing.T) {
 	cat := loadCatalog(t)
 	var placed, joint, refused, conservative int
@@ -354,7 +395,7 @@ func TestSimulatedOracle(t *testing.T) {
 				}
 				want := h.exists(m)
 				if reason != "" {
-					if want && !c.materialised(n.Name) {
+					if want && !c.unproven(n.Name) && c.provableExists(t, n, m) {
 						t.Fatalf("seed %d, %s: missed an assignment for %+v policy %q: %s\nnode %+v\nheld %+v",
 							seed, n.Name, m.Spec.Devices, m.Spec.TopologyPolicy(), reason, n, c.machines)
 					}
@@ -431,46 +472,64 @@ func (c *cluster) add(t *testing.T, m model.Machine, materialize bool) {
 	}
 }
 
-// TestSimulatedPendingMIGNeverOversubscribes fills one GPU with random MIG
-// profiles, creating some instances and leaving others pending, and then has
-// the node create every pending one: the hardware must take them all.
+// TestSimulatedPendingMIGNeverOversubscribes fills one GPU with random vGPU
+// profiles, creating some instances and leaving others pending: everything
+// held, created or not, must fit the GPU, one instance per virtual function
+// on an SR-IOV one.
 func TestSimulatedPendingMIGNeverOversubscribes(t *testing.T) {
 	cat := loadCatalog(t)
-	profiles := cat.MIG["H100_80GB"].Profiles
-	node := simNode{Name: "n1", GPUs: []simGPU{{ID: "g0", Profile: "H100_80GB", Root: "r0", MIG: true}}}
+	for name, gpu := range map[string]simGPU{
+		"MIG":                {ID: "g0", Profile: "H100_80GB", Root: "r0", MIG: true},
+		"MIG on SR-IOV":      {ID: "g0", Profile: "H100_80GB", Root: "r0", MIG: true, VFs: 16},
+		"time-sliced":        {ID: "g0", Profile: "A100_40GB", Root: "r0", MIG: true},
+		"time-sliced SR-IOV": {ID: "g0", Profile: "A100_40GB", Root: "r0", MIG: true, VFs: 16},
+		"few VFs":            {ID: "g0", Profile: "A100_40GB", Root: "r0", MIG: true, VFs: 3},
+	} {
+		t.Run(name, func(t *testing.T) { pendingNeverOversubscribes(t, cat, gpu) })
+	}
+}
+
+func pendingNeverOversubscribes(t *testing.T, cat catalog, gpu simGPU) {
+	t.Helper()
+	shape, _ := cat.vgpu(gpu.Profile)
+	profiles := shape.Profiles
+	node := simNode{Name: "n1", GPUs: []simGPU{gpu}}
 	full := 0
 	for seed := range uint64(2000) {
 		r := rand.New(rand.NewPCG(seed, 3)) //nolint:gosec // reproducible test input
 		c := newCluster(cat, []simNode{node})
+		jobs := map[string]simJob{}
 		for i := range 20 {
 			if len(c.machines) > 0 && r.IntN(5) == 0 {
 				c.release(c.machines[r.IntN(len(c.machines))].Metadata.Name)
 				continue
 			}
 			name := fmt.Sprintf("m%d", i)
+			j := simJob{Name: name, Profile: gpu.Profile, MIG: profiles[r.IntN(len(profiles))].Name, Count: 1 + r.IntN(2)}
+			jobs[name] = j
 			c.add(t, model.Machine{
 				Metadata: model.ObjectMeta{Name: name, Namespace: "sim", UID: "uid-" + name},
 				Spec: model.MachineSpec{PowerState: "Running", Resources: model.ResourceSpec{CPU: "1", Memory: "1Gi"}, Devices: []model.MachineDevice{
-					{Name: "g", Class: model.DeviceClassGPU, Profile: profiles[r.IntN(len(profiles))].Name, Count: 1 + r.IntN(2)},
+					{Name: "g", Class: model.DeviceClassGPU, Profile: j.MIG, Count: j.Count},
 				}},
 			}, r.IntN(2) == 0)
 			// Everything held, created or not, must fit the GPU.
-			h := &hardware{cat: cat, items: items(node), whole: map[int]bool{}, mig: map[int]map[string]int{}}
-			slicesUsed := 0
+			if v := c.violations(jobs); len(v) > 0 {
+				t.Fatalf("seed %d: %v", seed, v)
+			}
+			gib := 0
 			for _, m := range c.machines {
 				for _, d := range m.Spec.TopologyAllocation.Devices {
 					profile := strings.TrimPrefix(d.Profile, "sim-")
-					if !h.take(model.MachineDevice{Class: model.DeviceClassGPU, Profile: profile}, 0) {
-						t.Fatalf("seed %d: GPU oversubscribed by %s: %+v", seed, profile, h.mig[0])
-					}
-					slicesUsed += profiles[slices.IndexFunc(profiles, func(p migProfile) bool { return p.Name == profile })].Slices
+					gib += profiles[slices.IndexFunc(profiles, func(p migProfile) bool { return p.Name == profile })].MemoryGiB
 				}
 			}
-			if slicesUsed == cat.MIG["H100_80GB"].Slices {
+			if gib >= cat.GPUs[gpu.Profile].MemoryGiB*3/4 {
 				full++
 			}
 		}
 	}
+	// A 3-VF GPU cannot be filled with small profiles, but large ones do.
 	if full == 0 {
 		t.Fatal("weak run: the GPU was never filled")
 	}

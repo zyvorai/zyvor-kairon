@@ -26,15 +26,20 @@ func randomScenario(cat catalog, seed uint64) scenario {
 		for i := range 2 + r.IntN(7) {
 			root := r.IntN(3)
 			g := simGPU{
-				ID: fmt.Sprintf("g%d", i), Profile: pick("H100_80GB", "H100_80GB", "L4_24GB"),
+				ID: fmt.Sprintf("g%d", i), Profile: pick("H100_80GB", "H100_80GB", "L4_24GB", "A100_40GB"),
 				NUMA: root % 2, Root: fmt.Sprintf("r%d", root),
 				Health: pick("", "", "Healthy", "Degraded", "Unhealthy"),
 			}
 			if r.IntN(10) == 0 {
 				g.Root = ""
 			}
-			if _, ok := cat.MIG[g.Profile]; ok {
+			if _, ok := cat.vgpu(g.Profile); ok {
 				g.MIG = r.IntN(3) == 0
+				if g.MIG && r.IntN(2) == 0 {
+					g.VFs = 2 + r.IntN(9)
+					// A host always reports a function's PCIe root.
+					g.Root = fmt.Sprintf("r%d", root)
+				}
 			}
 			node.GPUs = append(node.GPUs, g)
 			kinds = append(kinds, g)
@@ -48,7 +53,8 @@ func randomScenario(cat catalog, seed uint64) scenario {
 		g := kinds[r.IntN(len(kinds))]
 		j := simJob{Name: fmt.Sprintf("j%d", i), At: i / 3, For: r.IntN(6), Count: 1 + r.IntN(4), Profile: g.Profile}
 		if g.MIG {
-			profiles := cat.MIG[g.Profile].Profiles
+			vgpu, _ := cat.vgpu(g.Profile)
+			profiles := vgpu.Profiles
 			j.MIG = profiles[r.IntN(len(profiles))].Name
 			j.Count = 1 + r.IntN(5)
 			j.Materialize = r.IntN(2) == 0
@@ -103,27 +109,31 @@ func wholeGPUsFit(c *cluster, j simJob) bool {
 	return false
 }
 
-// migFit is wholeGPUsFit for MIG instances, counting pending and created
-// instances alike against the GPU. unsure is set when the node holds created
-// instances, after which the driver's counts do not say all that is free.
-func migFit(c *cluster, j simJob) (fits, unsure bool) {
-	shape := c.cat.MIG[j.Profile]
+// migFit is wholeGPUsFit for vGPU instances, counting pending and created
+// instances alike against the GPU. sure is set when a node can take the job
+// on what its driver reports proves: not on a MIG parent once the node holds
+// created instances, whose counts then do not say all that is free, and for a
+// MIG-backed SR-IOV GPU, whose virtual functions each report at most one,
+// only one instance on a GPU that holds none.
+func migFit(c *cluster, j simJob) (fits, sure bool) {
+	shape, _ := c.cat.vgpu(j.Profile)
 	want := shape.Profiles[slices.IndexFunc(shape.Profiles, func(p migProfile) bool { return p.Name == j.MIG })]
 	for _, n := range c.nodes {
-		groups := map[string]int{}
+		groups, provable := map[string]int{}, map[string]int{}
 		for i, g := range n.GPUs {
 			if !g.MIG || g.Profile != j.Profile || g.Health == model.DeviceUnhealthy {
 				continue
 			}
-			used, gib, same := 0, 0, 0
+			used, gib, same, held := 0, 0, 0, 0
 			for _, m := range c.machines {
 				for _, d := range m.Spec.TopologyAllocation.Devices {
-					if m.Spec.NodeName != n.Name || d.Parent != bdf(i) {
+					if m.Spec.NodeName != n.Name || !d.Mediated() || gpuAt(n, d.Parent) != i {
 						continue
 					}
 					p := shape.Profiles[slices.IndexFunc(shape.Profiles, func(p migProfile) bool { return "sim-"+p.Name == d.Profile })]
 					used += p.Slices
 					gib += p.MemoryGiB
+					held++
 					if p.Name == want.Name {
 						same++
 					}
@@ -140,25 +150,39 @@ func migFit(c *cluster, j simJob) (fits, unsure bool) {
 					key += "root" + g.Root
 				}
 			}
-			groups[key] += max(0, min(want.MaxPerGPU-same, (shape.Slices-used)/want.Slices, (c.cat.GPUs[g.Profile].MemoryGiB-gib)/want.MemoryGiB))
-		}
-		for _, free := range groups {
-			if free >= j.Count {
-				if !c.materialised(n.Name) {
-					return true, false
+			free := min(want.MaxPerGPU-same, (c.cat.GPUs[g.Profile].MemoryGiB-gib)/want.MemoryGiB)
+			if want.Slices > 0 {
+				free = min(free, (shape.Slices-used)/want.Slices)
+			}
+			if g.VFs > 0 {
+				free = min(free, g.VFs-held)
+			}
+			free = max(free, 0)
+			groups[key] += free
+			switch {
+			case want.Slices == 0:
+				provable[key] += free
+			case g.VFs > 0:
+				if held == 0 {
+					provable[key] += min(free, 1)
 				}
-				fits, unsure = true, true
+			case !c.unproven(n.Name):
+				provable[key] += free
 			}
 		}
+		for key, free := range groups {
+			fits = fits || free >= j.Count
+			sure = sure || provable[key] >= j.Count
+		}
 	}
-	return fits, unsure
+	return fits, sure
 }
 
 // TestSimulatedRandomClusters checks the placement invariants after every
 // step of many seeded clusters and job streams. For requests without a NIC
 // or a NUMA policy it also checks the converse: a job is only left Pending
-// when no node could take it, except MIG jobs on nodes with created
-// instances (see migFit).
+// when no node could take it, except where migFit says MIG counts cannot
+// prove it.
 func TestSimulatedRandomClusters(t *testing.T) {
 	cat := loadCatalog(t)
 	placed, refusals, migRefusals, unsureRefusals := 0, 0, 0, 0
@@ -173,10 +197,10 @@ func TestSimulatedRandomClusters(t *testing.T) {
 					t.Fatalf("seed %d: %+v left Pending although a node has the GPUs free", seed, j)
 				}
 			default:
-				fits, unsure := migFit(c, j)
+				fits, sure := migFit(c, j)
 				switch {
-				case fits && !unsure:
-					t.Fatalf("seed %d: %+v left Pending although a node has the MIG instances free", seed, j)
+				case sure:
+					t.Fatalf("seed %d: %+v left Pending although a node has the instances free: %+v\n%+v", seed, j, c.nodes, c.machines)
 				case fits:
 					unsureRefusals++
 				default:
