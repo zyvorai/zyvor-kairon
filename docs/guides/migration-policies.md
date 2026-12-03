@@ -75,7 +75,7 @@ concurrency caps are already checked):
 
 ## Adaptive live migration (experimental)
 
-Adaptive migration is experimental until the 3-node lab migration matrix runs green; see [`docs/STATUS.md`](../STATUS.md).
+Adaptive migration is experimental until its lab matrix cases pass on the nightly workflow alongside the base live rows. They passed by hand on two hosts on 2026-10-14; see [`COMPATIBILITY.md`](../COMPATIBILITY.md#migration-matrix) and [`STATUS.md`](../STATUS.md).
 
 With `strategy: adaptive`, kairon-node watches each live transfer's telemetry and steers it when it stalls, instead of leaving the start-time settings in place until the transfer finishes or the operator cancels it:
 

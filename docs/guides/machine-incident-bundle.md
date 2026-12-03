@@ -89,7 +89,10 @@ finishes and deletes. Only one bundle runs per VM at a time (`409` otherwise). S
 - `--pcap` needs the Machine on FluxVM's eBPF dataplane; otherwise the capture
   section records why there is none. At most 30 s.
 - QMP state, cgroup files and memory dumps are QEMU only.
-- There is no dashboard button yet.
+- The dashboard's Machine inspector can collect and download the node part only
+  (administrators, with the console relay enabled): packet capture length and
+  redaction are the only options. The `cluster/` files and memory dumps need
+  `kaironctl`.
 
 Lab results: [`COMPATIBILITY.md`](../COMPATIBILITY.md#incident-bundles)
 (`scripts/lab-incident-bundle.sh`).
