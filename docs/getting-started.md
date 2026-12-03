@@ -17,6 +17,21 @@ title: Getting started
   TLS Secret `kairon-migration-tls`, and (optionally, per-node data-plane identity) the data-plane Secret named by
   `migration.dataplaneTlsSecretName`. When **upgrading**, apply the target release's CRDs first (`kaironctl upgrade` does).
 
+## Get kaironctl
+
+There is no GitHub release of this repository at the moment, so there is no prebuilt `kaironctl` to download. Build it from source with `git` and [Go](https://go.dev/dl/) (the version in `go.mod`; Go 1.21 or later with the default `GOTOOLCHAIN=auto` fetches it):
+
+```bash
+git clone https://github.com/zyvorai/zyvor-kairon.git
+cd zyvor-kairon
+go build -o kaironctl ./cmd/kaironctl
+sudo install -m 0755 kaironctl /usr/local/bin/kaironctl
+```
+
+Cross-compile with `CGO_ENABLED=0 GOOS=linux GOARCH=amd64`. For the `kubectl kairon` plugin build `./cmd/kubectl-kairon` instead and put it on your `PATH`.
+
+A source build reports its version as `dev` and embeds the chart in your checkout, which is newer than the published `0.10.6` chart and images. To install the published chart, pass `--chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6` to `kaironctl install` and `kaironctl upgrade`. Commands for unreleased features need unreleased components, and a `main` build has not been run against a `0.10.6` cluster as a pair.
+
 ## Fastest path
 
 Pick the row that matches what you have. Every path ends the same way: a tiny
@@ -24,7 +39,7 @@ CirrOS VM boots and the result is a PASS / FAIL / SKIP table.
 
 | You have | Run | Time |
 |---|---|---|
-| A Kubernetes cluster and `kubectl` | on each node: `sudo install -d -o 65532 -g 65532 /var/lib/kairon-node/image-cache`; then `kaironctl install --set node.imageCacheDir=/var/lib/kairon-node/image-cache`, `kubectl label node NODE kairon.zyvor.dev/capable=true`, `kaironctl selftest --profile quick` (the self-test downloads its CirrOS image into the node image cache; `kairon-node` runs as UID 65532 and Kubernetes `fsGroup` does not apply to hostPath, so the directory must be owned by it) | minutes |
+| A Kubernetes cluster and `kubectl` | on each node: `sudo install -d -o 65532 -g 65532 /var/lib/kairon-node/image-cache`; then `kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 --set node.imageCacheDir=/var/lib/kairon-node/image-cache`, `kubectl label node NODE kairon.zyvor.dev/capable=true`, `kaironctl selftest --profile quick` (the self-test downloads its CirrOS image into the node image cache; `kairon-node` runs as UID 65532 and Kubernetes `fsGroup` does not apply to hostPath, so the directory must be owned by it) | minutes |
 | One Linux host with k3s and SSH access | `./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console --self-test=quick` | the first compile is the long part |
 | A laptop with little disk | the same command: `--remote-build` copies a small source tarball and compiles on the host, so nothing is built locally | |
 
@@ -60,7 +75,7 @@ TLS-pinned. Plain HTTP is always an explicitly named opt-out.
 Preferred: `kaironctl` embeds the Helm chart, so no separate `helm` binary or chart checkout is required.
 
 ```bash
-kaironctl install
+kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6
 kubectl label node worker-1 kairon.zyvor.dev/capable=true
 kubectl label node worker-2 kairon.zyvor.dev/capable=true
 kaironctl status
@@ -125,9 +140,12 @@ See [`charts/kairon/values-production.yaml`](../charts/kairon/values-production.
 
 ### Install from the published chart (GHCR)
 
-Tagged releases publish the Helm chart and the images to GitHub Container Registry, so no repository checkout is needed:
+The Helm chart and the images are published to GitHub Container Registry and can be pulled without signing in, so the install needs no repository checkout:
 
 ```bash
+# The chart, including values-production.yaml and the CRDs, unpacked into kairon-0.10.6/kairon/.
+helm pull oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 --untar --untardir kairon-0.10.6
+
 # Evaluation profile (chart defaults): nothing to prepare first.
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
   --version 0.10.6 -n kairon-system --create-namespace
@@ -135,19 +153,19 @@ helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
 # Production profile: create the Secrets from "Evaluation vs production" first.
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
   --version 0.10.6 -n kairon-system --create-namespace \
-  -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.6/charts/kairon/values-production.yaml \
+  -f kairon-0.10.6/kairon/values-production.yaml \
   --set webhook.tlsSecretName=kairon-webhook-tls --set webhook.caBundle="$(cat ./webhook-certs/ca-bundle.b64)"
 ```
 
 - Without the `-f` overlay and the two `--set webhook.*` values you get the evaluation profile. The production overlay on its own (as in earlier versions of this page) stops with `webhook.enabled=true needs webhook.tlsSecretName ...`.
 - CI lints and renders the production overlay with all three of `--set webhook.tlsSecretName=...`, `--set webhook.caBundle=...` and `--set migration.dataplaneTlsSecretName=...` (placeholders; `.github/workflows/ci.yml`, step "Helm render -- production profile"). The first two are required for the webhook to render. `migration.dataplaneTlsSecretName` is optional: leave it empty and the data plane stages the shared `kairon-migration-tls` certificate (only relevant when `migration.adapterHostPath` is set); set it to a Secret holding `<nodeName>-ca.crt`/`-tls.crt`/`-tls.key` per node for per-node identities (see [migration TLS](guides/machine-migration-tls.md)).
 - `kaironctl` installs the same published chart without Helm: `kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 --profile production`.
-- Helm applies `crds/` only on first install. When upgrading, apply the CRDs from the same tag first (`kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.6/deploy/crd.yaml`); see [CRD versioning](guides/crd-versioning.md#upgrading-an-existing-cluster).
-- Fetch the matching `kaironctl` from the release: `https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.6/kaironctl-linux-amd64` (check it against the release's `SHA256SUMS`). The `kubectl kairon` plugin is on the same page; Kairon is not in the public Krew index (`kubectl krew install kairon` does not work), see [CLI](CLI.md#install-via-krew) for the custom index and release-asset install paths.
+- Helm applies `crds/` only on first install. When upgrading, `helm pull` the target version as above and apply its CRDs first (`kubectl apply --server-side -f kairon-0.10.6/kairon/crds/`); see [CRD versioning](guides/crd-versioning.md#upgrading-an-existing-cluster).
+- There are no release downloads at the moment: [build `kaironctl` from source](#get-kaironctl). Kairon is not in the public Krew index (`kubectl krew install kairon` does not work), see [CLI](CLI.md#install-via-krew).
 
 Later, `kaironctl upgrade` keeps the values you installed with (`--reset-values` returns to chart defaults), `kaironctl upgrade --check` compares your release with the latest one without changing anything, `kaironctl config set KEY=VALUE` changes a single value, and `kaironctl history` / `kaironctl rollback` list and restore revisions. Add `--context NAME` or `--kubeconfig PATH` to target a specific cluster. See [CLI](CLI.md).
 
-Raw manifests still work. The files under `deploy/` reference `:latest`; for a real install use the version-pinned `kairon-manifests-vX.Y.Z.tgz` attached to each release (or replace `:latest` with the release tag yourself), so the controller, node and dashboard run the same version:
+Raw manifests still work from a checkout. The files under `deploy/` reference `:latest`; for a real install replace `:latest` with an image tag such as `v0.10.6` yourself, so the controller, node and dashboard run the same version. The manifests on `main` can be newer than those images:
 
 ```bash
 kubectl apply -f deploy/crd.yaml
@@ -160,13 +178,14 @@ kubectl apply -f deploy/node.yaml
 
 ```bash
 # 1. CRDs first: Helm never upgrades crds/ (kaironctl upgrade does this for you).
-kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/vX.Y.Z/deploy/crd.yaml
+helm pull oci://ghcr.io/zyvorai/charts/kairon --version X.Y.Z --untar --untardir kairon-X.Y.Z
+kubectl apply --server-side -f kairon-X.Y.Z/kairon/crds/
 # 2. Keep your install's settings. Without --reuse-values (or the same -f/--set flags),
 #    Helm resets to chart defaults and silently drops production hardening
 #    (webhook, namespace isolation, migration TLS).
 helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version X.Y.Z -n kairon-system --reuse-values
-# or: kaironctl upgrade   (keeps your values, applies the CRDs, reports what changed)
-kaironctl upgrade --check   # first: compares the installed chart, this kaironctl's chart and the latest release; changes nothing
+# or: kaironctl upgrade --chart oci://ghcr.io/zyvorai/charts/kairon --version X.Y.Z   (keeps your values, applies the CRDs, reports what changed)
+kaironctl upgrade --check   # first: compares the installed chart and this kaironctl's chart (and the latest GitHub release, when one exists); changes nothing
 ```
 
 `--reuse-values` reuses the previous release's computed values verbatim, so defaults the new chart changed are not picked up; with Helm 3.14 or later `--reset-then-reuse-values` (the new chart's defaults, then your earlier overrides) is what `kaironctl upgrade` uses and is usually the better choice. Check the result afterwards with `kaironctl version --server` and `kaironctl doctor`.

@@ -22,32 +22,18 @@ Global flags: `-n/--namespace`, `--kubeconfig PATH`, `--context NAME` (see [Meta
 
 `kubectl krew install kairon` (the default, public index) does **not** work today. Getting that command to work requires a pull request to [kubernetes-sigs/krew-index](https://github.com/kubernetes-sigs/krew-index); this repository does not open that PR. The steps, the licence caveat, and an optional krew-release-bot hook are in [Releasing](RELEASING.md#public-krew-index). Until a manifest is merged there, install from this repo's custom index, from a release's manifest and archive, or from a local package.
 
-### Custom index (this repository)
+### Today: build from source
 
-The repository is a Krew custom index (`plugins/` at the repo root). After a GitHub Release has published the `kairon_{darwin,linux}_{amd64,arm64}.tar.gz` archives **and** a filled `plugins/kairon.yaml` (valid sha256 digests, not placeholders) has been merged to the default branch:
-
-```bash
-kubectl krew index add kairon https://github.com/zyvorai/zyvor-kairon.git
-kubectl krew update
-kubectl krew install kairon/kairon
-kubectl kairon version
-```
-
-`kubectl krew install kairon` (no `kairon/` prefix) still talks to the public default index and will keep failing until the krew-index PR is merged. `plugins/kairon.yaml` is added by a maintainer after each release (`./scripts/krew-index-sync.sh vX.Y.Z` or a copy of the release asset); Krew rejects placeholder checksums, so the file is not committed until those sums are real. Until it exists on the default branch, `kubectl krew install kairon/kairon` will not find the plugin.
-
-### Install from a release asset
-
-Each release attaches the plugin archives (`kairon_{darwin,linux}_{amd64,arm64}.tar.gz`) and a manifest with their checksums (`kairon.yaml`); install from those:
+This repository has no GitHub release at the moment, so there are no plugin archives, `kairon.yaml` or prebuilt binaries to download, and `plugins/kairon.yaml` (the custom Krew index entry) is not committed. `kubectl krew install kairon` and `kubectl krew install kairon/kairon` both do not work. `kubectl` finds any `kubectl-kairon` on your `PATH`, so Krew is not needed:
 
 ```bash
-V=v0.10.6
-curl -fsSLO https://github.com/zyvorai/zyvor-kairon/releases/download/$V/kairon.yaml
-curl -fsSLO https://github.com/zyvorai/zyvor-kairon/releases/download/$V/kairon_linux_amd64.tar.gz   # or darwin / arm64
-kubectl krew install --manifest=kairon.yaml --archive=kairon_linux_amd64.tar.gz
-kubectl kairon version
+git clone https://github.com/zyvorai/zyvor-kairon.git && cd zyvor-kairon
+go build -o kubectl-kairon ./cmd/kubectl-kairon
+sudo install -m 0755 kubectl-kairon /usr/local/bin/kubectl-kairon
+kubectl kairon version      # prints "dev" for a source build
 ```
 
-(The commands were not re-run against the published v0.10.6 assets, and the `kairon.yaml` checksums were not compared with that release's `SHA256SUMS`.) You can also skip Krew: the `kaironctl-linux-{amd64,arm64}` binaries on the same release page are the same command tree.
+`go build ./cmd/kaironctl` gives the same command tree as `kaironctl` ([getting started](getting-started.md#get-kaironctl)). The release-based routes (custom index and release assets) come back with the next published release ([releasing](RELEASING.md#restore-the-download-instructions)).
 
 ### Local packaging test
 

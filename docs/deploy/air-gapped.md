@@ -31,11 +31,12 @@ helm upgrade --install kairon charts/kairon -n kairon-system \
   --set ui.image.repository=registry.internal/kairon-ui
 ```
 
-The chart itself can be mirrored as an OCI artifact (`oci://ghcr.io/zyvorai/charts/kairon`, version `0.10.6`), or use the copy
-embedded in `kaironctl` (`kaironctl install`, no download). Releases also attach `kairon-0.10.6.tgz` and
-`kairon-manifests-v0.10.6.tgz` (raw manifests with the images pinned to the tag) for offline use. Verify downloads
-against the release's `SHA256SUMS`. Image signature verification (cosign) needs network access to the signing
-infrastructure unless you mirror that too; this has not been tested offline.
+The chart itself can be mirrored as an OCI artifact (`oci://ghcr.io/zyvorai/charts/kairon`, version `0.10.6`;
+`helm pull` saves it as `kairon-0.10.6.tgz` and prints its digest), or use a checkout's `charts/kairon`, which is
+also what a [source-built `kaironctl`](../getting-started.md#get-kaironctl) embeds (newer than the `0.10.6` chart).
+There is no GitHub release at the moment, so there are no `SHA256SUMS` or manifests tarball to download; build
+`kaironctl` on a connected machine and copy it over. Image signature verification (cosign) needs network access to
+the signing infrastructure unless you mirror that too; this has not been tested offline.
 
 ## Test image for the self-test
 

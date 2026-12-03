@@ -46,6 +46,17 @@ done
 
 The 12 assets are `kaironctl-linux-{amd64,arm64}`, `kubectl-kairon-linux-{amd64,arm64}`, `kairon_{darwin,linux}_{amd64,arm64}.tar.gz`, `kairon.yaml` (the Krew manifest), `kairon-X.Y.Z.tgz` (the chart), `kairon-manifests-vX.Y.Z.tgz` and `SHA256SUMS`. Signatures and SBOM attestations are checked with the `cosign verify` commands in [`SECURITY.md`](../SECURITY.md#images).
 
+## Restore the download instructions
+
+As of 2026-12-03 the repository has no GitHub release or tag (`releases/download/v0.10.6/...` and raw `v0.10.6` URLs answer 404 anonymously), so the install docs build `kaironctl` from source and take `values-production.yaml` and the CRDs out of `helm pull`. After `v0.10.7` is published:
+
+1. Do not reuse `v0.10.0` to `v0.10.6` as tag names. The Go module proxy still serves versions under those names, and a different commit under the same name fails checksum verification.
+2. Pass every check in [Check a published release](#check-a-published-release), then repeat the downloads without credentials. Each must answer 200 to `curl -sSIL -o /dev/null -w '%{http_code}\n' URL`: `releases/download/v0.10.7/` `kaironctl-linux-amd64`, `kaironctl-linux-arm64`, `kairon_darwin_arm64.tar.gz`, `kairon.yaml` and `SHA256SUMS`, and `raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.7/deploy/crd.yaml`. Check `helm pull oci://ghcr.io/zyvorai/charts/kairon --version 0.10.7` with no registry login.
+3. Download `kaironctl` and `SHA256SUMS` into an empty directory, run `sha256sum -c --ignore-missing SHA256SUMS`, and install and self-test that pair on a clean cluster before documenting it.
+4. Restore the binary download in `README.md` (Quickstart, Other platforms, the release badge), `docs/getting-started.md` (Get kaironctl, Install from the published chart, raw manifests and the manifests tarball), `docs/CLI.md` (Install via Krew), `docs/deploy/air-gapped.md`, `docs/deploy/helm.md`, `plugins/README.md`, `docs/STATUS.md` and `website/src/pages/deploy.tsx`. Keep building from source as the alternative.
+5. Move every `0.10.6` chart version in those files to `0.10.7`. The `--chart oci://...` flags and the source-build caveats can go once a released `kaironctl` embeds the matching chart.
+6. Sync the custom Krew index ([below](#custom-krew-index)).
+
 ## When the workflow does not finish
 
 Images, the chart and the MCP Registry entry are published by earlier jobs; `release-assets` creates the GitHub Release as its last step, and `promote-latest` needs all three jobs, so a failure in any of them leaves `latest` on the previous release. If you create the GitHub Release by hand (for example because runners were unavailable), attach the same 12 assets; the workflow's `Create GitHub Release` step will then fail because the release exists, and `promote-latest` is skipped, so `latest` has to be moved separately (`crane tag REPO@DIGEST latest` for each of the six images, using the digest of the version tag, then check `crane digest REPO:latest`). Say in the release description what has and has not been published, and update it when the rest lands: the description is not regenerated. This is what happened for `v0.10.4` ([`TEST_REPORT.md`](../TEST_REPORT.md)).
