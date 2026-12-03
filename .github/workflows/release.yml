@@ -25,7 +25,57 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Nothing is pushed, signed or released unless this passes on the tagged tree: a tag does not require its commit to
+  # have passed ci.yml. It repeats ci.yml's test and web gates; image scanning happens in `publish`.
+  verify:
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || '["self-hosted","Linux","X64","zyvor-build","docker"]') }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - name: Tag matches VERSION, the chart and server.json
+        run: |
+          set -euo pipefail
+          v="${GITHUB_REF_NAME#v}"
+          test "$(tr -d '[:space:]' < VERSION)" = "${GITHUB_REF_NAME}" || { echo "VERSION does not match tag ${GITHUB_REF_NAME}" >&2; exit 1; }
+          grep -q "^version: ${v}\$" charts/kairon/Chart.yaml || { echo "charts/kairon/Chart.yaml version is not ${v}: the CLI embeds this chart" >&2; exit 1; }
+          grep -q "^appVersion: \"${v}\"\$" charts/kairon/Chart.yaml || { echo "charts/kairon/Chart.yaml appVersion is not ${v}" >&2; exit 1; }
+          test "$(python3 -c 'import json;print(json.load(open("server.json"))["version"])')" = "$v" || { echo "server.json version is not ${v}" >&2; exit 1; }
+          grep -q "\"ghcr.io/zyvorai/kairon-mcp:${GITHUB_REF_NAME}\"" server.json || { echo "server.json image tag is not ${GITHUB_REF_NAME}" >&2; exit 1; }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment == 'github-hosted' }}  # self-hosted: shared GOMODCACHE, cache restore/save takes 15-35 min
+      # internal/kaironctl's TestInstallHelmCLIDryRun shells out to a helm binary.
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e  # v5.1.0
+      - name: Format and vet
+        run: |
+          test -z "$(gofmt -l cmd internal)"
+          go vet ./...
+      - name: Test with race detector
+        run: make test-race
+      - name: Coverage
+        run: make cover-check
+      - name: Build and smoke test
+        run: make build smoke
+      - name: Validate manifests, chart and RBAC
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user -q pyyaml
+          python3 scripts/validate.py
+          python3 scripts/stability-check.py
+          python3 scripts/check_rbac_coverage.py
+          helm lint charts/kairon
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7
+        with: {node-version: '22'}
+      - name: Dashboard typecheck, tests and build
+        run: |
+          npm --prefix web ci
+          npm --prefix web run typecheck
+          npm --prefix web test
+          npm --prefix web run build
+
   publish:
+    needs: verify
     runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || '["self-hosted","Linux","X64","zyvor-build","docker"]') }}
     permissions:
       contents: read
@@ -85,6 +135,8 @@ jobs:
         with:
           context: .
           target: ${{ matrix.target }}
+          # Without this every released binary reports version "dev".
+          build-args: VERSION=${{ github.ref_name }}
           push: false
           load: true
           tags: |
@@ -184,13 +236,6 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
         with:
           install-dir: ${{ runner.temp }}/cosign-assets
-      - name: Tag matches VERSION and the chart (before anything is built)
-        run: |
-          set -euo pipefail
-          v="${GITHUB_REF_NAME#v}"
-          test "$(tr -d '[:space:]' < VERSION)" = "${GITHUB_REF_NAME}" || { echo "VERSION does not match tag ${GITHUB_REF_NAME}" >&2; exit 1; }
-          grep -q "^version: ${v}\$" charts/kairon/Chart.yaml || { echo "charts/kairon/Chart.yaml version is not ${v}: the CLI embeds this chart" >&2; exit 1; }
-          grep -q "^appVersion: \"${v}\"\$" charts/kairon/Chart.yaml || { echo "charts/kairon/Chart.yaml appVersion is not ${v}" >&2; exit 1; }
       - name: Build CLI binaries
         run: |
           set -euo pipefail
@@ -323,6 +368,7 @@ jobs:
             gh release upload "$version" "${assets[@]}" --clobber
           else
             gh release create "$version" \
+              --verify-tag \
               "${extra[@]}" \
               "${assets[@]}" \
               --title "$version" \
