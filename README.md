@@ -140,6 +140,8 @@ For the eBPF edge you also need a kernel with BTF and cgroup v2, and `dataplaneM
 # Machines
 kaironctl create demo --image /var/lib/fluxvm/images/ubuntu.qcow2 --cpu 2 --memory 2Gi --backend qemu
 kaironctl console demo               # serial console; `kaironctl vnc demo` for graphics
+                                     # both go through the dashboard: set KAIRON_UI_URL (and KAIRON_UI_TOKEN);
+                                     # console also needs spec.guestAgent.console on the Machine
 kaironctl snapshot demo              # CSI snapshot, filesystem frozen through the guest agent
 
 # Relocate
@@ -150,7 +152,7 @@ kaironctl evacuate worker-1 --wait
 # See the network from the VM's point of view
 kaironctl network flows demo --limit 20
 kaironctl network drops demo
-kaironctl network capture demo --seconds 15 --output demo.pcap
+kaironctl network capture demo --seconds 15 --output demo.pcap   # needs KAIRON_UI_URL
 
 # Hand the fleet to an AI agent
 kaironctl mcp serve                     # add --allow-write for power, snapshot, capture and claims (audited)
@@ -198,7 +200,7 @@ Every command: [CLI reference](docs/CLI.md).
 - **Operations:** `kaironctl doctor`, `connectivity test`, `logs`, `events`, `sysdump`, `explain`, `audit`, `history` and `rollback`; Prometheus metrics and alerts, opt-in OpenTelemetry ([observability](docs/guides/observability.md)).
 - **SDKs and automation:** Python and TypeScript SDKs, digest-pinned recipes, disposable-VM GitHub Actions and Terraform composition ([ecosystem kit](ecosystem/README.md)). Experimental operations: [Rehearsal](docs/guides/rehearsal.md) and [advanced operations](docs/guides/advanced-operations.md).
 
-What changed in each version: [RELEASE_NOTES.md](RELEASE_NOTES.md).
+What changed in each version: [RELEASE_NOTES.md](RELEASE_NOTES.md). `main` also has changes that are in no release yet, listed at the top of that file; for example, `kaironctl` built from `main` rejects an unexpected argument on flag-based verbs instead of silently ignoring the flags after it, SR-IOV virtual functions of one device are accounted together, and the chart on `main` seeds a random dashboard password.
 
 ---
 
