@@ -223,9 +223,13 @@ func run() int {
 		defer t.Stop()
 		// FluxVM's own /readyz already fail-closes when sandbox.dataplane.required
 		// is set, so the node agent's readiness only needs to track it directly.
+		var report readinessReporter
 		for {
 			err := fc.Ready(ctx)
 			hs.SetReady(err == nil)
+			if ctx.Err() == nil {
+				report.observe(log, *fluxURL, err)
+			}
 			select {
 			case <-ctx.Done():
 				return
