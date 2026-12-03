@@ -1,12 +1,16 @@
 # Copyright 2026 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+# Runners (all jobs but the `kairon-lab` one): GitHub-hosted ubuntu-latest, so a run does not wait behind every
+# other repository's CI on the shared `zyvor-build` runners. Set the repository variable KAIRON_CI_SELF_HOSTED=true
+# to use those instead; pull requests from forks stay on GitHub-hosted runners either way.
+
 # Real multi-host migration matrix. Requires a self-hosted runner with
 # access to the Zyvor KVM lab and repository secrets (see docs/COMPATIBILITY.md).
 # The matrix job fails when KAIRON_HW_LAB is not configured on the lab runner:
 # a green nightly must mean migrations ran.
 #
-# validate: always runs on GitHub-hosted runners (PR/push) — script syntax,
+# validate: runs on every PR and push (runner choice below) — script syntax,
 # safety gate, and docs/COMPATIBILITY.md presence. Does not touch a cluster.
 name: hardware-migration
 
@@ -18,16 +22,18 @@ on:
   push:
     branches: [main]
 
+# Only superseded pull request runs are cancelled. Each push to main has its own group; nightly and manual runs
+# share one per ref, so two lab matrices never run together and a push never cancels one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   validate:
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || '["self-hosted","Linux","X64","zyvor-build","docker"]') }}
+    runs-on: ${{ fromJSON(vars.KAIRON_CI_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","Linux","X64","zyvor-build","docker"]' || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - name: Script syntax and safety gate

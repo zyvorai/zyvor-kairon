@@ -1,6 +1,10 @@
 # Copyright 2026 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+# Runners: GitHub-hosted ubuntu-latest, so a run does not wait behind every other repository's CI on the shared
+# `zyvor-build` runners. Set the repository variable KAIRON_CI_SELF_HOSTED=true to use those instead; pull requests
+# from forks stay on GitHub-hosted runners either way.
+
 name: codeql
 
 on:
@@ -11,16 +15,18 @@ on:
     - cron: '17 4 * * 1'
 
 
+# Only superseded pull request runs are cancelled. Each other run has its own group, so a push to main never
+# cancels or replaces the previous commit's run (a release candidate needs it to finish).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   analyze:
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || '["self-hosted","Linux","X64","zyvor-build","docker"]') }}
+    runs-on: ${{ fromJSON(vars.KAIRON_CI_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","Linux","X64","zyvor-build","docker"]' || '"ubuntu-latest"') }}
     permissions:
       contents: read
       security-events: write
@@ -44,7 +50,7 @@ jobs:
           go build ./cmd/kairon-controller ./cmd/kairon-node ./cmd/kairon-ui \
             ./cmd/kaironctl ./cmd/kubectl-kairon \
             ./cmd/kairon-csi-node ./cmd/kairon-csi-controller
-      # npm is not installed on the self-hosted runners (zyvor-build-e: "npm: command not found",
+      # npm is not installed on every self-hosted runner (zyvor-build-e: "npm: command not found",
       # exit 127), so provide Node the same way ci.yml's web/website jobs do.
       - if: matrix.language == 'javascript-typescript'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7

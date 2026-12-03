@@ -1,20 +1,26 @@
 # Copyright 2026 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
+
+# Runners: GitHub-hosted ubuntu-latest, so a run does not wait behind every other repository's CI on the shared
+# `zyvor-build` runners. Set the repository variable KAIRON_CI_SELF_HOSTED=true to use those instead; pull requests
+# from forks stay on GitHub-hosted runners either way.
 name: Ecosystem SDK and contracts
 on:
   push:
     paths: ['sdk/**', 'ecosystem/**', '.github/actions/kairon-machine/**', '.github/workflows/ecosystem.yml', 'deploy/crd.yaml', 'internal/model/**', 'internal/uiapi/**']
   pull_request:
     paths: ['sdk/**', 'ecosystem/**', '.github/actions/kairon-machine/**', '.github/workflows/ecosystem.yml', 'deploy/crd.yaml', 'internal/model/**', 'internal/uiapi/**']
+# Only superseded pull request runs are cancelled. Each other run has its own group, so a push to main never
+# cancels or replaces the previous commit's run (a release candidate needs it to finish).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 jobs:
   sdk:
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || '["self-hosted","Linux","X64","zyvor-build","docker"]') }}
+    runs-on: ${{ fromJSON(vars.KAIRON_CI_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","Linux","X64","zyvor-build","docker"]' || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
