@@ -76,6 +76,54 @@ name the same request for reuse; see
   (`503`) and otherwise writes the UUID to the driver, which can still
   refuse.
 
+### SR-IOV virtual functions
+
+On SR-IOV hardware (NVIDIA vGPU on Ampere and later GPUs) the vGPU parents
+are virtual functions (VFs), and the physical function (PF) is the GPU. Kairon
+groups parents by the `physfn` of their entry in `NodeTopology`
+`status.devices` and counts pending instances against the physical GPU as well
+as against the VF.
+
+This rests on assumptions about the driver that this repository has not
+checked on hardware:
+
+- Every vGPU instance takes capacity from all VFs of its GPU.
+- A VF's `available_instances` says what that VF could create now. Counts of
+  several VFs are never added up, since each may be reporting the same free
+  memory.
+
+An instance must then fit both its VF (the rules above) and the GPU:
+
+- **Profiles with a framebuffer, not MIG-backed.** The GPU's free memory is at
+  least the largest `available x framebuffer` that any VF reports for any such
+  profile. When the PF's VRAM is reported and every instance on the VFs belongs
+  to a Machine, that VRAM minus those instances counts too, whichever is
+  larger. Pending instances on all VFs, and the new ones, come out of it.
+- **MIG-backed profiles.** The rules under [MIG room](#mig-room), over the
+  largest count any VF reports per profile. With one per VF, that means in
+  practice **one pending MIG instance per physical GPU**: the counts do not
+  say whether a second GPU instance of the profile exists. A Machine that
+  asks for two or more MIG instances gets them from different GPUs or stays
+  `Pending`, and a stopped Machine's instance keeps other instances off its
+  GPU unless the driver's counts prove room for both.
+- **Profiles without a framebuffer size.** Any pending instance on the GPU
+  counts against the new profile's largest count.
+
+So Kairon errs towards `Pending`. Without the PF's VRAM, or with an instance
+on the GPU that no Machine owns, pending instances on a GPU must fit in the
+largest profile a VF can still create. When only the smallest profile is left,
+that is one at a time, and Machines wait for the node to create the previous
+one and publish again. `vramGiB` comes from FluxVM
+(`nvidia-smi`, or a value recorded when the device was bound).
+
+Other rules for the functions of one GPU:
+
+- The PF is never passed through whole while a VF of it is a vGPU parent.
+- A VF's pending instances count even if the VF is `Unhealthy` or no longer in
+  `--mdev-parents`.
+- An `Unhealthy` PF, or one held whole, takes all its VFs out of use.
+- A parent whose entry has no `physfn` counts on its own.
+
 ### MIG room
 
 The node does not report a GPU's total or free slices and memory, only how
@@ -108,10 +156,6 @@ decision to the driver:
 - **MIG placement positions are not modelled.** Kairon counts sums. A mix
   that sums can still be refused by the driver when the node creates it, and
   the Machine then does not start.
-- **Virtual functions are counted one by one.** `NodeTopology` does not say
-  which vGPU parents are virtual functions of one physical GPU, so pending
-  instances on one do not reduce another. The driver refuses what the GPU
-  cannot take once it is created.
 - **Unhealthy GPUs** are skipped: an `Unhealthy` device is never handed out
   whole, and an `Unhealthy` parent offers no profiles. `Degraded` devices
   are still used and are shown as such.
@@ -162,6 +206,7 @@ Metrics (controller):
   an NVIDIA GPU. NVIDIA vGPU, MIG-backed profiles and `nvidia-smi` health
   are unit-tested only; see [`COMPATIBILITY.md`](../COMPATIBILITY.md#gpu-and-vgpu).
   Placement rules are also exercised on [simulated GPUs](gpu-simulation.md),
-  which is not hardware coverage.
+  which is not hardware coverage. The SR-IOV rules have never run against a
+  real virtual function.
 - **Health is read, not acted on.** A GPU that turns `Unhealthy` under a
   running Machine is reported; the Machine is not moved.

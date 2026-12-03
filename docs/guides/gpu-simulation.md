@@ -32,6 +32,7 @@ After every step an independent check looks for:
 
 - a whole GPU or NIC held by two Machines;
 - a vGPU parent given out whole, or a reused instance UUID;
+- two instances on one SR-IOV virtual function;
 - more MIG compute slices, GPU memory or instances of a profile than one
   GPU has;
 - an `Unhealthy` GPU handed out;
@@ -39,11 +40,17 @@ After every step an independent check looks for:
 - `samePcieRoot`, `sameNuma` or `single-numa-node` violated;
 - a host CPU pinned twice.
 
+Some simulated vGPU GPUs are SR-IOV: a physical function and virtual
+function parents, each holding one instance of an MIG-backed or made-up
+time-sliced profile.
+
 For requests without a NIC or NUMA policy, the random test also checks that
-a Machine is left Pending only when no node could take it. MIG requests on a
-node that has created instances are the exception: there Kairon may refuse
-what would fit (see [MIG room](gpu-vgpu.md#mig-room)), and the test counts
-those.
+a Machine is left Pending only when no node could take it. MIG is the
+exception, where Kairon may refuse what would fit and the test counts those:
+a MIG GPU on a node that has created instances (see
+[MIG room](gpu-vgpu.md#mig-room)), and on SR-IOV more than one instance per
+GPU or any on a GPU that holds one (see
+[vGPU on SR-IOV](gpu-vgpu.md#sr-iov-virtual-functions)).
 
 Two more tests cover the allocator itself:
 
@@ -51,13 +58,16 @@ Two more tests cover the allocator itself:
   Machines already on them, and Machines with several device requests
   (whole GPUs, MIG profiles, NICs, `sameNuma`, `samePcieRoot`, NUMA
   policies). On every node, an exhaustive search of the simulated hardware
-  must agree with the allocator: no assignment missed (same MIG exception),
+  must agree with the allocator: no assignment missed (same MIG exceptions),
   no invalid one produced, and the search limit never reached.
-- **Pending MIG:** random create and release streams on one MIG GPU, where
-  everything held, created or not, must fit the GPU.
+- **Pending instances:** random create and release streams on one vGPU GPU
+  (MIG or time-sliced, with and without SR-IOV), where everything held,
+  created or not, must fit the GPU.
 
 `internal/topology` adds a brute-force comparison over random vGPU parents of
-other shapes (framebuffer pools, count-only profiles), and benchmarks:
+other shapes (framebuffer pools, count-only profiles), also with parents
+sharing SR-IOV GPUs next to NIC physical and virtual functions, and
+benchmarks:
 
 ```bash
 go test ./internal/topology -run '^$' -bench Allocate -benchmem
@@ -104,8 +114,10 @@ invariants above, not by Janus.
   go. The harness's driver model is free memory, free compute slices and a
   per-profile maximum.
 - Peer-to-peer ability: NVLink, switches and ACS are not modelled.
-- GPU SR-IOV virtual functions, DRA claims, migration, preemption, quotas
-  and CPU or memory pressure.
+- What a real SR-IOV vGPU driver reports on its virtual functions. The
+  harness's version (one instance each, from a pool the GPU shares) is the
+  same assumption Kairon makes.
+- DRA claims, migration, preemption, quotas and CPU or memory pressure.
 - Performance.
 
 The scenarios call the scheduler functions that kairon-controller calls, not
@@ -142,6 +154,9 @@ it is retried while it stays Pending.
 
 All are fixed, with regression tests:
 
+- Pending vGPU instances on one SR-IOV virtual function did not reduce the
+  others, so a GPU could be allocated several times over
+  (`internal/topology/physfn_test.go`).
 - A cold migration did not hold its target GPU for the rest of the reconcile
   tick, so other migrations and pending Machines could be given it too
   (`internal/controller/gpu_migration_alloc_test.go`).
