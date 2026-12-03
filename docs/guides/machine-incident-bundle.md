@@ -84,11 +84,60 @@ kairon-ui logs every start and memory dump download, and FluxVM audits starts,
 finishes and deletes. Only one bundle runs per VM at a time (`409` otherwise). See
 [kairon-ui-api.md](kairon-ui-api.md#incident-bundles).
 
+## Metrics and alerts
+
+kairon-node counts the bundles its relay starts and watches each one until it
+finishes, whether or not the client keeps polling. kairon-ui counts every
+request to the diagnostics routes. Both are on the usual `/metrics`
+([observability.md](observability.md#scraping-with-prometheus-operator)).
+
+| Metric | From | Labels |
+|---|---|---|
+| `kairon_node_incident_bundle_requests_total` | kairon-node | `result`: `started`, `refused` (FluxVM 4xx: already running, dump not allowed), `error` (FluxVM unreachable or 5xx) |
+| `kairon_node_incident_bundle_jobs_total` | kairon-node | `result`: `done`, `failed`, `lost` |
+| `kairon_node_incident_bundle_duration_seconds` | kairon-node | `result`: `done`, `failed` (histogram) |
+| `kairon_node_incident_bundle_size_bytes` | kairon-node | `artifact`: `bundle`, `memory_dump` (histogram) |
+| `kairon_node_incident_bundle_section_errors_total` | kairon-node | `section`: `vm`, `logs`, `qmp`, `network`, `pcap`, `host`, `memory-dump`, `other` |
+| `kairon_ui_incident_bundle_requests_total` | kairon-ui | `operation`: `start`, `status`, `delete`, `bundle`, `memory_dump`; `result`: `ok`, `denied` (401/403), `refused` (other 4xx, or 501 without the console relay), `error` |
+
+A `done` job can still have section errors. Some are normal on a given host
+(`qmp` for a guest without a balloon device, `pcap` without the eBPF
+dataplane), so only `memory-dump` is alerted on.
+
+[`charts/kairon/alerts.yaml`](../../charts/kairon/alerts.yaml)'s
+`kairon-incident-bundles` group, rendered by
+`metrics.prometheusRule.enabled=true`, has the alerts to set:
+
+| Alert | Fires when | First step |
+|---|---|---|
+| `KaironIncidentBundleFailed` | a job `failed` or was `lost` in the last hour | kairon-node and FluxVM logs on that node; `GET .../diagnostics/{token}` names a failed job's error |
+| `KaironIncidentBundleMemoryDumpFailed` | a requested dump was not written | `memory-dump` in the bundle's `node/manifest.json`; free space in `diagnostics_dir` |
+| `KaironIncidentBundleNodeStartErrors` | FluxVM was unreachable or failed on a start | FluxVM's service and `/readyz` on that node |
+| `KaironIncidentBundleRelayErrors` | more than 3 kairon-ui `error` results in 15 minutes | node reachability on the console port; `KAIRON_NODE_CONSOLE_TOKEN` and CA on both sides |
+| `KaironIncidentBundleAccessDenied` | more than 5 denials in 15 minutes | kairon-ui log lines `incident bundle denied` |
+
+The `Kairon / Fleet overview` Grafana dashboard has an incident bundle row.
+
 ## Limits
 
 - `--pcap` needs the Machine on FluxVM's eBPF dataplane; otherwise the capture
   section records why there is none. At most 30 s.
-- QMP state, cgroup files and memory dumps are QEMU only.
+- QMP state and memory dumps are QEMU only.
+- `kaironctl diagnose machine --deep` exits 0 when it wrote a bundle, even
+  without the node part or the requested memory dump. Both are printed as
+  `not collected` and listed under `skipped` in `manifest.json`; a script
+  should check that list. Other failed node sections are only in
+  `node/manifest.json`.
+- At most 20000 console log lines. kaironctl leaves a node file over 256 MiB
+  out of the bundle (listed under `skipped`).
+- kaironctl gives up after `--timeout` (20 minutes); FluxVM gives a memory dump
+  30. The job goes on on the node after kaironctl stops.
+- Redaction under `cluster/` is by key name only: free text, such as an Event
+  message, is not scanned.
+- The kairon-node metrics cover bundles started through its relay (kaironctl,
+  the dashboard, the API), not ones started on FluxVM directly. A job in flight
+  when kairon-node restarts is not counted, and neither is anything kaironctl
+  skips before calling kairon-ui.
 - The dashboard's Machine inspector can collect and download the node part only
   (administrators, with the console relay enabled): packet capture length and
   redaction are the only options. The `cluster/` files and memory dumps need

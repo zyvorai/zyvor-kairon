@@ -202,7 +202,10 @@ autoscaling a `MachineSet` with HPA or KEDA; see
 
 ## Alerts
 
-`charts/kairon/alerts.yaml` now has five rule groups:
+`charts/kairon/alerts.yaml` also has the `kairon-incident-bundles` group,
+described with its metrics in
+[machine-incident-bundle.md](machine-incident-bundle.md#metrics-and-alerts).
+Beside it are five more rule groups:
 
 - **`kairon-migrations`** (unchanged) -- the original four alerts, all
   pointing at `docs/runbook-migration-failures.md`.
