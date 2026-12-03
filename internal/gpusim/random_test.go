@@ -103,20 +103,84 @@ func wholeGPUsFit(c *cluster, j simJob) bool {
 	return false
 }
 
+// migFit is wholeGPUsFit for MIG instances, counting pending and created
+// instances alike against the GPU. unsure is set when the node holds created
+// instances, after which the driver's counts do not say all that is free.
+func migFit(c *cluster, j simJob) (fits, unsure bool) {
+	shape := c.cat.MIG[j.Profile]
+	want := shape.Profiles[slices.IndexFunc(shape.Profiles, func(p migProfile) bool { return p.Name == j.MIG })]
+	for _, n := range c.nodes {
+		groups := map[string]int{}
+		for i, g := range n.GPUs {
+			if !g.MIG || g.Profile != j.Profile || g.Health == model.DeviceUnhealthy {
+				continue
+			}
+			used, gib, same := 0, 0, 0
+			for _, m := range c.machines {
+				for _, d := range m.Spec.TopologyAllocation.Devices {
+					if m.Spec.NodeName != n.Name || d.Parent != bdf(i) {
+						continue
+					}
+					p := shape.Profiles[slices.IndexFunc(shape.Profiles, func(p migProfile) bool { return "sim-"+p.Name == d.Profile })]
+					used += p.Slices
+					gib += p.MemoryGiB
+					if p.Name == want.Name {
+						same++
+					}
+				}
+			}
+			key := ""
+			if j.SameNUMA {
+				key += fmt.Sprintf("numa%d", g.NUMA)
+			}
+			if j.SameRoot {
+				if g.Root == "" {
+					key += "own" + g.ID
+				} else {
+					key += "root" + g.Root
+				}
+			}
+			groups[key] += max(0, min(want.MaxPerGPU-same, (shape.Slices-used)/want.Slices, (c.cat.GPUs[g.Profile].MemoryGiB-gib)/want.MemoryGiB))
+		}
+		for _, free := range groups {
+			if free >= j.Count {
+				if !c.materialised(n.Name) {
+					return true, false
+				}
+				fits, unsure = true, true
+			}
+		}
+	}
+	return fits, unsure
+}
+
 // TestSimulatedRandomClusters checks the placement invariants after every
-// step of many seeded clusters and job streams. For whole-GPU requests
-// without a NIC or a NUMA policy it also checks the converse: a job is only
-// left Pending when no node could take it.
+// step of many seeded clusters and job streams. For requests without a NIC
+// or a NUMA policy it also checks the converse: a job is only left Pending
+// when no node could take it, except MIG jobs on nodes with created
+// instances (see migFit).
 func TestSimulatedRandomClusters(t *testing.T) {
 	cat := loadCatalog(t)
-	placed, refusals := 0, 0
+	placed, refusals, migRefusals, unsureRefusals := 0, 0, 0, 0
 	for seed := range uint64(randomClusters) {
 		sc := randomScenario(cat, seed)
 		got := run(t, cat, sc, func(c *cluster, j simJob) {
-			if j.MIG == "" && !j.NIC && j.Policy == "" {
+			switch {
+			case j.NIC || j.Policy != "":
+			case j.MIG == "":
 				refusals++
 				if wholeGPUsFit(c, j) {
 					t.Fatalf("seed %d: %+v left Pending although a node has the GPUs free", seed, j)
+				}
+			default:
+				fits, unsure := migFit(c, j)
+				switch {
+				case fits && !unsure:
+					t.Fatalf("seed %d: %+v left Pending although a node has the MIG instances free", seed, j)
+				case fits:
+					unsureRefusals++
+				default:
+					migRefusals++
 				}
 			}
 		})
@@ -127,19 +191,16 @@ func TestSimulatedRandomClusters(t *testing.T) {
 		}
 	}
 	// Guard against a generator change that leaves nothing to check.
-	if placed < randomClusters || refusals < randomClusters {
-		t.Fatalf("weak run: %d jobs placed, %d refusals checked", placed, refusals)
+	if placed < randomClusters || refusals < randomClusters || migRefusals < randomClusters {
+		t.Fatalf("weak run: %d jobs placed, %d whole-GPU and %d MIG refusals checked", placed, refusals, migRefusals)
 	}
-	t.Logf("SIMULATED: %d clusters, %d jobs placed, %d whole-GPU refusals confirmed", randomClusters, placed, refusals)
+	t.Logf("SIMULATED: %d clusters, %d jobs placed, %d whole-GPU and %d MIG refusals confirmed, %d conservative MIG refusals",
+		randomClusters, placed, refusals, migRefusals, unsureRefusals)
 }
 
-// TestSimulatedKnownGapGreedyAcrossRequests records a limit of the
-// allocator: spec.devices requests are filled one at a time, lowest BDF
-// first, so an unconstrained request can take the only device a later one
-// accepts. The Machine stays Pending although an assignment exists; nothing
-// is oversubscribed. If this test fails, the limit is gone: update
-// docs/gpu-simulation.md.
-func TestSimulatedKnownGapGreedyAcrossRequests(t *testing.T) {
+// TestSimulatedStricterRequestListedLast is a Machine whose first request
+// accepts the only GPU its second one does.
+func TestSimulatedStricterRequestListedLast(t *testing.T) {
 	c := newCluster(loadCatalog(t), []simNode{{Name: "n1", GPUs: []simGPU{
 		{ID: "big", Profile: "H100_80GB", Root: "r0"},
 		{ID: "small", Profile: "L4_24GB", Root: "r0"},
@@ -155,16 +216,11 @@ func TestSimulatedKnownGapGreedyAcrossRequests(t *testing.T) {
 			},
 		},
 	}
-	fits := func() bool {
+	for range 2 {
 		s := scheduler.Scheduler{RequireCapableLabel: true}
-		_, err := s.ChooseTopology(m, c.k8s, nil, map[string]scheduler.NodeLoad{}, scheduler.TopologyInput{Nodes: c.topo})
-		return err == nil
-	}
-	if fits() {
-		t.Fatal("the unconstrained-first order now fits")
-	}
-	slices.Reverse(m.Spec.Devices)
-	if !fits() {
-		t.Fatal("the constrained-first order must fit")
+		if _, err := s.ChooseTopology(m, c.k8s, nil, map[string]scheduler.NodeLoad{}, scheduler.TopologyInput{Nodes: c.topo}); err != nil {
+			t.Fatalf("devices %+v: %v", m.Spec.Devices, err)
+		}
+		slices.Reverse(m.Spec.Devices)
 	}
 }
