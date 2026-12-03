@@ -33,6 +33,7 @@ import (
 
 	"github.com/zyvorai/kairon/internal/diskexport"
 	"github.com/zyvorai/kairon/internal/fluxvm"
+	"github.com/zyvorai/kairon/internal/metrics"
 )
 
 // Server relays VNC bytes and guest-exec calls for VMs running on this
@@ -43,6 +44,15 @@ type Server struct {
 	Flux    *fluxvm.Client
 	Token   string
 	Exports *diskexport.Registry
+	// Metrics, when set, records incident bundle requests and jobs.
+	Metrics *metrics.Recorder
+	// Context bounds the watchers of started incident bundle jobs;
+	// context.Background when nil.
+	Context context.Context
+
+	// watchInterval and watchTimeout override the incident watcher's
+	// defaults in tests.
+	watchInterval, watchTimeout time.Duration
 }
 
 func (s *Server) Handler() http.Handler {

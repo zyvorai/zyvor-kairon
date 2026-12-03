@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zyvorai/kairon/internal/metrics"
 	"github.com/zyvorai/kairon/internal/model"
 )
 
@@ -135,5 +136,65 @@ func TestIncidentBundleRedactsUnlessAskedNotTo(t *testing.T) {
 	}
 	if len(got) != 4 || got[0] != true || got[1] != true || got[2] != true || got[3] != false {
 		t.Fatalf("redact sent to FluxVM: %v", got)
+	}
+}
+
+func TestIncidentBundleFailures(t *testing.T) {
+	users := append(adminUsers(t), User{Username: "alice", PasswordHash: hashFor(t, "correct-horse")})
+	nodeHost, nodePort, relayToken, cleanup := nodeRelaySetup(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"a confidential VM's memory cannot be dumped"}`))
+	})
+	defer cleanup()
+	fk := newFakeKube()
+	running := model.MachineStatus{Phase: "Running", NodeName: "worker-1", RuntimeID: "runtime-1"}
+	fk.machines["vm1"] = model.Machine{Metadata: model.ObjectMeta{Name: "vm1", Namespace: "default"}, Status: running}
+	fk.machines["pending"] = model.Machine{Metadata: model.ObjectMeta{Name: "pending", Namespace: "default"}}
+	fk.nodes = []model.Node{{
+		Metadata: model.ObjectMeta{Name: "worker-1"},
+		Status:   model.NodeStatus{Addresses: []model.NodeAddress{{Type: "InternalIP", Address: nodeHost}}},
+	}}
+	kubeSrv := httptest.NewServer(fk.handler())
+	defer kubeSrv.Close()
+	rec := metrics.NewUIRecorder()
+	s := &Server{Kube: mustKubeClientAt(t, kubeSrv.URL), Users: users, SessionSecret: []byte("test-session-secret"),
+		ConsoleToken: relayToken, ConsolePort: nodePort, Metrics: rec}
+	h := s.Handler()
+	admin := loginToken(t, h, "root", "correct-horse")
+	alice := loginToken(t, h, "alice", "correct-horse")
+
+	check := func(name, method, path, token string, code int, msg string) {
+		t.Helper()
+		rr := doJSON(t, h, method, path, token, map[string]any{})
+		if rr.Code != code || !strings.Contains(rr.Body.String(), msg) {
+			t.Fatalf("%s: %d %s", name, rr.Code, rr.Body.String())
+		}
+	}
+	const vm1 = "/api/v1/machines/default/vm1/diagnostics"
+	check("non-admin delete", http.MethodDelete, vm1+"/tok", alice, http.StatusForbidden, "require an admin account")
+	check("non-admin bundle", http.MethodGet, vm1+"/tok/bundle", alice, http.StatusForbidden, "require an admin account")
+	check("FluxVM refusal", http.MethodPost, vm1, admin, http.StatusBadRequest, "confidential")
+	check("no runtime", http.MethodPost, "/api/v1/machines/default/pending/diagnostics", admin, http.StatusConflict, "no runtime")
+	check("no machine", http.MethodPost, "/api/v1/machines/default/nope/diagnostics", admin, http.StatusNotFound, "")
+
+	s.ConsoleToken = "not-the-node-token"
+	check("relay rejects token", http.MethodGet, vm1+"/tok", admin, http.StatusBadGateway, "rejected the console token")
+	s.ConsoleToken, s.ConsolePort = relayToken, "1"
+	check("node unreachable", http.MethodGet, vm1+"/tok/memory-dump", admin, http.StatusBadGateway, "connect to node relay")
+	s.ConsoleToken = ""
+	check("relay disabled", http.MethodPost, vm1, admin, http.StatusNotImplemented, "not enabled")
+
+	rr := httptest.NewRecorder()
+	rec.Handler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	for _, line := range []string{
+		`kairon_ui_incident_bundle_requests_total{operation="delete",result="denied"} 1`,
+		`kairon_ui_incident_bundle_requests_total{operation="bundle",result="denied"} 1`,
+		`kairon_ui_incident_bundle_requests_total{operation="start",result="refused"} 4`,
+		`kairon_ui_incident_bundle_requests_total{operation="status",result="error"} 1`,
+		`kairon_ui_incident_bundle_requests_total{operation="memory_dump",result="error"} 1`,
+	} {
+		if !strings.Contains(rr.Body.String(), line+"\n") {
+			t.Errorf("missing %s", line)
+		}
 	}
 }

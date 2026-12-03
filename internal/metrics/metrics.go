@@ -137,6 +137,10 @@ type Recorder struct {
 	sandbox   *sandboxMetrics
 	dr        *drMetrics
 	accel     *acceleratorMetrics
+	// Incident bundles: incident by NewNodeRecorder, incidentUI by
+	// NewUIRecorder, see incident.go.
+	incident   *incidentNodeMetrics
+	incidentUI *prometheus.CounterVec
 
 	mu         sync.Mutex
 	phaseSince map[phaseKey]phaseState
@@ -308,6 +312,7 @@ func NewNodeRecorder() *Recorder {
 	r.edge = NewEdgeRecorder(reg)
 	r.memory = newMemoryMetrics(reg)
 	r.vnet = newVnetMetrics(reg)
+	r.incident = newIncidentNodeMetrics(reg)
 	return r
 }
 
@@ -339,6 +344,7 @@ func NewUIRecorder() *Recorder {
 		}, []string{"method", "route", "status_class"}),
 	}
 	reg.MustRegister(r.apiRequestDuration, r.uiRequestDuration)
+	r.incidentUI = newIncidentUIMetric(reg)
 	return r
 }
 

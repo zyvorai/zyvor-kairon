@@ -247,7 +247,7 @@ func run() int {
 	}
 
 	exports := &diskexport.Registry{}
-	configureConsole(ctx, log, fc, exports, *consoleAddr, *consoleToken, *consoleTLSCert, *consoleTLSKey)
+	configureConsole(ctx, log, fc, exports, rec, *consoleAddr, *consoleToken, *consoleTLSCert, *consoleTLSKey)
 
 	vnetCfg, err := configureVirtualNetworks(ctx, log, kc, node, *vnetSync, *vnetUplink, *vnetNodeIP, *bgpPeers, uint32(*bgpASN), *bgpRouterID, *bgpNextHop, *bgpServiceVIPs, *bgpPrefixes)
 	if err != nil {
@@ -449,7 +449,7 @@ func configureMigration(ctx context.Context, log *slog.Logger, cancel context.Ca
 // down with it -- console is a purely optional, add-on capability, and
 // e.g. a port already in use on a shared host should just mean "no
 // console today," not "no Machine reconciliation either."
-func configureConsole(ctx context.Context, log *slog.Logger, fc *fluxvm.Client, exports *diskexport.Registry, addr, token, tlsCertPath, tlsKeyPath string) {
+func configureConsole(ctx context.Context, log *slog.Logger, fc *fluxvm.Client, exports *diskexport.Registry, rec *metrics.Recorder, addr, token, tlsCertPath, tlsKeyPath string) {
 	if strings.TrimSpace(token) == "" {
 		log.Warn("VNC console relay disabled; set --console-token/$KAIRON_NODE_CONSOLE_TOKEN to enable")
 		return
@@ -475,7 +475,7 @@ func configureConsole(ctx context.Context, log *slog.Logger, fc *fluxvm.Client, 
 		return
 	}
 	server := &http.Server{
-		Handler:           (&consoleproxy.Server{Flux: fc, Token: token, Exports: exports}).Handler(),
+		Handler:           (&consoleproxy.Server{Flux: fc, Token: token, Exports: exports, Metrics: rec, Context: ctx}).Handler(),
 		TLSConfig:         tlsConfig,
 		ReadHeaderTimeout: 5 * time.Second,
 		// No WriteTimeout/IdleTimeout: a VNC session is a long-lived
