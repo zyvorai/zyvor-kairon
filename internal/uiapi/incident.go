@@ -106,6 +106,28 @@ func (s *Server) handleDiagnosticsFile(w http.ResponseWriter, r *http.Request) {
 		"diagnostics/"+url.PathEscape(runtimeID)+"/"+url.PathEscape(r.PathValue("token"))+"/"+file, nil)
 }
 
+// countIncident counts an incident bundle request by the status it was
+// answered with, namespace and admin denials included. An empty operation is
+// a file download, named after the file.
+func (s *Server) countIncident(operation string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.Metrics == nil {
+			next(w, r)
+			return
+		}
+		op := operation
+		if op == "" {
+			op = "bundle"
+			if r.PathValue("file") == "memory-dump" {
+				op = "memory_dump"
+			}
+		}
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next(rec, r)
+		s.Metrics.ObserveIncidentUIRequest(op, rec.status)
+	}
+}
+
 // requireIncidentAdmin allows administrator accounts and the shared UI
 // token, which is root-equivalent on every route (see handleResetPassword).
 func (s *Server) requireIncidentAdmin(w http.ResponseWriter, r *http.Request) bool {
