@@ -48,9 +48,10 @@ func TestReconcileColdMigrationHoldsTargetGPUForTheRestOfTheTick(t *testing.T) {
 			Status:   model.MachineMigrationStatus{Phase: "Stopping", EffectiveStrategy: "cold", SourceNode: source, TargetNode: "w3"},
 		}
 	}
-	var nodes []model.Node
-	var topologies []model.NodeTopology
-	for _, name := range []string{"w1", "w2", "w3"} {
+	names := []string{"w1", "w2", "w3"}
+	nodes := make([]model.Node, 0, len(names))
+	topologies := make([]model.NodeTopology, 0, len(names))
+	for _, name := range names {
 		n := model.Node{}
 		n.Metadata.Name = name
 		n.Metadata.Labels = map[string]string{model.CapableLabel: "true"}
@@ -112,7 +113,7 @@ func TestReconcileColdMigrationHoldsTargetGPUForTheRestOfTheTick(t *testing.T) {
 	if err := ctl.Reconcile(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	var holders []string
+	holders := make([]string, 0, len(assigned))
 	for name := range assigned {
 		holders = append(holders, name)
 	}
