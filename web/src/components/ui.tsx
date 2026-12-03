@@ -12,10 +12,10 @@ export function Status({ phase }: { phase?: string }) {
   return <span className={badgeClass(p)}>{p}</span>;
 }
 
-export function Meter({ value, max = 100 }: { value: number; max?: number }) {
+export function Meter({ value, label, max = 100 }: { value: number; label: string; max?: number }) {
   const pct = Math.max(0, Math.min(100, max ? (value / max) * 100 : 0));
   return (
-    <span className={'meter' + (pct > 85 ? ' hot' : '')} role="meter" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+    <span className={'meter' + (pct > 85 ? ' hot' : '')} role="meter" aria-label={label} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
       <i style={{ width: `${pct}%` }} />
     </span>
   );

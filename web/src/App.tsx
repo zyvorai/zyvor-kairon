@@ -7,6 +7,7 @@ import CommandPalette, { machineVerbEntries, pageEntries, PaletteEntry } from '.
 import { ToastProvider } from './components/Toast';
 import { ConfirmProvider } from './components/Confirm';
 import { markSessionExpired } from './lib/session';
+import { watchScrollFocus } from './lib/scrollfocus';
 import { namespaceView, NAMESPACE_EVENT } from './lib/namespace';
 import { formatHash, parseHash } from './lib/route';
 import { Page } from './lib/nav';
@@ -81,6 +82,7 @@ export default function App() {
   const [onOIDCCallback, setOnOIDCCallback] = useState(() => window.location.pathname === '/oidc/callback');
 
   useEffect(() => applyTheme(storedTheme()), []);
+  useEffect(() => watchScrollFocus(document.body), []);
 
   // Hash routing: keep `page` and location.hash in sync both ways so the
   // back button and shared links work.

@@ -57,7 +57,7 @@ export default function AgentTools() {
         </label>
         <button className="primary" disabled={busy} onClick={run}>{busy ? 'Running…' : 'Run'}</button>
       </div>
-      <textarea rows={8} spellCheck={false} value={body} onChange={(e) => setBody(e.target.value)} style={{ width: '100%', fontFamily: 'var(--font-mono)', fontSize: 12 }} />
+      <textarea aria-label="Tool request JSON" rows={8} spellCheck={false} value={body} onChange={(e) => setBody(e.target.value)} style={{ width: '100%', fontFamily: 'var(--font-mono)', fontSize: 12 }} />
       <JsonTerminal title={cur.id} value={out.value} error={out.error} />
     </div>
   );

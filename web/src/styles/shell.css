@@ -87,12 +87,13 @@
 .mega-item b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -0.02em; }
 .mega-item span { display: block; font-size: 12px; color: var(--text-2); font-weight: 400; margin-top: 2px; }
 
-[data-tone="sky"] { --tone-color: var(--tone-sky); }
-[data-tone="violet"] { --tone-color: var(--tone-violet); }
-[data-tone="emerald"] { --tone-color: var(--tone-emerald); }
-[data-tone="amber"] { --tone-color: var(--tone-amber); }
-[data-tone="rose"] { --tone-color: var(--tone-rose); }
-[data-tone="graphite"] { --tone-color: var(--tone-graphite); }
+[data-tone="sky"] { --tone-color: var(--tone-sky); --tone-ink: var(--tone-ink-sky); }
+[data-tone="violet"] { --tone-color: var(--tone-violet); --tone-ink: var(--tone-ink-violet); }
+[data-tone="emerald"] { --tone-color: var(--tone-emerald); --tone-ink: var(--tone-ink-emerald); }
+[data-tone="amber"] { --tone-color: var(--tone-amber); --tone-ink: var(--tone-ink-amber); }
+[data-tone="rose"] { --tone-color: var(--tone-rose); --tone-ink: var(--tone-ink-rose); }
+[data-tone="graphite"] { --tone-color: var(--tone-graphite); --tone-ink: var(--tone-ink-graphite); }
+[data-tone="orange"] { --tone-ink: var(--tone-ink-orange); }
 
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes dropIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
@@ -230,7 +231,7 @@
     radial-gradient(600px 220px at 20% 0%, var(--tone-glow), transparent 70%),
     radial-gradient(520px 200px at 80% 10%, var(--hero-glow-b), transparent 70%);
 }
-.page-hero .eyebrow { color: var(--tone-color, var(--blue)); }
+.page-hero .eyebrow { color: var(--tone-ink, var(--accent)); }
 @keyframes heroDrift { to { transform: translate3d(3vw, 10px, 0) scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .page-hero.glow::before { animation: none; } }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -273,7 +274,7 @@
     background: var(--bg-page); padding: 16px var(--gutter) 40px;
     animation: fade 0.18s var(--ease);
   }
-  .mobile-sheet h4 { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tone-color); margin: 18px 0 6px; }
+  .mobile-sheet h4 { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tone-ink); margin: 18px 0 6px; }
 }
 @media (min-width: 1081px) { .mobile-sheet { display: none; } }
 @media (max-width: 560px) {

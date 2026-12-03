@@ -115,7 +115,7 @@ button.wide { width: 100%; min-height: 40px; }
 .login-hero .login-title { font-size: clamp(2.6rem, 8vw, 4.6rem); font-weight: 600; letter-spacing: -0.045em; line-height: 1.04; text-wrap: balance; margin-top: 28px; }
 .login-hero .loginbrand-tagline { margin: 16px auto 0; font-size: 18px; max-width: 460px; }
 .login-pills { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 24px; }
-.login-pills span { font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 980px; color: var(--tone-color); background: var(--tone-wash); }
+.login-pills span { font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 980px; color: var(--tone-ink); background: var(--tone-wash); }
 .login-ctas { display: flex; gap: 12px; justify-content: center; margin-top: 32px; align-items: center; }
 .login-ctas .primary { min-height: 44px; padding: 0 28px; border-radius: 980px; }
 .login-cta-secondary { min-height: 44px; display: inline-flex; align-items: center; padding: 0 24px; border-radius: 980px; border: 1px solid var(--blue); color: var(--blue); text-decoration: none; }

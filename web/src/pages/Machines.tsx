@@ -580,6 +580,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
             <input
               type="number"
               step={1}
+              aria-label="Scheduling priority"
               className="priorityInput"
               value={priorityEdits[refOf(m)] ?? String(m.spec.priority ?? 0)}
               onChange={(e) => setPriorityEdits((prev) => ({ ...prev, [refOf(m)]: e.target.value }))}
