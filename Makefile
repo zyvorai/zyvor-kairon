@@ -81,6 +81,7 @@ smoke: build
 validate:
 	python3 scripts/validate.py
 	python3 scripts/stability-check.py
+	python3 -m unittest discover -s scripts/lib -p 'test_*.py'
 
 crds:
 	python3 scripts/gen-crd-bundle.py
