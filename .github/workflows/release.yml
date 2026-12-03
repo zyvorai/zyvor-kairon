@@ -1,9 +1,8 @@
 # Copyright 2026 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
-# Self-hosted routing: heavy trusted jobs run on the org `zyvor-build` runners
-# (shared Docker host, x86_64 only). The runs-on expression falls back to
-# ubuntu-latest for pull_request events, so fork PRs never reach self-hosted.
+# Runners: GitHub-hosted ubuntu-latest, so a release does not wait behind every other repository's CI on the shared
+# `zyvor-build` runners. Set the repository variable KAIRON_RELEASE_SELF_HOSTED=true to use those instead.
 
 # Publishes to ghcr.io/zyvorai/kairon-{controller,node,ui} on a version tag
 # push -- the piece ci.yml's own container job deliberately doesn't do (see
@@ -28,7 +27,7 @@ jobs:
   # Nothing is pushed, signed or released unless this passes on the tagged tree: a tag does not require its commit to
   # have passed ci.yml. It repeats ci.yml's test and web gates; image scanning happens in `publish`.
   verify:
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || '["self-hosted","Linux","X64","zyvor-build","docker"]') }}
+    runs-on: ${{ fromJSON(vars.KAIRON_RELEASE_SELF_HOSTED == 'true' && '["self-hosted","Linux","X64","zyvor-build","docker"]' || '"ubuntu-latest"') }}
     permissions:
       contents: read
     steps:
@@ -76,7 +75,7 @@ jobs:
 
   publish:
     needs: verify
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || '["self-hosted","Linux","X64","zyvor-build","docker"]') }}
+    runs-on: ${{ fromJSON(vars.KAIRON_RELEASE_SELF_HOSTED == 'true' && '["self-hosted","Linux","X64","zyvor-build","docker"]' || '"ubuntu-latest"') }}
     permissions:
       contents: read
       packages: write
@@ -209,7 +208,7 @@ jobs:
 
   # CLI binaries, checksums, Helm OCI chart, and GitHub Release assets.
   release-assets:
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || '["self-hosted","Linux","X64","zyvor-build","docker"]') }}
+    runs-on: ${{ fromJSON(vars.KAIRON_RELEASE_SELF_HOSTED == 'true' && '["self-hosted","Linux","X64","zyvor-build","docker"]' || '"ubuntu-latest"') }}
     needs: publish
     permissions:
       contents: write
@@ -381,7 +380,7 @@ jobs:
     # Final releases only: a pre-release tag (v1.2.3-rc1) must not publish to the MCP
     # Registry or become `latest`.
     if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || '["self-hosted","Linux","X64","zyvor-build","docker"]') }}
+    runs-on: ${{ fromJSON(vars.KAIRON_RELEASE_SELF_HOSTED == 'true' && '["self-hosted","Linux","X64","zyvor-build","docker"]' || '"ubuntu-latest"') }}
     needs: publish
     permissions:
       contents: read
@@ -427,7 +426,7 @@ jobs:
     # Final releases only: a pre-release tag (v1.2.3-rc1) must not publish to the MCP
     # Registry or become `latest`.
     if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || '["self-hosted","Linux","X64","zyvor-build","docker"]') }}
+    runs-on: ${{ fromJSON(vars.KAIRON_RELEASE_SELF_HOSTED == 'true' && '["self-hosted","Linux","X64","zyvor-build","docker"]' || '"ubuntu-latest"') }}
     needs: [publish, release-assets, publish-mcp]
     permissions:
       contents: read
