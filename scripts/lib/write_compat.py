@@ -8,10 +8,17 @@ hardware-migration-matrix.sh). A table row is updated when its first cell,
 with backticks removed, starts with the title; its own first cell is kept so
 any extra qualifier in the doc survives. Unmatched titles are an error, so a
 renamed row can't silently stop being updated.
+
+A "not run" result never replaces a "pass": a run that lacked an input or the
+hardware proves nothing either way, so the earlier pass stays with its own date
+(scripts/stability-check.py still ages it out for GA features). Set
+KAIRON_COMPAT_DOWNGRADE=1 to write it anyway, to withdraw a pass on purpose.
+"fail" always replaces.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -29,6 +36,7 @@ def main() -> int:
             results.append((title, result, notes))
 
     lines = path.read_text().splitlines()
+    downgrade = os.environ.get("KAIRON_COMPAT_DOWNGRADE") == "1"
     unmatched = []
     for title, result, notes in results:
         for i, row in enumerate(lines):
@@ -36,6 +44,9 @@ def main() -> int:
                 continue
             cells = [c.strip() for c in row.strip("|").split("|")]
             if len(cells) == 4 and norm(cells[0]).startswith(norm(title)):
+                if result.startswith("not run") and cells[1].startswith("pass") and not downgrade:
+                    print(f"kept the pass dated {cells[2]} for '{title}': this run was 'not run' ({notes})")
+                    break
                 notes_cell = notes.replace("|", "\\|")
                 lines[i] = f"| {cells[0]} | {result} | {date} | {notes_cell} |"
                 break

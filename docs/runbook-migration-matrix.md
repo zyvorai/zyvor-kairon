@@ -364,7 +364,9 @@ profile.
   `| <row title> | <result> | <date> | <notes> |` line per case.
 - With `--write-compat`, those lines replace the rows with the same titles
   in [COMPATIBILITY's matrix](COMPATIBILITY.md#migration-matrix), dated
-  with the run date. In the nightly, the updated file is the
+  with the run date, except that a `not run` line leaves an existing `pass`
+  row as it is, with its own date (`KAIRON_COMPAT_DOWNGRADE=1` writes it
+  anyway). In the nightly, the updated file is the
   `compatibility-md` artifact.
 - If any row is `fail`, the script prints `FAILED: N case(s)` to stderr and
   exits 1.

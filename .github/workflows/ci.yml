@@ -69,6 +69,7 @@ jobs:
           python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user -q pyyaml
           python3 scripts/validate.py
           python3 scripts/stability-check.py
+          python3 -m unittest discover -s scripts/lib -p 'test_*.py'
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e  # v5.1.0
       - name: Helm lint and render
         run: |
