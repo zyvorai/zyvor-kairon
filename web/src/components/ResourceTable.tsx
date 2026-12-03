@@ -174,7 +174,7 @@ export default function ResourceTable<T>({
                     {sort?.col === i && (sort.dir === 1 ? <ArrowUp size={11} aria-hidden /> : <ArrowDown size={11} aria-hidden />)}
                   </button>
                 ) : (
-                  c.header
+                  c.header || <span className="sr-only">Actions</span>
                 )}
               </th>
             ))}

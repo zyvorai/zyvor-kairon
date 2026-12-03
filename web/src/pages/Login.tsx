@@ -97,9 +97,9 @@ function LoginChrome({ children, hint, stats }: { children: React.ReactNode; hin
           </div>
         </section>
       </main>
-      <p className="loginhost">
+      <footer className="loginhost">
         &copy; 2026 Zyvor &middot; <a href="https://zyvor.dev" target="_blank" rel="noopener noreferrer">zyvor.dev</a>
-      </p>
+      </footer>
     </div>
   );
 }

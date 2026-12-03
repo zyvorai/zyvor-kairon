@@ -117,7 +117,7 @@ export default function Overview() {
                     <b>{u.node}</b> <span className="usageHint">{u.machines} machine{u.machines === 1 ? '' : 's'}</span>
                   </span>
                   <span>
-                    <Meter value={u.cpuPercent} /> <span className="usageHint">{u.cpuPercent.toFixed(0)}%</span>
+                    <Meter value={u.cpuPercent} label={`CPU usage on ${u.node}`} /> <span className="usageHint">{u.cpuPercent.toFixed(0)}%</span>
                   </span>
                   <span className="usageHint">{formatBytes(u.memoryBytes)}</span>
                 </div>

@@ -86,7 +86,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
               <th>Machine</th>
               <th>Phase</th>
               <th>Ready</th>
-              <th></th>
+              <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>

@@ -10,7 +10,8 @@ Read the behaviour changes below before upgrading. Features marked experimental 
 - A rejected session (HTTP 401) returns to sign-in with "Your session expired" and keeps the page you were on. A rate-limited or unreachable server no longer reports "Wrong username or password."
 - Skip-to-content link, per-page browser tab titles, and focus moves to the page content after navigating.
 - `kaironctl get|describe|delete` with an unknown resource suggests the closest kind and points to `kaironctl explain`.
-- Covered by vitest and Go unit tests; checked in a headless browser against a mocked API only, not a live cluster.
+- Accessibility: secondary text, link, danger and section colours are darker in the light theme (lighter in the dark one) to reach 4.5:1 contrast; the page declares its language; row-action columns, meters, two form fields and the account menu have names; the brand and search buttons' names match their visible text; tables that overflow can be scrolled from the keyboard.
+- Covered by vitest and Go unit tests; checked with Playwright and axe-core on desktop and mobile in both themes against the sample API (`docs/ux/sample-api.go`), not a live cluster. axe still reports skipped heading levels on several pages.
 
 **`kaironctl` and dashboard fixes.**
 

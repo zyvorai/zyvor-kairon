@@ -77,7 +77,7 @@ export default function GlobalNav({
         <button className="gn-burger icon ghost" onClick={() => setMobile((m) => !m)} aria-label="Menu">
           {mobile ? <X size={18} /> : <Menu size={18} />}
         </button>
-        <button className="gn-brand" onClick={() => pick('overview')} aria-label="Kairon home">
+        <button className="gn-brand" onClick={() => pick('overview')} aria-label="KAIRON by Zyvor, home">
           <img src="/zyvor-logomark.svg" alt="" width={22} height={22} className="gn-mark" />
           KAIRON <small>by Zyvor</small>
         </button>
@@ -131,7 +131,7 @@ export default function GlobalNav({
               ))}
             </select>
           </label>
-          <button className="gn-search" onClick={onSearch} aria-label="Search (Command K)">
+          <button className="gn-search" onClick={onSearch} aria-label="Search ⌘K" aria-keyshortcuts="Meta+K Control+K">
             <Search size={14} />
             <span>Search</span>
             <kbd>⌘K</kbd>
@@ -147,7 +147,7 @@ export default function GlobalNav({
         <>
           <div className="mega-scrim" onMouseEnter={hideMenu} onClick={() => setOpen(null)} />
           <div className="mega" data-tone={openGroup.tone} onMouseEnter={() => showMenu(openGroup.group)} onMouseLeave={hideMenu}>
-            <div className="mega-inner">
+            <nav className="mega-inner" aria-label={openGroup.group}>
               <span className="eyebrow">{openGroup.group}</span>
               <div className="mega-grid">
                 {(openGroup.items as readonly NavItem[]).map((it, i) => (
@@ -160,7 +160,7 @@ export default function GlobalNav({
                   </button>
                 ))}
               </div>
-            </div>
+            </nav>
           </div>
         </>
       )}
@@ -168,7 +168,7 @@ export default function GlobalNav({
       {user && (
         <>
           <div style={{ position: 'fixed', inset: 0, zIndex: 250 }} onClick={() => setUser(false)} />
-          <div className="menu" role="menu">
+          <div className="menu" role="dialog" aria-label="Account">
             <div className="menu-head">
               <b>{username || 'Signed in'}</b>
               <span>{window.location.host}</span>
@@ -191,7 +191,7 @@ export default function GlobalNav({
       )}
 
       {mobile && (
-        <div className="mobile-sheet">
+        <nav className="mobile-sheet" aria-label="All pages">
           {NAV.map((g) => (
             <div key={g.group} data-tone={g.tone}>
               <h4>{g.group}</h4>
@@ -203,7 +203,7 @@ export default function GlobalNav({
               ))}
             </div>
           ))}
-        </div>
+        </nav>
       )}
     </>
   );
