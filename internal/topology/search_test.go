@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -73,6 +74,14 @@ func randomRequests(r *rand.Rand) []model.MachineDevice {
 	return out
 }
 
+// gone says whether d is held, or is the PF or a VF of a held device.
+func gone(g Graph, d Device, held map[string]bool) bool {
+	if held[d.BDF] || held[d.PhysFn] {
+		return true
+	}
+	return slices.ContainsFunc(g.Devices, func(v Device) bool { return v.PhysFn == d.BDF && held[v.BDF] })
+}
+
 // bruteForce reports whether reqs can be filled one instance at a time in
 // any order, each instance accepted by Free when it is taken. It uses
 // neither pickDevices' order nor the searcher.
@@ -94,6 +103,7 @@ func bruteForce(g Graph, reqs []model.MachineDevice) bool {
 		for i := range picked {
 			picked[i] = map[string]int{}
 		}
+		onGPU := map[string]map[string]int{}
 		failed := map[string]bool{}
 		var rec func() bool
 		rec = func() bool {
@@ -133,7 +143,7 @@ func bruteForce(g Graph, reqs []model.MachineDevice) bool {
 				}
 				if r.Profile == "" {
 					for _, d := range g.Devices {
-						if d.Class == r.Class && !held[d.BDF] && try(d.NUMA, d.root(), func() { held[d.BDF] = true }, func() { delete(held, d.BDF) }) {
+						if d.Class == r.Class && r.VirtualFunction == (d.PhysFn != "") && !gone(g, d, held) && try(d.NUMA, d.root(), func() { held[d.BDF] = true }, func() { delete(held, d.BDF) }) {
 							return true
 						}
 					}
@@ -141,14 +151,26 @@ func bruteForce(g Graph, reqs []model.MachineDevice) bool {
 				}
 				for k, p := range g.Mediated {
 					t, ok := mediatedType(p, r)
-					if !ok || p.Free(t, picked[k]) < 1 {
+					if !ok || p.Free(t, picked[k]) < 1 || (p.GPU != nil && p.GPU.Free(t, onGPU[p.GPU.PhysFn]) < 1) {
 						continue
 					}
-					if try(p.NUMA, p.root(), func() { picked[k][t.ID]++ }, func() {
-						if picked[k][t.ID]--; picked[k][t.ID] == 0 {
+					add := func(n int) {
+						picked[k][t.ID] += n
+						if picked[k][t.ID] == 0 {
 							delete(picked[k], t.ID)
 						}
-					}) {
+						if p.GPU == nil {
+							return
+						}
+						if onGPU[p.GPU.PhysFn] == nil {
+							onGPU[p.GPU.PhysFn] = map[string]int{}
+						}
+						onGPU[p.GPU.PhysFn][t.ID] += n
+						if onGPU[p.GPU.PhysFn][t.ID] == 0 {
+							delete(onGPU[p.GPU.PhysFn], t.ID)
+						}
+					}
+					if try(p.NUMA, p.root(), func() { add(1) }, func() { add(-1) }) {
 						return true
 					}
 				}
@@ -163,11 +185,85 @@ func bruteForce(g Graph, reqs []model.MachineDevice) bool {
 	return false
 }
 
+// randomSRIOVGraph is randomVGPUGraph with the vGPU parents spread over one or
+// two SR-IOV GPUs, and the NICs a mix of two adapters' PFs and VFs.
+func randomSRIOVGraph(r *rand.Rand) (Graph, []model.MachineDevice) {
+	g := randomVGPUGraph(r)
+	for range r.IntN(4) {
+		p := g.Mediated[r.IntN(len(g.Mediated))]
+		p.Parent += "v"
+		p.Pending, p.PendingMiB = map[string]int{}, 0
+		if !slices.ContainsFunc(g.Mediated, func(x MediatedParent) bool { return x.Parent == p.Parent }) {
+			g.Mediated = append(g.Mediated, p)
+		}
+	}
+	gpus := []*SharedGPU{
+		{PhysFn: "pf0", Pending: map[string]int{}},
+		{PhysFn: "pf1", Pending: map[string]int{}, FreeMiB: int64(r.IntN(3)) * 40},
+	}
+	for i := range g.Mediated {
+		p := &g.Mediated[i]
+		k := r.IntN(3)
+		if k == 2 {
+			continue
+		}
+		p.GPU = gpus[k]
+		if p.GPU.Types == nil {
+			p.GPU.Types = slices.Clone(p.Types)
+			continue
+		}
+		// The functions of one GPU offer the same profiles, each with its
+		// own count.
+		p.Types = slices.Clone(p.GPU.Types)
+		p.Pending, p.PendingMiB = map[string]int{}, 0
+		for j := range p.Types {
+			p.Types[j].Available = r.IntN(p.GPU.Types[j].Available + 1)
+		}
+	}
+	for _, s := range gpus {
+		if len(s.Types) > 0 && r.IntN(3) == 0 {
+			u := s.Types[r.IntN(len(s.Types))]
+			s.add(u.ID, u.FramebufferMiB, 1)
+		}
+	}
+	g.Devices = nil
+	for a := range 2 {
+		pf := fmt.Sprintf("0000:%02x:00.0", 0x40+a)
+		for f := range 3 {
+			d := Device{NUMA: a, TopologyDevice: model.TopologyDevice{BDF: pf, Class: "nic", PCIeRoot: fmt.Sprintf("r%d", a)}}
+			if f > 0 {
+				d.BDF, d.PhysFn = fmt.Sprintf("0000:%02x:00.%d", 0x40+a, f), pf
+			}
+			if r.IntN(3) > 0 {
+				g.Devices = append(g.Devices, d)
+			}
+		}
+	}
+	reqs := randomRequests(r)
+	for i := range reqs {
+		if reqs[i].Class == "nic" || r.IntN(4) == 0 {
+			reqs[i] = model.MachineDevice{Name: reqs[i].Name, Class: "nic", VirtualFunction: r.IntN(2) == 0, Alignment: reqs[i].Alignment}
+		}
+	}
+	return g, reqs
+}
+
 func TestJointSearchAgainstBruteForce(t *testing.T) {
+	jointSearchAgainstBruteForce(t, 7, func(r *rand.Rand) (Graph, []model.MachineDevice) {
+		return randomVGPUGraph(r), randomRequests(r)
+	})
+}
+
+func TestJointSearchAgainstBruteForceSRIOV(t *testing.T) {
+	jointSearchAgainstBruteForce(t, 11, randomSRIOVGraph)
+}
+
+func jointSearchAgainstBruteForce(t *testing.T, stream uint64, random func(*rand.Rand) (Graph, []model.MachineDevice)) {
+	t.Helper()
 	found, jointOnly, none := 0, 0, 0
 	for seed := range uint64(6000) {
-		r := rand.New(rand.NewPCG(seed, 7)) //nolint:gosec // reproducible test input
-		g, reqs := randomVGPUGraph(r), randomRequests(r)
+		r := rand.New(rand.NewPCG(seed, stream)) //nolint:gosec // reproducible test input
+		g, reqs := random(r)
 		greedy, greedyReason := pickDevices(g, reqs, nil)
 		a, _, reason := Allocate(g, Request{Devices: reqs, Seed: "x"})
 		if strings.Contains(reason, "stopped at its limit") {
@@ -219,8 +315,8 @@ func checkDevices(t *testing.T, g Graph, reqs []model.MachineDevice, got []model
 		count[d.Name]++
 		numa, root := -1, ""
 		if r.Profile == "" {
-			if held[d.BDF] {
-				t.Fatalf("device %s handed out twice", d.BDF)
+			if i := slices.IndexFunc(g.Devices, func(x Device) bool { return x.BDF == d.BDF }); i >= 0 && gone(g, g.Devices[i], held) {
+				t.Fatalf("device %s, its PF or its VF handed out twice", d.BDF)
 			}
 			held[d.BDF] = true
 			for _, x := range g.Devices {
@@ -266,9 +362,24 @@ func checkDevices(t *testing.T, g Graph, reqs []model.MachineDevice, got []model
 			t.Fatalf("%s: got %d of %d", r.Name, count[r.Name], r.DeviceCount())
 		}
 	}
+	onGPU := map[*SharedGPU]map[string]int{}
 	for _, p := range g.Mediated {
 		if !p.fits(picked[p.Parent]) {
 			t.Fatalf("%s oversubscribed: %v", p.Parent, picked[p.Parent])
+		}
+		if p.GPU == nil {
+			continue
+		}
+		if onGPU[p.GPU] == nil {
+			onGPU[p.GPU] = map[string]int{}
+		}
+		for id, n := range picked[p.Parent] {
+			onGPU[p.GPU][id] += n
+		}
+	}
+	for s, counts := range onGPU {
+		if !s.fits(counts) {
+			t.Fatalf("GPU %s oversubscribed: %v", s.PhysFn, counts)
 		}
 	}
 }

@@ -4,7 +4,6 @@
 package topology
 
 import (
-	"cmp"
 	"slices"
 
 	"github.com/zyvorai/kairon/internal/model"
@@ -114,26 +113,51 @@ func (p MediatedParent) migFree(t model.TopologyMediatedType, extra map[string]i
 	return max(n, 0), true
 }
 
+// room is how many more instances of t p can give: what fits on p after own,
+// the instances this placement picked on it, and, on an SR-IOV function, what
+// fits on the physical GPU after gpu, those picked on all its functions.
+func (p MediatedParent) room(t model.TopologyMediatedType, own, gpu map[string]int) int {
+	n := p.Free(t, own)
+	if p.GPU != nil {
+		n = min(n, p.GPU.Free(t, gpu))
+	}
+	return n
+}
+
 // fits reports whether the picked instances, by type ID, can be taken from p
-// one after another with Free allowing each. The profiles with the smallest
-// pool go first, which succeeds if any order does.
+// one after another with Free allowing each.
 func (p MediatedParent) fits(picked map[string]int) bool {
-	types := make([]model.TopologyMediatedType, 0, 8)
-	for _, t := range p.Types {
-		if picked[t.ID] > 0 {
-			types = append(types, t)
+	return fitsInOrder(p.Types, picked, p.Free)
+}
+
+// fitsInOrder reports whether free allows the picked instances to be taken in
+// some order. Fewer taken first always leaves more room, so working backwards
+// from any profile that can go last is enough.
+func fitsInOrder(all []model.TopologyMediatedType, picked map[string]int,
+	free func(model.TopologyMediatedType, map[string]int) int) bool {
+	left := make(map[string]int, len(picked))
+	for id, k := range picked {
+		if k > 0 {
+			left[id] = k
 		}
 	}
-	slices.SortStableFunc(types, func(a, b model.TopologyMediatedType) int {
-		return cmp.Compare(int64(a.Available)*a.FramebufferMiB, int64(b.Available)*b.FramebufferMiB)
-	})
-	taken := make(map[string]int, len(types))
-	for _, t := range types {
-		// Each instance of t lowers Free(t) by exactly one.
-		if p.Free(t, taken) < picked[t.ID] {
+	for len(left) > 0 {
+		i := slices.IndexFunc(all, func(t model.TopologyMediatedType) bool {
+			k := left[t.ID]
+			if k == 0 {
+				return false
+			}
+			delete(left, t.ID)
+			// Each instance of t lowers free(t) by exactly one.
+			if free(t, left) >= k {
+				return true
+			}
+			left[t.ID] = k
+			return false
+		})
+		if i < 0 {
 			return false
 		}
-		taken[t.ID] = picked[t.ID]
 	}
 	return true
 }
