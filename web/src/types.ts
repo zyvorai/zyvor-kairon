@@ -18,6 +18,7 @@ export interface Machine {
   spec: {
     nodeName?: string;
     image: { path: string };
+    volumes?: { name: string; claimName?: string }[];
     resources: { cpu: string; memory: string; elasticMemory?: { min: string; freePageReporting?: boolean } };
     runtime?: { backend?: string };
     network?: { mode?: string; netns?: boolean };

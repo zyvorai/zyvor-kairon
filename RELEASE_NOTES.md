@@ -1,5 +1,15 @@
 # Unreleased
 
+**Fixes found by installing and using Kairon on a real single-node cluster.**
+
+- Importing an OVA (`spec.image.source.format: ova`, `kaironctl import ova`) produced a disk that did not boot while the Machine showed `Running`: FluxVM got the cached file without its `.ova` name. See [image import](docs/guides/machine-image-import.md#converting-and-repairing) for Machines already imported that way.
+- A `MachineNetworkPolicy` that selected a `user`-mode Machine could not be deleted: FluxVM refuses the reset too, and the finalizer stayed.
+- The graphical console could not work on a Helm install, because `kairon-node` never saw FluxVM's sockets. New opt-in value `console.vmSocketDir`; the [node setup](docs/getting-started.md#vnc-console) is now written down. Failed console and port-forward relays are logged by `kairon-ui`.
+- `kaironctl ssh MACHINE COMMAND` works; the command used to be passed to ssh as the host name.
+- `kaironctl create --help` lists the Machine flags, and `kaironctl stop` warns when the Machine's disk will be discarded.
+- `kairon-ui -hash-password -` reads the password from stdin.
+- Dashboard: an operator scoped away from `default` starts in an allowed namespace; stopping a Machine without a volume says the disk is lost; Escape closes the log view; a console that cannot open says where to find the reason; the SSH key field names the `cloud` user.
+
 **Dashboard and `kaironctl` usability pass**
 
 - Destructive actions use an in-page confirmation instead of the browser prompt. Deleting a machine, MachineSet, agent session or warm pool now needs the resource name typed to enable the button; stop, halt, evacuate, restore and recovery actions state their consequence.

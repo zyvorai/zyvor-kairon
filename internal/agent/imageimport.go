@@ -492,7 +492,18 @@ func (a *Agent) resolveImportedImage(ctx context.Context, m model.Machine, cache
 	if err := a.recentFailure("import/"+name, rewriteInterval); err != nil {
 		return importedImage{}, err
 	}
-	res, err := a.Flux.ImportImage(ctx, cachedPath, name, m.Spec.Image.Source.Repair)
+	source := cachedPath
+	if m.Spec.Image.Source.Format == "ova" {
+		// FluxVM unpacks an OVA only when the file is named *.ova; the cache
+		// entry is named by digest alone, and would be converted as one raw
+		// disk that does not boot.
+		source = cachedPath + ".ova"
+		if err := os.Link(cachedPath, source); err != nil && !errors.Is(err, os.ErrExist) {
+			return importedImage{}, fmt.Errorf("name cached OVA for import: %w", err)
+		}
+		defer func() { _ = os.Remove(source) }()
+	}
+	res, err := a.Flux.ImportImage(ctx, source, name, m.Spec.Image.Source.Repair)
 	if err != nil {
 		err = fmt.Errorf("import %s (%s): %w", m.Spec.Image.Source.Location(), dash(m.Spec.Image.Source.Format), err)
 		// A FluxVM that could not be reached has not converted anything.

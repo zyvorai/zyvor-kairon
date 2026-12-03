@@ -25,8 +25,11 @@ spec:
 ```
 
 FluxVM receives `host_port` / `guest_port` / `protocol` on the create payload,
-bound to `0.0.0.0` so it's reachable off-host (e.g. `ssh -p 8080 <node-ip>`
-reaching guest port 22 if forwarded). `kaironctl create --forward=8080:80`
+bound to `0.0.0.0` (e.g. `ssh -p 8080 <node-ip>` reaching guest port 22 if
+forwarded). With a current FluxVM the guest's replies pass its
+[egress policy](machine-egress.md), whose default allows loopback only: set
+`spec.network.egress` (`open`, or an `allowlist` covering the clients) for the
+port to answer anything but the node itself. `kaironctl create --forward=8080:80`
 (repeatable) and the dashboard's create form set this without hand-writing a
 manifest.
 
@@ -144,7 +147,9 @@ spec:
 `spec.cloudInit` forwards operator-supplied first-boot customization into
 FluxVM's own cloud-init NoCloud seed image -- SSH keys, hostname, a guest
 username, packages, and first-boot commands, without needing a custom-baked
-image:
+image. Without `user`, FluxVM creates a user named `cloud` and authorizes the
+keys for it. `packages` need outbound network, which a `user`-mode guest only
+has with an [egress policy](machine-egress.md):
 
 ```yaml
 spec:

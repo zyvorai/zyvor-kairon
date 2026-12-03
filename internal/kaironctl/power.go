@@ -6,6 +6,7 @@ package kaironctl
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -86,7 +87,10 @@ func newStopCmd(opts *Options, use, state string) *cobra.Command {
 the runtime once it has, or after N seconds (at most 600). The period is kept
 on the Machine (kairon.zyvor.dev/stop-grace-period-seconds) for later stops.
 It needs spec.guestAgent.enabled; without a guest agent the stop is
-immediate. --force stops immediately and removes a stored grace period.`,
+immediate. --force stops immediately and removes a stored grace period.
+
+stop (not halt) removes the runtime: a Machine without spec.volumes next starts
+from its image again, without what the guest had written.`,
 		Example: `  $ kaironctl ` + use + ` web-1
   $ kaironctl ` + use + ` web-1 --grace-period 60
   $ kaironctl ` + use + ` web-1 --force`,
@@ -111,6 +115,9 @@ immediate. --force stops immediately and removes a stored grace period.`,
 			if err := kc.PatchMachine(cmd.Context(), opts.Namespace, args[0], patch); err != nil {
 				return err
 			}
+			if state == "Stopped" {
+				warnDiskReset(cmd.Context(), cmd.ErrOrStderr(), kc, opts.Namespace, args[0])
+			}
 			msg := "machine/%s -> " + state
 			if grace > 0 {
 				msg += fmt.Sprintf(" (guest gets up to %ds to power off)", grace)
@@ -123,6 +130,16 @@ immediate. --force stops immediately and removes a stored grace period.`,
 	cmd.Flags().IntVar(&grace, "grace-period", 0, "seconds the guest gets to power itself off first")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "send the change with dryRun=All: admission runs, nothing is stored")
 	return cmd
+}
+
+// warnDiskReset tells whoever stops a Machine without a volume that the guest
+// disk does not survive it. It never fails the stop.
+func warnDiskReset(ctx context.Context, w io.Writer, kc *kube.Client, namespace, name string) {
+	m, err := kc.GetMachine(ctx, namespace, name)
+	if err != nil || len(m.Spec.Volumes) > 0 {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "warning: machine/%s has no spec.volumes boot disk, so stop discards what the guest wrote: it next starts from the image (kaironctl halt keeps the disk)\n", name)
 }
 
 func restartPatch(now time.Time) map[string]any {

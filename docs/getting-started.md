@@ -207,6 +207,23 @@ kaironctl upgrade --check   # first: compares the installed chart and this kairo
   `controller.podDisruptionBudget.enabled=false` / `ui.podDisruptionBudget.enabled=false` for the
   maintenance window.
 
+## Uninstall
+
+```bash
+kaironctl delete machine --selector KEY=VALUE   # or: kubectl delete machines --all -A
+kaironctl uninstall                             # refuses while Machines exist, unless --force
+```
+
+Delete other Kairon objects first (pools, sets, backups, images): their
+finalizers need a running Kairon. Helm never deletes CRDs, so they stay, as do
+the namespace, the node labels and, on each node, the image cache and FluxVM
+with its data. To remove the CRDs, and with them every remaining Kairon object:
+
+```bash
+kubectl get crd -o name | grep kairon.zyvor.dev | xargs kubectl delete
+kubectl label node worker-1 kairon.zyvor.dev/capable- kairon.zyvor.dev/cbt-
+```
+
 ## Create a Machine
 
 ```bash
@@ -220,8 +237,25 @@ only take effect at creation -- see [guides/machine-network.md](guides/machine-n
 ```bash
 kaironctl create demo --image /var/lib/fluxvm/images/ubuntu-24.04.qcow2 \
   --ssh-key "$(cat ~/.ssh/id_ed25519.pub)" --forward=2222:22
-ssh -p 2222 <node-ip>
+ssh -p 2222 cloud@127.0.0.1   # on the node itself
 ```
+
+The key is authorized for the cloud-init user, which FluxVM names `cloud`
+unless you pass `--user NAME`.
+
+**Outbound traffic.** `network.mode: user` is the default, and a current FluxVM
+lets such a guest reach nothing outbound until it has an
+[egress policy](guides/machine-egress.md). That includes cloud-init `--package`
+downloads, which then fail inside the guest while the Machine still shows
+`Running`. It also drops the replies to a forwarded port from any client other
+than the node itself. For a lab:
+
+```bash
+kubectl patch machine demo --type merge -p '{"spec":{"network":{"egress":{"mode":"open"}}}}'
+```
+
+**Stop discards the disk** of a Machine without `spec.volumes`: it next starts
+from the image. `kaironctl halt` powers off and keeps the disk.
 
 ## Cold migrate
 
@@ -323,7 +357,10 @@ For real, named per-operator accounts instead of the single generated admin,
 set `ui.auth.users` -- generate each password's hash first:
 
 ```bash
-kairon-ui -hash-password 'a real password'   # prints a bcrypt hash; pipe from a file/heredoc, don't type a real password on the command line
+# "-" reads the password from stdin, so it stays out of shell history and `ps`.
+# Needs a release after 0.10.7; with 0.10.7 or earlier pass the password as the argument.
+# kairon-ui ships only as an image; with the dashboard already installed:
+kubectl -n kairon-system exec -i deploy/kairon-ui -- /kairon-ui -hash-password - < password.txt
 ```
 
 ```bash
@@ -364,14 +401,28 @@ certificate; `console.tls.secretName` brings your own, and
 `console.tls.enabled: false` or `deploy-remote.sh --console-insecure-http`
 opts out) -- see `console.tls.*` in `values.yaml`.
 
-**Prerequisite confirmed against a real deployment**: FluxVM creates
-`vnc.sock` root-owned with no `other` write bit, and `kairon-node` runs as
-an unprivileged, deliberately capability-less user -- without OS-level
-access to that socket, the console fails with a clear 502
-(`dial vnc socket: ... permission denied`), not a silent hang. Grant
-`kairon-node`'s user read/write access to FluxVM's per-VM socket files
-(a POSIX ACL, or a shared group between the FluxVM and kairon-node service
-users) before expecting `console.enabled` to actually work end-to-end.
+**Node setup for the graphical console.** Two things are needed, and without
+them the console button and `kaironctl vnc` fail (`kaironctl vnc screenshot
+NAME` prints the reason, and so does the `kairon-ui` log).
+
+1. On a Helm install, mount FluxVM's per-VM directory into `kairon-node`:
+   `--set console.vmSocketDir=/var/lib/fluxvm/instances` (in the chart on
+   `main` and the next release; the `0.10.7` chart and earlier cannot do this).
+2. FluxVM creates `vnc.sock` root-owned, and `kairon-node` runs as UID 65532
+   without capabilities. On each VM node give that user access, including to
+   sockets created later. A default ACL is not enough on its own: a new socket
+   also takes FluxVM's umask, so that has to leave the group bits writable.
+
+```bash
+sudo setfacl -R -m u:65532:rwX,d:u:65532:rwX /var/lib/fluxvm/instances
+sudo install -d /etc/systemd/system/fluxvm.service.d
+printf '[Service]\nUMask=0002\n' | sudo tee /etc/systemd/system/fluxvm.service.d/console-acl.conf
+sudo systemctl daemon-reload && sudo systemctl restart fluxvm   # running VMs are left alone
+```
+
+The ACL also lets that user read the VM disks in the same directory. VMs that
+were already running before the umask change need a stop and start, or the
+`setfacl -R` line again.
 
 Bare-metal alternative:
 

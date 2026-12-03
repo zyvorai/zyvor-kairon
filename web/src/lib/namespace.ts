@@ -34,6 +34,14 @@ export function setNamespace(ns: string) {
   window.dispatchEvent(new Event(NAMESPACE_EVENT));
 }
 
+// allowedNamespace is the namespace to work in, given the ones the operator may
+// use: current when it is among them (or nothing is known), else the first.
+// An operator scoped away from "default" would otherwise open every page on
+// "not authorized".
+export function allowedNamespace(current: string, allowed: string[]): string {
+  return allowed.length === 0 || allowed.includes(current) ? current : allowed[0];
+}
+
 // allNamespaces reports the "all namespaces" view. It changes the Machines,
 // Migrations and Snapshots lists (GET ...?namespace=_all, which the server
 // filters to the namespaces the operator may see); every other page keeps

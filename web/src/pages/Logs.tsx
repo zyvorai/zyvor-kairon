@@ -10,7 +10,7 @@ import EmptyHint from '../components/EmptyHint';
 // Logs streams a Machine's captured serial console output --
 // internal/uiapi/logs.go's plain chunked text/plain response, not a
 // WebSocket -- read directly via fetch()'s own streaming response body.
-// Kairon's `kubectl logs`/`kaironctl logs` equivalent.
+// Kairon's `kubectl logs` equivalent.
 export default function Logs({ namespace, name, onClose }: { namespace: string; name: string; onClose: () => void }) {
   const [content, setContent] = useState('');
   const [follow, setFollow] = useState(true);
@@ -55,6 +55,18 @@ export default function Logs({ namespace, name, onClose }: { namespace: string; 
     };
   }, [namespace, name, follow]);
 
+  // Escape closes the log. Captured on window so the Machine inspector behind
+  // this overlay does not take the key and close instead.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+
   useEffect(() => {
     preRef.current?.scrollTo({ top: preRef.current.scrollHeight });
   }, [content]);
@@ -79,7 +91,7 @@ export default function Logs({ namespace, name, onClose }: { namespace: string; 
         </button>
       </div>
       <pre ref={preRef} className="execStream" style={{ flex: 1, margin: 0, borderRadius: 0, maxHeight: 'none', overflow: 'auto' }}>
-        {content || (status === 'connecting' ? '' : <EmptyHint what="console output" namespaced={false} hint="The guest has not written to its serial console yet." command={`kaironctl logs ${name}`} />)}
+        {content || (status === 'connecting' ? '' : <EmptyHint what="console output" namespaced={false} hint="The guest has not written to its serial console yet." command={`kaironctl describe machine ${name}`} />)}
       </pre>
     </div>
   );

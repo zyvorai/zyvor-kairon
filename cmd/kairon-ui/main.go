@@ -4,12 +4,15 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -467,17 +470,28 @@ func loadUsers(usersJSON, defaultAdminPassword string) ([]uiapi.User, error) {
 	return users, nil
 }
 
-// hashPassword implements `kairon-ui -hash-password PASSWORD`: prints a
+// hashPassword implements `kairon-ui -hash-password PASSWORD|-`: prints a
 // bcrypt hash suitable for ui.auth.users' passwordHash field and exits,
-// without starting the server. A positional arg (not a stdin prompt) to
-// avoid a TTY dependency; documented as better piped from a file/heredoc
-// than typed, to avoid shell history for a real password.
+// without starting the server. "-" reads the password from the first line of
+// stdin, which keeps it out of shell history and the process list.
 func hashPassword(args []string) int {
 	if len(args) != 1 || args[0] == "" {
-		fmt.Fprintln(os.Stderr, "usage: kairon-ui -hash-password PASSWORD")
+		fmt.Fprintln(os.Stderr, "usage: kairon-ui -hash-password PASSWORD|-  (- reads it from stdin)")
 		return 2
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(args[0]), bcrypt.DefaultCost)
+	password := args[0]
+	if password == "-" {
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			return 1
+		}
+		if password = strings.TrimRight(line, "\r\n"); password == "" {
+			fmt.Fprintln(os.Stderr, "error: no password on stdin")
+			return 2
+		}
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 1

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { describe, it, expect } from 'vitest';
-import { withNamespace } from './namespace';
+import { allowedNamespace, withNamespace } from './namespace';
 
 describe('withNamespace', () => {
   it('stamps the namespace on namespaced collections', () => {
@@ -49,5 +49,13 @@ describe('withNamespace all-namespaces view', () => {
 
   it('is off by default', () => {
     expect(withNamespace('/api/v1/machines', 'prod', { all: false })).toBe('/api/v1/machines?namespace=prod');
+  });
+});
+
+describe('allowedNamespace', () => {
+  it('keeps an allowed or unknown selection and moves off a forbidden one', () => {
+    expect(allowedNamespace('default', ['default', 'team-a'])).toBe('default');
+    expect(allowedNamespace('default', ['team-a', 'team-b'])).toBe('team-a');
+    expect(allowedNamespace('default', [])).toBe('default');
   });
 });

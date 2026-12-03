@@ -23,6 +23,12 @@ An interrupted download resumes when you rerun it with the same `--name`.
 `-o -` writes to stdout. The dashboard's **Exports** page offers the same
 flow, with a one-time download link.
 
+**Not on a Helm install yet.** Flattening the usual FluxVM overlay needs
+`qemu-img` on `kairon-node`'s `PATH` and read access to the disk. The chart's
+`kairon-node` image has no `qemu-img`, so the export ends `Failed` with
+`converting to qcow2 needs qemu-img on kairon-node's PATH`. It works where
+`kairon-node` runs on the host.
+
 ```yaml
 apiVersion: kairon.zyvor.dev/v1
 kind: MachineExport

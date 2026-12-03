@@ -199,6 +199,12 @@ spec:
     digest: sha256:...
 ```
 
+Releases up to `0.10.7` handed FluxVM the cached OVA without its `.ova` name,
+so it was converted as one raw disk and the Machine ran without booting. After
+upgrading, delete such a Machine, then the record
+`<imageCacheDir>/imported/kairon-<digest>*.json` and the directory of the same
+name under FluxVM's `images/imported/`, and create the Machine again.
+
 ## OCI containerDisks
 
 `spec.image.source.oci` boots the same containerDisk images KubeVirt uses:

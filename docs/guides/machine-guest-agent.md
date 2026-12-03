@@ -32,6 +32,11 @@ running `qemu-guest-agent` (most cloud images don't ship it by default --
 `spec.cloudInit.packages` is the easiest way to get it installed and
 started at first boot).
 
+That download needs outbound network. On the default `user` network a current
+FluxVM allows none until the Machine has an
+[egress policy](machine-egress.md); the install then fails inside the guest
+(see `/var/log/cloud-init-output.log`) while the Machine still shows `Running`.
+
 Once both are true, `kairon-node` asks the real guest agent for its network
 interfaces (`guest-network-get-interfaces`) whenever it doesn't already have
 a `status.guestIP` from a DHCP lease -- the guest's own kernel-reported

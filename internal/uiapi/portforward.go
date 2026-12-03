@@ -80,7 +80,7 @@ func (s *Server) handlePortForward(w http.ResponseWriter, r *http.Request) {
 		defer func() { _ = resp.Body.Close() }()
 	}
 	if err != nil {
-		writeRelayDialError(w, "connect to node relay", resp, err)
+		s.writeRelayDialError(w, "connect to node relay", namespace, name, resp, err)
 		return
 	}
 	defer func() { _ = upstream.CloseNow() }()
@@ -112,8 +112,10 @@ func (s *Server) handlePortForward(w http.ResponseWriter, r *http.Request) {
 
 // writeRelayDialError reports a failed kairon-node relay upgrade with the
 // node's own explanation (e.g. "guest port 22 is not forwarded"), which the
-// WebSocket error alone drops. A node 4xx keeps its status.
-func writeRelayDialError(w http.ResponseWriter, prefix string, resp *http.Response, err error) {
+// WebSocket error alone drops. A node 4xx keeps its status. The reason is also
+// logged: a browser never sees the body of a failed WebSocket upgrade, so the
+// log is where an operator finds out why a console would not open.
+func (s *Server) writeRelayDialError(w http.ResponseWriter, prefix, namespace, name string, resp *http.Response, err error) {
 	status, msg := http.StatusBadGateway, prefix+": "+err.Error()
 	if resp != nil {
 		if resp.Body != nil {
@@ -124,6 +126,9 @@ func writeRelayDialError(w http.ResponseWriter, prefix string, resp *http.Respon
 		if resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden {
 			status = resp.StatusCode
 		}
+	}
+	if s.Log != nil {
+		s.Log.Warn("uiapi relay connection failed", "namespace", namespace, "name", name, "status", status, "error", msg)
 	}
 	writeError(w, status, msg)
 }

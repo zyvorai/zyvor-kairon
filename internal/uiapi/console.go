@@ -391,7 +391,7 @@ func (s *Server) handleConsole(w http.ResponseWriter, r *http.Request) {
 		defer func() { _ = resp.Body.Close() }()
 	}
 	if err != nil {
-		writeRelayDialError(w, "connect to node console relay", resp, err)
+		s.writeRelayDialError(w, "connect to node console relay", namespace, name, resp, err)
 		return
 	}
 	defer func() { _ = upstream.CloseNow() }()

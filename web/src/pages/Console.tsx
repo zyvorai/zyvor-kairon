@@ -30,11 +30,18 @@ export default function Console({ namespace, name, onClose }: { namespace: strin
         if (cancelled || !containerRef.current) return;
         rfb = new RFB(containerRef.current, url);
         rfb.scaleViewport = true;
-        rfb.addEventListener('connect', () => setStatus('connected'));
+        let connected = false;
+        rfb.addEventListener('connect', () => {
+          connected = true;
+          setStatus('connected');
+        });
         rfb.addEventListener('disconnect', (e) => {
           const clean = (e as CustomEvent<{ clean: boolean }>).detail?.clean;
           setStatus('disconnected');
-          setMsg(clean ? 'Console disconnected.' : 'Console connection lost.');
+          // The browser cannot read why a WebSocket upgrade failed, so say
+          // where the reason is.
+          if (!connected) setMsg(`Could not open the console. Run "kaironctl vnc screenshot ${name} -n ${namespace}" for the node's reason.`);
+          else setMsg(clean ? 'Console disconnected.' : 'Console connection lost.');
         });
         rfb.addEventListener('securityfailure', (e) => {
           const reason = (e as CustomEvent<{ reason: string }>).detail?.reason;

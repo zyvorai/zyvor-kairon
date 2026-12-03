@@ -4,6 +4,7 @@
 package kaironctl
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -72,5 +73,32 @@ func TestShellQuote(t *testing.T) {
 	}
 	if got := shellQuote("/Users/a b/kaironctl"); got != "'/Users/a b/kaironctl'" {
 		t.Fatalf("got %s", got)
+	}
+}
+
+func TestSSHArgsRemoteCommandFollowsDestination(t *testing.T) {
+	for _, tc := range []struct {
+		extra       []string
+		before      string
+		afterTarget string
+	}{
+		{[]string{"uname", "-a"}, "", "uname -a"},
+		{[]string{"-i", "key", "-L", "5432:localhost:5432"}, "-i key -L 5432:localhost:5432", ""},
+		{[]string{"-o", "StrictHostKeyChecking=no", "echo hi"}, "-o StrictHostKeyChecking=no", "echo hi"},
+		{[]string{"-oBatchMode=yes", "-tt", "sudo", "-i"}, "-oBatchMode=yes -tt", "sudo -i"},
+		{[]string{"-v", "--", "-weird"}, "-v", "-weird"},
+	} {
+		args, err := sshArgs("prod", "cloud@web-1", 22, tc.extra)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.Index(args, "cloud@web-1")
+		// The first four arguments are kaironctl's own -o pairs.
+		if got := strings.Join(args[4:i], " "); got != tc.before {
+			t.Errorf("%v: options %q, want %q", tc.extra, got, tc.before)
+		}
+		if got := strings.Join(args[i+1:], " "); got != tc.afterTarget {
+			t.Errorf("%v: command %q, want %q", tc.extra, got, tc.afterTarget)
+		}
 	}
 }

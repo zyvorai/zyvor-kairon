@@ -219,8 +219,41 @@ func sshArgs(namespace, target string, port int, extra []string) ([]string, erro
 		machine = host
 	}
 	args := []string{"-o", "ProxyCommand=" + pc, "-o", "HostKeyAlias=" + hostKeyAlias(namespace, machine)}
-	args = append(args, extra...)
-	return append(args, target), nil
+	options, command := splitSSHArgs(extra)
+	args = append(args, options...)
+	return append(append(args, target), command...), nil
+}
+
+// sshValueOptions are the ssh(1) option letters that take an argument.
+const sshValueOptions = "BbcDEeFIiJLlmOoPpQRSWw"
+
+// splitSSHArgs separates ssh options, which go before the destination, from a
+// remote command, which goes after it. The command starts at the first
+// argument that is neither an option nor an option's value, or after a second
+// "--".
+func splitSSHArgs(extra []string) (options, command []string) {
+	i := 0
+	for ; i < len(extra); i++ {
+		a := extra[i]
+		if a == "--" {
+			i++
+			break
+		}
+		if len(a) < 2 || a[0] != '-' {
+			break
+		}
+		options = append(options, a)
+		for j := 1; j < len(a); j++ {
+			if strings.IndexByte(sshValueOptions, a[j]) >= 0 {
+				if j == len(a)-1 && i+1 < len(extra) {
+					i++
+					options = append(options, extra[i])
+				}
+				break
+			}
+		}
+	}
+	return options, extra[i:]
 }
 
 var scpRemoteRE = regexp.MustCompile(`^(?:[^@/:]+@)?([a-z0-9]([-a-z0-9.]*[a-z0-9])?):`)
@@ -269,12 +302,15 @@ func runTool(name string, args []string) error {
 func newSSHCmd(opts *Options) *cobra.Command {
 	var port int
 	cmd := &cobra.Command{
-		Use:   "ssh [USER@]MACHINE [-- SSH-ARGS...]",
+		Use:   "ssh [USER@]MACHINE [-- [SSH-OPTIONS...] [COMMAND...]]",
 		Short: "SSH into a Machine through kairon-ui",
 		Long: `Run the system ssh client against a Machine, tunnelled by kaironctl port-forward
---stdio. Arguments after -- go to ssh unchanged (before the destination).
-Same requirements as kaironctl port-forward.`,
+--stdio. After --, ssh options go before the destination and the first other
+argument starts the remote command. A Machine created with an SSH key and no
+--user has the cloud-init user "cloud". Same requirements as kaironctl
+port-forward.`,
 		Example: `  $ kaironctl ssh ubuntu@web-1
+  $ kaironctl ssh cloud@web-1 -- uname -a
   $ kaironctl ssh -n prod root@db-1 -- -i ~/.ssh/lab -L 5432:localhost:5432`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

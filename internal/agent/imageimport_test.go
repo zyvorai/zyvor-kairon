@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -188,6 +189,13 @@ func TestResolveImportedImageCallsFluxVMOncePerDigest(t *testing.T) {
 		calls.Add(1)
 		b, _ := io.ReadAll(r.Body)
 		gotBody = string(b)
+		// FluxVM reads the file while the request is open.
+		var req struct{ Source string }
+		_ = json.Unmarshal(b, &req)
+		if got, err := os.ReadFile(req.Source); err != nil || string(got) != "ova" {
+			http.Error(w, "source unreadable", http.StatusBadRequest)
+			return
+		}
 		w.WriteHeader(http.StatusCreated)
 		_, _ = io.WriteString(w, `{"image":"/var/lib/fluxvm/images/imported/x/disk0.raw","extra_disks":["/var/lib/fluxvm/images/imported/x/disk1.raw"],"repair":{"os_type":"linux","distro":"ubuntu","actions":["disabled open-vm-tools.service"],"warnings":[]}}`)
 	}))
@@ -196,9 +204,13 @@ func TestResolveImportedImageCallsFluxVMOncePerDigest(t *testing.T) {
 	m := machineWithImageSource("http://x/web01.ova", digestOf([]byte("ova")))
 	m.Spec.Image.Source.Format = "ova"
 	m.Spec.Image.Source.Repair = true
+	cached := filepath.Join(a.ImageCacheDir, "abc")
+	if err := os.WriteFile(cached, []byte("ova"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	for range 2 {
-		got, err := a.resolveImportedImage(context.Background(), m, "/cache/sha256/abc")
+		got, err := a.resolveImportedImage(context.Background(), m, cached)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -212,11 +224,14 @@ func TestResolveImportedImageCallsFluxVMOncePerDigest(t *testing.T) {
 		t.Fatalf("FluxVM import called %d times, want 1", calls.Load())
 	}
 	name := importName(m.Spec.Image)
-	if !strings.HasSuffix(name, "-repaired") || !strings.Contains(gotBody, `"name":"`+name+`"`) || !strings.Contains(gotBody, `"source":"/cache/sha256/abc"`) || !strings.Contains(gotBody, `"repair":true`) {
+	if !strings.HasSuffix(name, "-repaired") || !strings.Contains(gotBody, `"name":"`+name+`"`) || !strings.Contains(gotBody, `"source":"`+cached+`.ova"`) || !strings.Contains(gotBody, `"repair":true`) {
 		t.Fatalf("name %q body %s", name, gotBody)
 	}
 	if _, err := os.Stat(filepath.Join(a.ImageCacheDir, "imported", name+".json")); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(cached + ".ova"); !os.IsNotExist(err) {
+		t.Fatalf("the .ova name must be removed after the import: %v", err)
 	}
 }
 

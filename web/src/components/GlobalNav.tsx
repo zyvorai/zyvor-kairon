@@ -4,7 +4,7 @@
 import { LogOut, Menu, Moon, Search, Sun, UserCog, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { allNamespaces, currentNamespace, setAllNamespaces, setNamespace } from '../lib/namespace';
+import { allNamespaces, allowedNamespace, currentNamespace, setAllNamespaces, setNamespace } from '../lib/namespace';
 import { NAV, NavItem, Page } from '../lib/nav';
 import { applyTheme, storedTheme, Theme } from '../lib/theme';
 import { iconFor } from './navIcons';
@@ -37,7 +37,11 @@ export default function GlobalNav({
   useEffect(() => {
     let alive = true;
     api<string[]>('/api/v1/namespaces')
-      .then((list) => alive && setNamespaces(list ?? []))
+      .then((list) => {
+        if (!alive) return;
+        setNamespaces(list ?? []);
+        setNamespace(allowedNamespace(currentNamespace(), list ?? []));
+      })
       .catch(() => {});
     return () => {
       alive = false;
