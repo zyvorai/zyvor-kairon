@@ -1,7 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
-import { friendlyError, ApiError } from './errors';
+import { friendlyError, readableError, ApiError } from './errors';
 
 // When a signed-in session is rejected (401) the app returns to the sign-in
 // screen. This flag lets that screen say why, instead of looking like a crash.
@@ -29,6 +29,13 @@ export function clearSessionExpired(): void {
   } catch {
     // nothing to clear
   }
+}
+
+// sessionRejected says whether a 401 means the session is no longer accepted.
+// Changing your own password answers 401 for a mistyped current password too,
+// which must stay on the Account page rather than sign the operator out.
+export function sessionRejected(path: string, body: string): boolean {
+  return !(path === '/api/v1/auth/password' && readableError(body) === 'current password is incorrect');
 }
 
 // loginFailure is the sentence for a failed sign-in. Only a 401/403 means the

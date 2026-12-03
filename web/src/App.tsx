@@ -6,7 +6,7 @@ import GlobalNav from './components/GlobalNav';
 import CommandPalette, { machineVerbEntries, pageEntries, PaletteEntry } from './components/CommandPalette';
 import { ToastProvider } from './components/Toast';
 import { ConfirmProvider } from './components/Confirm';
-import { markSessionExpired } from './lib/session';
+import { clearSessionExpired, markSessionExpired } from './lib/session';
 import { watchScrollFocus } from './lib/scrollfocus';
 import { namespaceView, NAMESPACE_EVENT } from './lib/namespace';
 import { formatHash, parseHash } from './lib/route';
@@ -193,6 +193,8 @@ export default function App() {
 
   async function signOut() {
     await logout().catch(() => {});
+    // Signing out of an already rejected session is still a sign-out, not an expiry.
+    clearSessionExpired();
     setSignedIn(false);
   }
 

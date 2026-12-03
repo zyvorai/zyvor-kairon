@@ -18,7 +18,7 @@ export default function Sheet({ title, onClose, children }: { title: string; onC
       Array.from(root?.querySelectorAll<HTMLElement>('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])') ?? []).filter((e) => !e.hasAttribute('disabled'));
     (focusable()[1] ?? focusable()[0])?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') return closeRef.current();
+      if (e.key === 'Escape') return (e.preventDefault(), closeRef.current());
       if (e.key !== 'Tab') return;
       const f = focusable();
       if (!f.length) return;
