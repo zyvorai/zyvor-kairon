@@ -2,6 +2,7 @@
 
 Process-level VM-edge attribution hooks and richer `kaironctl network` / dashboard tables (optional FluxVM or PacketWolf process and RTT fields). Migration matrix tooling, Helm wiring for a bare-host migration adapter and multi-Mac tooling are the last **Dashboard and `expose` fixes**
 
+- **Install without a release.** The repository has no GitHub release or tag at the moment, so the README, docs and website now build `kaironctl` from source and take `values-production.yaml` and the CRDs out of `helm pull oci://ghcr.io/zyvorai/charts/kairon`. The `releases/download/...` and versioned `raw.githubusercontent.com` URLs in older entries below do not resolve.
 - `kairon-node` now logs why it is NotReady when FluxVM's `/readyz` fails (once per change), and the README quickstart sets up the node image cache the self-test needs and the image its `create` example uses.
 - Wide tables no longer make dashboard pages scroll sideways on a phone, and the Overview page no longer does on a desktop.
 - Errors read as sentences: the dashboard unwraps `{"error": ...}` bodies and the Kubernetes status inside them.
