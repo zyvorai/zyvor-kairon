@@ -69,3 +69,16 @@ func TestMachineStatusEqualIgnoringVolatile(t *testing.T) {
 		t.Fatal("expected unequal when Phase differs")
 	}
 }
+
+func TestSetConditionDoesNotModifyInput(t *testing.T) {
+	in := make([]Condition, 1, 4)
+	in[0] = Condition{Type: "Ready", Status: "True"}
+	out := SetCondition(in, Condition{Type: "Ready", Status: "False"})
+	if in[0].Status != "True" || len(out) != 1 || out[0].Status != "False" {
+		t.Fatalf("replace: in %+v out %+v", in, out)
+	}
+	out = SetCondition(in, Condition{Type: "Other", Status: "True"})
+	if len(in) != 1 || in[:2][1].Type != "" || len(out) != 2 {
+		t.Fatalf("append: in %+v out %+v", in[:2], out)
+	}
+}

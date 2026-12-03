@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
           # No sudo on the self-hosted runners: install everything user-local.
           bin="$HOME/.local/bin"; mkdir -p "$bin"; echo "$bin" >> "$GITHUB_PATH"; export PATH="$bin:$PATH"
-          python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user -q pyyaml
+          python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user -q --require-hashes -r scripts/requirements-yaml.txt
           # Per-job scratch dir: the runners share one user and one /tmp.
           dl="$(mktemp -d "${RUNNER_TEMP}/tools.XXXXXX")"
           command -v shellcheck >/dev/null || {

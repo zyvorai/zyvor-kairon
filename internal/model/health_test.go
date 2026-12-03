@@ -4,6 +4,7 @@
 package model
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -67,10 +68,17 @@ func TestHealthRestartsRoundTrip(t *testing.T) {
 	if c != 2 || !last.Equal(now) {
 		t.Fatalf("got %d %s", c, last)
 	}
-	for _, v := range []string{"", "x", "2", "-1@2026-01-02T03:04:05Z", "2@nope"} {
+	for _, v := range []string{"", "x", "2", "-1@2026-01-02T03:04:05Z", "2@nope",
+		"2147483648@2026-01-02T03:04:05Z", "4294967298@2026-01-02T03:04:05Z"} {
 		if c, _ := ParseHealthRestarts(v); c != 0 {
 			t.Errorf("%q parsed to %d", v, c)
 		}
+	}
+}
+
+func TestHealthRestartsLargestCount(t *testing.T) {
+	if c, _ := ParseHealthRestarts("2147483647@2026-01-02T03:04:05Z"); c != math.MaxInt32 {
+		t.Fatalf("got %d", c)
 	}
 }
 
