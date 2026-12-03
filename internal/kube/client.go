@@ -106,7 +106,7 @@ func FromEnvironment() (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read service-account token: %w", err)
 	}
-	return New("https://"+host+":"+port, strings.TrimSpace(string(token)), filepath.Join(serviceAccountDir, "ca.crt"), false)
+	return New("https://"+net.JoinHostPort(host, port), strings.TrimSpace(string(token)), filepath.Join(serviceAccountDir, "ca.crt"), false)
 }
 
 func New(baseURL, token, caPath string, insecure bool) (*Client, error) {

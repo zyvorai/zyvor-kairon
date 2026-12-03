@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -72,7 +73,7 @@ func (s *Server) handlePortForward(w http.ResponseWriter, r *http.Request) {
 	if m.Status.GuestIP != "" {
 		q.Set("ip", m.Status.GuestIP)
 	}
-	upstreamURL := fmt.Sprintf("%s://%s:%s/portforward/%s?%s", scheme, nodeAddr, s.ConsolePort, url.PathEscape(m.Status.RuntimeID), q.Encode())
+	upstreamURL := fmt.Sprintf("%s://%s/portforward/%s?%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), url.PathEscape(m.Status.RuntimeID), q.Encode())
 	dialCtx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	upstream, resp, err := websocket.Dial(dialCtx, upstreamURL, dialOpts)
 	cancel()

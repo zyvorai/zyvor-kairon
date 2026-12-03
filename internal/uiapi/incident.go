@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 
@@ -156,7 +157,7 @@ func (s *Server) relayDiagnostics(w http.ResponseWriter, ctx context.Context, me
 	if body != nil {
 		rd = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, fmt.Sprintf("%s://%s:%s/%s", scheme, nodeAddr, s.ConsolePort, nodePath), rd)
+	req, err := http.NewRequestWithContext(ctx, method, fmt.Sprintf("%s://%s/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), nodePath), rd)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

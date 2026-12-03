@@ -362,7 +362,7 @@ func (s *Server) handleConsole(w http.ResponseWriter, r *http.Request) {
 		scheme = "wss"
 		dialOpts.HTTPClient = &http.Client{Transport: s.nodeTransport()}
 	}
-	upstreamURL := fmt.Sprintf("%s://%s:%s/%s/%s", scheme, nodeAddr, s.ConsolePort, nodePath, m.Status.RuntimeID)
+	upstreamURL := fmt.Sprintf("%s://%s/%s/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), nodePath, m.Status.RuntimeID)
 	if kind == "text" || guestfs {
 		// Forward the browser's requested terminal size straight through
 		// to FluxVM's own ConsoleQuery (cols/rows) -- cosmetic only, a

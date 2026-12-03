@@ -6,6 +6,7 @@ package uiapi
 import (
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"time"
@@ -141,7 +142,7 @@ func (s *Server) streamExport(w http.ResponseWriter, r *http.Request, namespace,
 		scheme = "https"
 		hc.Transport = s.nodeTransport()
 	}
-	upstreamURL := fmt.Sprintf("%s://%s:%s/export/%s/%s", scheme, nodeAddr, s.ConsolePort, url.PathEscape(namespace), url.PathEscape(name))
+	upstreamURL := fmt.Sprintf("%s://%s/export/%s/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), url.PathEscape(namespace), url.PathEscape(name))
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, upstreamURL, nil)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
