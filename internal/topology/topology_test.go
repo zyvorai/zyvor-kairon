@@ -296,3 +296,23 @@ func TestAllocateIsDeterministic(t *testing.T) {
 		}
 	}
 }
+
+// A device whose PCIe root the host did not report is a root of its own: it
+// must not turn samePcieRoot into "anywhere".
+func TestSamePCIeRootNotSatisfiedByUnknownRoot(t *testing.T) {
+	nt := twoSocket()
+	nt.Status.Devices = []model.TopologyDevice{
+		{BDF: "0000:01:00.0", Class: "gpu", PCIeRoot: "", Allocatable: true},
+		{BDF: "0000:02:00.0", Class: "gpu", PCIeRoot: "pci0000:02", Allocatable: true},
+	}
+	m := machine("a", "2", "2Gi", model.TopologyPolicyNone, model.MachineDevice{
+		Name: "gpu", Class: "gpu", Count: 2, Alignment: []string{model.AlignSamePCIeRoot},
+	})
+	if a, _, reason := allocate(t, nt, "0-15", nil, m); reason == "" {
+		t.Fatalf("two GPUs with no shared PCIe root were allocated: %+v", a.Devices)
+	}
+	m.Spec.Devices[0].Count = 1
+	if _, _, reason := allocate(t, nt, "0-15", nil, m); reason != "" {
+		t.Fatalf("a single device shares a root with itself: %s", reason)
+	}
+}
