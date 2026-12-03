@@ -310,7 +310,7 @@ kubectl -n kairon-system get secret kairon-ui-session -o jsonpath='{.data.defaul
 - **The published `0.10.6` chart** (`oci://ghcr.io/zyvorai/charts/kairon`) still
   defaults to the well-known password `Admin@321`. Add
   `--set ui.auth.wellKnownDefault=false` when you enable the dashboard with it.
-  The random default is in the chart on `main` and the next release.
+  The random default is in the chart on `main` and from v0.10.11.
 - **Lab opt-in:** `--set ui.auth.wellKnownDefault=true` seeds `admin` /
   `Admin@321` on a fresh install and the sign-in page says so. Anyone who can
   reach the dashboard can guess it.
@@ -358,7 +358,7 @@ set `ui.auth.users` -- generate each password's hash first:
 
 ```bash
 # "-" reads the password from stdin, so it stays out of shell history and `ps`.
-# Needs a release after 0.10.7; with 0.10.7 or earlier pass the password as the argument.
+# Needs v0.10.11 or later. Earlier builds hash a literal "-": pass the password as the argument there.
 # kairon-ui ships only as an image; with the dashboard already installed:
 kubectl -n kairon-system exec -i deploy/kairon-ui -- /kairon-ui -hash-password - < password.txt
 ```
@@ -407,7 +407,7 @@ NAME` prints the reason, and so does the `kairon-ui` log).
 
 1. On a Helm install, mount FluxVM's per-VM directory into `kairon-node`:
    `--set console.vmSocketDir=/var/lib/fluxvm/instances` (in the chart on
-   `main` and the next release; the `0.10.7` chart and earlier cannot do this).
+   `main` and from v0.10.11; the `0.10.6` chart and earlier cannot do this).
 2. FluxVM creates `vnc.sock` root-owned, and `kairon-node` runs as UID 65532
    without capabilities. On each VM node give that user access, including to
    sockets created later. A default ACL is not enough on its own: a new socket

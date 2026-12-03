@@ -1,4 +1,16 @@
-# Unreleased
+# Kairon v0.10.11 (2026-12-03)
+
+The first release after v0.10.6. Versions 0.10.7 to 0.10.10 are skipped because public images with the tags `v0.10.7` to `v0.10.10` had already been published to GHCR. v0.10.7 was prepared here but not released, and everything in that preparation is part of v0.10.11.
+
+Read the password note, the behaviour changes and the [known issues](#known-issues-in-v01011) before upgrading. Features marked experimental stay experimental.
+
+**What was run.** No install, upgrade or self-test of the published v0.10.11 artifacts is recorded. Before the release commit, a customer-style test ran on a single-node Kubernetes cluster with FluxVM built from `main` and nested-KVM guests: the published 0.10.6 chart first, then images built from `main` with fixes added as they were written. Only some flows were repeated after the final rebase. Nothing needing a second node (including migration), SR-IOV or a GPU was tested. Test statements in the sections below apply to the change they describe.
+
+## Reset passwords made with `kairon-ui -hash-password -`
+
+Before v0.10.11, `-` did not mean "read standard input": `kairon-ui -hash-password -` hashed the literal one-character password `-`. If you ran it that way, for example by piping a password into it, and used the hash for a dashboard account, **that account's password is `-`. Reset it.** An admin can reset it through the dashboard's password API, or edit the `kairon-ui-users` Secret and restart `kairon-ui` ([how](docs/guides/kairon-ui-dashboard.md#adding-or-changing-operators-after-install)). On an existing install, changing `ui.auth.users` alone has no effect. Upgrading does not change a stored hash.
+
+## Changes
 
 **Fixes found by installing and using Kairon on a real single-node cluster.**
 
@@ -7,7 +19,7 @@
 - The graphical console could not work on a Helm install, because `kairon-node` never saw FluxVM's sockets. New opt-in value `console.vmSocketDir`; the [node setup](docs/getting-started.md#vnc-console) is now written down. Failed console and port-forward relays are logged by `kairon-ui`.
 - `kaironctl ssh MACHINE COMMAND` works; the command used to be passed to ssh as the host name.
 - `kaironctl create --help` lists the Machine flags, and `kaironctl stop` warns when the Machine's disk will be discarded.
-- `kairon-ui -hash-password -` reads the password from stdin.
+- `kairon-ui -hash-password -` reads the password from stdin. Earlier builds hashed the literal `-`; see the password reset note above.
 - Dashboard: an operator scoped away from `default` starts in an allowed namespace; stopping a Machine without a volume says the disk is lost; Escape closes the log view; a console that cannot open says where to find the reason; the SSH key field names the `cloud` user.
 
 **Dashboard and `kaironctl` usability pass**
@@ -21,9 +33,7 @@
 - Accessibility: secondary text, link, danger and section colours are darker in the light theme (lighter in the dark one) to reach 4.5:1 contrast; the page declares its language; row-action columns, meters, two form fields and the account menu have names; the brand and search buttons' names match their visible text; tables that overflow can be scrolled from the keyboard.
 - Covered by vitest and Go unit tests; checked with Playwright and axe-core on desktop and mobile in both themes against the sample API (`docs/ux/sample-api.go`), not a live cluster. axe still reports skipped heading levels on several pages.
 
-# Kairon v0.10.7 (2026-12-03)
-
-Read the behaviour changes below before upgrading. Features marked experimental stay experimental, and v0.10.7 has had unit tests and CI only as a release: no install, upgrade or self-test of the published artifacts is recorded.
+**App icon.** Kairon has its own icon in the dashboard (favicon, header, sign-in and a new apple-touch icon) and on the docs site, replacing the shared orange "Z". Some screenshots and card images still show the old mark.
 
 **`kaironctl` and dashboard fixes.**
 
@@ -52,9 +62,11 @@ Read the behaviour changes below before upgrading. Features marked experimental 
 - **Argo CD and other `helm template` pipelines** that relied on the default now get a new random password on every render. Set `ui.auth.users`, `ui.auth.existingSecret`, `ui.auth.defaultAdminPassword`, or opt back in.
 - `scripts/deploy-remote.sh --with-ui` (systemd installs) is unchanged and still defaults to `Admin@321`.
 
-Process-level VM-edge attribution hooks and richer `kaironctl network` / dashboard tables (optional FluxVM or PacketWolf process and RTT fields). Migration matrix tooling, Helm wiring for a bare-host migration adapter and multi-Mac tooling are the last **Dashboard and `expose` fixes**
+Process-level VM-edge attribution hooks and richer `kaironctl network` / dashboard tables (optional FluxVM or PacketWolf process and RTT fields). Migration matrix tooling, Helm wiring for a bare-host migration adapter and multi-Mac tooling are the last **Added** entries, plus one chart **Fixed**. Also: Machine health probes (Go and CRD: `spec.healthCheck`, opt-in, unset by default). Observability and GitOps pack (chart values, dashboards and examples only, with no Go, CRD or default-render changes; every new value is off by default and a default `helm template` is identical to v0.10.6. Verified by `helm lint`, `helm template`, JSON/YAML checks and a LuaJIT run of the Argo CD health scripts; the dashboards were not loaded into a real Grafana, the monitors and health checks were not applied to a real cluster, and nothing was installed or upgraded (see [`TEST_REPORT.md`](TEST_REPORT.md))).
 
-- **Install without a release.** The repository has no GitHub release or tag at the moment, so the README, docs and website now build `kaironctl` from source and take `values-production.yaml` and the CRDs out of `helm pull oci://ghcr.io/zyvorai/charts/kairon`. The `releases/download/...` and versioned `raw.githubusercontent.com` URLs in older entries below do not resolve.
+**Dashboard and `expose` fixes**
+
+- **Install without a release.** While the repository had no GitHub release or tag, the README, docs and website were changed to build `kaironctl` from source and take `values-production.yaml` and the CRDs out of `helm pull oci://ghcr.io/zyvorai/charts/kairon`. The `releases/download/...` and versioned `raw.githubusercontent.com` URLs in older entries below do not resolve.
 - Incident bundles have health metrics (`kairon_node_incident_bundle_*` on kairon-node, `kairon_ui_incident_bundle_requests_total` on kairon-ui), a `kairon-incident-bundles` alert group and a row on the fleet overview dashboard. Unit tests and `promtool` only; the feature stays experimental ([guide](docs/guides/machine-incident-bundle.md#metrics-and-alerts)).
 - Fixed: a diagnostics request to kairon-ui that omitted `redact` collected an unredacted bundle. It is now redacted unless `"redact": false` is sent. kaironctl and the dashboard always sent the field.
 - Fixed: `kaironctl diagnose machine --deep --memory-dump` now reports a dump that failed during collection as `not collected`, `diagnose memory-dump` removes a download that is incomplete or fails the sha256 check, and a node file over 256 MiB is left out instead of cut short.
@@ -65,8 +77,6 @@ Process-level VM-edge attribution hooks and richer `kaironctl network` / dashboa
 - With `fleet.enabled=false` the Fleet page says fleet operations are not enabled (`GET /api/v1/fleet/...` answers 501) instead of showing a 403 from the API server. The page follows the namespace picker.
 - Migration and snapshot forms suggest existing machine and node names; the export form suggests machines and the restore form suggests snapshots. Each form fetches only the names it uses.
 - `kaironctl expose` on a guest whose only address is link-local (a tap network in its own namespace) warns and writes no endpoint, instead of failing with a 422 that kairon-controller retried on every pass.
-
-**Added** entries, plus one chart **Fixed**. Also: Machine health probes (Go and CRD: `spec.healthCheck`, opt-in, unset by default). Observability and GitOps pack (chart values, dashboards and examples only, with no Go, CRD or default-render changes; every new value is off by default and a default `helm template` is identical to v0.10.6. Verified by `helm lint`, `helm template`, JSON/YAML checks and a LuaJIT run of the Argo CD health scripts; the dashboards were not loaded into a real Grafana, the monitors and health checks were not applied to a real cluster, and nothing was installed or upgraded (see [`TEST_REPORT.md`](TEST_REPORT.md))).
 
 **Added**
 
@@ -132,7 +142,16 @@ Upgrading: apply the updated CRDs (`kaironctl upgrade` does; `helm upgrade` alon
   - **Before you upgrade or stop a volume-booted Machine:** a runtime created earlier keeps its overlay and is now marked `BootVolumePersistent=False`. `Stop` still deletes that data; [copy it to the volume first](docs/guides/machine-storage.md#machines-created-before-this-behaviour).
   - **Newly required:** a raw `disk.img` (qcow2 is refused), the `qemu` backend, FluxVM write access to the volume path, and one running Machine per volume. `spec.volumes[0].readOnly: true` keeps the old throwaway overlay, for example for a golden disk shared by several Machines.
 
-**Known issue (not changed here)**
+## Known issues in v0.10.11
+
+Found in the single-node test described above and not fixed:
+
+- **Backing up a running VM can fail and leave the guest hung.** A running VM with 1.5 GiB of memory failed to back up in both of two attempts on a host with a slow disk (fsync p99 326 ms), with FluxVM QMP timeouts. After the second attempt the guest stayed hung while Kairon still showed the Machine `Running` and `Ready`; `kaironctl restart` recovered it with its data intact. Backup and restore passed on a halted VM and on a running 768 MiB VM. Do not take `Running`/`Ready` as proof that the guest responds after a failed backup.
+- **The default `user` network blocks guest outbound traffic** with a current FluxVM until the Machine has an [egress policy](docs/guides/machine-egress.md) (`spec.network.egress`). cloud-init `packages` then fail inside the guest while the Machine shows `Running`, and forwarded ports answer only on the node itself.
+- **Export and cloning a halted Machine do not work with the chart's `kairon-node` image:** it has no `qemu-img` and cannot read FluxVM's disks. An export ends `Failed` ([export runbook](docs/runbook-vm-export.md)).
+- **`spec.network.staticNetwork: true` on a `tap` network with `netns: true` does not work:** in the test the guest sent traffic from `0.0.0.0` and had only a link-local static address. The same network with DHCP passed.
+
+Known before that test:
 
 - An incremental S3 backup that a synthetic full was built from cannot be restored once an earlier backup of its chain is deleted, although it still shows `Succeeded`. Restore the synthetic full, which holds the same point ([guide](docs/guides/machine-backup-incremental.md)).
 
