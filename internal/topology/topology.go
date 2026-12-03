@@ -79,6 +79,15 @@ func (p MediatedParent) root() string {
 	return "mdev:" + p.Parent
 }
 
+// root is the device's PCIe root for samePcieRoot. A device whose root the
+// host did not report is a root of its own.
+func (d Device) root() string {
+	if d.PCIeRoot != "" {
+		return d.PCIeRoot
+	}
+	return "device:" + d.BDF
+}
+
 type Graph struct {
 	NUMANodes []NUMANode
 	Devices   []Device
@@ -655,7 +664,7 @@ func pickDevices(g Graph, reqs []model.MachineDevice, allowed map[int]bool) ([]m
 	if len(rooted) > 0 {
 		roots := map[string]bool{}
 		for _, d := range g.Devices {
-			roots[d.PCIeRoot] = true
+			roots[d.root()] = true
 		}
 		for _, p := range g.Mediated {
 			roots[p.root()] = true
@@ -730,7 +739,7 @@ func pickOne(g Graph, req model.MachineDevice, allowed map[int]bool, root string
 		if used.bdf[d.BDF] || !matches(d, req, minMiB) {
 			continue
 		}
-		if root != "" && d.PCIeRoot != root {
+		if root != "" && d.root() != root {
 			continue
 		}
 		if allowed != nil && !allowed[d.NUMA] {
