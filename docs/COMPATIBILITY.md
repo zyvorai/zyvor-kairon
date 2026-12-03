@@ -34,7 +34,8 @@ Automation entry points:
   (kills the source QEMU after the post-copy switch; destroys the guest)
 
 **Lab enablement:** the `matrix` job runs only on
-`runs-on: [self-hosted, kairon-lab]`. A `kairon-lab` runner is online (setup
+`runs-on: [self-hosted, kairon-lab]`. As of 2026-12-03 no scheduled run
+since 2026-11-09 has been picked up by a `kairon-lab` runner (setup
 and the variable list for the per-feature drills: [`runbook-lab-setup.md`](runbook-lab-setup.md)).
 The workflow reads these repository secrets/vars (`KAIRON_HW_LAB`,
 `KAIRON_KUBE_URL`, `KAIRON_KUBE_TOKEN` and `KAIRON_KUBE_CA` are set, the rest are not):
