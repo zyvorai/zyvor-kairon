@@ -5,7 +5,9 @@
 # the self-hosted kairon-lab runner. Results are written into
 # docs/COMPATIBILITY.md and uploaded as an artifact; scripts/stability-check.py
 # then fails the run if a feature labelled ga has a failing or stale row
-# (docs/STABILITY.md). Drills missing their inputs are reported "skipped".
+# (docs/STABILITY.md). Drills missing their inputs are reported "skipped" with
+# a warning, and a "not run" case never replaces an earlier "pass".
+# Inputs: docs/runbook-lab-setup.md.
 name: lab-features
 
 on:
@@ -64,6 +66,16 @@ jobs:
           KAIRON_LAB_RELIEF_CMD: ${{ vars.KAIRON_LAB_RELIEF_CMD }}
           KAIRON_LAB_CBT_MACHINE: ${{ vars.KAIRON_LAB_CBT_MACHINE }}
           KAIRON_LAB_MINIO_SSH: ${{ vars.KAIRON_LAB_MINIO_SSH }}
+          # incident-bundle: kairon-ui, its accounts and the eBPF packet capture
+          KAIRON_UI_URL: ${{ vars.KAIRON_UI_URL }}
+          KAIRON_UI_TOKEN: ${{ secrets.KAIRON_UI_TOKEN }}
+          KAIRON_UI_CA_PEM: ${{ secrets.KAIRON_LAB_UI_CA }}
+          KAIRON_UI_INSECURE: ${{ vars.KAIRON_LAB_UI_INSECURE }}
+          KAIRON_UI_ADMIN_PASSWORD: ${{ secrets.KAIRON_LAB_UI_ADMIN_PASSWORD }}
+          KAIRON_UI_VIEWER_USERNAME: ${{ vars.KAIRON_LAB_UI_VIEWER_USERNAME }}
+          KAIRON_UI_VIEWER_PASSWORD: ${{ secrets.KAIRON_LAB_UI_VIEWER_PASSWORD }}
+          KAIRON_LAB_EBPF: ${{ vars.KAIRON_LAB_EBPF }}
+          FLUXVM_TOKEN: ${{ secrets.KAIRON_LAB_FLUXVM_TOKEN }}
           FEATURES: ${{ inputs.features }}
         run: |
           set -euo pipefail
@@ -74,6 +86,10 @@ jobs:
           if [[ -n "${KAIRON_KUBE_CA_PEM:-}" ]]; then
             printf '%s\n' "$KAIRON_KUBE_CA_PEM" > "$RUNNER_TEMP/kube-ca.pem"
             export KAIRON_KUBE_CA="$RUNNER_TEMP/kube-ca.pem"
+          fi
+          if [[ -n "${KAIRON_UI_CA_PEM:-}" ]]; then
+            printf '%s\n' "$KAIRON_UI_CA_PEM" > "$RUNNER_TEMP/ui-ca.pem"
+            export KAIRON_UI_CA="$RUNNER_TEMP/ui-ca.pem"
           fi
           export PATH="$PWD/bin:$PATH"
           # shellcheck disable=SC2086

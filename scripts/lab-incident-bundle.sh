@@ -10,6 +10,9 @@
 # checks:
 #
 #   auth        kairon-ui refuses the diagnostics routes without a token
+#   nonadmin    a signed-in account that is not an administrator, and can
+#               read the Machine, gets 403 on every diagnostics route (needs
+#               KAIRON_UI_VIEWER_USERNAME/_PASSWORD; "not run" otherwise)
 #   bundle      one tar.gz with cluster/ (Machine, events, migrations,
 #               diagnosis, Node) and node/ (FluxVM manifest, VM record,
 #               QMP state, cgroup, console log), the node job done
@@ -26,6 +29,9 @@
 #   cleanup     deleting the Machine removes its diagnostics directory
 #
 # Usage: lab-incident-bundle.sh --node=NAME --image=PATH [--namespace=ns] [--timeout=600]
+# The non-admin account is one you provision in kairon-ui beforehand
+# (ui.auth.users with admin: false, no role, and access to the namespace);
+# the drill never creates or changes accounts.
 # With KAIRON_LAB_EBPF=1 the Machine boots on a tap in its own network
 # namespace with the eBPF dataplane, which the pcap case needs.
 #
@@ -132,6 +138,55 @@ last_probe() {
 probe_seen() { [[ -n "$(last_probe 2>/dev/null || true)" ]]; }
 probe_after() { local t; t="$(last_probe 2>/dev/null | cut -d' ' -f1)"; [[ -n "$t" && "$t" -gt "$1" ]]; }
 diag_url() { echo "$KAIRON_UI_URL/api/v1/machines/$NAMESPACE/$VM/diagnostics$1"; }
+
+# ui_login USER PASSWORD_VAR -- prints a session token, or nothing. The
+# password goes over stdin so it shows up in no command line or log.
+ui_login() {
+  python3 -c 'import json,os,sys; print(json.dumps({"username":sys.argv[1],"password":os.environ[sys.argv[2]]}))' "$1" "$2" |
+    curl -fsS "${UI_TLS[@]}" -H 'Content-Type: application/json' --data-binary @- "$KAIRON_UI_URL/api/v1/auth/login" 2>/dev/null |
+    json_eval 'o.get("token") or ""' 2>/dev/null || true
+}
+
+nonadmin_case() {
+  if [[ -z "${KAIRON_UI_VIEWER_USERNAME:-}" || -z "${KAIRON_UI_VIEWER_PASSWORD:-}" ]]; then
+    result nonadmin "not run" "needs KAIRON_UI_VIEWER_USERNAME and KAIRON_UI_VIEWER_PASSWORD (a kairon-ui account that is not an admin)"
+    return 0
+  fi
+  export KAIRON_UI_VIEWER_PASSWORD
+  local session read_code route method suffix code msg wrong="" other=""
+  session="$(ui_login "$KAIRON_UI_VIEWER_USERNAME" KAIRON_UI_VIEWER_PASSWORD)"
+  if [[ -z "$session" ]]; then
+    result nonadmin fail "the non-admin account could not log in"
+    return 0
+  fi
+  # Without this read a 403 could come from namespace scoping.
+  read_code="$(curl -s "${UI_TLS[@]}" -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $session" \
+    "$KAIRON_UI_URL/api/v1/machines/$NAMESPACE/$VM" || true)"
+  if [[ "$read_code" != 200 ]]; then
+    result nonadmin "not run" "the non-admin account cannot read the Machine (HTTP $read_code), so a refusal would not show the admin check"
+    return 0
+  fi
+  for route in "POST:" "GET:/probe" "GET:/probe/bundle" "GET:/probe/memory-dump" "DELETE:/probe"; do
+    method="${route%%:*}"
+    suffix="${route#*:}"
+    : >"$WORK/nonadmin.json"
+    code="$(curl -s "${UI_TLS[@]}" -o "$WORK/nonadmin.json" -w '%{http_code}' -X "$method" \
+      -H "Authorization: Bearer $session" -H 'Content-Type: application/json' -d '{"redact":true}' "$(diag_url "$suffix")" || true)"
+    msg="$(json_eval 'o.get("error") or ""' <"$WORK/nonadmin.json" 2>/dev/null || true)"
+    if [[ "$code" != 403 ]]; then
+      wrong+=" $method diagnostics$suffix=$code"
+    elif [[ "$msg" != *"require an admin account"* ]]; then
+      other="$msg"
+    fi
+  done
+  if [[ -n "$wrong" ]]; then
+    result nonadmin fail "expected 403, got$wrong (is the account an admin?)"
+  elif [[ -n "$other" ]]; then
+    result nonadmin "not run" "refused before the admin check ($other); use an account with admin: false and no role"
+  else
+    result nonadmin pass "non-admin account: HTTP 403 (incident bundles require an admin account) on start, status, both downloads and delete; its plain Machine read: 200"
+  fi
+}
 mf() { json_eval "$1" <"$WORK/bundle/manifest.json"; }
 diag_dir_gone() { ! sudo -n test -d "$DIAG_DIR/$1"; }
 diag_dir_kept=no
@@ -147,6 +202,7 @@ else
   else
     result auth fail "POST diagnostics without a token: HTTP $code"
   fi
+  nonadmin_case
 
   sleep 4
   read -r tick0 boot0 < <(last_probe)
@@ -240,14 +296,13 @@ else
     fi
 
     if [[ -n "${KAIRON_UI_ADMIN_PASSWORD:-}" ]]; then
-      session="$(curl -fsS "${UI_TLS[@]}" -H 'Content-Type: application/json' \
-        -d "$(python3 -c 'import json,os; print(json.dumps({"username":"admin","password":os.environ["KAIRON_UI_ADMIN_PASSWORD"]}))')" \
-        "$KAIRON_UI_URL/api/v1/auth/login" | json_eval 'o.get("token") or ""' || true)"
+      export KAIRON_UI_ADMIN_PASSWORD
+      session="$(ui_login admin KAIRON_UI_ADMIN_PASSWORD)"
       job_state="$(curl -fsS "${UI_TLS[@]}" -H "Authorization: Bearer $session" "$(diag_url "/$token")" 2>/dev/null | json_eval 'o.get("state")' || true)"
       if [[ -n "$session" && "$job_state" == "done" ]]; then
         result session pass "admin login session reads the job (state done)"
       else
-        result session fail "login token '${session:0:6}...' job state '$job_state'"
+        result session fail "admin login $([[ -n "$session" ]] && echo succeeded || echo failed), job state '$job_state'"
       fi
     fi
   fi
@@ -266,7 +321,7 @@ fi
 today="$(date -u +%Y-%m-%d)"
 rc=0
 echo
-for c in auth bundle redact memdump continuity pcap busy session cleanup; do
+for c in auth bundle redact memdump continuity pcap busy session cleanup nonadmin; do
   r="${RESULT[$c]:-not run}"
   [[ "$r" == fail ]] && rc=1
   n="${NOTE[$c]:-earlier step failed}"
@@ -275,9 +330,9 @@ for c in auth bundle redact memdump continuity pcap busy session cleanup; do
     memdump) title="memory dump" ;;
     pcap) title="packet capture" ;;
     session) title="admin session" ;;
+    nonadmin) title="non-admin account refused" ;;
     *) title="$c" ;;
   esac
   echo "| Incident bundle: $title | $r | $today | Node $NODE, $n |"
 done
-echo "| Incident bundle: non-admin account refused | not run | $today | the lab has no non-admin kairon-ui account; covered by internal/uiapi tests |"
 exit "$rc"

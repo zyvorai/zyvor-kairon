@@ -37,6 +37,34 @@ Set secrets by piping, never on a command line:
 Take the CA from the same Secret's `ca.crt`. An empty value is accepted by
 `gh secret set` without error, so check the first run if auth fails.
 
+### Incident bundle drill
+
+`lab-features.yml` runs `lab-incident-bundle.sh` only when `KAIRON_LAB_NODE`,
+`KAIRON_LAB_IMAGE`, `KAIRON_UI_URL` and `KAIRON_UI_TOKEN` are set; otherwise it
+is `skipped` with a warning. The feature needs every row, so set the others too.
+
+| Name | Kind | Needed for | Meaning |
+|---|---|---|---|
+| `KAIRON_UI_URL` | var | the drill | kairon-ui base URL reachable from the runner, with the node console relay enabled |
+| `KAIRON_UI_TOKEN` | secret | the drill | the shared kairon-ui token (root-equivalent) |
+| `KAIRON_LAB_UI_CA` | secret | self-signed kairon-ui | PEM of its certificate or CA; the certificate must survive restarts |
+| `KAIRON_LAB_UI_INSECURE` | var | instead of the CA | `true` skips certificate verification; throwaway labs only |
+| `KAIRON_LAB_UI_ADMIN_PASSWORD` | secret | `admin session` | password of the `admin` account |
+| `KAIRON_LAB_UI_VIEWER_USERNAME` | var | `non-admin account refused` | an account with `admin: false`, no `role`, and access to the drill namespace |
+| `KAIRON_LAB_UI_VIEWER_PASSWORD` | secret | `non-admin account refused` | its password |
+| `KAIRON_LAB_EBPF` | var | `packet capture` | `1` boots the Machine on FluxVM's eBPF dataplane; the node needs it |
+| `KAIRON_LAB_FLUXVM_TOKEN` | secret | token-protected FluxVM | bearer token of the runner's local FluxVM |
+
+Add the non-admin account to `ui.auth.users` (the drill never creates or changes
+accounts), with a hash from `kairon-ui -hash-password`, and
+`namespaces: [<drill namespace>]` if namespace scoping is on.
+
+The runner has to be on `KAIRON_LAB_NODE` itself: the drill reads the guest's
+console from FluxVM on `127.0.0.1:7788` and checks FluxVM's diagnostics
+directory (`/var/lib/fluxvm/diagnostics`) with `sudo -n test`. Without that
+sudo right the `cleanup` case is `not run`. It also needs `curl`, `python3`,
+`openssl`, `file` and GNU coreutils.
+
 ## Registering the runner
 
 1. Create the runners directory as root if it does not exist and give it to
