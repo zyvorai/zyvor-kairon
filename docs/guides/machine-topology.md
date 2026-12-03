@@ -193,6 +193,32 @@ are `Unhealthy` devices and vGPU parents.
 `spec.devices` need the qemu backend. They live next to DRA
 `spec.deviceClaims`, and the passed-through BDFs are merged.
 
+## How devices are chosen
+
+The allocator first fills the entries one at a time, `samePcieRoot` ones
+first, each with the lowest addresses that fit. When that places the
+Machine, that is the answer.
+
+When it does not and the Machine has two or more entries, the allocator
+looks for an assignment that satisfies all of them together, so the order of
+`spec.devices` does not decide whether a Machine fits: an entry that accepts
+any GPU leaves the large one to an entry with `minMemory`, and a different
+PCIe root, NUMA node or vGPU parent is tried. The search is deterministic.
+It runs only on nodes where the first method failed, so a node it makes
+eligible competes with the others under the usual scoring.
+
+The search takes at most 5000 steps over the whole node, and 5000 more
+shared by the NUMA node sets of a policy other than `none`. If it stops
+there, the Machine stays `Pending` and the message says so:
+
+```text
+...; the joint device search stopped at its limit of 5000 steps, so an assignment may exist
+```
+
+Without that note, the refusal means no assignment of the node's free
+devices satisfies the entries. This covers devices; how vCPUs and memory are
+split over NUMA nodes (see [Policies](#policies)) is not searched.
+
 ## DRA device claims
 
 With `restricted` or `single-numa-node`, an allocated `ResourceClaim` is a

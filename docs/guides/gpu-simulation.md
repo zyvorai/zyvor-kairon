@@ -39,8 +39,29 @@ After every step an independent check looks for:
 - `samePcieRoot`, `sameNuma` or `single-numa-node` violated;
 - a host CPU pinned twice.
 
-For whole-GPU requests without a NIC or NUMA policy, the random test also
-checks that a Machine is left Pending only when no node could take it.
+For requests without a NIC or NUMA policy, the random test also checks that
+a Machine is left Pending only when no node could take it. MIG requests on a
+node that has created instances are the exception: there Kairon may refuse
+what would fit (see [MIG room](gpu-vgpu.md#mig-room)), and the test counts
+those.
+
+Two more tests cover the allocator itself:
+
+- **Brute-force oracle:** 4000 seeded clusters of one or two nodes, with
+  Machines already on them, and Machines with several device requests
+  (whole GPUs, MIG profiles, NICs, `sameNuma`, `samePcieRoot`, NUMA
+  policies). On every node, an exhaustive search of the simulated hardware
+  must agree with the allocator: no assignment missed (same MIG exception),
+  no invalid one produced, and the search limit never reached.
+- **Pending MIG:** random create and release streams on one MIG GPU, where
+  everything held, created or not, must fit the GPU.
+
+`internal/topology` adds a brute-force comparison over random vGPU parents of
+other shapes (framebuffer pools, count-only profiles), and benchmarks:
+
+```bash
+go test ./internal/topology -run '^$' -bench Allocate -benchmem
+```
 
 ## Compare with Janus
 
@@ -92,23 +113,45 @@ the controller's reconcile loop or the API server.
 
 ## Known limits it records
 
-- Device requests are filled one at a time, lowest address first. An
-  unconstrained request can take the only GPU a later request of the same
-  Machine accepts, and the Machine then stays Pending
-  (`TestSimulatedKnownGapGreedyAcrossRequests`). Listing the stricter
-  request first avoids it.
-- While MIG instances are allocated but not yet created (also while their
-  Machine is stopped), Kairon can refuse a mix the GPU would take: after one
-  pending `3g.40gb`, two `2g.20gb` do not fit its estimate, though 40 GiB
-  and four compute slices are free (scenario
-  `mig-pending-accounting-is-conservative`). It errs towards Pending.
+- After the node has created MIG instances, Kairon can refuse a mix the GPU
+  would take, because the driver's free counts prove less than is free. It
+  errs towards Pending.
+- The joint device search is bounded. A Machine whose requests need more
+  than that many combinations stays Pending with a message saying the search
+  stopped. None of the simulated clusters reach it.
+
+## Cost of one allocation
+
+One `Allocate` call on one node, on an Apple M6 laptop. Treat these as orders
+of magnitude.
+
+| Case | Time |
+|---|---|
+| 16 GPUs, placed one request at a time | about 1.3 us |
+| 16 GPUs, needs the joint search | about 7 us |
+| 16 GPUs, 8 aligned requests of 2 | about 8 us |
+| Built to hit the search limit, 16 vGPU parents that all differ | about 8 ms |
+| The same, 40 parents | about 32 ms |
+| The same, 16 parents, `best-effort` over 4 NUMA nodes (two searches) | about 15 ms |
+
+The scheduler runs this per node: a Machine that hits the limit on each of
+100 nodes of the 16-parent kind cost about 0.9 s per scheduling attempt, and
+it is retried while it stays Pending.
 
 ## Defects it has found
 
-Both are fixed, with regression tests:
+All are fixed, with regression tests:
 
 - A cold migration did not hold its target GPU for the rest of the reconcile
   tick, so other migrations and pending Machines could be given it too
   (`internal/controller/gpu_migration_alloc_test.go`).
 - A GPU with no reported PCIe root let `samePcieRoot` pick devices on
   different roots (scenario `unknown-pcie-root-is-not-shared`).
+- Device requests were filled one at a time, so a Machine could stay Pending
+  although an assignment existed
+  (`internal/topology/joint_test.go`, `TestSimulatedStricterRequestListedLast`).
+- Pending MIG instances were counted against each profile's own free count
+  only, so a mix that fit was refused: after one pending `3g.40gb`, two
+  `2g.20gb` (scenario `mig-pending-instances-leave-the-rest`). Without
+  framebuffer sizes, pending instances of other profiles were not counted at
+  all (`internal/topology/mig_test.go`).
