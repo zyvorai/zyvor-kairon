@@ -43,6 +43,7 @@ func TestMediatedDevicesAreCreatedBeforeBootAndRemovedAfter(t *testing.T) {
 	}
 	want := []string{
 		`POST /v1/host/mdev {"parent":"mbochs","type":"mbochs-small","uuid":"5A3C1D2E-0000-5000-8000-000000000001"}`,
+		"GET /v1/host/topology ",
 		`POST /v1/host/pci/bind {"bdf":"0000:86:00.0"}`,
 		"DELETE /v1/host/mdev/5a3c1d2e-0000-5000-8000-000000000001 ",
 	}
