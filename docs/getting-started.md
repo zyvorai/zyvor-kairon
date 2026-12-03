@@ -95,7 +95,7 @@ Default chart values are an **evaluation** profile (webhook and namespace isolat
 | `migration.enabled: true` | The mTLS live-migration peer on every `kairon-node` | Secret `kairon-migration-tls` (`ca.crt`, `tls.crt`, `tls.key`); the certificate needs `serverAuth` and `clientAuth` and the DNS SAN `kairon-node` (`migration.tlsServerName`). `kairon-node` pods stay in `ContainerCreating` without it |
 | `migration.dataplaneTls: true` | Stages data-plane certificate material for a host-level migration adapter | Only has an effect when `migration.adapterHostPath` is also set; the chart does not install the adapter. Optionally `migration.dataplaneTlsSecretName` for a real per-node identity (below) |
 | `node.networkDefaultDeny: true`, `ui.auth.namespaceScoping.enabled: true` | Network default-deny and namespace-scoped dashboard authorization | nothing |
-| `ui.auth.wellKnownDefault: false` | The dashboard's `admin` password is random, not the lab default | read it from the `kairon-ui-session` Secret after install |
+| `ui.auth.wellKnownDefault: false` | The dashboard's `admin` password is random (the default on `main`; the published `0.10.6` chart needs this setting) | read it from the `kairon-ui-session` Secret after install |
 
 Before installing the production profile, create what it needs:
 
@@ -263,15 +263,47 @@ example from cert-manager), or `ui.tls.sans` to add the names it should cover.
 Plain HTTP is an explicit opt-out (`ui.insecureHttp: true`, only behind a
 proxy that terminates TLS); see the [dashboard guide](guides/kairon-ui-dashboard.md#https).
 
-No `ui.*` auth values needed: with nothing else configured, a fresh install
-seeds a default `admin` account with the documented lab password
-**`Admin@321`** (change it before exposing the dashboard; the production
-profile generates a random one instead). Confirm or retrieve the actual
-password any time with:
+### Dashboard password
+
+No `ui.*` auth values are needed: with nothing else configured, a fresh install
+seeds one `admin` account with a random 24-character password, generated once
+and kept in the `kairon-ui-session` Secret. Read it with:
 
 ```bash
 kubectl -n kairon-system get secret kairon-ui-session -o jsonpath='{.data.defaultAdminPassword}' | base64 -d; echo
 ```
+
+- **The published `0.10.6` chart** (`oci://ghcr.io/zyvorai/charts/kairon`) still
+  defaults to the well-known password `Admin@321`. Add
+  `--set ui.auth.wellKnownDefault=false` when you enable the dashboard with it.
+  The random default is in the chart on `main` and the next release.
+- **Lab opt-in:** `--set ui.auth.wellKnownDefault=true` seeds `admin` /
+  `Admin@321` on a fresh install and the sign-in page says so. Anyone who can
+  reach the dashboard can guess it.
+- **Upgrades never change a stored password.** An install that already has
+  `Admin@321` keeps it; nobody is locked out, and nothing is reset.
+- **There is no forced change.** The seeded account cannot change its own
+  password on the Account page, and the well-known-password banner does not
+  block anything. Use named accounts (`ui.auth.users`, hashes from
+  `kairon-ui -hash-password`; see the [dashboard guide](guides/kairon-ui-dashboard.md#signing-in)),
+  which replace the seeded account and can change their own passwords.
+- **Argo CD and `helm template`** cannot read the stored Secret, so a random
+  password changes on every render. Set `ui.auth.users`,
+  `ui.auth.existingSecret` or `ui.auth.defaultAdminPassword` there.
+
+To replace the stored password of an existing install with a new random one
+(use the chart version or path you run):
+
+```bash
+kubectl -n kairon-system patch secret kairon-ui-session --type=json \
+  -p '[{"op":"remove","path":"/data/defaultAdminPassword"}]'
+helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 -n kairon-system \
+  --reset-then-reuse-values --set ui.auth.wellKnownDefault=false
+kubectl -n kairon-system rollout restart deploy/kairon-ui
+```
+
+If you set `ui.auth.defaultAdminPassword` earlier, it still wins; change or
+clear that value instead.
 
 Open `https://127.0.0.1:18082` (accept the self-signed certificate warning) and sign in as `admin` with that password. Or skip the port-forward: `kaironctl ui` opens the dashboard through the API server.
 

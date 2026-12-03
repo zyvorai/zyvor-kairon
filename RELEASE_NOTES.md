@@ -1,5 +1,13 @@
 # Kairon Unreleased
 
+**Behaviour change: the dashboard's seeded `admin` password is random again.**
+
+- `ui.auth.wellKnownDefault` now defaults to **`false`**. A fresh install that seeds the default `admin` account generates a random password; read it with `kubectl -n kairon-system get secret kairon-ui-session -o jsonpath='{.data.defaultAdminPassword}' | base64 -d; echo`. Labs that want `admin` / `Admin@321` set `--set ui.auth.wellKnownDefault=true`.
+- **Existing installs are not changed.** The password stored in `kairon-ui-session` is kept on upgrade, including `Admin@321`; the upgrade notes warn about that and [getting started](docs/getting-started.md#dashboard-password) shows how to rotate it. There is no forced change.
+- **Enabling the dashboard for the first time during an upgrade** with `--reuse-values` from `0.10.6` or earlier carries the old `true` over; use `--reset-then-reuse-values` or set `ui.auth.wellKnownDefault=false`.
+- **Argo CD and other `helm template` pipelines** that relied on the default now get a new random password on every render. Set `ui.auth.users`, `ui.auth.existingSecret`, `ui.auth.defaultAdminPassword`, or opt back in.
+- `scripts/deploy-remote.sh --with-ui` (systemd installs) is unchanged and still defaults to `Admin@321`.
+
 Process-level VM-edge attribution hooks and richer `kaironctl network` / dashboard tables (optional FluxVM or PacketWolf process and RTT fields). Migration matrix tooling, Helm wiring for a bare-host migration adapter and multi-Mac tooling are the last **Dashboard and `expose` fixes**
 
 - **Install without a release.** The repository has no GitHub release or tag at the moment, so the README, docs and website now build `kaironctl` from source and take `values-production.yaml` and the CRDs out of `helm pull oci://ghcr.io/zyvorai/charts/kairon`. The `releases/download/...` and versioned `raw.githubusercontent.com` URLs in older entries below do not resolve.
