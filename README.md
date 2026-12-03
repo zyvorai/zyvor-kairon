@@ -38,17 +38,38 @@ Kairon runs real virtual machines straight on KVM and lets Kubernetes decide whe
 
 ## Quickstart
 
-You need a Kubernetes cluster whose VM hosts are Linux with `/dev/kvm` and run [FluxVM](https://github.com/zyvorai/zyvor-fluxvm) (default `127.0.0.1:7788`). The chart's defaults are the **evaluation** profile and need nothing else:
+You need a Kubernetes cluster whose VM hosts are Linux with `/dev/kvm` and run [FluxVM](https://github.com/zyvorai/zyvor-fluxvm) (default `127.0.0.1:7788`), plus `helm` and a kubeconfig where you run these commands (on a k3s server: `export KUBECONFIG=/etc/rancher/k3s/k3s.yaml`, run as root).
+
+On each VM host, check that FluxVM is ready and create the image cache. `kairon-node` stays NotReady until `/readyz` answers 200 (its log says why), and the self-test needs the cache to download its test image; `kairon-node` runs as UID 65532, so it must own the directory:
+
+```bash
+curl -i http://127.0.0.1:7788/readyz
+sudo install -d -o 65532 -g 65532 /var/lib/kairon-node/image-cache
+```
+
+Then install. The chart's defaults are the **evaluation** profile:
 
 ```bash
 kubectl label node worker-1 kairon.zyvor.dev/capable=true
 
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.10.6 -n kairon-system --create-namespace
+  --version 0.10.6 -n kairon-system --create-namespace \
+  --set node.imageCacheDir=/var/lib/kairon-node/image-cache
 
 curl -fsSL -o kaironctl https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.6/kaironctl-linux-amd64
 chmod +x kaironctl && sudo mv kaironctl /usr/local/bin/
+```
 
+`--image` names a file that already exists on the VM host. To get one, run this on the host:
+
+```bash
+sudo curl -fL -o /var/lib/fluxvm/images/ubuntu.qcow2 \
+  https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+```
+
+Then create a Machine:
+
+```bash
 kaironctl create demo --image /var/lib/fluxvm/images/ubuntu.qcow2 --cpu 2 --memory 2Gi
 kaironctl get machines
 ```

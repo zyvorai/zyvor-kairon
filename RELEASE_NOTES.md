@@ -2,6 +2,7 @@
 
 Process-level VM-edge attribution hooks and richer `kaironctl network` / dashboard tables (optional FluxVM or PacketWolf process and RTT fields). Migration matrix tooling, Helm wiring for a bare-host migration adapter and multi-Mac tooling are the last **Dashboard and `expose` fixes**
 
+- `kairon-node` now logs why it is NotReady when FluxVM's `/readyz` fails (once per change), and the README quickstart sets up the node image cache the self-test needs and the image its `create` example uses.
 - Wide tables no longer make dashboard pages scroll sideways on a phone, and the Overview page no longer does on a desktop.
 - Errors read as sentences: the dashboard unwraps `{"error": ...}` bodies and the Kubernetes status inside them.
 - With `fleet.enabled=false` the Fleet page says fleet operations are not enabled (`GET /api/v1/fleet/...` answers 501) instead of showing a 403 from the API server. The page follows the namespace picker.
