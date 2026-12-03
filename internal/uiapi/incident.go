@@ -28,7 +28,9 @@ func (s *Server) handleStartDiagnostics(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	var req fluxvm.DiagnosticsRequest
+	// An omitted "redact" means true, as in FluxVM: the request is decoded
+	// and re-encoded here, so a zero value would turn redaction off.
+	req := fluxvm.DiagnosticsRequest{Redact: true}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil && err != io.EOF {
 		writeError(w, http.StatusBadRequest, "invalid diagnostics request: "+err.Error())
 		return

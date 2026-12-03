@@ -234,12 +234,98 @@ func TestDownloadMemoryDumpChecksSha(t *testing.T) {
 		if (err != nil) != c.wantErr {
 			t.Fatalf("sha %s: err=%v", c.sha[:4], err)
 		}
+		if _, serr := os.Stat(out); c.wantErr && !errors.Is(serr, os.ErrNotExist) {
+			t.Fatalf("unverified dump left at %s: %v", out, serr)
+		}
 		if !c.wantErr {
 			raw, _ := os.ReadFile(out)
 			if n != int64(len(data)) || got != good || !bytes.Equal(raw, data) {
 				t.Fatalf("n=%d sum=%s", n, got)
 			}
 		}
+	}
+}
+
+// uiAnswering is a kairon-ui whose start answers with status and body, and
+// whose job reads answer with poll.
+func uiAnswering(t *testing.T, status int, body, poll string) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/bundle") {
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte(`{"error":"node relay gone"}`))
+			return
+		}
+		_, _ = w.Write([]byte(poll))
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("KAIRON_UI_URL", srv.URL)
+}
+
+func TestWriteIncidentNodeFailuresKeepClusterSide(t *testing.T) {
+	incidentPoll = time.Millisecond
+	running := `{"token":"tok","state":"running"}`
+	for name, c := range map[string]struct {
+		status     int
+		body, poll string
+		timeout    time.Duration
+		want       string
+	}{
+		"not an admin":   {403, `{"error":"incident bundles require an admin account"}`, "", 0, "require an admin account"},
+		"busy":           {409, `{"error":"a diagnostics bundle is already being collected for this VM"}`, "", 0, "already being collected"},
+		"job failed":     {202, running, `{"token":"tok","state":"failed","error":"interrupted: FluxVM restarted"}`, 0, "FluxVM restarted"},
+		"download fails": {202, running, `{"token":"tok","state":"done"}`, 0, "node relay gone"},
+		"still running":  {202, running, running, 300 * time.Millisecond, "context deadline exceeded"},
+		"dump failed": {202, running, `{"token":"tok","state":"done","sections":[{"name":"memory-dump","ok":false,"error":"dump timed out"}]}`, 0,
+			"node/memory dump: dump timed out"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			uiAnswering(t, c.status, c.body, c.poll)
+			ctx := context.Background()
+			if c.timeout > 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, c.timeout)
+				defer cancel()
+			}
+			var out bytes.Buffer
+			m, err := writeIncident(ctx, incidentKube(t), &out, "default", "web", &incidentOpts{Deep: true, MemoryDump: true}, "test")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(strings.Join(m.Skipped, "\n"), c.want) {
+				t.Fatalf("skipped %v, want %q", m.Skipped, c.want)
+			}
+			files := readTarGz(t, out.Bytes())
+			if _, ok := files["cluster/machine.json"]; !ok || !strings.Contains(files["README.txt"], "Not collected") {
+				t.Fatalf("cluster side missing: %v", keys(files))
+			}
+		})
+	}
+}
+
+func TestCopyTarUnderLeavesOversizedFilesOut(t *testing.T) {
+	old := maxNodeFile
+	maxNodeFile = 4
+	defer func() { maxNodeFile = old }()
+	var out bytes.Buffer
+	gz := gzip.NewWriter(&out)
+	b := &bundleWriter{tw: tar.NewWriter(gz)}
+	if err := copyTarUnder(bytes.NewReader(nodeTarGz(t, map[string]string{"big": "12345", "fits": "1234", "../escape": "x"})), "node/", b); err != nil {
+		t.Fatal(err)
+	}
+	_ = b.tw.Close()
+	_ = gz.Close()
+	files := readTarGz(t, out.Bytes())
+	if len(files) != 1 || files["node/fits"] != "1234" {
+		t.Fatalf("files %v", keys(files))
+	}
+	if len(b.skip) != 1 || !strings.Contains(b.skip[0], "node/big") {
+		t.Fatalf("skip %v", b.skip)
 	}
 }
 
