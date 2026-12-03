@@ -488,7 +488,7 @@ func hashPassword(args []string) int {
 
 const wellKnownDefaultPassword = "Admin@321"
 
-// wellKnownPassword returns the chart's well-known lab password while it is
+// wellKnownPassword returns the opt-in well-known lab password while it is
 // the configured admin password, so logins using it can be flagged.
 func wellKnownPassword() string {
 	if os.Getenv("KAIRON_UI_DEFAULT_ADMIN_PASSWORD") == wellKnownDefaultPassword {

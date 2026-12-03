@@ -22,17 +22,31 @@ No ui.token / ui.auth.users / ui.allowUnauthenticated was set, so a default
 {{- if .Values.ui.auth.defaultAdminPassword }} Its password is the
 ui.auth.defaultAdminPassword value you set -- treat a well-known value as a
 lab-only convenience and replace it with named ui.auth.users entries.
-{{- else if .Values.ui.auth.wellKnownDefault }} On a fresh install its password is
-the documented lab default, login "admin" / "Admin@321" -- change it (named
-ui.auth.users entries) before exposing this dashboard. An existing install
-keeps the password it already had. Retrieve the actual value with:
-{{- else }} Retrieve its password with:
+{{- else }}
+{{- $session := lookup "v1" "Secret" .Release.Namespace "kairon-ui-session" }}
+{{- $stored := "" }}
+{{- if and $session $session.data (index $session.data "defaultAdminPassword") }}
+{{- $stored = index $session.data "defaultAdminPassword" | b64dec }}
+{{- end }}
+{{- if eq $stored "Admin@321" }}
+
+WARNING: this install uses the well-known lab password "Admin@321". An upgrade
+never changes a stored password; rotate it before exposing this dashboard
+(docs/getting-started.md#dashboard-password).
+{{- else if .Values.ui.auth.wellKnownDefault }} You set
+ui.auth.wellKnownDefault=true, so on a fresh install its password is the
+well-known "Admin@321". Use that in labs only. An existing install keeps the
+password it already had.
+{{- else }} Its password is random, generated on the first install; an upgrade
+keeps the one already stored.
 {{- end }}
 
-{{- if not .Values.ui.auth.defaultAdminPassword }}
+Retrieve its password with:
+
   kubectl -n {{ .Release.Namespace }} get secret kairon-ui-session -o jsonpath='{.data.defaultAdminPassword}' | base64 -d; echo
 {{- end }}
 
+The seeded account cannot change its own password on the Account page.
 Set ui.auth.users (see docs/getting-started.md) to replace this with real,
 named per-operator accounts -- generate each passwordHash with:
 

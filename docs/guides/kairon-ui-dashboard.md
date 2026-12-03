@@ -29,17 +29,16 @@ configured; see [OIDC](kairon-ui-oidc.md).
   exists). While the seeded admin still has the lab default password it reads
   "Lab default login: admin / Admin@321 - change it before exposing this
   dashboard". An explicit `KAIRON_UI_LOGIN_HINT` replaces that text.
-- A fresh Helm install seeds `admin` / `Admin@321` while
-  `ui.auth.wellKnownDefault` is `true` (the chart default); an existing
-  `kairon-ui-session` password is never replaced, an explicit
-  `ui.auth.defaultAdminPassword` wins, and `values-production.yaml` sets it
-  to `false` so the password is random. Read the actual value with
-  `kubectl -n kairon-system get secret kairon-ui-session -o jsonpath='{.data.defaultAdminPassword}' | base64 -d`.
+- A fresh Helm install seeds `admin` with a random password. `ui.auth.wellKnownDefault: true`
+  (off by default; the published `0.10.6` chart still has it on) seeds the lab password
+  `Admin@321` instead. An existing `kairon-ui-session` password is never replaced and an
+  explicit `ui.auth.defaultAdminPassword` wins. Read, rotate and GitOps notes:
+  [Dashboard password](../getting-started.md#dashboard-password).
 - `scripts/deploy-remote.sh --with-ui` seeds a lab `admin` account; see the
   "Well-known default password" paragraph in [SECURITY.md](https://github.com/zyvorai/zyvor-kairon/blob/main/SECURITY.md)
   before exposing the port beyond a lab network.
-- Signed-in operators change their own password from **Account**
-  (`POST /api/v1/auth/password`).
+- Named operators (`ui.auth.users`) change their own password from **Account**
+  (`POST /api/v1/auth/password`). The seeded `admin` account cannot.
 - A session that signed in with the well-known lab password `Admin@321` shows a
   red banner on every page except Account until the password is changed or the
   session ends (the login response carries `defaultPassword: true`; the server

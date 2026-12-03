@@ -103,13 +103,25 @@ jobs:
           for want in ['ServiceAccount', 'ClusterRole', 'ClusterRoleBinding', 'Deployment', 'Service']:
               assert want in kinds, f"missing kairon-ui {want}"
           session_secret = next(d for d in docs if d.get('kind') == 'Secret' and d['metadata']['name'] == 'kairon-ui-session')
-          assert 'defaultAdminPassword' in session_secret['stringData'], "expected a generated default admin password"
+          password = session_secret['stringData'].get('defaultAdminPassword', '')
+          assert len(password) == 24 and password.isalnum(), "expected a random default admin password"
           assert 'sessionSecret' in session_secret['stringData']
           deployment = next(d for d in docs if d.get('kind') == 'Deployment' and d['metadata']['name'] == 'kairon-ui')
           env_names = {e['name'] for e in deployment['spec']['template']['spec']['containers'][0]['env']}
           assert 'KAIRON_UI_DEFAULT_ADMIN_PASSWORD' in env_names
           assert 'KAIRON_UI_USERS_JSON' not in env_names
           print('helm render YAML: OK (kairon-ui default admin seeding)')
+          PY
+
+          # The well-known lab password is an explicit opt-in only.
+          helm template kairon charts/kairon --namespace kairon-system --set ui.enabled=true \
+            --set ui.auth.wellKnownDefault=true > ${{ runner.temp }}/kairon-ui-wellknown.yaml
+          python3 - <<'PY'
+          import yaml
+          docs = [d for d in yaml.safe_load_all(open('${{ runner.temp }}/kairon-ui-wellknown.yaml')) if d]
+          session_secret = next(d for d in docs if d.get('kind') == 'Secret' and d['metadata']['name'] == 'kairon-ui-session')
+          assert session_secret['stringData']['defaultAdminPassword'] == 'Admin@321'
+          print('helm render YAML: OK (kairon-ui well-known password opt-in)')
           PY
 
           # ui.auth.users configured: real accounts wired in, default admin

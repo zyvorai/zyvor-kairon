@@ -92,7 +92,7 @@ kaironctl selftest    # boots a tiny CirrOS VM and proves power, hotplug, snapsh
 
 **Other platforms.** `go build` works on Linux and macOS; set `GOOS`/`GOARCH` to cross-compile. For the `kubectl kairon` plugin, build `./cmd/kubectl-kairon` and put the binary on your `PATH`; `kubectl krew install kairon` is not available ([CLI](docs/CLI.md#install-via-krew)). Images are `ghcr.io/zyvorai/kairon-{controller,node,ui,csi-node,csi-controller,mcp}`, signed with cosign, with SBOM attestations.
 
-**Dashboard login.** The dashboard is off by default (`ui.enabled=false`). Once enabled, a fresh install with the chart defaults seeds `admin` / `Admin@321`, the documented lab default (`ui.auth.wellKnownDefault: true`); the sign-in page says so. Change the password before exposing the dashboard. The production profile generates a random one instead ([how to read it](docs/getting-started.md#deploy-the-web-dashboard)).
+**Dashboard login.** The dashboard is off by default (`ui.enabled=false`). The published `0.10.6` chart, which the commands above install, seeds `admin` / `Admin@321` on a fresh install unless you turn that off, so enable the dashboard with `--set ui.enabled=true --set ui.auth.wellKnownDefault=false`. The chart on `main` (the next release) generates a random password by default, and the well-known one is an opt-in for labs. [Read or rotate the password](docs/getting-started.md#dashboard-password). `scripts/deploy-remote.sh --with-ui` is separate and still seeds `Admin@321` unless you pass `--ui-admin-password`.
 
 ### Production profile
 

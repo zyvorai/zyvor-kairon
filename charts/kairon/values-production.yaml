@@ -39,7 +39,8 @@ ui:
   auth:
     namespaceScoping:
       enabled: true
-    # Random generated admin password, not the lab default "Admin@321".
+    # Random generated admin password (the chart default, pinned here so
+    # --reuse-values from an older release cannot carry the lab default).
     wellKnownDefault: false
 
 csiNode:

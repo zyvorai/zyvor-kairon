@@ -50,9 +50,10 @@ kaironctl selftest --profile quick   # boots a tiny CirrOS VM, see ../guides/sel
   `kaironctl upgrade --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6` do it) and keep your values (`--reuse-values`); see
   [CRD versioning](../guides/crd-versioning.md#upgrading-an-existing-cluster) and
   [Upgrade, rollback and node drains](../getting-started.md#upgrade-rollback-and-node-drains).
-- Dashboard login: the dashboard is off by default (`ui.enabled`); when enabled with the evaluation defaults, a fresh install seeds `admin` / `Admin@321` (documented lab default,
-  `ui.auth.wellKnownDefault`); the production profile generates a random password instead. See
-  [the dashboard guide](../guides/kairon-ui-dashboard.md#signing-in).
+- Dashboard login: the dashboard is off by default (`ui.enabled`); when enabled with no `ui.*` auth values, the chart seeds
+  an `admin` account with a random password. The published `0.10.6` chart still seeds the well-known `Admin@321` unless you
+  add `--set ui.auth.wellKnownDefault=false`. See [Dashboard password](../getting-started.md#dashboard-password) for how to
+  read it, the lab opt-in and upgrades.
 - The dashboard serves HTTPS by default. `ui.tls.secretName` brings your own certificate;
   `ui.insecureHttp: true` is the explicit opt-out for use behind a TLS-terminating proxy.
 - The VNC console relay is TLS by default (`console.tls.enabled`).
