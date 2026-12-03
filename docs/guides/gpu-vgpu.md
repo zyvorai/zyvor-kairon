@@ -59,21 +59,66 @@ name the same request for reuse; see
 
 ## Accounting
 
-- **Instances.** A profile's free count is what the driver reports minus
-  instances Kairon has allocated but not created yet.
-- **GPU memory.** When profiles have a framebuffer size, profiles on one
-  parent share a pool: placing `n` instances of a profile needs
-  `n x framebuffer` free from `available x framebuffer` of that profile,
-  less what other pending allocations on that parent take. The driver
-  remains the final word: FluxVM refuses a create the GPU cannot take
-  (`503`), and drivers that allow one profile per GPU at a time are only
-  enforced there.
+- **Pending instances.** An instance Kairon has allocated but the node has
+  not created (also while its Machine is stopped) is still reserved. The
+  driver's free counts do not include it, so Kairon subtracts it.
+- **GPU memory** (profiles that are not MIG-backed). When profiles have a
+  framebuffer size, profiles on one parent share a pool: placing `n`
+  instances of a profile needs `n x framebuffer` free from
+  `available x framebuffer` of that profile, less what other pending
+  allocations on that parent take. Drivers that allow one profile per GPU at
+  a time are not modelled.
 - **MIG.** MIG-backed profiles carry `migSlices` and `migMemoryGiB` in
-  `NodeTopology`. Kairon schedules them like any other profile; it does not
-  partition GPUs into MIG instances itself (use the NVIDIA tooling).
+  `NodeTopology`. Kairon does not partition GPUs into MIG instances itself
+  (use the NVIDIA tooling). See below for how their room is counted.
+- **The driver is the final word.** FluxVM keeps no accounting of its own at
+  create time: it refuses when the profile's `available_instances` is 0
+  (`503`) and otherwise writes the UUID to the driver, which can still
+  refuse.
+
+### MIG room
+
+The node does not report a GPU's total or free slices and memory, only how
+many more instances of each profile the driver can create. Each count proves
+that at least `count x migSlices` slices and `count x migMemoryGiB` memory
+are free. For a profile `t` on a parent:
+
+- If any MIG profile there can still be created twice or more, the parent
+  holds several instances and its MIG profiles share it. Pending instances,
+  by their own profile's slices and memory, come out of the largest amount
+  any profile proves.
+- Otherwise the parent may hold a single instance (an SR-IOV virtual
+  function does), and only `t`'s own count is trusted.
+- Either way, at most `t`'s count minus pending instances of `t`.
+
+So with one `3g.40gb` pending on an idle 80 GiB, seven-slice GPU, two
+`2g.20gb` or four `1g.10gb` still fit.
+
+Where Kairon cannot know, it leaves the Machine `Pending` or leaves the
+decision to the driver:
+
+- It can refuse a mix that would fit. After instances exist, the counts can
+  prove less than is free: with three `1g.10gb` created and one `3g.40gb`
+  pending, another `1g.10gb` would fit, but no profile's count proves more
+  than 40 GiB free.
+- A pending instance of a profile whose MIG size the node no longer reports
+  falls back to the framebuffer pool above.
+- A profile whose count times slices exceeds seven (time-sliced inside a MIG
+  instance) does not widen the pool.
+- **MIG placement positions are not modelled.** Kairon counts sums. A mix
+  that sums can still be refused by the driver when the node creates it, and
+  the Machine then does not start.
+- **Virtual functions are counted one by one.** `NodeTopology` does not say
+  which vGPU parents are virtual functions of one physical GPU, so pending
+  instances on one do not reduce another. The driver refuses what the GPU
+  cannot take once it is created.
 - **Unhealthy GPUs** are skipped: an `Unhealthy` device is never handed out
   whole, and an `Unhealthy` parent offers no profiles. `Degraded` devices
   are still used and are shown as such.
+
+A Machine with several device entries is searched
+[jointly](machine-topology.md#how-devices-are-chosen) when filling them one
+at a time fails.
 
 When nothing fits, the Machine stays `Pending` with
 `TopologyUnsatisfiable` and a message naming the profile and how many are
