@@ -16,6 +16,7 @@ package kaironctl
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -114,6 +115,20 @@ func selectorFilter[T any](items []T, selector map[string]string, labels func(T)
 	out := items[:0:0] // fresh backing array: never alias the caller's slice
 	for _, it := range items {
 		if model.LabelsMatch(labels(it), selector) {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// getFilter narrows a `get` listing to the named objects, or by label selector.
+func getFilter[T any](items []T, selector map[string]string, names []string, meta func(T) model.ObjectMeta) []T {
+	if len(names) == 0 {
+		return selectorFilter(items, selector, func(it T) map[string]string { return meta(it).Labels })
+	}
+	out := items[:0:0]
+	for _, it := range items {
+		if slices.Contains(names, meta(it).Name) {
 			out = append(out, it)
 		}
 	}

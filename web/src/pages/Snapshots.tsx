@@ -8,6 +8,7 @@ import NameSuggestions, { MACHINE_LIST } from '../components/NameSuggestions';
 import { MachineSnapshot } from '../types';
 import { badgeClass } from '../lib/phase';
 import { allNamespaces, currentNamespace } from '../lib/namespace';
+import { useLoadError } from '../lib/loadErrors';
 
 export default function Snapshots({ prefillMachine, onRestore }: { prefillMachine: string; onRestore: (snapshot: string) => void }) {
   const [items, setItems] = useState<MachineSnapshot[]>([]);
@@ -15,6 +16,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
   const [volumeClass, setVolumeClass] = useState('');
   const [msg, setMsg] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const load = useLoadError();
   const [busy, setBusy] = useState(false);
   const showNs = allNamespaces();
   const here = currentNamespace();
@@ -22,7 +24,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
   useEffect(() => setMachine(prefillMachine), [prefillMachine]);
 
   const refresh = () =>
-    api<MachineSnapshot[]>('/api/v1/snapshots').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
+    api<MachineSnapshot[]>('/api/v1/snapshots').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -68,6 +70,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
             <button className="primary" type="submit" disabled={busy}>
               {busy ? 'Creating...' : 'Create snapshot'}
             </button>
+            {load.error && <span role="alert" className="msg error">{load.error}</span>}
             {msg && <span role="alert" className="msg error">{msg}</span>}
           </div>
         </form>
@@ -104,7 +107,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
             {items.length === 0 && (
               <tr>
                 <td colSpan={showNs ? 6 : 5} className="msg">
-                  {loaded ? 'No snapshots yet.' : 'Loading…'}
+                  {!loaded ? 'Loading…' : load.error ? 'Could not load this list.' : 'No snapshots yet.'}
                 </td>
               </tr>
             )}

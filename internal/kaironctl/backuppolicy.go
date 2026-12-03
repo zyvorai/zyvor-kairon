@@ -59,7 +59,7 @@ func cmdBackupPolicy(ctx context.Context, kc *kube.Client, args []string) {
 		monthly := fs.Int("monthly", 0, "keep the newest backup of each of the last N months")
 		var s3 s3Flags
 		s3.register(fs)
-		_ = fs.Parse(args[2:])
+		parseFlags(fs, args[2:])
 		if len(selector) == 0 {
 			fatal(fmt.Errorf("--selector k=v is required (repeatable)"))
 		}
@@ -90,7 +90,7 @@ func cmdBackupPolicy(ctx context.Context, kc *kube.Client, args []string) {
 		if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 			name, rest = rest[0], rest[1:]
 		}
-		_ = fs.Parse(rest)
+		parseFlags(fs, rest)
 		var items []model.MachineBackupPolicy
 		if name != "" {
 			p, err := kc.GetMachineBackupPolicy(ctx, *ns, name)
@@ -108,18 +108,18 @@ func cmdBackupPolicy(ctx context.Context, kc *kube.Client, args []string) {
 		printBackupPolicies(os.Stdout, items)
 	case "describe":
 		name := need()
-		_ = fs.Parse(args[2:])
+		parseFlags(fs, args[2:])
 		describeBackupPolicy(ctx, kc, *ns, name)
 	case "suspend", "resume":
 		name := need()
-		_ = fs.Parse(args[2:])
+		parseFlags(fs, args[2:])
 		if err := kc.PatchMachineBackupPolicy(ctx, *ns, name, map[string]any{"spec": map[string]any{"suspend": args[0] == "suspend"}}); err != nil {
 			fatal(err)
 		}
 		okf("machinebackuppolicy/%s %sd", name, args[0])
 	case "delete":
 		name := need()
-		_ = fs.Parse(args[2:])
+		parseFlags(fs, args[2:])
 		if err := kc.DeleteMachineBackupPolicy(ctx, *ns, name); err != nil {
 			fatal(err)
 		}

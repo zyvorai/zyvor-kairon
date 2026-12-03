@@ -8,6 +8,7 @@ import { useToast } from '../components/Toast';
 import { badgeClass } from '../lib/phase';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
+import { useLoadError } from '../lib/loadErrors';
 
 interface Meta {
   name: string;
@@ -65,12 +66,13 @@ export default function Backups() {
   const [backups, setBackups] = useState<Backup[]>([]);
   const [restores, setRestores] = useState<BackupRestore[]>([]);
   const [msg, setMsg] = useState('');
+  const poll = useLoadError();
   const [armed, setArmed] = useState('');
   const [chainMachine, setChainMachine] = useState('');
   const [chains, setChains] = useState<Chain[]>([]);
   const load = () => {
-    api<Backup[]>('/api/v1/machinebackups').then((r) => setBackups(r ?? [])).catch((e) => setMsg(apiErrorText(e)));
-    api<BackupRestore[]>('/api/v1/machinebackuprestores').then((r) => setRestores(r ?? [])).catch((e) => setMsg(apiErrorText(e)));
+    api<Backup[]>('/api/v1/machinebackups').then((r) => (setBackups(r ?? []), poll.ok('backups'))).catch((e) => poll.fail(e, 'backups'));
+    api<BackupRestore[]>('/api/v1/machinebackuprestores').then((r) => (setRestores(r ?? []), poll.ok('restores'))).catch((e) => poll.fail(e, 'restores'));
   };
 
   useEffect(() => {
@@ -80,14 +82,15 @@ export default function Backups() {
   }, []);
 
   useEffect(() => {
+    poll.ok('chains');
     if (!chainMachine) {
       setChains([]);
       return;
     }
     const get = () =>
       api<Chain[]>(`/api/v1/machines/${encodeURIComponent(currentNamespace())}/${encodeURIComponent(chainMachine)}/backup-chains`)
-        .then((r) => setChains(r ?? []))
-        .catch((e) => setMsg(apiErrorText(e)));
+        .then((r) => (setChains(r ?? []), poll.ok('chains')))
+        .catch((e) => poll.fail(e, 'chains'));
     get();
     const t = setInterval(get, 5000);
     return () => clearInterval(t);
@@ -126,10 +129,12 @@ export default function Backups() {
     <div className="grid">
       <div className="card span4">
         <span className="eyebrow">MACHINE BACKUPS</span>
+        {poll.error && <p role="alert" className="msg error">{poll.error}</p>}
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
           items={backups}
           keyFn={(b) => b.metadata.name}
+          failed={poll.failed('backups')}
           emptyText={<EmptyHint what="MachineBackups" hint="Off-cluster backups; see docs/guides/machine-backup.md." />}
           columns={[
             { header: 'Name', render: (b) => b.metadata.name },
@@ -201,6 +206,7 @@ export default function Backups() {
         <ResourceTable
           items={restores}
           keyFn={(r) => r.metadata.name}
+          failed={poll.failed('restores')}
           emptyText="No MachineBackupRestores yet."
           columns={[
             { header: 'Name', render: (r) => r.metadata.name },

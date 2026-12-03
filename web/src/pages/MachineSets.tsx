@@ -9,18 +9,20 @@ import ResourceTable from '../components/ResourceTable';
 import { badgeClass } from '../lib/phase';
 import { currentNamespace } from '../lib/namespace';
 import EmptyHint from '../components/EmptyHint';
+import { useLoadError } from '../lib/loadErrors';
 
 export default function MachineSets() {
   const [items, setItems] = useState<MachineSet[]>([]);
   const [msg, setMsg] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const load = useLoadError();
   // Per-row draft replica count for the scale input, keyed by name -- kept
   // separate from `items` so typing a new value doesn't get clobbered by
   // the next 5s poll landing mid-edit, mirroring how Machines.tsx keeps
   // its own exec-form drafts out of the polled resource list.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
-  const refresh = () => api<MachineSet[]>('/api/v1/machinesets').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
+  const refresh = () => api<MachineSet[]>('/api/v1/machinesets').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -64,9 +66,11 @@ export default function MachineSets() {
     <div className="grid">
       <div className="card span4">
         <span className="eyebrow">MACHINE SETS</span>
+        {load.error && <p role="alert" className="msg error">{load.error}</p>}
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
           loading={!loaded}
+          failed={!!load.error}
           items={items}
           keyFn={(s) => s.metadata.name}
           emptyText={<EmptyHint what="MachineSets" command="kaironctl create machineset NAME --image PATH --replicas 3" />}

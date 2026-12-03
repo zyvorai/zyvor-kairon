@@ -9,8 +9,8 @@ metadata:
 spec:
   replicas: 3
   strategy: RollingUpdate
-  maxUnavailable: 1
-  maxSurge: 1
+  maxUnavailable: "1"
+  maxSurge: "1"
   paused: false # true freezes every replica create/delete (scale and rollout)
   template:
     labels:

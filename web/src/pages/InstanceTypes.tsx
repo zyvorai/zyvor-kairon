@@ -49,6 +49,7 @@ export default function InstanceTypes() {
         <span className="eyebrow">MACHINE INSTANCE TYPES</span>
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
+          failed={!!msg}
           items={items}
           keyFn={(t) => t.scope + '/' + t.metadata.name}
           emptyText={<EmptyHint what="instance types" command="kaironctl create instancetype NAME --cpu 2 --memory 4Gi" />}
@@ -67,6 +68,7 @@ export default function InstanceTypes() {
       <div className="card span4">
         <span className="eyebrow">MACHINE PREFERENCES</span>
         <ResourceTable
+          failed={!!msg}
           items={prefs}
           keyFn={(p) => p.scope + '/' + p.metadata.name}
           emptyText={<EmptyHint what="preferences" command="kubectl apply -f preference.yaml" />}

@@ -53,7 +53,7 @@ func cmdBackup(ctx context.Context, kc *kube.Client, args []string) {
 		mode := fs.String("mode", "", "S3 backups: full (default), incremental or synthetic-full")
 		parent := fs.String("parent", "", "S3 backups: the MachineBackup an incremental builds on, or the chain point a synthetic full consolidates")
 		policy := fs.String("policy", "", "S3 backups: take the target from this MachineBackupPolicy (an incremental without --parent builds on its newest backup)")
-		_ = fs.Parse(args[2:])
+		parseFlags(fs, args[2:])
 		var atlasSpec *model.MachineBackupAtlas
 		if *useAtlas || *bucket != "" || len(volumes) > 0 || *keep > 0 || *maxAge > 0 {
 			atlasSpec = &model.MachineBackupAtlas{BucketID: *bucket, VolumeNames: volumes, Keep: *keep, MaxAgeSeconds: *maxAge}
@@ -75,14 +75,14 @@ func cmdBackup(ctx context.Context, kc *kube.Client, args []string) {
 		if len(args) < 2 {
 			fatal(fmt.Errorf("%s", backupUsage))
 		}
-		_ = fs.Parse(args[2:])
+		parseFlags(fs, args[2:])
 		items, err := kc.ListMachineBackupsNamespace(ctx, *ns)
 		if err != nil {
 			fatal(err)
 		}
 		printBackupChains(os.Stdout, model.BackupChains(items, args[1]))
 	case "list":
-		_ = fs.Parse(args[1:])
+		parseFlags(fs, args[1:])
 		items, err := kc.ListMachineBackupsNamespace(ctx, *ns)
 		if err != nil {
 			fatal(err)
@@ -95,7 +95,7 @@ func cmdBackup(ctx context.Context, kc *kube.Client, args []string) {
 		name := fs.String("name", "", "MachineBackupRestore name (default BACKUP-restore-<utc>)")
 		machine := fs.String("machine", "", "restore the disks into this Machine (default: the backed-up Machine); it must be halted")
 		storageClass := fs.String("storage-class", "", "StorageClass for restored Atlas volumes")
-		_ = fs.Parse(args[2:])
+		parseFlags(fs, args[2:])
 		out, err := createBackupRestore(ctx, kc, *ns, args[1], *name, *machine, *storageClass)
 		if err != nil {
 			fatal(err)
@@ -106,7 +106,7 @@ func cmdBackup(ctx context.Context, kc *kube.Client, args []string) {
 		if len(args) < 2 {
 			fatal(fmt.Errorf("%s", backupUsage))
 		}
-		_ = fs.Parse(args[2:])
+		parseFlags(fs, args[2:])
 		if err := kc.DeleteMachineBackup(ctx, *ns, args[1]); err != nil {
 			fatal(err)
 		}

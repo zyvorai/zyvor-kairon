@@ -351,6 +351,7 @@ func withDefaultNamespace(ns string, args []string) []string {
 }
 
 const getExamples = `  $ kaironctl get machines
+  $ kaironctl get machine demo -o yaml
   $ kaironctl get migrations --selector tier=web
   $ kaironctl get nodes`
 

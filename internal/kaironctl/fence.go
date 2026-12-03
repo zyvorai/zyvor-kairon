@@ -25,7 +25,7 @@ func cmdFence(ctx context.Context, kc *kube.Client, args []string) {
 	reason := fs.String("reason", "", "your out-of-band evidence the node is truly gone, not just unreachable (required)")
 	livenessLeaseNamespace := fs.String("liveness-lease-namespace", "", "namespace holding kairon-node's own liveness Leases (see node.livenessLease.enabled); when set, fence cross-checks the fenced node's own Lease against ConditionNodeUnreachable and refuses if kairon-node itself still looks alive there -- empty (the default) skips this extra check entirely, exactly kaironctl fence's behavior before it existed")
 	forceIgnoreLiveness := fs.Bool("force-ignore-liveness", false, "proceed even if the liveness lease cross-check above would refuse")
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	if *reason == "" {
 		fatal(fmt.Errorf("--reason is required: state the out-of-band evidence you have that the node is truly gone"))
 	}

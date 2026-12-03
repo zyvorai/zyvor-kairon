@@ -42,7 +42,7 @@ func cmdClaim(ctx context.Context, kc *kube.Client, args []string) {
 	fs.Var(&ports, "allow-port", "allow this destination, proto/port such as udp/53; a bare port means TCP (repeatable)")
 	fs.Var(&dns, "allow-dns", "allow DNS queries for this name (repeatable)")
 	icmp := fs.Bool("allow-icmp", false, "allow ICMP when egress is confined")
-	_ = fs.Parse(args)
+	parseFlags(fs, args)
 	labelMap, err := parseKeyValues(labels)
 	if err != nil {
 		fatal(err)

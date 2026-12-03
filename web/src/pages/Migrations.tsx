@@ -10,6 +10,7 @@ import { useLiveChanges } from '../lib/live';
 import { badgeClass, formatBytes, formatDuration, transferProgress } from '../lib/phase';
 import TerminalFrame from '../components/TerminalFrame';
 import { allNamespaces, currentNamespace } from '../lib/namespace';
+import { useLoadError } from '../lib/loadErrors';
 
 interface CreateForm {
   machine: string;
@@ -57,6 +58,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
   const [evacuateNode, setEvacuateNode] = useState('');
   const [msg, setMsg] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const load = useLoadError();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -64,7 +66,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
   }, [prefillMachine]);
 
   const refresh = () =>
-    api<MachineMigration[]>('/api/v1/migrations').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
+    api<MachineMigration[]>('/api/v1/migrations').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
 
   // Stream-driven: a migration change refetches immediately; polling is
   // only the backstop (RAM-transfer progress isn't a watch event until the
@@ -195,6 +197,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
           <input list={NODE_LIST} aria-autocomplete="list" value={evacuateNode} onChange={(e) => setEvacuateNode(e.target.value)} placeholder="node name" />
           <button onClick={evacuate}>Evacuate (cold)</button>
         </div>
+        {load.error && <p role="alert" className="msg error">{load.error}</p>}
         {msg && <p className={msg.startsWith('Queued ') ? 'msg' : 'msg error'}>{msg}</p>}
       </div>
 
@@ -229,7 +232,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
             {items.length === 0 && (
               <tr>
                 <td colSpan={showNs ? 7 : 6} className="msg">
-                  {loaded ? 'No migrations yet.' : 'Loading…'}
+                  {!loaded ? 'Loading…' : load.error ? 'Could not load this list.' : 'No migrations yet.'}
                 </td>
               </tr>
             )}

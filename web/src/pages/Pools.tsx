@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useEffect, useState } from 'react';
-import { api, apiErrorText } from '../api';
+import { api } from '../api';
 import { badgeClass } from '../lib/phase';
 import ResourceTable from '../components/ResourceTable';
+import { useLoadError } from '../lib/loadErrors';
 
 interface Meta {
   name: string;
@@ -39,15 +40,15 @@ function seconds(s?: number): string {
 export default function Pools() {
   const [pools, setPools] = useState<Pool[]>([]);
   const [claims, setClaims] = useState<Claim[]>([]);
-  const [msg, setMsg] = useState('');
+  const load = useLoadError();
 
   useEffect(() => {
-    const load = () => {
-      api<Pool[]>('/api/v1/machinepools').then((r) => setPools(r ?? [])).catch((e) => setMsg(apiErrorText(e)));
-      api<Claim[]>('/api/v1/machineclaims').then((r) => setClaims(r ?? [])).catch((e) => setMsg(apiErrorText(e)));
+    const poll = () => {
+      api<Pool[]>('/api/v1/machinepools').then((r) => (setPools(r ?? []), load.ok('pools'))).catch((e) => load.fail(e, 'pools'));
+      api<Claim[]>('/api/v1/machineclaims').then((r) => (setClaims(r ?? []), load.ok('claims'))).catch((e) => load.fail(e, 'claims'));
     };
-    load();
-    const t = setInterval(load, 5000);
+    poll();
+    const t = setInterval(poll, 5000);
     return () => clearInterval(t);
   }, []);
 
@@ -55,10 +56,11 @@ export default function Pools() {
     <div className="grid">
       <div className="card span4">
         <span className="eyebrow">MACHINE POOLS</span>
-        {msg && <p className="msg error">{msg}</p>}
+        {load.error && <p role="alert" className="msg error">{load.error}</p>}
         <ResourceTable
           items={pools}
           keyFn={(p) => p.metadata.name}
+          failed={load.failed('pools')}
           emptyText="No MachinePools yet."
           columns={[
             { header: 'Name', render: (p) => p.metadata.name },
@@ -75,6 +77,7 @@ export default function Pools() {
         <ResourceTable
           items={claims}
           keyFn={(c) => c.metadata.name}
+          failed={load.failed('claims')}
           emptyText="No MachineClaims yet."
           columns={[
             { header: 'Name', render: (c) => c.metadata.name },

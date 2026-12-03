@@ -26,7 +26,7 @@ func cmdEvacuate(ctx context.Context, kc *kube.Client, args []string) {
 	timeout := fs.Duration("timeout", 15*time.Minute, "with --wait, how long to keep retrying before giving up")
 	pollInterval := fs.Duration("poll-interval", 10*time.Second, "with --wait, how often to re-check and retry")
 	dryRun := fs.Bool("dry-run", false, "print which Machines would be migrated and which would be skipped (and why) without creating any MachineMigration; reads the cluster only")
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	if *dryRun && *wait {
 		fatal(fmt.Errorf("evacuate --dry-run is a single read-only preview; it cannot be combined with --wait"))
 	}

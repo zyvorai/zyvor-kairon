@@ -25,7 +25,7 @@ func cmdRecover(ctx context.Context, kc *kube.Client, args []string) {
 	action := fs.String("action", "", "recovery action (required)")
 	diagnosis := fs.String("diagnosis", "", "what you observed, attested (required)")
 	reason := fs.String("reason", "", "evidence for this decision (required)")
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 
 	current, err := kc.GetMachineMigration(ctx, *ns, name)
 	if err != nil {

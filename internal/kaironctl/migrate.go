@@ -42,7 +42,7 @@ func cmdMigrate(ctx context.Context, kc *kube.Client, args []string) {
 	fs.BoolVar(&f.adaptiveBandwidth, "adaptive-bandwidth", false, "adaptive: raise bandwidth towards --max-bandwidth-mbps while throughput keeps up")
 	fs.BoolVar(&f.fallbackToCold, "fallback-to-cold", false, "continue as a cold migration (Machine is stopped for the move) if a live migration is blocked before the source was touched")
 	dryRun := fs.Bool("dry-run", false, "create the MachineMigration with dryRun=All: admission (budgets, policies) runs, nothing is stored")
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	f.set = map[string]bool{}
 	fs.Visit(func(fl *flag.Flag) { f.set[fl.Name] = true })
 	spec, err := f.spec(machine)

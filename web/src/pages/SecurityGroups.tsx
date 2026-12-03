@@ -14,7 +14,7 @@ export default function SecurityGroups() {
   const [loaded, setLoaded] = useState(false);
 
   const refresh = () =>
-    api<NetworkSecurityGroup[]>('/api/v1/security-groups').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
+    api<NetworkSecurityGroup[]>('/api/v1/security-groups').then((r) => (setItems(r ?? []), setLoaded(true), setMsg(''))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -29,6 +29,7 @@ export default function SecurityGroups() {
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
           loading={!loaded}
+          failed={!!msg}
           items={items}
           keyFn={(g) => g.metadata.name}
           emptyText={<EmptyHint what="security groups" command="kaironctl create securitygroup NAME …" />}

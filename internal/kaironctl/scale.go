@@ -37,7 +37,7 @@ func cmdScale(ctx context.Context, kc *kube.Client, args []string) {
 	fs := flag.NewFlagSet("scale", flag.ExitOnError)
 	ns := fs.String("namespace", "default", "namespace")
 	replicas := fs.Int("replicas", -1, "desired replica count (required)")
-	_ = fs.Parse(rest[1:])
+	parseFlags(fs, rest[1:])
 	if *replicas < 0 {
 		fatal(fmt.Errorf("--replicas N is required"))
 	}
@@ -56,7 +56,7 @@ func cmdScaleMachinePool(ctx context.Context, kc *kube.Client, args []string) {
 	fs := flag.NewFlagSet("scale", flag.ExitOnError)
 	ns := fs.String("namespace", "default", "namespace")
 	replicas := fs.Int("replicas", -1, "warm Machines to keep (required)")
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	if *replicas < 0 {
 		fatal(fmt.Errorf("--replicas N is required"))
 	}
@@ -94,7 +94,7 @@ func cmdScaleSelector(ctx context.Context, kc *kube.Client, args []string) {
 	fs.Var(&selectorFlag, "selector", "label key=value every matching MachineSet must carry (repeatable -- every pair must match; required and must be non-empty)")
 	replicas := fs.Int("replicas", -1, "desired replica count applied to every matching MachineSet (required)")
 	dryRun := fs.Bool("dry-run", false, "print what would be scaled without scaling anything")
-	_ = fs.Parse(args)
+	parseFlags(fs, args)
 	if *replicas < 0 {
 		fatal(fmt.Errorf("--replicas N is required"))
 	}

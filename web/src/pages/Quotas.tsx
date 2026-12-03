@@ -13,7 +13,7 @@ export default function Quotas() {
   const [msg, setMsg] = useState('');
   const [loaded, setLoaded] = useState(false);
 
-  const refresh = () => api<MachineQuota[]>('/api/v1/quotas').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
+  const refresh = () => api<MachineQuota[]>('/api/v1/quotas').then((r) => (setItems(r ?? []), setLoaded(true), setMsg(''))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -28,6 +28,7 @@ export default function Quotas() {
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
           loading={!loaded}
+          failed={!!msg}
           items={items}
           keyFn={(q) => q.metadata.name}
           emptyText={<EmptyHint what="MachineQuotas" hint="Quotas cap CPU, memory and Machine count per namespace; see docs/guides/machine-quotas.md." command="kaironctl create quota NAME …" />}

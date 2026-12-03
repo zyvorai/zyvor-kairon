@@ -58,7 +58,7 @@ export default function Nodes() {
   const [probe, setProbe] = useState({ cpu: '', memory: '' });
 
   const refresh = () => {
-    api<KaironNode[]>('/api/v1/nodes').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
+    api<KaironNode[]>('/api/v1/nodes').then((r) => (setItems(r ?? []), setLoaded(true), setMsg(''))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
     // A dedicated GET request, not derived from `items` above: usage is
     // rolled up cluster-wide from every Machine's own Status.ResourceUsage
     // (internal/uiapi's handleNodeUsage), an entirely different resource
@@ -94,6 +94,7 @@ export default function Nodes() {
         </div>
         <ResourceTable
           loading={!loaded}
+          failed={!!msg}
           items={items}
           keyFn={(n) => n.metadata.name}
           onRowClick={(n) => setSelected(n.metadata.name)}

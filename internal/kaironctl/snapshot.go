@@ -26,7 +26,7 @@ func cmdSnapshot(ctx context.Context, kc *kube.Client, args []string) {
 	class := fs.String("class", "", "VolumeSnapshotClass name")
 	var volumes stringSliceFlag
 	fs.Var(&volumes, "volume", "snapshot only this spec.volumes name (repeatable); default all")
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	out, err := createSnapshot(ctx, kc, *ns, machine, *name, *class, volumes...)
 	if err != nil {
 		fatal(err)
@@ -62,7 +62,7 @@ func cmdRestore(ctx context.Context, kc *kube.Client, args []string) {
 	storageSize := fs.String("storage-size", "", "size for the new PVC; empty defaults to the VolumeSnapshot's own reported restoreSize")
 	machine := fs.String("machine", "", "also create a Machine with this name that boots from the restored claim (the boot volume must be the one restored)")
 	start := fs.Bool("start", false, "with --machine, create it Running instead of Stopped")
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	if *targetClaim == "" {
 		fatal(fmt.Errorf("--target-claim is required"))
 	}

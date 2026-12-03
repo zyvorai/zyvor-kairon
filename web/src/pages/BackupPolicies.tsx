@@ -7,6 +7,7 @@ import { currentNamespace } from '../lib/namespace';
 import { useToast } from '../components/Toast';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
+import { useLoadError } from '../lib/loadErrors';
 
 interface PolicyMachine {
   machineName: string;
@@ -48,9 +49,10 @@ export default function BackupPolicies() {
   const toast = useToast();
   const [policies, setPolicies] = useState<BackupPolicy[]>([]);
   const [msg, setMsg] = useState('');
+  const poll = useLoadError();
   const [armed, setArmed] = useState('');
   const load = () => {
-    api<BackupPolicy[]>('/api/v1/machinebackuppolicies').then((r) => setPolicies(r ?? [])).catch((e) => setMsg(apiErrorText(e)));
+    api<BackupPolicy[]>('/api/v1/machinebackuppolicies').then((r) => (setPolicies(r ?? []), poll.ok())).catch((e) => poll.fail(e));
   };
 
   useEffect(() => {
@@ -90,10 +92,12 @@ export default function BackupPolicies() {
     <div className="grid">
       <div className="card span4">
         <span className="eyebrow">BACKUP POLICIES</span>
+        {poll.error && <p role="alert" className="msg error">{poll.error}</p>}
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
           items={policies}
           keyFn={(p) => p.metadata.name}
+          failed={poll.failed()}
           emptyText={<EmptyHint what="MachineBackupPolicies" hint="Incremental S3 backups; see docs/guides/machine-backup-incremental.md." />}
           columns={[
             { header: 'Name', render: (p) => p.metadata.name },
@@ -124,6 +128,7 @@ export default function BackupPolicies() {
         <ResourceTable
           items={rows}
           keyFn={(r) => `${r.policy}/${r.machineName}`}
+          failed={poll.failed()}
           emptyText="No Machines selected yet."
           columns={[
             { header: 'Policy', render: (r) => r.policy },

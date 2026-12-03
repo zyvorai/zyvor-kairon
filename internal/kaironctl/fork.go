@@ -31,7 +31,7 @@ func cmdFork(ctx context.Context, kc *kube.Client, args []string) {
 	prefix := fs.String("prefix", "", "child name prefix; children are PREFIX-1..N (default MACHINE-fork-XXXXXX)")
 	wait := fs.Duration("wait", 60*time.Second, "how long to wait for the children to run")
 	noWait := fs.Bool("no-wait", false, "create the children and return immediately")
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	names, err := forkMachine(ctx, kc, ns, parent, *count, *prefix)
 	if err != nil {
 		fatal(err)

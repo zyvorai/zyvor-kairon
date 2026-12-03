@@ -113,6 +113,10 @@ func (s *Server) handleCreateMachine(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if err := model.ValidateQuantities(model.ResourceSpec{CPU: req.CPU, Memory: req.Memory}); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	ns := namespaceParam(r)
 	m := model.Machine{
 		TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachine},

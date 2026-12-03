@@ -70,6 +70,9 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 		if *instanceType != "" && !set["cpu"] && !set["memory"] {
 			resources = model.ResourceSpec{}
 		}
+		if err := model.ValidateQuantities(resources); err != nil {
+			fatal(err)
+		}
 		runtimeBackend := *backend
 		if *preference != "" && !set["backend"] {
 			runtimeBackend = ""
@@ -163,13 +166,19 @@ func cmdCreate(ctx context.Context, kc *kube.Client, args []string) {
 	case "clone":
 		cmdCreateClone(ctx, kc, args[1:])
 		return
+	case "machine", "machines", "vm":
+		// `create machine NAME`, matching get/edit/delete. A Machine may still
+		// be called "machine": then flags follow it directly.
+		if len(args) > 1 && !strings.HasPrefix(args[1], "-") {
+			args = args[1:]
+		}
 	}
 	name := args[0]
 	fs := flag.NewFlagSet("create", flag.ExitOnError)
 	ns := fs.String("namespace", "default", "namespace")
 	specFn, image := machineSpecFromFlags(fs)
 	co := createOutputFlags(fs)
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	if *image == "" {
 		fatal(fmt.Errorf("--image PATH is required"))
 	}
@@ -207,7 +216,7 @@ func cmdCreateMachineSet(ctx context.Context, kc *kube.Client, args []string) {
 	fs.Var(&labels, "label", "label key=value applied to every replica this MachineSet creates, in addition to its own bookkeeping labels (repeatable)")
 	specFn, image := machineSpecFromFlags(fs)
 	co := createOutputFlags(fs)
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	if *image == "" {
 		fatal(fmt.Errorf("--image PATH is required"))
 	}
@@ -252,7 +261,7 @@ func cmdCreateMachinePool(ctx context.Context, kc *kube.Client, args []string) {
 	fs.Var(&labels, "label", "label key=value applied to every pool member (repeatable)")
 	specFn, image := machineSpecFromFlags(fs)
 	co := createOutputFlags(fs)
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	if *image == "" {
 		fatal(fmt.Errorf("--image PATH is required"))
 	}
@@ -305,7 +314,7 @@ func cmdCreateInstanceType(ctx context.Context, kc *kube.Client, args []string) 
 	cpuSet := fs.String("cpu-set", "", "guest-visible vNUMA CPUSet hint (qemu only)")
 	cpuPinning := fs.Bool("cpu-pinning", false, "real, exclusive host-core allocation (qemu only)")
 	co := createOutputFlags(fs)
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	if *cpu == "" || *memory == "" {
 		fatal(fmt.Errorf("--cpu and --memory are both required"))
 	}
@@ -347,7 +356,7 @@ func cmdCreateMigrationPolicy(ctx context.Context, kc *kube.Client, args []strin
 	var tuning policyTuningFlags
 	tuning.register(fs)
 	co := createOutputFlags(fs)
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	if len(selector) == 0 {
 		fatal(fmt.Errorf("--selector k=v is required (repeatable)"))
 	}
@@ -398,7 +407,7 @@ func cmdCreateSnapshotSchedule(ctx context.Context, kc *kube.Client, args []stri
 	keepLast := fs.Int("keep-last", 0, "retain only the N most recent ready-to-use snapshots this schedule created per Machine, deleting older ones (0, the default, never prunes)")
 	startingDeadlineSeconds := fs.Int("starting-deadline-seconds", 0, "skip (rather than immediately fire) a run found more than this many seconds late, e.g. after the controller was down (0, the default, never skips -- an overdue run always fires)")
 	co := createOutputFlags(fs)
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	if len(selector) == 0 {
 		fatal(fmt.Errorf("--selector k=v is required (repeatable)"))
 	}
@@ -455,7 +464,7 @@ func cmdCreateQuota(ctx context.Context, kc *kube.Client, args []string) {
 	maxTotalCPU := fs.String("max-total-cpu", "", "cap on total vCPUs scheduled in this namespace, summed across every scheduled Machine's spec.resources.cpu")
 	maxTotalMemory := fs.String("max-total-memory", "", "cap on total memory scheduled in this namespace, summed across every scheduled Machine's spec.resources.memory")
 	co := createOutputFlags(fs)
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	if *maxMachines < 0 && *maxTotalCPU == "" && *maxTotalMemory == "" {
 		fatal(fmt.Errorf("at least one of --max-machines, --max-total-cpu, --max-total-memory is required -- a quota with no dimension set caps nothing"))
 	}
@@ -500,7 +509,7 @@ func cmdCreateBudget(ctx context.Context, kc *kube.Client, args []string) {
 	minAvailable := fs.String("min-available", "", "integer or \"N%\" floor on healthy matching Machines (exactly one of this and --max-unavailable is required)")
 	maxUnavailable := fs.String("max-unavailable", "", "integer or \"N%\" ceiling on unhealthy/disrupted matching Machines (exactly one of this and --min-available is required)")
 	co := createOutputFlags(fs)
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	if len(selector) == 0 {
 		fatal(fmt.Errorf("--selector k=v is required (repeatable)"))
 	}
@@ -600,7 +609,7 @@ func cmdCreateNetworkPolicy(ctx context.Context, kc *kube.Client, args []string)
 	fs.Var(&selector, "selector", "label key=value a Machine must match when --machine-name is unset (repeatable)")
 	policyFn := vmNetworkPolicyFromFlags(fs)
 	co := createOutputFlags(fs)
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	if *machineName == "" && len(selector) == 0 {
 		fatal(fmt.Errorf("at least one of --machine-name or --selector is required -- a policy with neither set matches no Machine"))
 	}
@@ -649,7 +658,7 @@ func cmdCreateSecurityGroup(ctx context.Context, kc *kube.Client, args []string)
 	fs.Var(&groupLabels, "group-label", "key=value tag FluxVM matches group membership against, e.g. tier=frontend (repeatable)")
 	policyFn := vmNetworkPolicyFromFlags(fs)
 	co := createOutputFlags(fs)
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	g := model.NetworkSecurityGroup{
 		TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindNetworkSecurityGroup},
 		Metadata: model.ObjectMeta{Name: name, Namespace: *ns},

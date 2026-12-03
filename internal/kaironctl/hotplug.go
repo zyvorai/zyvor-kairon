@@ -68,7 +68,7 @@ func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 		}
 		name, rest = rest[0], rest[1:]
 	}
-	_ = fs.Parse(rest)
+	parseFlags(fs, rest)
 	m, err := kc.GetMachine(ctx, *ns, machine)
 	if err != nil {
 		fatal(err)
@@ -122,7 +122,7 @@ func cmdNIC(ctx context.Context, kc *kube.Client, args []string) {
 		}
 		name, rest = rest[0], rest[1:]
 	}
-	_ = fs.Parse(rest)
+	parseFlags(fs, rest)
 	m, err := kc.GetMachine(ctx, *ns, machine)
 	if err != nil {
 		fatal(err)

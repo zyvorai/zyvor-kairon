@@ -25,7 +25,7 @@ export default function NetworkPolicies() {
   const [loaded, setLoaded] = useState(false);
 
   const refresh = () =>
-    api<MachineNetworkPolicy[]>('/api/v1/network-policies').then((r) => (setItems(r ?? []), setLoaded(true))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
+    api<MachineNetworkPolicy[]>('/api/v1/network-policies').then((r) => (setItems(r ?? []), setLoaded(true), setMsg(''))).catch((e) => (setMsg(friendlyError(e)), setLoaded(true)));
 
   useEffect(() => {
     refresh();
@@ -40,6 +40,7 @@ export default function NetworkPolicies() {
         {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
           loading={!loaded}
+          failed={!!msg}
           items={items}
           keyFn={(p) => p.metadata.name}
           emptyText={<EmptyHint what="network policies" hint="See docs/guides/network-policy.md." command="kaironctl create networkpolicy NAME …" />}

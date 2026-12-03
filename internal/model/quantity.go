@@ -40,6 +40,22 @@ func ParseVCPUs(v string) (uint32, error) {
 	return uint32(math.Ceil(n)), nil
 }
 
+// ValidateQuantities rejects a cpu or memory quantity Kairon cannot read. An
+// empty value is allowed: an instance type may supply it.
+func ValidateQuantities(r ResourceSpec) error {
+	if r.CPU != "" {
+		if _, err := ParseVCPUs(r.CPU); err != nil {
+			return err
+		}
+	}
+	if r.Memory != "" {
+		if _, err := ParseMemoryMiB(r.Memory); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ParseBytes parses a Kubernetes-style storage quantity into bytes.
 func ParseBytes(v string) (int64, error) {
 	v = strings.TrimSpace(v)

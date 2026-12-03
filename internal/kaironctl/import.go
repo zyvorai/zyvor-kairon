@@ -214,7 +214,7 @@ func cmdImport(ctx context.Context, kc *kube.Client, args []string) {
 	noRepair := fs.Bool("no-repair", false, "convert only; skip the offline virtio repair")
 	dryRun := fs.Bool("dry-run", false, "print the Machine instead of creating it")
 	specFn, _ := machineSpecFromFlags(fs)
-	_ = fs.Parse(args[2:])
+	parseFlags(fs, args[2:])
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 

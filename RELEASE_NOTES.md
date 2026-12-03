@@ -1,5 +1,17 @@
 # Kairon Unreleased
 
+**`kaironctl` and dashboard fixes.**
+
+- **Behaviour change:** flag-based verbs (`create`, `edit`, `migrate`, `scale`, `backup` and others) now fail on an unexpected argument. Before, parsing stopped there and every later flag, `--dry-run` included, was silently dropped.
+- `--flag true|false` now works for boolean flags. Before, `kaironctl edit snapshotschedule NAME --suspend false` **suspended** the schedule and ignored the flags after it. Check schedules edited that way.
+- `kaironctl get RESOURCE NAME...` shows only the named objects and fails if one does not exist; before, the name was ignored and everything was listed. `-o json|yaml` of one name prints the object itself.
+- `kaironctl create machine NAME` works (it created a Machine called `machine`, or failed asking for `--image`).
+- `kaironctl create` and the dashboard reject an unreadable CPU or memory quantity.
+- `kaironctl get acceleratorprofiles -o json|yaml|name` uses the cluster-scoped path.
+- Dashboard lists no longer keep a load error on screen after the next poll succeeds, and say "Could not load this list" instead of "none yet" while loading fails.
+- `examples/machineset.yaml` and the MachineSet guide quote `maxUnavailable` and `maxSurge`; unquoted, the API server rejects them.
+- Docs: multi-VM OVA output is piped to `kubectl apply -f -` (there is no `kaironctl apply`).
+
 **Behaviour change: SR-IOV functions of one device are accounted together.**
 
 - Pending vGPU instances on one virtual function now reduce what its sibling functions can take, in scheduling, joint device search and `MachineAcceleratorProfile` capacity. Before, one GPU could be allocated several times over and the extra Machines failed to start. With MIG-backed profiles on SR-IOV this in practice allows one pending instance per physical GPU, and a Machine asking for several needs several GPUs ([rules and assumptions](docs/guides/gpu-vgpu.md#sr-iov-virtual-functions)).

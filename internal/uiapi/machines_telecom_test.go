@@ -54,6 +54,8 @@ func TestCreateMachineTelecomFields(t *testing.T) {
 		{name: "bad device class", body: `{"name":"c","image":"/i","devices":[{"name":"x","class":"fpga"}]}`, wantCode: 400, wantErr: "class"},
 		{name: "duplicate device name", body: `{"name":"c","image":"/i","devices":[{"name":"x","class":"nic"},{"name":"x","class":"nic"}]}`, wantCode: 400, wantErr: "used twice"},
 		{name: "devices need qemu", body: `{"name":"c","image":"/i","backend":"firecracker","devices":[{"name":"x","class":"nic"}]}`, wantCode: 400, wantErr: "qemu"},
+		{name: "unreadable cpu", body: `{"name":"c","image":"/i","cpu":"abc"}`, wantCode: 400, wantErr: "invalid cpu quantity"},
+		{name: "negative memory", body: `{"name":"c","image":"/i","memory":"-1Gi"}`, wantCode: 400, wantErr: "invalid memory quantity"},
 		{name: "unknown field rejected", body: `{"name":"c","image":"/i","bogus":true}`, wantCode: 400, wantErr: "invalid request body"},
 	}
 	for _, tc := range tests {

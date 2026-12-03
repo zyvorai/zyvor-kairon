@@ -380,7 +380,7 @@ func cmdDeleteSelector(ctx context.Context, kc *kube.Client, ns string, args []s
 	var selector stringSliceFlag
 	fs.Var(&selector, "selector", "label key=value every matching resource must carry (repeatable -- every pair must match; required and must be non-empty)")
 	dryRun := fs.Bool("dry-run", false, "print what would be deleted without deleting anything")
-	_ = fs.Parse(args[1:])
+	parseFlags(fs, args[1:])
 	sel, err := parseKeyValues(selector)
 	if err != nil {
 		fatal(err)
