@@ -361,7 +361,7 @@ identity gets `403`, and everyone else is filtered per namespace
 
 These routes relay FluxVM's diagnostics jobs through the node's console relay (see [machine-incident-bundle.md](machine-incident-bundle.md)). They need an **administrator** account or the shared `KAIRON_UI_TOKEN`, which is root-equivalent on every route; other accounts get `403`. They return `501` when the node console relay is not configured.
 
-- **`POST .../machines/{ns}/{name}/diagnostics`** with `{"pcap_seconds": 0-30, "pcap_filter": "...", "memory_dump": false, "redact": true, "log_lines": 2000}` returns `202` and the job (`token`, `state: running`). FluxVM's `409` (a job already running) and `400` (memory dump refused: not QEMU, confidential, over the size cap, no disk space) are passed through.
+- **`POST .../machines/{ns}/{name}/diagnostics`** with `{"pcap_seconds": 0-30, "pcap_filter": "...", "memory_dump": false, "redact": true, "log_lines": 2000}` (`redact` is `true` when omitted) returns `202` and the job (`token`, `state: running`). FluxVM's `409` (a job already running) and `400` (memory dump refused: not QEMU, confidential, over the size cap, no disk space) are passed through.
 - **`GET .../diagnostics/{token}`** returns the job: `state` (`running`, `done`, `failed`), `sections`, `size_bytes`, `sha256` and, with a dump, `memory_dump` (`path` on the node, `size_bytes`, `sha256`, `paused_ms`).
 - **`GET .../diagnostics/{token}/bundle`** streams the node's tar.gz; **`.../memory-dump`** streams the ELF dump. Both are `409` until the job is done. Memory dump downloads are logged.
 
