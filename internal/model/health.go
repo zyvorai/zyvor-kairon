@@ -186,7 +186,7 @@ func ParseHealthRestarts(v string) (count int32, last time.Time) {
 	if !ok {
 		return 0, time.Time{}
 	}
-	c, err := strconv.Atoi(n)
+	c, err := strconv.ParseInt(n, 10, 32)
 	t, terr := time.Parse(time.RFC3339, ts)
 	if err != nil || terr != nil || c < 0 {
 		return 0, time.Time{}

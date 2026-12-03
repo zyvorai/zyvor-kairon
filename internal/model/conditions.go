@@ -5,6 +5,7 @@ package model
 
 import (
 	"reflect"
+	"slices"
 	"time"
 )
 
@@ -30,15 +31,13 @@ func SetCondition(conditions []Condition, cond Condition) []Condition {
 	} else if cond.LastTransitionTime.IsZero() {
 		cond.LastTransitionTime = time.Now().UTC()
 	}
-	out := make([]Condition, 0, len(conditions)+1)
+	out := slices.Clone(conditions)
 	replaced := false
-	for _, c := range conditions {
-		if c.Type == cond.Type {
-			out = append(out, cond)
+	for i := range out {
+		if out[i].Type == cond.Type {
+			out[i] = cond
 			replaced = true
-			continue
 		}
-		out = append(out, c)
 	}
 	if !replaced {
 		out = append(out, cond)

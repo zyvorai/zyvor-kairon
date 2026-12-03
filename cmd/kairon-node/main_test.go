@@ -4,6 +4,7 @@
 package main
 
 import (
+	"math"
 	"os"
 	"regexp"
 	"testing"
@@ -31,6 +32,21 @@ func TestResyncIntervalIsShortAndMatchesChart(t *testing.T) {
 		}
 		if got, err := time.ParseDuration(string(found[1])); err != nil || got != want {
 			t.Fatalf("%s node.interval = %q, want %s", file, found[1], want)
+		}
+	}
+}
+
+func TestEnvInt64AndPortRejectOutOfRange(t *testing.T) {
+	for v, want := range map[string]int64{"": 7, "x": 7, "-1": 7, "0": 0, "9223372036854775807": math.MaxInt64, "9223372036854775808": 7, "18446744073709551615": 7} {
+		t.Setenv("KAIRON_TEST_ENV", v)
+		if got := envInt64("KAIRON_TEST_ENV", 7); got != want {
+			t.Errorf("envInt64(%q) = %d, want %d", v, got, want)
+		}
+	}
+	for v, want := range map[string]int{"": 9443, "x": 9443, "-1": 9443, "0": 0, "8443": 8443, "65535": 65535, "65536": 9443, "4294967296": 9443} {
+		t.Setenv("KAIRON_TEST_ENV", v)
+		if got := envPort("KAIRON_TEST_ENV", 9443); got != want {
+			t.Errorf("envPort(%q) = %d, want %d", v, got, want)
 		}
 	}
 }

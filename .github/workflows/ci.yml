@@ -66,7 +66,7 @@ jobs:
         run: make build smoke
       - name: Validate manifests and repository
         run: |
-          python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user -q pyyaml
+          python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user -q --require-hashes -r scripts/requirements-yaml.txt
           python3 scripts/validate.py
           python3 scripts/stability-check.py
           python3 -m unittest discover -s scripts/lib -p 'test_*.py'

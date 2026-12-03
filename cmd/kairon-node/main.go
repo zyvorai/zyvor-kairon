@@ -89,7 +89,7 @@ func run() int {
 	backend := flag.String("default-backend", env("KAIRON_DEFAULT_BACKEND", osDefault("qemu", "vz")), "backend used when Machine runtime.backend is auto")
 	imageRoot := flag.String("image-root", env("KAIRON_IMAGE_ROOT", osDefault("/var/lib/fluxvm/images", macSupport("FluxVM/images"))), "allowed root for Machine image paths")
 	exportDir := flag.String("export-dir", env("KAIRON_EXPORT_DIR", osDefault("/var/lib/kairon-node/exports", macSupport("Kairon/exports"))), "directory for MachineExport copies converted to another disk format")
-	imageMaxBytes := flag.Int64("image-max-download-bytes", int64(envUint("KAIRON_IMAGE_MAX_DOWNLOAD_BYTES", 0)), "maximum size of one spec.image.source.httpURL download in bytes (0 = 256 GiB); larger bodies fail the download")
+	imageMaxBytes := flag.Int64("image-max-download-bytes", envInt64("KAIRON_IMAGE_MAX_DOWNLOAD_BYTES", 0), "maximum size of one spec.image.source.httpURL download in bytes (0 = 256 GiB); larger bodies fail the download")
 	imageCacheDir := flag.String("image-cache-dir", env("KAIRON_IMAGE_CACHE_DIR", ""), "directory kairon-node downloads/caches spec.image.source images into, keyed by digest -- empty (the default) refuses any Machine that sets spec.image.source; see docs/guides/machine-image-import.md")
 	vfioAllowlistRaw := flag.String("vfio-allowlist", env("KAIRON_VFIO_ALLOWLIST", ""), "comma-separated PCI BDFs this node permits for DRA-backed VFIO passthrough")
 	mdevParentsRaw := flag.String("mdev-parents", env("KAIRON_MDEV_PARENTS", ""), "comma-separated mediated device parents (PCI BDFs or names such as mbochs) the scheduler may create vGPUs on; empty allows every parent")
@@ -100,7 +100,7 @@ func run() int {
 	migrationServerName := flag.String("migration-server-name", env("KAIRON_MIGRATION_SERVER_NAME", "kairon-node"), "TLS server name expected from migration peers; empty verifies the peer IP from the URL")
 	migrationStateDir := flag.String("migration-state-dir", env("KAIRON_MIGRATION_STATE_DIR", osDefault("/var/run/kairon/migrations", macSupport("Kairon/migrations"))), "destination migration session journal")
 	migrationAdapterSocket := flag.String("migration-adapter-socket", env("KAIRON_MIGRATION_ADAPTER_SOCKET", ""), "optional Kairon migration adapter Unix socket")
-	migrationPort := flag.Int("migration-port", int(envUint("KAIRON_MIGRATION_PORT", 9443)), "peer migration TCP port this node dials on a target's InternalIP; every node in the cluster must listen on it (--migration-addr)")
+	migrationPort := flag.Int("migration-port", envPort("KAIRON_MIGRATION_PORT", 9443), "peer migration TCP port this node dials on a target's InternalIP; every node in the cluster must listen on it (--migration-addr)")
 	migrationRequireEncrypted := flag.Bool("migration-require-encrypted", false, "block a live migration whose destination reports an unencrypted data plane, instead of only warning. Off by default because the chart ships migration.dataplaneTls=false; turn on once every node reports dataPlaneEncrypted")
 	migrationHeartbeatTTL := flag.Duration("migration-heartbeat-ttl", 0, "how long a destination-side Prepared migration session may go without a heartbeat from its source before this node self-aborts it, releasing whatever it reserved -- closes the gap where a source kairon-node crashes or is fenced between a successful Prepare and ever calling Commit/Abort. Zero (the default) disables this entirely: no reaper goroutine, no behavior change from before this existed. A non-zero value should be set comfortably larger than several multiples of --interval (the source heartbeats once per reconcile tick) to tolerate transient blips; the reaper itself checks every TTL/4 (floored at 10s).")
 	consoleAddr := flag.String("console-addr", env("KAIRON_NODE_CONSOLE_ADDR", ":8090"), "VNC console relay listen address")
@@ -523,6 +523,22 @@ func env(k, d string) string {
 func envUint(k string, d uint64) uint64 {
 	if v, err := strconv.ParseUint(os.Getenv(k), 10, 64); err == nil {
 		return v
+	}
+	return d
+}
+
+// envInt64 reads a non-negative int64; a negative or too large value is d.
+func envInt64(k string, d int64) int64 {
+	if v, err := strconv.ParseInt(os.Getenv(k), 10, 64); err == nil && v >= 0 {
+		return v
+	}
+	return d
+}
+
+// envPort reads a TCP port; a value above 65535 is d.
+func envPort(k string, d int) int {
+	if v, err := strconv.ParseUint(os.Getenv(k), 10, 16); err == nil {
+		return int(v)
 	}
 	return d
 }
