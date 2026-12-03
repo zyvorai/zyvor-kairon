@@ -19,6 +19,11 @@
 #   KAIRON_LAB_BRIDGE_B   a second host bridge (telecom-network multi-nic), optional
 #   KAIRON_LAB_GUEST_SSH_USER / KAIRON_LAB_GUEST_SSH_KEY   ssh into guests (telecom-network), optional
 #   KAIRON_LAB_PRESSURE_CMD / KAIRON_LAB_RELIEF_CMD   elastic memory
+#   KAIRON_UI_URL / KAIRON_UI_TOKEN   kairon-ui (required by incident-bundle);
+#                         KAIRON_UI_CA or KAIRON_UI_INSECURE=true if self-signed
+#   KAIRON_UI_ADMIN_PASSWORD, KAIRON_UI_VIEWER_USERNAME / KAIRON_UI_VIEWER_PASSWORD,
+#   KAIRON_LAB_EBPF=1     incident-bundle's session, non-admin and packet capture
+#                         cases, "not run" without them
 #   KAIRON_LAB_CBT_MACHINE, KAIRON_LAB_MINIO_SSH       incremental backups
 #   KAIRON_LAB_DPDK_IMAGE / KAIRON_LAB_TRAFFIC_CMD / KAIRON_LAB_NOISE_CMD / KAIRON_LAB_NODE_SSH
 #                         DPDK guest image, traffic generator wrapper, neighbour stress and
@@ -27,6 +32,8 @@
 #   KAIRON_LAB_NODE_B_SSH ssh target for KAIRON_LAB_NODE_B, optional
 #   KAIRON_LAB_UPGRADE_TO_VERSION   chart version for the opt-in telecom-upgrade drill
 # A drill missing an input is reported "skipped", never "pass".
+# --write-compat keeps an earlier "pass" row when a case is "not run"
+# (scripts/lib/write_compat.py).
 #
 #   KAIRON_LAB_NODE_SSH   USER@HOST of KAIRON_LAB_NODE (telecom-realtime: kernel command line, PTP), optional
 #   KAIRON_LAB_RT_DURATION / KAIRON_LAB_RT_MAX_US / KAIRON_LAB_PTP_MAX_NS   telecom-realtime run length and agreed targets
@@ -60,7 +67,7 @@ declare -A SPEC=(
   [maintenance]="lab-maintenance.sh|NODE IMAGE|"
   [drs-pressure]="lab-drs-pressure.sh|NODE IMAGE|"
   [hibernate]="lab-hibernate.sh|NODE IMAGE|"
-  [incident-bundle]="lab-incident-bundle.sh|NODE IMAGE|"
+  [incident-bundle]="lab-incident-bundle.sh|NODE IMAGE KAIRON_UI_URL KAIRON_UI_TOKEN|"
   [nvmeof]="lab-nvmeof.sh|NODE IMAGE|"
   [topology]="lab-topology.sh|NODE IMAGE|"
   [telecom-baseline]="lab-telecom-baseline.sh|NODE KAIRON_LAB_NODE_SSH|"
@@ -117,6 +124,7 @@ for f in "${WANT[@]}"; do
   if [[ -n "$miss" ]]; then
     lab_log "$f: skipped (unset: $miss)"
     echo "| $f | skipped | needs $miss |" >> "$SUMMARY"
+    [[ -z "${GITHUB_ACTIONS:-}" ]] || echo "::warning title=Lab drill skipped::$f did not run, unset: $miss (see docs/runbook-lab-setup.md)"
     continue
   fi
   case "$f" in
