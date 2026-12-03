@@ -55,6 +55,7 @@ const GUIDE_GROUPS: Group[] = [
       'machine-topology',
       'accelerator-profiles',
       'gpu-vgpu',
+      'gpu-simulation',
       'machine-sriov',
       'node-maintenance-drs',
       'preemption',

@@ -116,5 +116,7 @@ Metrics (controller):
   driver (a virtual display device with three profiles sharing a pool), not
   an NVIDIA GPU. NVIDIA vGPU, MIG-backed profiles and `nvidia-smi` health
   are unit-tested only; see [`COMPATIBILITY.md`](../COMPATIBILITY.md#gpu-and-vgpu).
+  Placement rules are also exercised on [simulated GPUs](gpu-simulation.md),
+  which is not hardware coverage.
 - **Health is read, not acted on.** A GPU that turns `Unhealthy` under a
   running Machine is reported; the Machine is not moved.
