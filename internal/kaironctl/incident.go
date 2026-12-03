@@ -30,6 +30,9 @@ import (
 // incidentPoll is how often a running node bundle is checked.
 var incidentPoll = time.Second
 
+// maxNodeFile bounds one file copied out of the node's bundle.
+var maxNodeFile int64 = 256 << 20
+
 type incidentOpts struct {
 	Deep       bool
 	Pcap       time.Duration
@@ -261,6 +264,9 @@ func writeIncident(ctx context.Context, kc *kube.Client, w io.Writer, ns, name s
 			m.NodeBundle = job
 			if job.MemoryDump != nil {
 				m.MemoryDump = fmt.Sprintf("kaironctl diagnose memory-dump %s %s -n %s", name, job.Token, ns)
+			} else if req.MemoryDump && job.State == "done" {
+				// A dump that fails during collection leaves the job done.
+				b.skip = append(b.skip, "node/memory dump: "+sectionError(job, "memory-dump"))
 			}
 		}
 		if err != nil {
@@ -291,6 +297,16 @@ func writeIncident(ctx context.Context, kc *kube.Client, w io.Writer, ns, name s
 		return nil, err
 	}
 	return m, gz.Close()
+}
+
+// sectionError is why FluxVM did not collect a section.
+func sectionError(job *fluxvm.DiagnosticsBundle, name string) string {
+	for _, s := range job.Sections {
+		if s.Name == name && s.Error != "" {
+			return s.Error
+		}
+	}
+	return "FluxVM returned none"
 }
 
 // collectNodeBundle starts a FluxVM bundle through kairon-ui, waits for it
@@ -370,9 +386,14 @@ func copyTarUnder(r io.Reader, prefix string, b *bundleWriter) error {
 		if hdr.Typeflag != tar.TypeReg || strings.Contains(hdr.Name, "..") || strings.HasPrefix(hdr.Name, "/") {
 			continue
 		}
-		data, err := io.ReadAll(io.LimitReader(tr, 256<<20))
+		data, err := io.ReadAll(io.LimitReader(tr, maxNodeFile+1))
 		if err != nil {
 			return err
+		}
+		if int64(len(data)) > maxNodeFile {
+			// Left out whole: a cut-off file would look complete.
+			b.skip = append(b.skip, fmt.Sprintf("%s%s: larger than %d bytes", prefix, hdr.Name, maxNodeFile))
+			continue
 		}
 		if err := b.add(prefix+hdr.Name, data); err != nil {
 			return err
@@ -408,10 +429,13 @@ func downloadMemoryDump(ctx context.Context, ns, name, token, output string) (in
 		err = cerr
 	}
 	if err != nil {
+		_ = os.Remove(output)
 		return n, "", err
 	}
 	sum := hex.EncodeToString(h.Sum(nil))
 	if sum != job.MemoryDump.SHA256 {
+		// An unverified dump is not left behind to be mistaken for a good one.
+		_ = os.Remove(output)
 		return n, sum, fmt.Errorf("sha256 %s does not match the node's %s", sum, job.MemoryDump.SHA256)
 	}
 	return n, sum, nil

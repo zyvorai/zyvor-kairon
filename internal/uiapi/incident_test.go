@@ -111,3 +111,29 @@ func TestIncidentBundleFullRelay(t *testing.T) {
 		t.Fatalf("FluxVM calls %v", calls)
 	}
 }
+
+func adminUsers(t *testing.T) []User {
+	t.Helper()
+	return []User{{Username: "root", PasswordHash: hashFor(t, "correct-horse"), IsAdmin: true}}
+}
+
+func TestIncidentBundleRedactsUnlessAskedNotTo(t *testing.T) {
+	var got []any
+	h, done := incidentServer(t, func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		got = append(got, body["redact"])
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"token":"tok","state":"running"}`))
+	}, adminUsers(t))
+	defer done()
+	token := loginToken(t, h, "root", "correct-horse")
+	for _, body := range []any{map[string]any{}, nil, map[string]any{"memory_dump": true}, map[string]any{"redact": false}} {
+		if rr := doJSON(t, h, http.MethodPost, "/api/v1/machines/default/vm1/diagnostics", token, body); rr.Code != http.StatusAccepted {
+			t.Fatalf("start %v: %d %s", body, rr.Code, rr.Body.String())
+		}
+	}
+	if len(got) != 4 || got[0] != true || got[1] != true || got[2] != true || got[3] != false {
+		t.Fatalf("redact sent to FluxVM: %v", got)
+	}
+}
