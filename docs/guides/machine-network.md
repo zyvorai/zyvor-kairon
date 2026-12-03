@@ -56,7 +56,9 @@ spec:
 
 - `netns: true` — per-VM network namespace (isolation + known guest address).
 - `staticNetwork: true` — sets FluxVM `cloud_init.static_network` so the guest
-  does not depend on DHCP.
+  does not depend on DHCP. **Known issue:** in a v0.10.11 pre-release test the
+  guest sent traffic from `0.0.0.0`; leave it unset and use DHCP
+  ([release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md#known-issues-in-v01011)).
 - `dataplaneRequired: true` — node agent fail-closes if eBPF/cilium attach is unhealthy.
 - `dataplaneMode` — requests FluxVM `network.dataplane_mode` on create. For a
   cluster-wide Cilium dataplane default, also set `/etc/fluxvm.toml`

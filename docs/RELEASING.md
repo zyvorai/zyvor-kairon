@@ -48,13 +48,13 @@ The 12 assets are `kaironctl-linux-{amd64,arm64}`, `kubectl-kairon-linux-{amd64,
 
 ## Restore the download instructions
 
-As of 2026-12-03 the repository has no GitHub release or tag (`releases/download/v0.10.6/...` and raw `v0.10.6` URLs answer 404 anonymously), so the install docs build `kaironctl` from source and take `values-production.yaml` and the CRDs out of `helm pull`. After `v0.10.7` is published:
+As of 2026-12-03 the repository has no GitHub release or tag (`releases/download/v0.10.6/...` and raw `v0.10.6` URLs answer 404 anonymously), so the install docs build `kaironctl` from source and take `values-production.yaml` and the CRDs out of `helm pull`. After `v0.10.11` is published:
 
-1. Do not reuse `v0.10.0` to `v0.10.6` as tag names. The Go module proxy still serves versions under those names, and a different commit under the same name fails checksum verification.
-2. Pass every check in [Check a published release](#check-a-published-release), then repeat the downloads without credentials. Each must answer 200 to `curl -sSIL -o /dev/null -w '%{http_code}\n' URL`: `releases/download/v0.10.7/` `kaironctl-linux-amd64`, `kaironctl-linux-arm64`, `kairon_darwin_arm64.tar.gz`, `kairon.yaml` and `SHA256SUMS`, and `raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.7/deploy/crd.yaml`. Check `helm pull oci://ghcr.io/zyvorai/charts/kairon --version 0.10.7` with no registry login.
+1. Do not reuse `v0.10.0` to `v0.10.10` as tag names. The Go module proxy still serves versions under `v0.10.0` to `v0.10.6`, and a different commit under the same name fails checksum verification. Public images tagged `v0.10.7` to `v0.10.10` already exist on GHCR, and a release under those names would overwrite them (`v0.10.7-rc1` was tagged but is not a release).
+2. Pass every check in [Check a published release](#check-a-published-release), then repeat the downloads without credentials. Each must answer 200 to `curl -sSIL -o /dev/null -w '%{http_code}\n' URL`: `releases/download/v0.10.11/` `kaironctl-linux-amd64`, `kaironctl-linux-arm64`, `kairon_darwin_arm64.tar.gz`, `kairon.yaml` and `SHA256SUMS`, and `raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.11/deploy/crd.yaml`. Check `helm pull oci://ghcr.io/zyvorai/charts/kairon --version 0.10.11` with no registry login.
 3. Download `kaironctl` and `SHA256SUMS` into an empty directory, run `sha256sum -c --ignore-missing SHA256SUMS`, and install and self-test that pair on a clean cluster before documenting it.
 4. Restore the binary download in `README.md` (Quickstart, Other platforms, the release badge), `docs/getting-started.md` (Get kaironctl, Install from the published chart, raw manifests and the manifests tarball), `docs/CLI.md` (Install via Krew), `docs/deploy/air-gapped.md`, `docs/deploy/helm.md`, `plugins/README.md`, `docs/STATUS.md` and `website/src/pages/deploy.tsx`. Keep building from source as the alternative.
-5. Move every `0.10.6` chart version in those files to `0.10.7`. The `--chart oci://...` flags and the source-build caveats can go once a released `kaironctl` embeds the matching chart.
+5. Move every `0.10.6` chart version in those files to `0.10.11`. The `--chart oci://...` flags and the source-build caveats can go once a released `kaironctl` embeds the matching chart.
 6. Sync the custom Krew index ([below](#custom-krew-index)).
 
 ## When the workflow does not finish
