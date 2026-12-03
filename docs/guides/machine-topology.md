@@ -190,6 +190,30 @@ that Machines reference with `spec.accelerators`.
 A device is never handed out twice: devices in another Machine's
 `spec.topologyAllocation`, or already in a FluxVM VM, are skipped, and so
 are `Unhealthy` devices and vGPU parents.
+
+An SR-IOV physical function (PF) and its virtual functions (VFs, the devices
+whose `physfn` names it) are one piece of hardware:
+
+- A PF held whole, by a Machine or by any VM FluxVM knows, or `Unhealthy`,
+  takes its VFs out of use.
+- A PF is not passed through whole while one of its VFs is held or is a vGPU
+  parent. A PF with idle VFs can still be taken; its VFs then go with it.
+- One Machine never gets a PF and one of that PF's VFs.
+- vGPU instances on the VFs of one GPU share its capacity; see
+  [vGPU on SR-IOV](gpu-vgpu.md#sr-iov-virtual-functions).
+
+These rules apply to new placements only. Machines already placed keep their
+devices. Before binding a PF to `vfio-pci`, kairon-node also reads FluxVM's
+host topology and refuses when a VF of it is in a VM or is a vGPU parent, so
+such a Machine does not start. `spec.deviceClaims` (DRA) devices are outside
+these rules.
+
+The grouping reads `physfn`, which `NodeTopology` already carried, so there is
+no CRD change and no upgrade order. An older kairon-node publishes it as long
+as its FluxVM reports it. An older kairon-controller ignores it and places as
+before; a newer kairon-node still refuses the PF bind above, but nothing on
+the node stops an older controller over-allocating vGPUs on sibling VFs, which
+the driver then refuses at create time.
 `spec.devices` need the qemu backend. They live next to DRA
 `spec.deviceClaims`, and the passed-through BDFs are merged.
 

@@ -1,5 +1,12 @@
 # Kairon Unreleased
 
+**Behaviour change: SR-IOV functions of one device are accounted together.**
+
+- Pending vGPU instances on one virtual function now reduce what its sibling functions can take, in scheduling, joint device search and `MachineAcceleratorProfile` capacity. Before, one GPU could be allocated several times over and the extra Machines failed to start. With MIG-backed profiles on SR-IOV this in practice allows one pending instance per physical GPU, and a Machine asking for several needs several GPUs ([rules and assumptions](docs/guides/gpu-vgpu.md#sr-iov-virtual-functions)).
+- A physical function is no longer passed through whole while a virtual function of it is held or is a vGPU parent; a physical function held whole or `Unhealthy` takes its virtual functions out of use; one Machine never gets both. kairon-node refuses to bind such a physical function to `vfio-pci` ([guide](docs/guides/machine-topology.md#devices)).
+- GPU memory totals (`kairon_gpu_vram_mib`, `kaironctl node topology`) count an SR-IOV GPU once instead of once per virtual function.
+- Placed Machines are not touched. No CRD change. Unit and simulated tests only; no SR-IOV hardware has run any of it, and the features stay experimental.
+
 **Behaviour change: the dashboard's seeded `admin` password is random again.**
 
 - `ui.auth.wellKnownDefault` now defaults to **`false`**. A fresh install that seeds the default `admin` account generates a random password; read it with `kubectl -n kairon-system get secret kairon-ui-session -o jsonpath='{.data.defaultAdminPassword}' | base64 -d; echo`. Labs that want `admin` / `Admin@321` set `--set ui.auth.wellKnownDefault=true`.
