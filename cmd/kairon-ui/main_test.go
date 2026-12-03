@@ -493,3 +493,34 @@ func TestLoadUsersRejectsOIDCPrefixedUsername(t *testing.T) {
 		t.Fatalf("normal users and the seeded admin must still load: %v", err)
 	}
 }
+
+func TestHashPasswordReadsStdin(t *testing.T) {
+	origIn, origOut := os.Stdin, os.Stdout
+	defer func() { os.Stdin, os.Stdout = origIn, origOut }()
+	run := func(input string) (int, string) {
+		inR, inW, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = inW.WriteString(input)
+		_ = inW.Close()
+		outR, outW, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.Stdin, os.Stdout = inR, outW
+		code := hashPassword([]string{"-"})
+		_ = outW.Close()
+		out, _ := io.ReadAll(outR)
+		return code, strings.TrimSpace(string(out))
+	}
+	for _, input := range []string{"from stdin\n", "from stdin\r\n", "from stdin"} {
+		code, hash := run(input)
+		if code != 0 || bcrypt.CompareHashAndPassword([]byte(hash), []byte("from stdin")) != nil {
+			t.Errorf("%q: code=%d, hash does not verify", input, code)
+		}
+	}
+	if code, hash := run(""); code != 2 || hash != "" {
+		t.Errorf("empty stdin: code=%d output=%q, want a usage error", code, hash)
+	}
+}

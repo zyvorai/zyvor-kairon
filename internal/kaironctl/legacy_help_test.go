@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -86,6 +87,21 @@ func TestWantsHelp(t *testing.T) {
 	for _, a := range [][]string{nil, {"web-1"}, {"--", "-h"}} {
 		if wantsHelp(a) {
 			t.Errorf("%v should not want help", a)
+		}
+	}
+}
+
+func TestCreateHelpListsMachineFlags(t *testing.T) {
+	root := NewRootCmd(nil)
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs([]string{"create", "--help"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	for _, flag := range []string{"-image", "-ssh-key", "-forward", "-guest-agent", "-dry-run"} {
+		if !strings.Contains(out.String(), flag) {
+			t.Errorf("create --help does not list %s:\n%s", flag, out.String())
 		}
 	}
 }

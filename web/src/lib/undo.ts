@@ -20,3 +20,17 @@ export function undoFor(action: PowerAction): PowerAction | undefined {
       return undefined;
   }
 }
+
+// losesDisk reports whether stopping a Machine discards its guest disk: without
+// a spec.volumes boot disk, the next start begins from the image again.
+export function losesDisk(m?: { spec: { volumes?: unknown[] } }): boolean {
+  return !!m && !m.spec.volumes?.length;
+}
+
+// stopBody is the text of the question asked before stopping, naming what is
+// lost when `lossy` of the machines have no volume.
+export function stopBody(lossy: number): string {
+  const base = 'The guest is shut down.';
+  if (lossy === 0) return base;
+  return `${base} ${lossy === 1 ? 'A machine without a volume' : `${lossy} machines without a volume`} will lose what the guest wrote to disk: the next start begins from the image. Use Halt to keep the disk.`;
+}

@@ -24,7 +24,7 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 	var forwards stringSliceFlag
 	fs.Var(&forwards, "forward", "host port forward hostPort:guestPort[/proto], e.g. 2222:22 (repeatable; mode=user only)")
 	hostname := fs.String("hostname", "", "guest hostname to set via cloud-init")
-	guestUser := fs.String("user", "", "guest username to configure via cloud-init")
+	guestUser := fs.String("user", "", `guest username to configure via cloud-init (FluxVM names it "cloud" when empty)`)
 	var sshKeys stringSliceFlag
 	fs.Var(&sshKeys, "ssh-key", "SSH public key to authorize in the guest via cloud-init (repeatable)")
 	var packages stringSliceFlag
@@ -118,6 +118,19 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 		}
 		return spec
 	}, image
+}
+
+// createMachineFlagHelp lists the flags of `kaironctl create NAME`. The verb
+// parses them itself (DisableFlagParsing), so cobra's help cannot show them.
+func createMachineFlagHelp() string {
+	fs := flag.NewFlagSet("create", flag.ContinueOnError)
+	fs.String("namespace", "default", "namespace")
+	machineSpecFromFlags(fs)
+	createOutputFlags(fs)
+	var b strings.Builder
+	fs.SetOutput(&b)
+	fs.PrintDefaults()
+	return b.String()
 }
 
 // cmdCreate handles both `kaironctl create NAME --image PATH [flags]` (a

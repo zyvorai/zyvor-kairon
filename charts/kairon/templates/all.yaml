@@ -926,7 +926,7 @@ spec:
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}, capabilities: {drop: ["ALL"]}}
           resources:
 {{ toYaml .Values.node.resources | indent 12 }}
-{{ if or .Values.migration.enabled (and .Values.console.enabled .Values.console.tls.enabled) .Values.csiNode.enabled .Values.node.imageCacheDir .Values.node.thirdPartyCSIDrivers .Values.node.cpuPinning.enabled }}
+{{ if or .Values.migration.enabled (and .Values.console.enabled (or .Values.console.tls.enabled .Values.console.vmSocketDir)) .Values.csiNode.enabled .Values.node.imageCacheDir .Values.node.thirdPartyCSIDrivers .Values.node.cpuPinning.enabled }}
           volumeMounts:
 {{ if .Values.migration.enabled }}
             - {name: migration-tls, mountPath: /etc/kairon/migration-tls, readOnly: true}
@@ -937,6 +937,12 @@ spec:
 {{ end }}
 {{ if and .Values.console.enabled .Values.console.tls.enabled }}
             - {name: console-tls, mountPath: /etc/kairon/console-tls, readOnly: true}
+{{ end }}
+{{ if and .Values.console.enabled .Values.console.vmSocketDir }}
+            # The VNC relay dials <FluxVM workspace>/vnc.sock, so the
+            # workspaces must be visible at the path FluxVM reports. Read-only
+            # still allows connecting to a socket; the host decides who may.
+            - {name: vm-sockets, mountPath: {{ .Values.console.vmSocketDir | quote }}, readOnly: true}
 {{ end }}
 {{ if .Values.csiNode.enabled }}
             # Read-only: kairon-node only ever dials the socket file
@@ -969,7 +975,7 @@ spec:
             - {name: cpu-state, mountPath: /kairon-cpustate, readOnly: true}
 {{ end }}
 {{ end }}
-{{ if or .Values.migration.enabled (and .Values.console.enabled .Values.console.tls.enabled) .Values.csiNode.enabled .Values.node.imageCacheDir .Values.node.thirdPartyCSIDrivers .Values.node.cpuPinning.enabled }}
+{{ if or .Values.migration.enabled (and .Values.console.enabled (or .Values.console.tls.enabled .Values.console.vmSocketDir)) .Values.csiNode.enabled .Values.node.imageCacheDir .Values.node.thirdPartyCSIDrivers .Values.node.cpuPinning.enabled }}
       volumes:
 {{ if .Values.migration.enabled }}
         - name: migration-tls
@@ -1019,6 +1025,12 @@ spec:
         - name: migration-tls-staged
           emptyDir: {medium: Memory, sizeLimit: 1Mi}
 {{- end }}
+{{ end }}
+{{ if and .Values.console.enabled .Values.console.vmSocketDir }}
+        - name: vm-sockets
+          hostPath:
+            path: {{ .Values.console.vmSocketDir | quote }}
+            type: Directory
 {{ end }}
 {{ if and .Values.console.enabled .Values.console.tls.enabled }}
         - name: console-tls

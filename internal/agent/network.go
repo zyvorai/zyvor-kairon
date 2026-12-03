@@ -454,12 +454,25 @@ func (a *Agent) deleteMachineNetworkPolicy(ctx context.Context, p model.MachineN
 		// Kubernetes to retry the reset through. A 404 (the VM is gone) is
 		// nothing to reset.
 		if err := a.resetVMPolicy(ctx, m.Status.RuntimeID); err != nil {
+			// FluxVM refuses every policy write, this reset included, for a
+			// user-mode VM: it has no host interface to enforce on. With no
+			// rules of ours recorded on it there is nothing to take back, and
+			// keeping the finalizer would make the policy undeletable.
+			if errors.Is(err, fluxvm.ErrPolicyRejected) && userModeNetwork(m) && !slices.Contains(p.Status.AppliedMachines, m.Metadata.Name) {
+				continue
+			}
 			return fmt.Errorf("reset network policy on %s/%s: %w", m.Namespace(), m.Metadata.Name, err)
 		}
 	}
 	a.forgetWrite("cnp/" + p.Namespace() + "/" + p.Metadata.Name)
 	finals := model.RemoveFinalizer(p.Metadata.Finalizers, model.FinalizerNetworkPolicy)
 	return a.Kube.PatchMachineNetworkPolicy(ctx, p.Namespace(), p.Metadata.Name, map[string]any{"metadata": map[string]any{"finalizers": finals}})
+}
+
+// userModeNetwork reports whether m runs on user-mode (slirp) networking, the
+// default: its traffic never crosses a host interface.
+func userModeNetwork(m model.Machine) bool {
+	return m.Spec.Network.Mode == "" || m.Spec.Network.Mode == "user"
 }
 
 // hasLiveRuntime reports whether m may have a VM passing traffic. A Machine

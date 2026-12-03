@@ -12,7 +12,7 @@ import { formatBalloon } from '../lib/capacity';
 import { DEVICE_CLASSES, EMPTY_TELECOM, HUGEPAGE_SIZES, TOPOLOGY_POLICIES, emptyDevice, hasTelecomErrors, telecomBody, validateTelecom, type DeviceRow, type TelecomForm } from '../lib/machineTelecom';
 import { parseHash } from '../lib/route';
 import { useLiveChanges } from '../lib/live';
-import { PowerAction, undoFor } from '../lib/undo';
+import { PowerAction, undoFor, losesDisk, stopBody } from '../lib/undo';
 import { Plus } from 'lucide-react';
 import ResourceTable, { Column } from '../components/ResourceTable';
 import Inspector, { KV } from '../components/Inspector';
@@ -231,7 +231,8 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       toast(`None of the selected machines can be ${action === 'stop' ? 'stopped' : 'started'}`, 'err');
       return;
     }
-    if (action === 'stop' && !(await ask({ title: `Stop ${targets.length} machine${targets.length === 1 ? '' : 's'}?`, body: 'Guests are shut down.', confirmLabel: 'Stop', danger: false }))) return;
+    const lost = targets.filter(losesDisk).length;
+    if (action === 'stop' && !(await ask({ title: `Stop ${targets.length} machine${targets.length === 1 ? '' : 's'}?`, body: stopBody(lost), confirmLabel: 'Stop', danger: lost > 0 }))) return;
     setMsg('');
     const failed: string[] = [];
     for (const x of targets) {
@@ -252,13 +253,15 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   async function power(ref: string, action: PowerAction, isUndo = false) {
     const { ns, name } = splitRef(ref);
     // Stop and halt interrupt a running guest: ask first, like delete does.
-    if (!isUndo && action === 'stop' && !(await ask({ title: `Stop machine "${name}"?`, body: 'The guest is shut down.', confirmLabel: 'Stop', danger: false }))) return;
+    const lossy = action === 'stop' && losesDisk(items.find((x) => refOf(x) === ref));
+    if (!isUndo && action === 'stop' && !(await ask({ title: `Stop machine "${name}"?`, body: stopBody(lossy ? 1 : 0), confirmLabel: 'Stop', danger: lossy }))) return;
     if (action === 'halt' && !(await ask({ title: `Halt machine "${name}"?`, body: 'The guest is powered off without a clean shutdown; unsaved guest data can be lost.', confirmLabel: 'Halt' }))) return;
     setMsg('');
     try {
       await api(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}/${action}`, { method: 'POST' });
       const done = { start: 'Started', stop: 'Stopped', pause: 'Paused', resume: 'Resumed', halt: 'Halted', hibernate: 'Hibernated' }[action];
-      const back = isUndo ? undefined : undoFor(action);
+      // Starting again does not bring a discarded disk back, so no Undo there.
+      const back = isUndo || lossy ? undefined : undoFor(action);
       toast(`${done} ${name}`, 'ok', back ? () => void power(ref, back, true) : undefined);
       await refresh();
     } catch (err) {
@@ -443,7 +446,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
               </label>
               <label className="full">
                 SSH public key
-                <input value={form.sshAuthorizedKey} onChange={(e) => setForm({ ...form, sshAuthorizedKey: e.target.value })} placeholder="ssh-ed25519 AAAA... (authorized via cloud-init)" />
+                <input value={form.sshAuthorizedKey} onChange={(e) => setForm({ ...form, sshAuthorizedKey: e.target.value })} placeholder='ssh-ed25519 AAAA... (log in as user "cloud")' />
               </label>
             </div>
             <details className="advanced">

@@ -731,6 +731,15 @@ console:
   # lookup+randAlphaNum pattern as kairon-ui-session).
   existingSecret: ""
   existingSecretKey: "token"
+  # The graphical (VNC) console and `kaironctl vnc` need kairon-node to reach
+  # each VM's vnc.sock. Set this to FluxVM's per-VM directory on the host
+  # (default install: /var/lib/fluxvm/instances) to mount it read-only into
+  # kairon-node. Empty mounts nothing and the VNC console cannot connect.
+  # The host must also let UID 65532 write to the sockets: see
+  # docs/getting-started.md#vnc-console. The other console features (logs,
+  # text console, guest exec, port-forward) go through FluxVM's API and do not
+  # need it.
+  vmSocketDir: ""
   tls:
     # One-way TLS on the kairon-ui -> kairon-node console hop, ON by default
     # (the hop carries the shared console token and the VM's console, exec
@@ -917,7 +926,7 @@ ui:
   auth:
     # Real per-operator username/password login (docs/getting-started.md),
     # alongside -- not instead of -- the legacy shared ui.token above.
-    # Generate each entry's passwordHash with: kairon-ui -hash-password 'the password'
+    # Generate each entry's passwordHash with: kairon-ui -hash-password - < password.txt
     # Set admin: true on an entry to let that account reset another
     # operator's password via POST /api/v1/users/{username}/password
     # (every operator can always change their own via

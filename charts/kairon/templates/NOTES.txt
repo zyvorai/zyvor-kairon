@@ -50,7 +50,7 @@ The seeded account cannot change its own password on the Account page.
 Set ui.auth.users (see docs/getting-started.md) to replace this with real,
 named per-operator accounts -- generate each passwordHash with:
 
-  kairon-ui -hash-password 'the password'
+  kairon-ui -hash-password - < password.txt
 {{- end }}
 {{- end }}
 {{- if and .Values.migration.enabled .Values.migration.adapter.enabled }}

@@ -120,6 +120,7 @@ func argsDryRun(args []string) bool {
 
 func newCreateCmd(opts *Options) *cobra.Command {
 	cmd := legacyCmd(opts, "create", "Create a Machine or other Kairon resource", createExamples, cmdCreate)
+	cmd.Long = "Create a Machine (kaironctl create NAME --image PATH) or, with a kind before\nthe name, another Kairon resource. Other kinds' flags are listed in docs/CLI.md.\n\nMachine flags:\n" + createMachineFlagHelp()
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if wantsHelp(args) {
 			return cmd.Help()

@@ -1846,3 +1846,47 @@ func TestUnchangedNetworkPolicyIsNotRewritten(t *testing.T) {
 		t.Fatalf("a node without the Machine rewrote the status: %+v", status)
 	}
 }
+
+// A user-mode VM refuses every policy write, so a policy that never took on it
+// must still be deletable; one recorded as applied, or on a tap VM, stays.
+func TestDeleteMachineNetworkPolicyThatUserModeVMRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		mode     string
+		recorded bool
+		released bool
+	}{
+		{"user mode, never applied", "user", false, true},
+		{"default mode, never applied", "", false, true},
+		{"user mode, recorded", "user", true, false},
+		{"tap, never recorded", "tap", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var released bool
+			ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				released = released || r.Method == http.MethodPatch
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer ks.Close()
+			fs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Error(w, `{"error":"native policy update needs a host-visible VM interface"}`, http.StatusBadRequest)
+			}))
+			defer fs.Close()
+			kc, _ := kube.New(ks.URL, "", "", false)
+			kc.HTTP = ks.Client()
+			fc := fluxvm.New(fs.URL, "")
+			fc.HTTP = fs.Client()
+			a := &Agent{NodeName: "worker-1", Kube: kc, Flux: fc, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+
+			p, m := deletingMachineNetworkPolicyAndMachine()
+			m.Spec.Network.Mode = tc.mode
+			if tc.recorded {
+				p.Status.AppliedMachines = []string{m.Metadata.Name}
+			}
+			err := a.reconcileMachineNetworkPolicy(context.Background(), p, []model.MachineNetworkPolicy{p}, []model.Machine{m})
+			if released != tc.released || (err == nil) != tc.released {
+				t.Fatalf("released=%v err=%v, want released=%v", released, err, tc.released)
+			}
+		})
+	}
+}

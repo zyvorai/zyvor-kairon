@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { describe, it, expect } from 'vitest';
-import { undoFor } from './undo';
+import { losesDisk, stopBody, undoFor } from './undo';
 
 describe('undoFor', () => {
   it('reverses pause, resume and stop', () => {
@@ -13,5 +13,19 @@ describe('undoFor', () => {
   it('has no one-click reverse for start or halt', () => {
     expect(undoFor('start')).toBeUndefined();
     expect(undoFor('halt')).toBeUndefined();
+  });
+});
+
+describe('stop warning', () => {
+  it('knows which machines lose their disk', () => {
+    expect(losesDisk({ spec: {} })).toBe(true);
+    expect(losesDisk({ spec: { volumes: [] } })).toBe(true);
+    expect(losesDisk({ spec: { volumes: [{}] } })).toBe(false);
+    expect(losesDisk(undefined)).toBe(false);
+  });
+  it('mentions the disk only when something is lost', () => {
+    expect(stopBody(0)).toBe('The guest is shut down.');
+    expect(stopBody(1)).toContain('Use Halt to keep the disk.');
+    expect(stopBody(2)).toContain('2 machines without a volume');
   });
 });

@@ -77,9 +77,12 @@ sudo curl -fL -o /var/lib/fluxvm/images/ubuntu.qcow2 \
 Then create a Machine:
 
 ```bash
-kaironctl create demo --image /var/lib/fluxvm/images/ubuntu.qcow2 --cpu 2 --memory 2Gi
+kaironctl create demo --image /var/lib/fluxvm/images/ubuntu.qcow2 --cpu 2 --memory 2Gi \
+  --ssh-key "$(cat ~/.ssh/id_ed25519.pub)" --forward=2222:22
 kaironctl get machines
 ```
+
+A cloud image has no password: without `--ssh-key` (or other cloud-init settings) there is nothing to log in with. The key goes to a user named `cloud` unless you pass `--user`, so on the VM host: `ssh -p 2222 cloud@127.0.0.1`. With current FluxVM a user-mode guest has no outbound network, and its forwarded ports answer only on the node itself, until you set an [egress policy](docs/guides/machine-egress.md).
 
 Then check it:
 

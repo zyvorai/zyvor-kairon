@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,5 +87,25 @@ func TestFreezePatches(t *testing.T) {
 	ann = unfreezePatch()["metadata"].(map[string]any)["annotations"].(map[string]any)
 	if v, ok := ann[model.AnnotationFsFreezeUntil]; !ok || v != nil {
 		t.Fatalf("unfreeze %v", ann)
+	}
+}
+
+func TestWarnDiskReset(t *testing.T) {
+	spec := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"spec":` + spec + `}`))
+	}))
+	defer srv.Close()
+	kc := &kube.Client{BaseURL: srv.URL, HTTP: srv.Client()}
+	for _, tc := range []struct {
+		spec string
+		warn bool
+	}{{`{"image":{"path":"/i.qcow2"}}`, true}, {`{"volumes":[{"name":"root","claimName":"c"}]}`, false}} {
+		spec = tc.spec
+		var b strings.Builder
+		warnDiskReset(context.Background(), &b, kc, "default", "web-1")
+		if got := strings.Contains(b.String(), "kaironctl halt"); got != tc.warn {
+			t.Errorf("%s: warning %q, want %v", tc.spec, b.String(), tc.warn)
+		}
 	}
 }
