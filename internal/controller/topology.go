@@ -185,3 +185,25 @@ func markScheduled(machines []model.Machine, m model.Machine, node string, cpus 
 		return
 	}
 }
+
+// markColdMoved records a cold migration's reassignment (the spec patch just
+// applied) in machines, so later migrations and pending Machines in the same
+// tick see the target's cores, NUMA memory and devices taken.
+func markColdMoved(machines []model.Machine, m model.Machine, target string, spec map[string]any) {
+	for i := range machines {
+		if machines[i].Namespace() != m.Namespace() || machines[i].Metadata.Name != m.Metadata.Name {
+			continue
+		}
+		machines[i].Spec.NodeName = target
+		if v, ok := spec["topologyAllocation"]; ok {
+			alloc, _ := v.(*model.TopologyAllocation)
+			machines[i].Spec.TopologyAllocation = alloc
+		}
+		if res, ok := spec["resources"].(map[string]any); ok {
+			if cpus, ok := res["allocatedCpuSet"].([]uint32); ok {
+				machines[i].Spec.Resources.AllocatedCPUSet = cpus
+			}
+		}
+		return
+	}
+}

@@ -699,6 +699,8 @@ func (c *Controller) reconcileMigration(ctx context.Context, migration model.Mac
 		}); err != nil {
 			return err
 		}
+		markColdMoved(machineList, machine, status.TargetNode, spec)
+		scheduler.Reserve(nodeLoad, status.TargetNode, machine)
 		status.Phase = "Restarting"
 		status.Message = "source stopped; Machine reassigned to target"
 		return c.Kube.PatchMachineMigrationStatus(ctx, migration.Namespace(), migration.Metadata.Name, status)
