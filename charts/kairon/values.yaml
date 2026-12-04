@@ -178,6 +178,16 @@ node:
   # The directory must be writable by UID 65532 (kairon-node runs non-root and
   # fsGroup does not apply to hostPath): `install -d -o 65532 -g 65532 DIR`.
   imageCacheDir: ""
+  # Host directories holding VM disks, mounted read-only into kairon-node at
+  # the same paths. MachineExport and cloning a Halted Machine need to read
+  # the disk and its backing image; a default FluxVM install uses
+  # [/var/lib/fluxvm/instances, /var/lib/fluxvm/images]. Empty (the default)
+  # mounts nothing and both fail. This lets kairon-node read every VM disk
+  # in those directories that UID 65532 has permission to read. Cloning also
+  # needs imageCacheDir, and export needs console.enabled. Converted export
+  # copies go to an emptyDir on the node's ephemeral storage.
+  # See docs/runbook-vm-export.md.
+  diskDirs: []
   # Maximum bytes kairon-node reads for one spec.image.source download or OCI
   # containerDisk pull (kairon-node -image-max-download-bytes). 0 keeps the
   # binary's default of 256 GiB. See docs/guides/machine-image-import.md#size-limit.

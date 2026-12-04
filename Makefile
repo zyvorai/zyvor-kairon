@@ -124,6 +124,12 @@ helm-check:
 		echo "helm-check: --image-max-download-bytes rendered with default values" >&2; exit 1; fi
 	@helm template kairon charts/kairon --namespace kairon-system --set node.imageMaxDownloadBytes=107374182400 \
 		| grep -q -- '"--image-max-download-bytes=107374182400"'
+	@# node.diskDirs: nothing mounted by default; a directory shared with console.vmSocketDir is mounted once.
+	@if helm template kairon charts/kairon --namespace kairon-system | grep -q -e 'vm-disks-' -e 'export-scratch'; then \
+		echo "helm-check: node.diskDirs mounts rendered with default values" >&2; exit 1; fi
+	@test "$$(helm template kairon charts/kairon --namespace kairon-system --set ui.enabled=true --set ui.token=ci --set console.enabled=true \
+		--set console.vmSocketDir=/var/lib/fluxvm/instances --set 'node.diskDirs={/var/lib/fluxvm/instances,/var/lib/fluxvm/images}' \
+		| grep -c 'mountPath: "/var/lib/fluxvm/instances"')" = 1
 	@# The console and dashboard TLS Secrets are mode 0440: both pods need fsGroup.
 	@test "$$(helm template kairon charts/kairon --namespace kairon-system --set ui.enabled=true --set ui.token=ci \
 		--set console.enabled=true | grep -c 'fsGroup: 65532')" = 2

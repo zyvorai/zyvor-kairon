@@ -926,7 +926,7 @@ spec:
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}, capabilities: {drop: ["ALL"]}}
           resources:
 {{ toYaml .Values.node.resources | indent 12 }}
-{{ if or .Values.migration.enabled (and .Values.console.enabled (or .Values.console.tls.enabled .Values.console.vmSocketDir)) .Values.csiNode.enabled .Values.node.imageCacheDir .Values.node.thirdPartyCSIDrivers .Values.node.cpuPinning.enabled }}
+{{ if or .Values.migration.enabled (and .Values.console.enabled (or .Values.console.tls.enabled .Values.console.vmSocketDir)) .Values.csiNode.enabled .Values.node.imageCacheDir .Values.node.thirdPartyCSIDrivers .Values.node.cpuPinning.enabled .Values.node.diskDirs }}
           volumeMounts:
 {{ if .Values.migration.enabled }}
             - {name: migration-tls, mountPath: /etc/kairon/migration-tls, readOnly: true}
@@ -938,7 +938,7 @@ spec:
 {{ if and .Values.console.enabled .Values.console.tls.enabled }}
             - {name: console-tls, mountPath: /etc/kairon/console-tls, readOnly: true}
 {{ end }}
-{{ if and .Values.console.enabled .Values.console.vmSocketDir }}
+{{ if and .Values.console.enabled .Values.console.vmSocketDir (not (has .Values.console.vmSocketDir (.Values.node.diskDirs | default list))) }}
             # The VNC relay dials <FluxVM workspace>/vnc.sock, so the
             # workspaces must be visible at the path FluxVM reports. Read-only
             # still allows connecting to a socket; the host decides who may.
@@ -951,6 +951,14 @@ spec:
             # DaemonSet via the same hostPath.
             - {name: csi-socket-dir, mountPath: /kairon-csi, readOnly: true}
 {{ end }}
+{{- if .Values.node.diskDirs }}
+            # Read-only, at the identical host path: FluxVM reports disk and
+            # backing file paths as the host sees them.
+{{- range $i, $dir := .Values.node.diskDirs }}
+            - {name: vm-disks-{{ $i }}, mountPath: {{ $dir | quote }}, readOnly: true}
+{{- end }}
+            - {name: export-scratch, mountPath: /var/lib/kairon-node/exports}
+{{- end }}
 {{ if .Values.node.imageCacheDir }}
             # Writable, unlike csi-socket-dir above: kairon-node itself
             # downloads spec.image.source images here (see
@@ -975,7 +983,7 @@ spec:
             - {name: cpu-state, mountPath: /kairon-cpustate, readOnly: true}
 {{ end }}
 {{ end }}
-{{ if or .Values.migration.enabled (and .Values.console.enabled (or .Values.console.tls.enabled .Values.console.vmSocketDir)) .Values.csiNode.enabled .Values.node.imageCacheDir .Values.node.thirdPartyCSIDrivers .Values.node.cpuPinning.enabled }}
+{{ if or .Values.migration.enabled (and .Values.console.enabled (or .Values.console.tls.enabled .Values.console.vmSocketDir)) .Values.csiNode.enabled .Values.node.imageCacheDir .Values.node.thirdPartyCSIDrivers .Values.node.cpuPinning.enabled .Values.node.diskDirs }}
       volumes:
 {{ if .Values.migration.enabled }}
         - name: migration-tls
@@ -1026,7 +1034,7 @@ spec:
           emptyDir: {medium: Memory, sizeLimit: 1Mi}
 {{- end }}
 {{ end }}
-{{ if and .Values.console.enabled .Values.console.vmSocketDir }}
+{{ if and .Values.console.enabled .Values.console.vmSocketDir (not (has .Values.console.vmSocketDir (.Values.node.diskDirs | default list))) }}
         - name: vm-sockets
           hostPath:
             path: {{ .Values.console.vmSocketDir | quote }}
@@ -1044,6 +1052,16 @@ spec:
             path: {{ .Values.node.csi.socketDir | quote }}
             type: DirectoryOrCreate
 {{ end }}
+{{- range $i, $dir := .Values.node.diskDirs }}
+        - name: vm-disks-{{ $i }}
+          hostPath:
+            path: {{ $dir | quote }}
+            type: Directory
+{{- end }}
+{{- if .Values.node.diskDirs }}
+        - name: export-scratch
+          emptyDir: {}
+{{- end }}
 {{ if .Values.node.imageCacheDir }}
         - name: image-cache
           hostPath:

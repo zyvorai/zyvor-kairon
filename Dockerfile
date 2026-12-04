@@ -34,7 +34,26 @@ FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c
 COPY --from=build /out/kairon-controller /kairon-controller
 ENTRYPOINT ["/kairon-controller"]
 
+# qemu-img for the node image: kairon-node runs it to flatten and convert
+# disks (MachineExport, clone of a Halted Machine, qcow2 onto shared
+# storage). Only the binary and the shared libraries it loads are copied
+# out of this stage, so the node image stays distroless (no shell, no
+# package manager). Their dpkg status entries go along so image scanners
+# still see the packages.
+FROM debian:12-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171 AS qemu-img
+RUN apt-get update && \
+    apt-get upgrade -y && \
+    apt-get install -y --no-install-recommends qemu-utils
+RUN set -eu; mkdir -p /out/var/lib/dpkg/status.d; \
+    bin=/usr/bin/qemu-img; \
+    for f in "$bin" $(ldd "$bin" | grep -o '/[^ )]*'); do \
+      cp --parents -L "$f" /out; \
+      pkg=$(dpkg -S "*/$(basename "$(readlink -f "$f")")" | head -n1 | cut -d: -f1); \
+      dpkg -s "$pkg" > "/out/var/lib/dpkg/status.d/$pkg"; \
+    done
+
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS node
+COPY --from=qemu-img /out/ /
 COPY --from=build /out/kairon-node /kairon-node
 # Also ships the host's migration adapter, so the chart's opt-in
 # kairon-migration-adapter DaemonSet (migration.adapter.enabled) can run it
