@@ -17,10 +17,9 @@ permissions:
   contents: read
 jobs:
   build:
-    # Self-hosted: GitHub-hosted runners were not being assigned. Safe to run here
-    # because this workflow only triggers on pushes to main and manual dispatch,
-    # never on pull requests from forks.
-    runs-on: [self-hosted, Linux, X64, zyvor-build]
+    # GitHub-hosted unless the repository variable KAIRON_CI_SELF_HOSTED=true. This workflow only triggers on pushes
+    # to main and manual dispatch, never on pull requests from forks.
+    runs-on: ${{ fromJSON(vars.KAIRON_CI_SELF_HOSTED == 'true' && '["self-hosted","Linux","X64","zyvor-build"]' || '"ubuntu-latest"') }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7
@@ -31,7 +30,7 @@ jobs:
       with: {path: website/build}
   deploy:
     needs: build
-    runs-on: [self-hosted, Linux, X64, zyvor-build]
+    runs-on: ${{ fromJSON(vars.KAIRON_CI_SELF_HOSTED == 'true' && '["self-hosted","Linux","X64","zyvor-build"]' || '"ubuntu-latest"') }}
     environment: {name: github-pages, url: "${{ steps.deployment.outputs.page_url }}"}
     permissions: {pages: write, id-token: write}
     steps:

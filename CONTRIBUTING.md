@@ -45,6 +45,8 @@ make test-race
 
 CI (`.github/workflows/ci.yml`) runs the same Go checks, plus Helm render of the default chart, migration, kairon-ui, and Cilium RBAC flags, `kaironctl network` help smoke, the website and dashboard builds, and a Trivy scan of every container image. `python3 scripts/check_rbac_coverage.py` needs `helm` on `PATH` — it cross-checks every `internal/kube.Client` call `kairon-controller`/`kairon-node`/`kairon-ui` actually make against what their own rendered ClusterRole/Role really grants.
 
+CI runs on GitHub-hosted runners. Maintainers can move it back to the self-hosted `zyvor-build` runners with the repository variable `KAIRON_CI_SELF_HOSTED=true` (`release.yml` has its own, `KAIRON_RELEASE_SELF_HOSTED=true`); pull requests from forks stay on GitHub-hosted runners either way. The hardware migration matrix and the lab feature drills always run on the `kairon-lab` runner.
+
 Runtime code for the controller and node uses the **Go standard library only** — no `client-go`, no generated deep stacks. That's a deliberate constraint, not an oversight: it keeps the control plane small enough to actually audit, and it's why the admission webhook hand-rolls the small, stable `AdmissionReview` JSON shape (`internal/admission`) instead of pulling in `k8s.io/api`. Named exceptions live in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md): `kaironctl` (Cobra + Helm SDK), `kairon-ui` OIDC, and the CSI plugins. Cilium integration does not add a fourth — it uses raw REST.
 
 Touching the SDKs or `ecosystem/`? `make all` doesn't run these either. The same commands CI's `ecosystem.yml` workflow runs (see [`ecosystem/README.md`](ecosystem/README.md)):

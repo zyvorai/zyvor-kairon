@@ -1,9 +1,9 @@
 # Copyright 2026 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
-# Self-hosted routing: heavy trusted jobs run on the org `zyvor-build` runners
-# (shared Docker host, x86_64 only). The runs-on expression falls back to
-# ubuntu-latest for pull_request events, so fork PRs never reach self-hosted.
+# Runners: GitHub-hosted ubuntu-latest, so a run does not wait behind every other repository's CI on the shared
+# `zyvor-build` runners. Set the repository variable KAIRON_CI_SELF_HOSTED=true to use those instead; pull requests
+# from forks stay on GitHub-hosted runners either way.
 
 # Extra correctness / hygiene gates kept out of the main ci.yml critical
 # path. Collapsed into two jobs so free-tier runner concurrency is not
@@ -15,16 +15,18 @@ on:
     branches: [main]
   pull_request:
 
+# Only superseded pull request runs are cancelled. Each other run has its own group, so a push to main never
+# cancels or replaces the previous commit's run (a release candidate needs it to finish).
 concurrency:
-  group: ci-extra-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-extra-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   hygiene:
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || '["self-hosted","Linux","X64","zyvor-build","docker"]') }}
+    runs-on: ${{ fromJSON(vars.KAIRON_CI_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","Linux","X64","zyvor-build","docker"]' || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7
@@ -35,7 +37,7 @@ jobs:
       - name: Install shellcheck + kubeconform + actionlint
         run: |
           set -euo pipefail
-          # No sudo on the self-hosted runners: install everything user-local.
+          # Install user-local: the self-hosted runners have no sudo.
           bin="$HOME/.local/bin"; mkdir -p "$bin"; echo "$bin" >> "$GITHUB_PATH"; export PATH="$bin:$PATH"
           python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user -q --require-hashes -r scripts/requirements-yaml.txt
           # Per-job scratch dir: the runners share one user and one /tmp.
@@ -159,7 +161,7 @@ jobs:
           grep -q 'COMPATIBILITY.md' docs/STATUS.md
 
   build-artifacts:
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || '["self-hosted","Linux","X64","zyvor-build","docker"]') }}
+    runs-on: ${{ fromJSON(vars.KAIRON_CI_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","Linux","X64","zyvor-build","docker"]' || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7

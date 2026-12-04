@@ -1,6 +1,10 @@
 # Copyright 2026 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+# Runners: GitHub-hosted ubuntu-latest, so a run does not wait behind every other repository's CI on the shared
+# `zyvor-build` runners. Set the repository variable KAIRON_CI_SELF_HOSTED=true to use those instead; pull requests
+# from forks stay on GitHub-hosted runners either way.
+
 # Keeps native Go fuzz targets warm in CI so regressions surface without
 # waiting on an OSS-Fuzz enrollment. Scorecard's Fuzzing check also detects
 # the Fuzz* functions under internal/model/.
@@ -14,16 +18,18 @@ on:
     - cron: '40 6 * * 1'
   workflow_dispatch:
 
+# Only superseded pull request runs are cancelled. Each other run has its own group, so a push to main never
+# cancels or replaces the previous commit's run (a release candidate needs it to finish).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   go-fuzz:
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"' || '["self-hosted","Linux","X64","zyvor-build","docker"]') }}
+    runs-on: ${{ fromJSON(vars.KAIRON_CI_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","Linux","X64","zyvor-build","docker"]' || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7
