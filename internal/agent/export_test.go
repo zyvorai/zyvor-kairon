@@ -6,12 +6,14 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -209,5 +211,19 @@ func TestReconcileExportRefusesStoppedMachineWithoutVolumes(t *testing.T) {
 	}
 	if f.status.Phase != "Failed" {
 		t.Fatalf("status %+v", f.status)
+	}
+}
+
+func TestExportUnreadableDiskNamesTheChartValue(t *testing.T) {
+	_, _, err := diskFormat(filepath.Join(t.TempDir(), "missing.qcow2"))
+	if err == nil {
+		t.Fatal("no error for a missing disk")
+	}
+	if got := diskAccessHint(err).Error(); !strings.Contains(got, "node.diskDirs") {
+		t.Fatalf("hint missing: %s", got)
+	}
+	other := errors.New("read disk: input/output error")
+	if diskAccessHint(other) != other {
+		t.Fatal("unrelated errors must pass through unchanged")
 	}
 }

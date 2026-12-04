@@ -7,8 +7,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -104,7 +106,7 @@ func (a *Agent) reconcileExport(ctx context.Context, e model.MachineExport, m mo
 	}
 	srcFormat, backed, err := diskFormat(src)
 	if err != nil {
-		return fail(err.Error())
+		return fail(diskAccessHint(err).Error())
 	}
 	want := e.Spec.Format
 	if want == "" {
@@ -240,6 +242,15 @@ func exportStatusEqual(a, b model.MachineExportStatus) bool {
 	sameTime := (a.ExpiresAt == nil) == (b.ExpiresAt == nil) && (a.ExpiresAt == nil || a.ExpiresAt.Equal(*b.ExpiresAt))
 	a.ExpiresAt, b.ExpiresAt = nil, nil
 	return sameTime && a == b
+}
+
+// diskAccessHint adds what to do when kairon-node cannot see or read a disk,
+// which on a Helm install means its directory is not mounted into the pod.
+func diskAccessHint(err error) error {
+	if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
+		return err
+	}
+	return fmt.Errorf("%w (kairon-node must be able to read the disk; on a Helm install list its directory in node.diskDirs, see docs/runbook-vm-export.md)", err)
 }
 
 // diskFormat sniffs path's format and, for qcow2, whether the header names a

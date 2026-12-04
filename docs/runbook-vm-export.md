@@ -23,11 +23,27 @@ An interrupted download resumes when you rerun it with the same `--name`.
 `-o -` writes to stdout. The dashboard's **Exports** page offers the same
 flow, with a one-time download link.
 
-**Not on a Helm install yet.** Flattening the usual FluxVM overlay needs
-`qemu-img` on `kairon-node`'s `PATH` and read access to the disk. The chart's
-`kairon-node` image has no `qemu-img`, so the export ends `Failed` with
-`converting to qcow2 needs qemu-img on kairon-node's PATH`. It works where
-`kairon-node` runs on the host.
+**On a Helm install**, `kairon-node` has to be told where the VM disks are.
+It needs `console.enabled` (the path the bytes take) and the disk
+directories, mounted read-only. For a default FluxVM install:
+
+```bash
+helm upgrade kairon ./charts/kairon -n kairon-system --reuse-values \
+  --set console.enabled=true \
+  --set 'node.diskDirs={/var/lib/fluxvm/instances,/var/lib/fluxvm/images}'
+```
+
+Add any other host directory your boot disks or their backing images live
+in. The files must be readable by UID 65532; an export of one that is not
+ends `Failed` with `permission denied`. This lets `kairon-node` read every
+such disk in those directories, so it is off by default. Converted copies
+are written to an `emptyDir`, so the node needs free ephemeral storage for
+them. The same value lets `kaironctl create clone` copy a `Halted` Machine,
+which also needs `node.imageCacheDir`.
+
+Converting runs inside `kairon-node`'s resource limits, so a large disk can
+take several minutes with the default CPU limit; raise
+`node.resources.limits.cpu` if that matters.
 
 ```yaml
 apiVersion: kairon.zyvor.dev/v1
@@ -76,11 +92,9 @@ Real limits of the built-in path:
   below.
 - Needs the console relay (`console.enabled` in the chart), since that's
   the path the bytes take.
-- kairon-node must be able to read the disk file. That holds for the host
-  install (`deploy-remote.sh`, kairon-node as a systemd service). The
-  Helm chart's DaemonSet runs kairon-node as non-root without the disk
-  directories mounted, so exports fail there with a permission or
-  not-found message until that changes.
+- kairon-node must be able to read the disk file and its backing image.
+  That holds for the host install (`deploy-remote.sh`, kairon-node as a
+  systemd service). On a Helm install see `node.diskDirs` above.
 
 ## The Pod pattern, for what the built-in path doesn't cover
 

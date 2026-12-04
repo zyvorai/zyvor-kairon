@@ -1,3 +1,7 @@
+# Unreleased
+
+- Exporting a `Halted` Machine's disk, and cloning one, can now work on a Helm install. The `kairon-node` image ships `qemu-img`, and the new opt-in value `node.diskDirs` mounts the VM disk directories into it read-only. See the [export runbook](docs/runbook-vm-export.md). An export that cannot read its disk now says what to set.
+
 # Kairon v0.10.11 (2026-12-03)
 
 The first release after v0.10.6. Versions 0.10.7 to 0.10.10 are skipped because public images with the tags `v0.10.7` to `v0.10.10` had already been published to GHCR. v0.10.7 was prepared here but not released, and everything in that preparation is part of v0.10.11.
