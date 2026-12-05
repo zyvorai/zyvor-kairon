@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"regexp"
@@ -388,7 +389,7 @@ func (s *Server) nodeReverseProxy(nodeAddr, path string, identity bool) *httputi
 		FlushInterval: -1,
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.Out.URL.Scheme = scheme
-			pr.Out.URL.Host = nodeAddr + ":" + s.ConsolePort
+			pr.Out.URL.Host = net.JoinHostPort(nodeAddr, s.ConsolePort)
 			pr.Out.URL.Path = path
 			pr.Out.URL.RawPath = ""
 			pr.Out.URL.RawQuery = pr.In.URL.RawQuery

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -175,7 +176,7 @@ func (s *Server) relayExec(ctx context.Context, nodeAddr, runtimeID string, req 
 		scheme = "https"
 		transport = s.nodeTransport()
 	}
-	upstreamURL := fmt.Sprintf("%s://%s:%s/exec/%s", scheme, nodeAddr, s.ConsolePort, runtimeID)
+	upstreamURL := fmt.Sprintf("%s://%s/exec/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), runtimeID)
 	body, err := json.Marshal(req)
 	if err != nil {
 		return out, err
