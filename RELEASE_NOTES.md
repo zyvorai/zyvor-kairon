@@ -1,10 +1,4 @@
-# Unreleased
-
-- The sign-in page has a **Don't have a password?** section with the command that reads the generated one (Helm: the `kairon-ui-session` or `kairon-ui-token` Secret; host install: `/etc/kairon/kairon-ui.env`), with a copy button. It shows no secret value.
-- **Behaviour change:** `scripts/deploy-remote.sh --with-ui` without `--ui-admin-password` now seeds a random `admin` password on a fresh host instead of `Admin@321`. A password already in `kairon-ui.env` is kept, including with `--reseed-ui-auth`.
-- Exporting a `Halted` Machine's disk, and cloning one, can now work on a Helm install. The `kairon-node` image ships `qemu-img`, and the new opt-in value `node.diskDirs` mounts the VM disk directories into it read-only. See the [export runbook](docs/runbook-vm-export.md). An export that cannot read its disk now says what to set.
-
-# Kairon v0.10.11 (2026-12-03)
+# Kairon v0.10.11 (2026-12-05)
 
 The first release after v0.10.6. Versions 0.10.7 to 0.10.10 are skipped because public images with the tags `v0.10.7` to `v0.10.10` had already been published to GHCR. v0.10.7 was prepared here but not released, and everything in that preparation is part of v0.10.11.
 
@@ -17,6 +11,13 @@ Read the password note, the behaviour changes and the [known issues](#known-issu
 Before v0.10.11, `-` did not mean "read standard input": `kairon-ui -hash-password -` hashed the literal one-character password `-`. If you ran it that way, for example by piping a password into it, and used the hash for a dashboard account, **that account's password is `-`. Reset it.** An admin can reset it through the dashboard's password API, or edit the `kairon-ui-users` Secret and restart `kairon-ui` ([how](docs/guides/kairon-ui-dashboard.md#adding-or-changing-operators-after-install)). On an existing install, changing `ui.auth.users` alone has no effect. Upgrading does not change a stored hash.
 
 ## Changes
+
+**Dashboard passwords and halted-VM export.**
+
+- The sign-in page has a **Don't have a password?** section with the command that reads the generated one (Helm: the `kairon-ui-session` or `kairon-ui-token` Secret; host install: `/etc/kairon/kairon-ui.env`), with a copy button. It shows no secret value.
+- **Behaviour change:** `scripts/deploy-remote.sh --with-ui` without `--ui-admin-password` now seeds a random `admin` password on a fresh host instead of `Admin@321`. A password already in `kairon-ui.env` is kept, including with `--reseed-ui-auth`.
+- Exporting a `Halted` Machine's disk, and cloning one, can now work on a Helm install. The `kairon-node` image ships `qemu-img`, and the new opt-in value `node.diskDirs` mounts the VM disk directories into it read-only. See the [export runbook](docs/runbook-vm-export.md). An export that cannot read its disk now says what to set.
+- Fixed: on a node with an IPv6 `InternalIP`, `kairon-ui` built node relay URLs without brackets and answered 502; the in-cluster API client did the same with an IPv6 `KUBERNETES_SERVICE_HOST`.
 
 **Fixes found by installing and using Kairon on a real single-node cluster.**
 
@@ -66,7 +67,7 @@ Before v0.10.11, `-` did not mean "read standard input": `kairon-ui -hash-passwo
 - **Existing installs are not changed.** The password stored in `kairon-ui-session` is kept on upgrade, including `Admin@321`; the upgrade notes warn about that and [getting started](docs/getting-started.md#dashboard-password) shows how to rotate it. There is no forced change.
 - **Enabling the dashboard for the first time during an upgrade** with `--reuse-values` from `0.10.6` or earlier carries the old `true` over; use `--reset-then-reuse-values` or set `ui.auth.wellKnownDefault=false`.
 - **Argo CD and other `helm template` pipelines** that relied on the default now get a new random password on every render. Set `ui.auth.users`, `ui.auth.existingSecret`, `ui.auth.defaultAdminPassword`, or opt back in.
-- `scripts/deploy-remote.sh --with-ui` (systemd installs) is unchanged and still defaults to `Admin@321`.
+- `scripts/deploy-remote.sh --with-ui` (systemd installs) also seeds a random password on a fresh host (see above).
 
 Process-level VM-edge attribution hooks and richer `kaironctl network` / dashboard tables (optional FluxVM or PacketWolf process and RTT fields). Migration matrix tooling, Helm wiring for a bare-host migration adapter and multi-Mac tooling are the last **Added** entries, plus one chart **Fixed**. Also: Machine health probes (Go and CRD: `spec.healthCheck`, opt-in, unset by default). Observability and GitOps pack (chart values, dashboards and examples only, with no Go, CRD or default-render changes; every new value is off by default and a default `helm template` is identical to v0.10.6. Verified by `helm lint`, `helm template`, JSON/YAML checks and a LuaJIT run of the Argo CD health scripts; the dashboards were not loaded into a real Grafana, the monitors and health checks were not applied to a real cluster, and nothing was installed or upgraded (see [`TEST_REPORT.md`](TEST_REPORT.md))).
 
@@ -154,7 +155,9 @@ Found in the single-node test described above and not fixed:
 
 - **Backing up a running VM can fail and leave the guest hung.** A running VM with 1.5 GiB of memory failed to back up in both of two attempts on a host with a slow disk (fsync p99 326 ms), with FluxVM QMP timeouts. After the second attempt the guest stayed hung while Kairon still showed the Machine `Running` and `Ready`; `kaironctl restart` recovered it with its data intact. Backup and restore passed on a halted VM and on a running 768 MiB VM. Do not take `Running`/`Ready` as proof that the guest responds after a failed backup.
 - **The default `user` network blocks guest outbound traffic** with a current FluxVM until the Machine has an [egress policy](docs/guides/machine-egress.md) (`spec.network.egress`). cloud-init `packages` then fail inside the guest while the Machine shows `Running`, and forwarded ports answer only on the node itself.
-- **Export and cloning a halted Machine do not work with the chart's `kairon-node` image:** it has no `qemu-img` and cannot read FluxVM's disks. An export ends `Failed` ([export runbook](docs/runbook-vm-export.md)).
+- **Cloning a `Halted` Machine can exceed the wait time** on a slow disk; in the last test the data arrived later. Export and clone of a halted Machine need `node.diskDirs` on a Helm install.
+- **Failed in a single-node VM drill on `main` on 2026-12-05** (106 checks passed, 20 failed; the causes are not all diagnosed, and some may come from the test host or the drill scripts): the graphical console and `vnc screenshot` (`kairon-node` got `permission denied` on FluxVM's VNC socket); the text console (the FluxVM WebSocket handshake answered 400); hot-adding a CPU from 2 to 3 (the self-test's hot-add from 1 to 2 passes); booting a Machine from a PVC volume, and with it the PVC hot-attach checks; starting with a CD-ROM attached; `machineset history`. `guestfs` needs libguestfs on the node, which the image does not include.
+- **`scripts/deploy-remote.sh` does not give the services it installs access to a cluster.** On a fresh k3s host they keep restarting with `kubernetes endpoint not configured` and `--self-test` fails unless you also pass `--apply-crds --apply-rbac` and `--kube-url`, `--kube-token` and `--kube-ca`.
 - **`spec.network.staticNetwork: true` on a `tap` network with `netns: true` does not work:** in the test the guest sent traffic from `0.0.0.0` and had only a link-local static address. The same network with DHCP passed.
 
 Known before that test:
