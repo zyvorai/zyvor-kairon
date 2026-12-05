@@ -1,7 +1,5 @@
 # Custom Krew index
 
-**Not usable yet:** the repository has no GitHub release at the moment and no `kairon.yaml` here. Build the plugin from source instead; see [docs/CLI.md](../docs/CLI.md#install-via-krew). The rest of this page describes the index once a release exists.
-
 This directory is the Krew custom-index layout for this repository:
 
 ```bash
@@ -23,7 +21,7 @@ default branch:
 
 Until `plugins/kairon.yaml` exists on the default branch, `index add`
 succeeds but `kubectl krew install kairon/kairon` will not find the plugin.
-Build from source or install a local package instead; see
+Install from a release asset or a local package instead; see
 [docs/CLI.md](../docs/CLI.md#install-via-krew).
 
 `kubectl krew install kairon` (no prefix) talks to the public default index

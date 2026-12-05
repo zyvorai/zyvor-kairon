@@ -22,18 +22,32 @@ Global flags: `-n/--namespace`, `--kubeconfig PATH`, `--context NAME` (see [Meta
 
 `kubectl krew install kairon` (the default, public index) does **not** work today. Getting that command to work requires a pull request to [kubernetes-sigs/krew-index](https://github.com/kubernetes-sigs/krew-index); this repository does not open that PR. The steps, the licence caveat, and an optional krew-release-bot hook are in [Releasing](RELEASING.md#public-krew-index). Until a manifest is merged there, install from this repo's custom index, from a release's manifest and archive, or from a local package.
 
-### Today: build from source
+### Custom index (this repository)
 
-This repository has no GitHub release at the moment, so there are no plugin archives, `kairon.yaml` or prebuilt binaries to download, and `plugins/kairon.yaml` (the custom Krew index entry) is not committed. `kubectl krew install kairon` and `kubectl krew install kairon/kairon` both do not work. `kubectl` finds any `kubectl-kairon` on your `PATH`, so Krew is not needed:
+The repository is a Krew custom index (`plugins/` at the repo root). After a GitHub Release has published the `kairon_{darwin,linux}_{amd64,arm64}.tar.gz` archives **and** a filled `plugins/kairon.yaml` (valid sha256 digests, not placeholders) has been merged to the default branch:
 
 ```bash
-git clone https://github.com/zyvorai/zyvor-kairon.git && cd zyvor-kairon
-go build -o kubectl-kairon ./cmd/kubectl-kairon
-sudo install -m 0755 kubectl-kairon /usr/local/bin/kubectl-kairon
-kubectl kairon version      # prints "dev" for a source build
+kubectl krew index add kairon https://github.com/zyvorai/zyvor-kairon.git
+kubectl krew update
+kubectl krew install kairon/kairon
+kubectl kairon version
 ```
 
-`go build ./cmd/kaironctl` gives the same command tree as `kaironctl` ([getting started](getting-started.md#get-kaironctl)). The release-based routes (custom index and release assets) come back with the next published release ([releasing](RELEASING.md#restore-the-download-instructions)).
+`kubectl krew install kairon` (no `kairon/` prefix) still talks to the public default index and will keep failing until the krew-index PR is merged. `plugins/kairon.yaml` is added by a maintainer after each release (`./scripts/krew-index-sync.sh vX.Y.Z` or a copy of the release asset); Krew rejects placeholder checksums, so the file is not committed until those sums are real. Until it exists on the default branch, `kubectl krew install kairon/kairon` will not find the plugin.
+
+### Install from a release asset
+
+Each release attaches the plugin archives (`kairon_{darwin,linux}_{amd64,arm64}.tar.gz`) and a manifest with their checksums (`kairon.yaml`); install from those:
+
+```bash
+V=v0.10.11
+curl -fsSLO https://github.com/zyvorai/zyvor-kairon/releases/download/$V/kairon.yaml
+curl -fsSLO https://github.com/zyvorai/zyvor-kairon/releases/download/$V/kairon_linux_amd64.tar.gz   # or darwin / arm64
+kubectl krew install --manifest=kairon.yaml --archive=kairon_linux_amd64.tar.gz
+kubectl kairon version
+```
+
+(These commands have not been run against the published v0.10.11 assets.) You can also skip Krew: the `kaironctl-linux-{amd64,arm64}` binaries on the same release page are the same command tree.
 
 ### Local packaging test
 
@@ -74,7 +88,7 @@ kaironctl version [--server] [-o text|json|yaml]
 - **`upgrade` keeps your settings.** It reuses the values the release was last installed with (Helm's reset-then-reuse: the new chart's defaults, then your previous overrides, then this call's `--set`/`-f`). `--reset-values` restores the old reset-to-defaults behaviour; `--reuse-values` reuses the previous computed values verbatim. `install` re-runs keep Helm's reset semantics. `--dry-run` renders offline, so it cannot show previously stored values.
 - **`config set`/`unset`** change single values through an in-place upgrade. They refuse when the chart this binary would apply is not the chart version the release runs; run `kaironctl upgrade` first.
 - **`--profile production`** layers the chart's `values-production.yaml` under your `-f` and `--set`. Rollback restores the chart and values of a revision; it does not downgrade CRDs already applied.
-- **`--chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6`** installs the published chart; image tags default to `v` plus the chart's `appVersion`, so the chart version selects the images. Upgrading with `kaironctl` applies that chart's CRDs; with plain Helm, apply them yourself first ([CRD versioning](guides/crd-versioning.md#upgrading-an-existing-cluster)).
+- **`--chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.11`** installs the published chart; image tags default to `v` plus the chart's `appVersion`, so the chart version selects the images. Upgrading with `kaironctl` applies that chart's CRDs; with plain Helm, apply them yourself first ([CRD versioning](guides/crd-versioning.md#upgrading-an-existing-cluster)).
 - **`ui.auth.users` seeds only on first install.** A `helm upgrade` or `kaironctl upgrade`/`config set` keeps the accounts already stored in the `kairon-ui-users` Secret (operators change their own passwords at runtime), so editing `ui.auth.users` afterwards has no effect; see [the dashboard guide](guides/kairon-ui-dashboard.md#adding-or-changing-operators-after-install).
 - **`upgrade --check`** compares the installed chart, the chart this kaironctl would apply and the latest published release (GitHub, or `KAIRON_RELEASE_API`), prints the CRD-first reminder when a minor version is crossed, and changes nothing.
 - **`config view`** prints the values you supplied; `--all` adds the chart defaults (computed values). **`config get`** reads one dotted path from the computed values. **`history`** lists the release revisions and **`rollback`** returns to `REVISION` (the previous one when omitted).
