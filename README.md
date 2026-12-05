@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/zyvorai/zyvor-kairon/actions/workflows/ci.yml/badge.svg)](https://github.com/zyvorai/zyvor-kairon/actions/workflows/ci.yml)
 [![MCP](https://github.com/zyvorai/zyvor-kairon/actions/workflows/mcp.yml/badge.svg)](https://github.com/zyvorai/zyvor-kairon/actions/workflows/mcp.yml)
+[![Release](https://img.shields.io/github/v/release/zyvorai/zyvor-kairon?display_name=tag&color=0071e3)](https://github.com/zyvorai/zyvor-kairon/releases/latest)
 [![Go Report Card](https://goreportcard.com/badge/github.com/zyvorai/zyvor-kairon)](https://goreportcard.com/report/github.com/zyvorai/zyvor-kairon)
 [![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/zyvorai/zyvor-kairon?label=OpenSSF%20Scorecard)](https://scorecard.dev/viewer/?uri=github.com/zyvorai/zyvor-kairon)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15141/badge)](https://www.bestpractices.dev/projects/15141)
@@ -61,20 +62,12 @@ Then install. The chart's defaults are the **evaluation** profile:
 kubectl label node worker-1 kairon.zyvor.dev/capable=true
 
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.10.6 -n kairon-system --create-namespace \
+  --version 0.10.11 -n kairon-system --create-namespace \
   --set node.imageCacheDir=/var/lib/kairon-node/image-cache
+
+curl -fsSL -o kaironctl https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.11/kaironctl-linux-amd64
+chmod +x kaironctl && sudo mv kaironctl /usr/local/bin/
 ```
-
-Build the `kaironctl` CLI from source. This repository has no GitHub release at the moment, so there is no prebuilt binary to download. You need `git` and [Go](https://go.dev/dl/) (the version in [`go.mod`](go.mod); a Go 1.21 or later with the default `GOTOOLCHAIN=auto` fetches it for you):
-
-```bash
-git clone https://github.com/zyvorai/zyvor-kairon.git
-cd zyvor-kairon
-go build -o kaironctl ./cmd/kaironctl
-sudo install -m 0755 kaironctl /usr/local/bin/kaironctl
-```
-
-If the machine that needs it has no Go, build elsewhere with `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o kaironctl ./cmd/kaironctl` and copy the file over. A build from `main` is newer than the `0.10.6` chart and images: it reports its version as `dev`, commands for unreleased features need unreleased components, and it has not been run against a `0.10.6` cluster as a pair.
 
 `--image` names a file that already exists on the VM host. To get one, run this on the host:
 
@@ -101,15 +94,15 @@ kaironctl selftest    # boots a tiny CirrOS VM and checks power, pause, CPU hot-
                       # --profile full adds disk and NIC hot-add, snapshot restore, fork and cold migration
 ```
 
-`kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 --set node.imageCacheDir=/var/lib/kairon-node/image-cache` does the Helm step without a `helm` binary (without `--chart`, a source build installs the unreleased chart in your checkout). Without Helm or a laptop toolchain, `./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console` builds on the host and installs systemd services. It does not set up their cluster access: also pass `--apply-crds --apply-rbac` and `--kube-url`, `--kube-token` and `--kube-ca`, or the services keep restarting and `--self-test` fails ([all flags](docs/getting-started.md#fastest-path)).
+`kaironctl install --set node.imageCacheDir=/var/lib/kairon-node/image-cache` does the Helm step without a `helm` binary. Without Helm or a laptop toolchain, `./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console` builds on the host and installs systemd services. It does not set up their cluster access: also pass `--apply-crds --apply-rbac` and `--kube-url`, `--kube-token` and `--kube-ca`, or the services keep restarting and `--self-test` fails ([all flags](docs/getting-started.md#fastest-path)).
 
-**Other platforms.** `go build` works on Linux and macOS; set `GOOS`/`GOARCH` to cross-compile. For the `kubectl kairon` plugin, build `./cmd/kubectl-kairon` and put the binary on your `PATH`; `kubectl krew install kairon` is not available ([CLI](docs/CLI.md#install-via-krew)). Images are `ghcr.io/zyvorai/kairon-{controller,node,ui,csi-node,csi-controller,mcp}`, signed with cosign, with SBOM attestations.
+**Other platforms.** `kaironctl-linux-arm64` and `kairon_darwin_{amd64,arm64}.tar.gz` (the `kubectl kairon` plugin) are on the [release page](https://github.com/zyvorai/zyvor-kairon/releases/tag/v0.10.11); verify downloads against the release's `SHA256SUMS`. To build from source instead, run `go build -o kaironctl ./cmd/kaironctl` in a checkout. `kubectl krew install kairon` is not available until a manifest is merged into the public Krew index; see [CLI](docs/CLI.md#install-via-krew) for the custom-index and release-manifest routes. Images are `ghcr.io/zyvorai/kairon-{controller,node,ui,csi-node,csi-controller,mcp}`, signed with cosign, with SBOM attestations.
 
-**Dashboard login.** The dashboard is off by default (`ui.enabled=false`). Enable it with a random `admin` password (the published `0.10.6` chart, which the commands above install, needs `ui.auth.wellKnownDefault=false`, otherwise a fresh install gets the well-known `Admin@321`; the chart on `main`, the next release, is random by default):
+**Dashboard login.** The dashboard is off by default (`ui.enabled=false`). From `0.10.11` enabling it seeds `admin` with a random password (charts `0.9.0` to `0.10.6` seed the well-known `Admin@321` unless `ui.auth.wellKnownDefault=false`, and an upgrade keeps the stored password):
 
 ```bash
-helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 -n kairon-system \
-  --reset-then-reuse-values --set ui.enabled=true --set ui.auth.wellKnownDefault=false
+helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.11 -n kairon-system \
+  --reset-then-reuse-values --set ui.enabled=true
 ```
 
 Read the password (user name `admin`):
@@ -122,11 +115,11 @@ Reach the dashboard with `kubectl -n kairon-system port-forward svc/kairon-ui 18
 
 ### Production profile
 
-Add `-f kairon-0.10.6/kairon/values-production.yaml`, taken from the published chart with `helm pull oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 --untar --untardir kairon-0.10.6` (or use `kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 --profile production`), only after creating its prerequisites. Without them the install stops with a message (webhook values) or `kairon-node` pods stay in `ContainerCreating` (migration Secret).
+Add `-f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.11/charts/kairon/values-production.yaml` (or `kaironctl install --profile production`) only after creating its prerequisites. Without them the install stops with a message (webhook values) or `kairon-node` pods stay in `ContainerCreating` (migration Secret).
 
 1. **Webhook TLS Secret and CA.** `webhook.tlsSecretName` (a `kubernetes.io/tls` Secret in `kairon-system`) and `webhook.caBundle` (the base64 CA). `scripts/gen-webhook-tls-certs.sh` writes both for a lab; use cert-manager or your own CA with rotation in production, because an expired certificate blocks every Machine write under `failurePolicy: Fail`.
 2. **`kairon-migration-tls` Secret** (`ca.crt`, `tls.crt`, `tls.key`; `scripts/gen-migration-mtls-certs.sh`), because the profile sets `migration.enabled: true`. It also sets `migration.dataplaneTls: true`, which only stages certificates for a host-level migration adapter when `migration.adapterHostPath` is set; it does not install the adapter.
-3. **CRDs before every upgrade.** Helm applies `crds/` only on first install. `kaironctl upgrade` applies them for you; with plain Helm, `helm pull` the target version as below and run `kubectl apply --server-side -f kairon-0.10.6/kairon/crds/` first and keep your values (`--reuse-values` or `--reset-then-reuse-values`).
+3. **CRDs before every upgrade.** Helm applies `crds/` only on first install. `kaironctl upgrade` applies them for you; with plain Helm run `kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.11/deploy/crd.yaml` first and keep your values (`--reuse-values` or `--reset-then-reuse-values`).
 
 Run this from a clone of this repository:
 
@@ -139,10 +132,9 @@ kubectl -n kairon-system create secret generic kairon-migration-tls \
   --from-file=ca.crt=./migration-certs/control-plane/ca.pem \
   --from-file=tls.crt=./migration-certs/control-plane/cert.pem \
   --from-file=tls.key=./migration-certs/control-plane/key.pem
-helm pull oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 --untar --untardir kairon-0.10.6   # values-production.yaml and crds/
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.10.6 -n kairon-system \
-  -f kairon-0.10.6/kairon/values-production.yaml \
+  --version 0.10.11 -n kairon-system \
+  -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.11/charts/kairon/values-production.yaml \
   --set node.imageCacheDir=/var/lib/kairon-node/image-cache \
   --set webhook.tlsSecretName=kairon-webhook-tls --set webhook.caBundle="$(cat ./webhook-certs/ca-bundle.b64)"
 ```
@@ -154,6 +146,7 @@ The production profile also turns on namespace isolation and network default-den
 
 ```bash
 git clone https://github.com/zyvorai/zyvor-kairon.git && cd zyvor-kairon
+make docker-build
 helm upgrade --install kairon ./charts/kairon -n kairon-system --create-namespace
 # or: kaironctl install   (embedded Helm SDK, no helm binary needed)
 ```
@@ -236,7 +229,7 @@ Every command: [CLI reference](docs/CLI.md).
 - **Operations:** `kaironctl doctor`, `connectivity test`, `logs`, `events`, `sysdump`, `explain`, `audit`, `history` and `rollback`; Prometheus metrics and alerts, opt-in OpenTelemetry ([observability](docs/guides/observability.md)).
 - **SDKs and automation:** Python and TypeScript SDKs, digest-pinned recipes, disposable-VM GitHub Actions and Terraform composition ([ecosystem kit](ecosystem/README.md)). Experimental operations: [Rehearsal](docs/guides/rehearsal.md) and [advanced operations](docs/guides/advanced-operations.md).
 
-What changed in each version: [RELEASE_NOTES.md](RELEASE_NOTES.md). `main` also has changes that are in no release yet, listed at the top of that file; for example, `kaironctl` built from `main` rejects an unexpected argument on flag-based verbs instead of silently ignoring the flags after it, SR-IOV virtual functions of one device are accounted together, and the chart on `main` seeds a random dashboard password.
+What changed in each version: [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ---
 
@@ -313,7 +306,7 @@ Full write-up: [ARCHITECTURE.md](ARCHITECTURE.md) · [docs/architecture.md](docs
 
 **What was actually run.** Two-host live migration ran on a real lab on 2026-10-14: cold, source failure, controller failover, all three adaptive cases and post-copy source failure pass in both directions on matched QEMU 10.2.1. Plain pre-copy under a heavy write load did not converge, and the `NeedsRecovery` drill passed 5 of 6 runs with one unexplained failure that left a migration in `Adopting`. There is no live + eBPF run and no nightly CI yet, so it stays Preview. v0.10.4 and later were verified by unit tests and CI; see [TEST_REPORT.md](TEST_REPORT.md) for what was run on real hosts. Honest gaps live in [docs/STATUS.md](docs/STATUS.md); what comes next is in [ROADMAP.md](ROADMAP.md).
 
-**Latest: v0.10.6** (chart and images on GHCR; no GitHub release or tag at the moment). Offline KubeVirt import and export, `preflight`, `new machine`, multi-VM OVF import and chart scheduling values. v0.10.3 fixed the install and upgrade path. v0.10.2's default `helm install` cannot pull its images (it asks for `0.10.2`, the images are tagged `v0.10.2`); upgrade to v0.10.3 or later, or pin the image tags as the [release notes](RELEASE_NOTES.md) describe.
+**Latest: v0.10.11.** See the [release notes](RELEASE_NOTES.md) for its behaviour changes and known issues. Its published chart and `kaironctl` were installed on a fresh single-node K3s VM and passed `kaironctl selftest --profile standard` (6 passed, 2 skipped). A fresh 0.10.6 install upgraded with `kaironctl upgrade`, with no Machines carried across, passed the `quick` self-test afterwards. Versions 0.10.7 to 0.10.10 were skipped. v0.10.3 fixed the install and upgrade path. v0.10.2's default `helm install` cannot pull its images (it asks for `0.10.2`, the images are tagged `v0.10.2`); upgrade to v0.10.3 or later, or pin the image tags as the [release notes](RELEASE_NOTES.md) describe.
 
 ---
 
