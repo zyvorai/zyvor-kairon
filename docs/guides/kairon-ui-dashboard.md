@@ -30,7 +30,7 @@ configured; see [OIDC](kairon-ui-oidc.md).
   "Lab default login: admin / Admin@321 - change it before exposing this
   dashboard". An explicit `KAIRON_UI_LOGIN_HINT` replaces that text.
 - A fresh Helm install seeds `admin` with a random password. `ui.auth.wellKnownDefault: true`
-  (off by default; the published `0.10.6` chart still has it on) seeds the lab password
+  (off by default; charts `0.9.0` to `0.10.6` have it on) seeds the lab password
   `Admin@321` instead. An existing `kairon-ui-session` password is never replaced and an
   explicit `ui.auth.defaultAdminPassword` wins. Read, rotate and GitOps notes:
   [Dashboard password](../getting-started.md#dashboard-password).

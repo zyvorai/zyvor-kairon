@@ -118,7 +118,7 @@ function WhatsNew() {
           <h3>Upgrading from v0.9</h3>
           <p className="zv-note">
             The dashboard now serves HTTPS and the console relay uses TLS, so upgrade kairon-ui and kairon-node
-            together. Apply the new chart’s CRDs and RBAC before the new binaries: eleven CRDs are new.
+            together. Apply the CRDs and RBAC from the v0.10.0 tag before the new binaries: eleven CRDs are new.
             FluxVM 0.4.8 has every route this release uses.
           </p>
           <Actions>

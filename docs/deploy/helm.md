@@ -5,32 +5,30 @@ title: Helm (Kubernetes)
 
 # Deploy with Helm
 
-The chart and images are published to GitHub Container Registry and can be pulled without signing in.
-`kaironctl` can install the same chart, so you do not need a `helm` binary either ([build it from source](../getting-started.md#get-kaironctl);
-there is no release download at the moment).
+The chart and images are published to GitHub Container Registry on every release.
+`kaironctl` embeds the same chart, so you do not need a `helm` binary either.
 
 ```bash
 kubectl label node worker-1 kairon.zyvor.dev/capable=true
 
 # evaluation profile (the chart defaults)
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.10.6 -n kairon-system --create-namespace
+  --version 0.10.11 -n kairon-system --create-namespace
 ```
 
 For production add the overlay **and** the webhook values, after creating the Secrets the profile needs
 (see [Evaluation vs production](../getting-started.md#evaluation-vs-production)); the overlay alone stops with a message:
 
 ```bash
-helm pull oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 --untar --untardir kairon-0.10.6
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.10.6 -n kairon-system --create-namespace \
-  -f kairon-0.10.6/kairon/values-production.yaml \
+  --version 0.10.11 -n kairon-system --create-namespace \
+  -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.11/charts/kairon/values-production.yaml \
   --set webhook.tlsSecretName=kairon-webhook-tls --set webhook.caBundle="$(cat ./webhook-certs/ca-bundle.b64)"
 ```
 
 CI lints the overlay with `webhook.tlsSecretName`, `webhook.caBundle` and `migration.dataplaneTlsSecretName` all set (`.github/workflows/ci.yml`); the first two are required, `migration.dataplaneTlsSecretName` is optional (per-node data-plane identities, see [migration TLS](../guides/machine-migration-tls.md)).
 
-Without Helm: `kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 --profile production --set webhook.tlsSecretName=... --set webhook.caBundle=...`.
+Without Helm: `kaironctl install --profile production --set webhook.tlsSecretName=... --set webhook.caBundle=...`.
 
 ## Check it
 
@@ -45,13 +43,13 @@ kaironctl selftest --profile quick   # boots a tiny CirrOS VM, see ../guides/sel
 - The production profile also needs the `kairon-migration-tls` Secret (`kairon-node` pods stay in `ContainerCreating`
   without it) and, per release, `webhook.caBundle` and the webhook certificate must be kept valid (an expired one blocks
   every Machine write under `failurePolicy: Fail`).
-- Helm applies `crds/` only on first install. `helm pull` the target version as above and apply its CRDs before upgrading
-  (`kubectl apply --server-side -f kairon-0.10.6/kairon/crds/`, or let
-  `kaironctl upgrade --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6` do it) and keep your values (`--reuse-values`); see
+- Helm applies `crds/` only on first install. Apply the CRDs from the same tag before upgrading
+  (`kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.11/deploy/crd.yaml`, or let
+  `kaironctl upgrade` do it) and keep your values (`--reuse-values`); see
   [CRD versioning](../guides/crd-versioning.md#upgrading-an-existing-cluster) and
   [Upgrade, rollback and node drains](../getting-started.md#upgrade-rollback-and-node-drains).
 - Dashboard login: the dashboard is off by default (`ui.enabled`); when enabled with no `ui.*` auth values, the chart seeds
-  an `admin` account with a random password. The published `0.10.6` chart still seeds the well-known `Admin@321` unless you
+  an `admin` account with a random password. Charts `0.9.0` to `0.10.6` still seed the well-known `Admin@321` unless you
   add `--set ui.auth.wellKnownDefault=false`. See [Dashboard password](../getting-started.md#dashboard-password) for how to
   read it, the lab opt-in and upgrades.
 - The dashboard serves HTTPS by default. `ui.tls.secretName` brings your own certificate;
