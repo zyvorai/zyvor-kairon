@@ -40,7 +40,7 @@ CirrOS VM boots and the result is a PASS / FAIL / SKIP table.
 | You have | Run | Time |
 |---|---|---|
 | A Kubernetes cluster and `kubectl` | on each node: `sudo install -d -o 65532 -g 65532 /var/lib/kairon-node/image-cache`; then `kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 --set node.imageCacheDir=/var/lib/kairon-node/image-cache`, `kubectl label node NODE kairon.zyvor.dev/capable=true`, `kaironctl selftest --profile quick` (the self-test downloads its CirrOS image into the node image cache; `kairon-node` runs as UID 65532 and Kubernetes `fsGroup` does not apply to hostPath, so the directory must be owned by it) | minutes |
-| One Linux host with k3s and SSH access | `./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console --self-test=quick` | the first compile is the long part |
+| One Linux host with k3s and SSH access | `./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console --apply-crds --apply-rbac --kube-url=URL --kube-token=TOKEN --kube-ca=PATH_ON_HOST --self-test=quick`. The script does not create cluster credentials: without `--kube-*` the services keep restarting (`kubernetes endpoint not configured`) | the first compile is the long part |
 | A laptop with little disk | the same command: `--remote-build` copies a small source tarball and compiles on the host, so nothing is built locally | |
 
 ```mermaid
@@ -168,6 +168,7 @@ Later, `kaironctl upgrade` keeps the values you installed with (`--reset-values`
 Raw manifests still work from a checkout. The files under `deploy/` reference `:latest`; for a real install replace `:latest` with an image tag such as `v0.10.6` yourself, so the controller, node and dashboard run the same version. The manifests on `main` can be newer than those images:
 
 ```bash
+kubectl create namespace kairon-system
 kubectl apply -f deploy/crd.yaml
 kubectl apply -f deploy/rbac.yaml
 kubectl apply -f deploy/controller.yaml

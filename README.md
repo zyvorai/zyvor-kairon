@@ -44,7 +44,7 @@ git clone https://github.com/zyvorai/zyvor-kairon.git && cd zyvor-kairon
 ./scripts/install-deps.sh
 ```
 
-It installs git, openssl, Go, Node 22, Helm and kubectl; tools that are already new enough are left alone, and downloads are checked against their published SHA-256. It does not create a Kubernetes cluster or install FluxVM. Installing more than one Zyvor product? See [Install the whole stack](docs/guides/install-the-stack.md).
+It installs git, openssl, make, gcc, Python 3, Go, Node 22, Helm and kubectl; tools that are already new enough are left alone, and downloads are checked against their published SHA-256. It does not create a Kubernetes cluster or install FluxVM. Installing more than one Zyvor product? See [Install the whole stack](docs/guides/install-the-stack.md).
 
 You need a Kubernetes cluster whose VM hosts are Linux with `/dev/kvm` and run [FluxVM](https://github.com/zyvorai/zyvor-fluxvm) (default `127.0.0.1:7788`), plus `helm` and a kubeconfig where you run these commands (on a k3s server: `export KUBECONFIG=/etc/rancher/k3s/k3s.yaml`, run as root).
 
@@ -83,7 +83,7 @@ sudo curl -fL -o /var/lib/fluxvm/images/ubuntu.qcow2 \
   https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
 ```
 
-Then create a Machine:
+Then create a Machine. The command passes your SSH public key; if you have none yet (a fresh server usually has not), make one with `ssh-keygen -t ed25519`:
 
 ```bash
 kaironctl create demo --image /var/lib/fluxvm/images/ubuntu.qcow2 --cpu 2 --memory 2Gi \
@@ -91,16 +91,17 @@ kaironctl create demo --image /var/lib/fluxvm/images/ubuntu.qcow2 --cpu 2 --memo
 kaironctl get machines
 ```
 
-A cloud image has no password: without `--ssh-key` (or other cloud-init settings) there is nothing to log in with. The key goes to a user named `cloud` unless you pass `--user`, so on the VM host: `ssh -p 2222 cloud@127.0.0.1`. With current FluxVM a user-mode guest has no outbound network, and its forwarded ports answer only on the node itself, until you set an [egress policy](docs/guides/machine-egress.md).
+A cloud image has no password: without `--ssh-key` (or other cloud-init settings) there is nothing to log in with. The key goes to a user named `cloud` unless you pass `--user`, so on the VM host: `ssh -p 2222 cloud@127.0.0.1` (a first boot can take a minute before SSH answers). With current FluxVM a user-mode guest has no outbound network, and its forwarded ports answer only on the node itself, until you set an [egress policy](docs/guides/machine-egress.md).
 
 Then check it:
 
 ```bash
 kaironctl doctor      # control plane, nodes, CRDs, Helm release
-kaironctl selftest    # boots a tiny CirrOS VM and proves power, hotplug, snapshots and more
+kaironctl selftest    # boots a tiny CirrOS VM and checks power, pause, CPU hot-add and more
+                      # --profile full adds disk and NIC hot-add, snapshot restore, fork and cold migration
 ```
 
-`kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6` does the Helm step without a `helm` binary (without `--chart`, a source build installs the unreleased chart in your checkout). Without Helm or a laptop toolchain, `./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console --self-test=quick` builds on the host and runs the self-test at the end ([all flags](docs/getting-started.md#fastest-path)).
+`kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 --set node.imageCacheDir=/var/lib/kairon-node/image-cache` does the Helm step without a `helm` binary (without `--chart`, a source build installs the unreleased chart in your checkout). Without Helm or a laptop toolchain, `./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console` builds on the host and installs systemd services. It does not set up their cluster access: also pass `--apply-crds --apply-rbac` and `--kube-url`, `--kube-token` and `--kube-ca`, or the services keep restarting and `--self-test` fails ([all flags](docs/getting-started.md#fastest-path)).
 
 **Other platforms.** `go build` works on Linux and macOS; set `GOOS`/`GOARCH` to cross-compile. For the `kubectl kairon` plugin, build `./cmd/kubectl-kairon` and put the binary on your `PATH`; `kubectl krew install kairon` is not available ([CLI](docs/CLI.md#install-via-krew)). Images are `ghcr.io/zyvorai/kairon-{controller,node,ui,csi-node,csi-controller,mcp}`, signed with cosign, with SBOM attestations.
 
@@ -127,18 +128,26 @@ Add `-f kairon-0.10.6/kairon/values-production.yaml`, taken from the published c
 2. **`kairon-migration-tls` Secret** (`ca.crt`, `tls.crt`, `tls.key`; `scripts/gen-migration-mtls-certs.sh`), because the profile sets `migration.enabled: true`. It also sets `migration.dataplaneTls: true`, which only stages certificates for a host-level migration adapter when `migration.adapterHostPath` is set; it does not install the adapter.
 3. **CRDs before every upgrade.** Helm applies `crds/` only on first install. `kaironctl upgrade` applies them for you; with plain Helm, `helm pull` the target version as below and run `kubectl apply --server-side -f kairon-0.10.6/kairon/crds/` first and keep your values (`--reuse-values` or `--reset-then-reuse-values`).
 
+Run this from a clone of this repository:
+
 ```bash
 kubectl create namespace kairon-system --dry-run=client -o yaml | kubectl apply -f -
 scripts/gen-webhook-tls-certs.sh ./webhook-certs && kubectl apply -f ./webhook-certs/kairon-webhook-tls.secret.yaml
-# kairon-migration-tls: see getting started
+# every VM host as KUBERNETES_NODE_NAME=INTERNAL_IP
+scripts/gen-migration-mtls-certs.sh ./migration-certs worker-1=192.0.2.11 worker-2=192.0.2.12
+kubectl -n kairon-system create secret generic kairon-migration-tls \
+  --from-file=ca.crt=./migration-certs/control-plane/ca.pem \
+  --from-file=tls.crt=./migration-certs/control-plane/cert.pem \
+  --from-file=tls.key=./migration-certs/control-plane/key.pem
 helm pull oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 --untar --untardir kairon-0.10.6   # values-production.yaml and crds/
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
   --version 0.10.6 -n kairon-system \
   -f kairon-0.10.6/kairon/values-production.yaml \
+  --set node.imageCacheDir=/var/lib/kairon-node/image-cache \
   --set webhook.tlsSecretName=kairon-webhook-tls --set webhook.caBundle="$(cat ./webhook-certs/ca-bundle.b64)"
 ```
 
-The production profile also turns on namespace isolation and network default-deny. Full steps, including the migration Secret, upgrade and rollback: [getting started](docs/getting-started.md#evaluation-vs-production) · [upgrade](docs/getting-started.md#upgrade-rollback-and-node-drains).
+The production profile also turns on namespace isolation and network default-deny. Full steps, including per-node data-plane certificates, upgrade and rollback: [getting started](docs/getting-started.md#evaluation-vs-production) · [upgrade](docs/getting-started.md#upgrade-rollback-and-node-drains).
 
 <details>
 <summary><strong>From source, kind, or raw manifests</strong></summary>
@@ -149,9 +158,9 @@ helm upgrade --install kairon ./charts/kairon -n kairon-system --create-namespac
 # or: kaironctl install   (embedded Helm SDK, no helm binary needed)
 ```
 
-The chart in a checkout uses the published `v0.10.6` images unless you set the image values. `make docker-build` builds `ghcr.io/zyvorai/kairon-{controller,node}:dev` locally; to run them, load or push them where your nodes can pull and set `controller.image.*` and `node.image.*`.
+The chart in a checkout asks for images tagged with its own version (`appVersion` in `charts/kairon/Chart.yaml`). If that version is not released yet, the pods stay in `ImagePullBackOff` unless you set the image values. `make docker-build` (needs Docker) builds `ghcr.io/zyvorai/kairon-{controller,node}:dev` locally; to run them, load or push them where your nodes can pull and set `controller.image.*` and `node.image.*`.
 
-Raw manifests: `kubectl apply -f deploy/crd.yaml -f deploy/rbac.yaml -f deploy/controller.yaml -f deploy/node.yaml`, plus `deploy/ui.yaml` for the dashboard and `deploy/rbac-cbt-backup.yaml` only if you enable [incremental S3 backups](docs/guides/machine-backup-incremental.md).
+Raw manifests (they use the `:latest` images): `kubectl create namespace kairon-system`, then `kubectl apply -f deploy/crd.yaml -f deploy/rbac.yaml -f deploy/controller.yaml -f deploy/node.yaml`, plus `deploy/ui.yaml` for the dashboard and `deploy/rbac-cbt-backup.yaml` only if you enable [incremental S3 backups](docs/guides/machine-backup-incremental.md).
 
 </details>
 
@@ -163,21 +172,23 @@ For the eBPF edge you also need a kernel with BTF and cgroup v2, and `dataplaneM
 
 ```bash
 # Machines
-kaironctl create demo --image /var/lib/fluxvm/images/ubuntu.qcow2 --cpu 2 --memory 2Gi --backend qemu
+kaironctl create demo2 --image /var/lib/fluxvm/images/ubuntu.qcow2 --cpu 2 --memory 2Gi --backend qemu
 kaironctl console demo               # serial console; `kaironctl vnc demo` for graphics
                                      # both go through the dashboard: set KAIRON_UI_URL (and KAIRON_UI_TOKEN);
                                      # console also needs spec.guestAgent.console on the Machine
-kaironctl snapshot demo              # CSI snapshot, filesystem frozen through the guest agent
+kaironctl snapshot demo              # CSI snapshot, filesystem frozen through the guest agent;
+                                     # needs PVC-backed spec.volumes (the Quickstart Machine has none)
 
-# Relocate
+# Relocate (needs a second node; pick cold or live)
 kaironctl migrate demo --strategy cold --target-node worker-2
 kaironctl migrate demo --strategy live --target-node worker-2 --mode pre-copy
 kaironctl evacuate worker-1 --wait
 
 # See the network from the VM's point of view
+# these go through the dashboard: set KAIRON_UI_URL (and KAIRON_UI_TOKEN)
 kaironctl network flows demo --limit 20
 kaironctl network drops demo
-kaironctl network capture demo --seconds 15 --output demo.pcap   # needs KAIRON_UI_URL
+kaironctl network capture demo --seconds 15 --output demo.pcap
 
 # Hand the fleet to an AI agent
 kaironctl mcp serve                     # add --allow-write for power, snapshot, capture and claims (audited)
@@ -338,7 +349,7 @@ Kairon builds and runs natively on Apple silicon and can schedule Machines onto 
 ```bash
 make test-race && make cover-check      # Go tests with the race detector, coverage gate
 make build smoke                        # binaries and smoke test
-cd web && npm install && npm run dev    # dashboard UI
+cd web && npm ci && npm run dev         # dashboard UI
 ```
 
 Start with [CONTRIBUTING.md](CONTRIBUTING.md); the dependency rules are in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
