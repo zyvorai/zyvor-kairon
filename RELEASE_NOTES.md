@@ -4,7 +4,9 @@ The first release after v0.10.6. Versions 0.10.7 to 0.10.10 are skipped because 
 
 Read the password note, the behaviour changes and the [known issues](#known-issues-in-v01011) before upgrading. Features marked experimental stay experimental.
 
-**What was run.** No install, upgrade or self-test of the published v0.10.11 artifacts is recorded. Before the release commit, a customer-style test ran on a single-node Kubernetes cluster with FluxVM built from `main` and nested-KVM guests: the published 0.10.6 chart first, then images built from `main` with fixes added as they were written. Only some flows were repeated after the final rebase. Nothing needing a second node (including migration), SR-IOV or a GPU was tested. Test statements in the sections below apply to the change they describe.
+**What was run.** The release candidate `v0.10.11-rc1` (`ce5939a` plus the version bump) was installed from its published chart and images on a fresh single-node K3s VM with nested KVM and FluxVM built from `main`, using the released `kaironctl-linux-amd64` checked against `SHA256SUMS`. `kaironctl doctor`: 7 ok, 0 warnings, 0 failures, 2 skipped (dashboard and admission webhook not enabled). `kaironctl selftest --profile standard`: 6 passed, 0 failed, 2 skipped (serial console log, which needs the dashboard API; guest network, because the forwarded port was not reachable at the node address). The `full` profile, the dashboard and an upgrade from 0.10.6 were not run on the candidate.
+
+Before the release commit, a customer-style test ran on a single-node Kubernetes cluster with FluxVM built from `main` and nested-KVM guests: the published 0.10.6 chart first, then images built from `main` with fixes added as they were written. Only some flows were repeated after the final rebase. Nothing needing a second node (including migration), SR-IOV or a GPU was tested. Test statements in the sections below apply to the change they describe.
 
 ## Reset passwords made with `kairon-ui -hash-password -`
 
