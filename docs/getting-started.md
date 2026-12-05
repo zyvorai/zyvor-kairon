@@ -311,6 +311,9 @@ kubectl -n kairon-system get secret kairon-ui-session -o jsonpath='{.data.defaul
   defaults to the well-known password `Admin@321`. Add
   `--set ui.auth.wellKnownDefault=false` when you enable the dashboard with it.
   The random default is in the chart on `main` and from v0.10.11.
+- **Host install** (`scripts/deploy-remote.sh --with-ui`): the password is
+  random too, kept on the host. Read it with
+  `sudo grep '^KAIRON_UI_DEFAULT_ADMIN_PASSWORD=' /etc/kairon/kairon-ui.env`.
 - **Lab opt-in:** `--set ui.auth.wellKnownDefault=true` seeds `admin` /
   `Admin@321` on a fresh install and the sign-in page says so. Anyone who can
   reach the dashboard can guess it.

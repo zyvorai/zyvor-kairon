@@ -95,7 +95,20 @@ kaironctl selftest    # boots a tiny CirrOS VM and proves power, hotplug, snapsh
 
 **Other platforms.** `go build` works on Linux and macOS; set `GOOS`/`GOARCH` to cross-compile. For the `kubectl kairon` plugin, build `./cmd/kubectl-kairon` and put the binary on your `PATH`; `kubectl krew install kairon` is not available ([CLI](docs/CLI.md#install-via-krew)). Images are `ghcr.io/zyvorai/kairon-{controller,node,ui,csi-node,csi-controller,mcp}`, signed with cosign, with SBOM attestations.
 
-**Dashboard login.** The dashboard is off by default (`ui.enabled=false`). The published `0.10.6` chart, which the commands above install, seeds `admin` / `Admin@321` on a fresh install unless you turn that off, so enable the dashboard with `--set ui.enabled=true --set ui.auth.wellKnownDefault=false`. The chart on `main` (the next release) generates a random password by default, and the well-known one is an opt-in for labs. [Read or rotate the password](docs/getting-started.md#dashboard-password). `scripts/deploy-remote.sh --with-ui` is separate and still seeds `Admin@321` unless you pass `--ui-admin-password`.
+**Dashboard login.** The dashboard is off by default (`ui.enabled=false`). Enable it with a random `admin` password (the published `0.10.6` chart, which the commands above install, needs `ui.auth.wellKnownDefault=false`, otherwise a fresh install gets the well-known `Admin@321`; the chart on `main`, the next release, is random by default):
+
+```bash
+helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 -n kairon-system \
+  --reset-then-reuse-values --set ui.enabled=true --set ui.auth.wellKnownDefault=false
+```
+
+Read the password (user name `admin`):
+
+```bash
+kubectl -n kairon-system get secret kairon-ui-session -o jsonpath='{.data.defaultAdminPassword}' | base64 -d; echo
+```
+
+Reach the dashboard with `kubectl -n kairon-system port-forward svc/kairon-ui 18082:18082` and open `https://127.0.0.1:18082`. With `scripts/deploy-remote.sh --with-ui` (no Helm) the password is random too; on that host run `sudo grep '^KAIRON_UI_DEFAULT_ADMIN_PASSWORD=' /etc/kairon/kairon-ui.env`. Use your own namespace and Secret names if you changed them. [More on reading and rotating the password](docs/getting-started.md#dashboard-password).
 
 ### Production profile
 
