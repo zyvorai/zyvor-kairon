@@ -1,5 +1,7 @@
 # Unreleased
 
+- The sign-in page has a **Don't have a password?** section with the command that reads the generated one (Helm: the `kairon-ui-session` or `kairon-ui-token` Secret; host install: `/etc/kairon/kairon-ui.env`), with a copy button. It shows no secret value.
+- **Behaviour change:** `scripts/deploy-remote.sh --with-ui` without `--ui-admin-password` now seeds a random `admin` password on a fresh host instead of `Admin@321`. A password already in `kairon-ui.env` is kept, including with `--reseed-ui-auth`.
 - Exporting a `Halted` Machine's disk, and cloning one, can now work on a Helm install. The `kairon-node` image ships `qemu-img`, and the new opt-in value `node.diskDirs` mounts the VM disk directories into it read-only. See the [export runbook](docs/runbook-vm-export.md). An export that cannot read its disk now says what to set.
 
 # Kairon v0.10.11 (2026-12-03)
