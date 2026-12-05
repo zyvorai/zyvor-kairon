@@ -75,11 +75,13 @@ Flags:
                           auto-generated locally and printed once at the end
                           of the run -- save it, it is not shown again.
   --ui-admin-password=PW  Password for the dashboard's built-in 'admin' account
-                          (username/password login; default Admin@321). Seeded
-                          into a fresh kairon-ui.env together with a generated
-                          KAIRON_UI_SESSION_SECRET. CHANGE IT for anything
-                          reachable beyond a lab network. No whitespace,
-                          quotes, '$' or backslash (systemd EnvironmentFile).
+                          (username/password login). If omitted, a fresh
+                          kairon-ui.env gets a random one (openssl), stored as
+                          KAIRON_UI_DEFAULT_ADMIN_PASSWORD next to a generated
+                          KAIRON_UI_SESSION_SECRET; read it on the host with
+                          sudo grep. An existing password is kept. No
+                          whitespace, quotes, '$' or backslash (systemd
+                          EnvironmentFile).
   --apply-crds            Also 'kubectl apply --server-side' deploy/crd.yaml and
                           deploy/fleet-crds.yaml on the host (CRDs are never
                           installed by this script otherwise).
@@ -235,13 +237,13 @@ kairon-node's health port is a private liveness/readiness probe, not a
 public API to expose.
 
 Examples:
-  $SCRIPT_NAME sus@80.79.5.173 --dry-run
-  $SCRIPT_NAME 80.79.5.173 sus
-  $SCRIPT_NAME sus@80.79.5.173 --kube-url=https://10.0.0.5:6443 --kube-insecure
-  $SCRIPT_NAME sus@80.79.5.173 --with-controller --with-ui
-  $SCRIPT_NAME sus@80.79.5.173 --with-ui --with-console
-  $SCRIPT_NAME status sus@80.79.5.173
-  $SCRIPT_NAME --uninstall sus@80.79.5.173
+  $SCRIPT_NAME user@host --dry-run
+  $SCRIPT_NAME 192.0.2.10 sus
+  $SCRIPT_NAME user@host --kube-url=https://10.0.0.5:6443 --kube-insecure
+  $SCRIPT_NAME user@host --with-controller --with-ui
+  $SCRIPT_NAME user@host --with-ui --with-console
+  $SCRIPT_NAME status user@host
+  $SCRIPT_NAME --uninstall user@host
 EOF
 }
 
@@ -250,7 +252,8 @@ WITH_CONTROLLER=0
 WITH_UI=0
 UI_TOKEN=""
 UI_ALLOW_UNAUTHENTICATED=0
-UI_ADMIN_PASSWORD="Admin@321"
+UI_ADMIN_PASSWORD=""
+UI_ADMIN_PASSWORD_GENERATED=0
 RESEED_UI_AUTH=0
 APPLY_CRDS=0
 APPLY_RBAC=0
@@ -639,7 +642,7 @@ Remote paths:
   /etc/kairon/kairon-node.env   (seeded only if absent)
   /etc/systemd/system/kairon-node.service$([[ "$WITH_CONTROLLER" == "1" ]] && echo ", kairon-controller.service")$([[ "$WITH_UI" == "1" ]] && echo ", kairon-ui.service")
 $([[ "$WITH_UI" == "1" ]] && echo "  /etc/kairon/ui-web/ (web assets, replaced on every --with-ui deploy)")
-$([[ "$WITH_UI" == "1" ]] && echo "Dashboard login:          admin / $(if [[ "$UI_ADMIN_PASSWORD" == "Admin@321" ]]; then echo "Admin@321 (default -- change it)"; else echo "(from --ui-admin-password)"; fi)  [token login stays enabled]")
+$([[ "$WITH_UI" == "1" ]] && echo "Dashboard login:          admin / $(if [[ -n "$UI_ADMIN_PASSWORD" ]]; then echo "(from --ui-admin-password)"; else echo "(random on a fresh install; read it from kairon-ui.env)"; fi)  [token login stays enabled]")
 $([[ "$WITH_UI" == "1" ]] && echo "  /etc/kairon/kairon-ui.env   (seeded only if absent$([[ "$RESEED_UI_AUTH" == "1" ]] && echo "; admin password + session secret re-applied"))")
 EOF
 }
@@ -798,6 +801,10 @@ run_deploy() {
     if [[ "$UI_ALLOW_UNAUTHENTICATED" != "1" ]]; then
       command -v openssl >/dev/null 2>&1 || die "--with-ui needs 'openssl' to generate the dashboard session secret"
       RESOLVED_UI_SESSION_SECRET="$(openssl rand -hex 32)"
+      if [[ -z "$UI_ADMIN_PASSWORD" ]]; then
+        UI_ADMIN_PASSWORD_GENERATED=1
+        UI_ADMIN_PASSWORD="$(openssl rand -hex 12)"
+      fi
     fi
   fi
   if [[ "$WITH_CONSOLE" == "1" ]]; then
@@ -983,6 +990,7 @@ run_deploy() {
     # actually passed --ui-token, so "flag ignored" warnings are truthful.
     printf 'UI_TOKEN_EXPLICIT=%q\n' "$([[ -n "$UI_TOKEN" ]] && echo 1 || echo 0)"
     printf 'UI_ADMIN_PASSWORD=%q\n' "$UI_ADMIN_PASSWORD"
+    printf 'UI_ADMIN_PASSWORD_GENERATED=%q\n' "$UI_ADMIN_PASSWORD_GENERATED"
     printf 'UI_SESSION_SECRET=%q\n' "$RESOLVED_UI_SESSION_SECRET"
     printf 'RESEED_UI_AUTH=%q\n' "$RESEED_UI_AUTH"
     printf 'APPLY_CRDS=%q\n' "$APPLY_CRDS"
@@ -1322,6 +1330,11 @@ if [[ "$WITH_UI" == "1" ]]; then
       # Only the two username/password keys are touched; token, kube and
       # console settings stay exactly as the operator left them.
       cp -p /etc/kairon/kairon-ui.env /etc/kairon/kairon-ui.env.bak
+      # Without --ui-admin-password a password already on the host is kept.
+      if [[ "$UI_ADMIN_PASSWORD_GENERATED" == "1" ]]; then
+        existing_pw="$(sed -n 's/^KAIRON_UI_DEFAULT_ADMIN_PASSWORD=//p' /etc/kairon/kairon-ui.env | tail -n1)"
+        [[ -n "$existing_pw" ]] && UI_ADMIN_PASSWORD="$existing_pw"
+      fi
       grep -vE '^#?KAIRON_UI_DEFAULT_ADMIN_PASSWORD=' /etc/kairon/kairon-ui.env > /etc/kairon/kairon-ui.env.new || true
       echo "KAIRON_UI_DEFAULT_ADMIN_PASSWORD=$UI_ADMIN_PASSWORD" >> /etc/kairon/kairon-ui.env.new
       if ! grep -qE '^KAIRON_UI_SESSION_SECRET=.+' /etc/kairon/kairon-ui.env.new; then
@@ -1605,7 +1618,8 @@ INSTALL_EOF
     fi
     if [[ -n "$RESOLVED_UI_SESSION_SECRET" ]]; then
       if ssh_exec_privileged "$REMOTE" "${SUDO} grep -q '^KAIRON_UI_DEFAULT_ADMIN_PASSWORD=' /etc/kairon/kairon-ui.env" >/dev/null 2>&1; then
-        ok "dashboard login: username 'admin' (password from --ui-admin-password; default Admin@321 -- change it)"
+        ok "dashboard login: username 'admin' (the --ui-admin-password value, or the one generated on the first install)"
+        tip "read the password: ssh $REMOTE \"sudo grep '^KAIRON_UI_DEFAULT_ADMIN_PASSWORD=' /etc/kairon/kairon-ui.env\""
       else
         tip "username/password login is not configured on this host yet; re-run with --reseed-ui-auth"
       fi

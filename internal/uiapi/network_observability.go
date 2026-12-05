@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 )
@@ -24,7 +25,7 @@ func (s *Server) relayRawGET(w http.ResponseWriter, ctx context.Context, nodeAdd
 		scheme = "https"
 		transport = s.nodeTransport()
 	}
-	upstreamURL := fmt.Sprintf("%s://%s:%s/%s", scheme, nodeAddr, s.ConsolePort, nodePath)
+	upstreamURL := fmt.Sprintf("%s://%s/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), nodePath)
 	upstreamReq, err := http.NewRequestWithContext(ctx, http.MethodGet, upstreamURL, nil)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -177,7 +178,7 @@ func (s *Server) handleNetworkCaptureFile(w http.ResponseWriter, r *http.Request
 		scheme = "https"
 		transport = s.nodeTransport()
 	}
-	upstreamURL := fmt.Sprintf("%s://%s:%s/network-capture/%s/%s", scheme, nodeAddr, s.ConsolePort, url.PathEscape(runtimeID), url.PathEscape(token))
+	upstreamURL := fmt.Sprintf("%s://%s/network-capture/%s/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), url.PathEscape(runtimeID), url.PathEscape(token))
 	upstreamReq, err := http.NewRequestWithContext(ctx, http.MethodGet, upstreamURL, nil)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -211,7 +212,7 @@ func (s *Server) relayRawPOST(w http.ResponseWriter, ctx context.Context, nodeAd
 		scheme = "https"
 		transport = s.nodeTransport()
 	}
-	upstreamURL := fmt.Sprintf("%s://%s:%s/%s", scheme, nodeAddr, s.ConsolePort, nodePath)
+	upstreamURL := fmt.Sprintf("%s://%s/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), nodePath)
 	upstreamReq, err := http.NewRequestWithContext(ctx, http.MethodPost, upstreamURL, bytes.NewReader(body))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())

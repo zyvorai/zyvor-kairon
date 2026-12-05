@@ -25,7 +25,7 @@ CirrOS VM boots and the result is a PASS / FAIL / SKIP table.
 | You have | Run | Time |
 |---|---|---|
 | A Kubernetes cluster and `kubectl` | on each node: `sudo install -d -o 65532 -g 65532 /var/lib/kairon-node/image-cache`; then `kaironctl install --set node.imageCacheDir=/var/lib/kairon-node/image-cache`, `kubectl label node NODE kairon.zyvor.dev/capable=true`, `kaironctl selftest --profile quick` (the self-test downloads its CirrOS image into the node image cache; `kairon-node` runs as UID 65532 and Kubernetes `fsGroup` does not apply to hostPath, so the directory must be owned by it) | minutes |
-| One Linux host with k3s and SSH access | `./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console --self-test=quick` | the first compile is the long part |
+| One Linux host with k3s and SSH access | `./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console --apply-crds --apply-rbac --kube-url=URL --kube-token=TOKEN --kube-ca=PATH_ON_HOST --self-test=quick`. The script does not create cluster credentials: without `--kube-*` the services keep restarting (`kubernetes endpoint not configured`) | the first compile is the long part |
 | A laptop with little disk | the same command: `--remote-build` copies a small source tarball and compiles on the host, so nothing is built locally | |
 
 ```mermaid
@@ -57,7 +57,7 @@ TLS-pinned. Plain HTTP is always an explicitly named opt-out.
 
 ## Install
 
-Preferred: `kaironctl` embeds the Helm chart, so no separate `helm` binary or chart checkout is required.
+Preferred: `kaironctl` embeds the Helm chart, so no separate `helm` binary or chart checkout is required. Download it from the [v0.10.11 release](https://github.com/zyvorai/zyvor-kairon/releases/tag/v0.10.11) (`kaironctl-linux-{amd64,arm64}`, checked against `SHA256SUMS`), or build it from a checkout with `go build -o kaironctl ./cmd/kaironctl`; a source build reports its version as `dev` and embeds the chart in your checkout.
 
 ```bash
 kaironctl install
@@ -150,6 +150,7 @@ Later, `kaironctl upgrade` keeps the values you installed with (`--reset-values`
 Raw manifests still work. The files under `deploy/` reference `:latest`; for a real install use the version-pinned `kairon-manifests-vX.Y.Z.tgz` attached to each release (or replace `:latest` with the release tag yourself), so the controller, node and dashboard run the same version:
 
 ```bash
+kubectl create namespace kairon-system
 kubectl apply -f deploy/crd.yaml
 kubectl apply -f deploy/rbac.yaml
 kubectl apply -f deploy/controller.yaml
@@ -291,6 +292,9 @@ kubectl -n kairon-system get secret kairon-ui-session -o jsonpath='{.data.defaul
 - **Charts `0.9.0` to `0.10.6`** default to the well-known password `Admin@321`.
   Add `--set ui.auth.wellKnownDefault=false` when you enable the dashboard with
   one of them. The random default starts with `0.10.11`.
+- **Host install** (`scripts/deploy-remote.sh --with-ui`): the password is
+  random too, kept on the host. Read it with
+  `sudo grep '^KAIRON_UI_DEFAULT_ADMIN_PASSWORD=' /etc/kairon/kairon-ui.env`.
 - **Lab opt-in:** `--set ui.auth.wellKnownDefault=true` seeds `admin` /
   `Admin@321` on a fresh install and the sign-in page says so. Anyone who can
   reach the dashboard can guess it.
@@ -386,8 +390,8 @@ them the console button and `kaironctl vnc` fail (`kaironctl vnc screenshot
 NAME` prints the reason, and so does the `kairon-ui` log).
 
 1. On a Helm install, mount FluxVM's per-VM directory into `kairon-node`:
-   `--set console.vmSocketDir=/var/lib/fluxvm/instances` (in the chart on
-   `main` and from v0.10.11; the `0.10.6` chart and earlier cannot do this).
+   `--set console.vmSocketDir=/var/lib/fluxvm/instances` (from the
+   `0.10.11` chart; `0.10.6` and earlier cannot do this).
 2. FluxVM creates `vnc.sock` root-owned, and `kairon-node` runs as UID 65532
    without capabilities. On each VM node give that user access, including to
    sockets created later. A default ACL is not enough on its own: a new socket
@@ -407,12 +411,12 @@ were already running before the umask change need a stop and start, or the
 Bare-metal alternative:
 
 ```bash
-scripts/deploy-remote.sh sus@80.79.5.173 --with-controller --with-ui --with-console
+scripts/deploy-remote.sh user@host --with-controller --with-ui --with-console
 ```
 
 Installs `kairon-ui` as a systemd service alongside `kairon-node`/`kairon-controller`; a dashboard token is auto-generated and printed once at the end of the run. Building `web/dist` needs `npm` on the machine that builds it -- your own by default, or the host itself with `--remote-build`, in which case nothing is built locally. `--with-console` (optionally `--console-port=N`, otherwise auto-picked if the default collides) generates the shared console token and wires it into both services' systemd env files. That hop is TLS by default (`--console-tls` is kept only for old scripts; `--console-insecure-http` opts out) -- with no `--console-tls-cert`/`-key`/`-ca`, a private CA and server certificate are generated locally and installed on the remote host automatically (SAN list is a best-effort guess at the host's own addresses; if kairon-ui's console button fails with a TLS error afterward, regenerate with explicit `--console-tls-cert`/`-key`/`-ca` covering the right one), or pass those three yourself to bring your own.
 
-**Redeploy caveats (confirmed on `80.79.5.173`):**
+**Redeploy caveats (confirmed on `192.0.2.10`):**
 
 - Existing `/etc/kairon/kairon-node.env` and `kairon-ui.env` are **left untouched**. `--with-console` / `--ui-token` / `--kube-*` do not rewrite them — add matching `KAIRON_NODE_CONSOLE_TOKEN` (and `KAIRON_NODE_CONSOLE_PORT=8090` on the UI side) by hand, then `systemctl restart kairon-node kairon-ui`. Without that shared token, dashboard **Network** / diagnostics / VNC return `501 diagnostics are not enabled`.
 - Health ports default to controller `:32301`, node `:32302`, UI `:18082` (change with `--ui-port=N`, `KAIRON_UI_LISTEN`, or the chart's `ui.service.port`). Do not use `:8080` for kairon; it belongs to `krytond` on this host. If a default is busy, the script picks a random free port, or you can pin `--controller-port=N` / `--node-port=N`.

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"sync"
@@ -364,7 +365,7 @@ func (s *Server) selftestSerialLog(ctx context.Context, ns, name string) (string
 	if s.ConsoleTLS != nil {
 		scheme, transport = "https", s.nodeTransport()
 	}
-	u := fmt.Sprintf("%s://%s:%s/logs/%s?lines=400&follow=false", scheme, addr, s.ConsolePort, m.Status.RuntimeID)
+	u := fmt.Sprintf("%s://%s/logs/%s?lines=400&follow=false", scheme, net.JoinHostPort(addr, s.ConsolePort), m.Status.RuntimeID)
 	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(cctx, http.MethodGet, u, nil)

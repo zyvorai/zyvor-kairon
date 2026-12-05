@@ -120,8 +120,8 @@ both hosts (matches `deploy-remote.sh --uninstall --purge`'s own semantics).
 
 ## Lessons from the first real two-host run (2026-10-14)
 
-Hosts `80.79.5.173` (QEMU 10.2.1) and `175.110.122.71` (QEMU 8.2.2), both
-FluxVM 0.4.8, 175 exporting `/srv/kairon-shared` over NFS to 80.
+Hosts `192.0.2.10` (QEMU 10.2.1) and `192.0.2.30` (QEMU 8.2.2), both
+FluxVM 0.4.8, the second exporting `/srv/kairon-shared` over NFS to the first.
 Check these before blaming Kairon for a stalled or `Blocked` live migration:
 
 - **Same FluxVM build on both hosts, new enough for `storage: shared`.** A live

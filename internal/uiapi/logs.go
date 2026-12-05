@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 )
 
@@ -58,7 +59,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		scheme = "https"
 		transport = s.nodeTransport()
 	}
-	upstreamURL := fmt.Sprintf("%s://%s:%s/logs/%s", scheme, nodeAddr, s.ConsolePort, m.Status.RuntimeID)
+	upstreamURL := fmt.Sprintf("%s://%s/logs/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), m.Status.RuntimeID)
 	if q := r.URL.RawQuery; q != "" {
 		upstreamURL += "?" + q
 	}

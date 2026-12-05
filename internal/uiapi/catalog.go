@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"time"
 )
@@ -131,7 +132,7 @@ func (s *Server) relayToNodeDelete(ctx context.Context, nodeAddr, nodePath strin
 		scheme = "https"
 		transport = s.nodeTransport()
 	}
-	upstreamURL := fmt.Sprintf("%s://%s:%s/%s", scheme, nodeAddr, s.ConsolePort, nodePath)
+	upstreamURL := fmt.Sprintf("%s://%s/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), nodePath)
 	upstreamReq, err := http.NewRequestWithContext(ctx, http.MethodDelete, upstreamURL, nil)
 	if err != nil {
 		return err

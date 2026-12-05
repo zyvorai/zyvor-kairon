@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 
 	"github.com/zyvorai/kairon/internal/model"
@@ -116,7 +117,7 @@ func (s *Server) relayToNode(ctx context.Context, nodeAddr, nodePath string, bod
 		scheme = "https"
 		transport = s.nodeTransport()
 	}
-	upstreamURL := fmt.Sprintf("%s://%s:%s/%s", scheme, nodeAddr, s.ConsolePort, nodePath)
+	upstreamURL := fmt.Sprintf("%s://%s/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), nodePath)
 	reqBody, err := json.Marshal(body)
 	if err != nil {
 		return err
@@ -153,7 +154,7 @@ func (s *Server) relayToNodeGet(ctx context.Context, nodeAddr, nodePath string, 
 		scheme = "https"
 		transport = s.nodeTransport()
 	}
-	upstreamURL := fmt.Sprintf("%s://%s:%s/%s", scheme, nodeAddr, s.ConsolePort, nodePath)
+	upstreamURL := fmt.Sprintf("%s://%s/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), nodePath)
 	upstreamReq, err := http.NewRequestWithContext(ctx, http.MethodGet, upstreamURL, nil)
 	if err != nil {
 		return err

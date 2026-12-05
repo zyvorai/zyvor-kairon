@@ -7,6 +7,7 @@ import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { AuthConfig, getAuthConfig, loginOrToken } from '../api';
 import { BENCHMARKS, BENCHMARK_NOTE } from '../lib/brag';
 import { CountValue } from '../components/ui';
+import PasswordHelp from '../components/PasswordHelp';
 
 const SAVED_USER = 'kairon_saved_user';
 
@@ -256,6 +257,7 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
             </button>
           </div>
         </form>
+        <PasswordHelp loginEnabled={config.loginEnabled} />
       </div>
     </LoginChrome>
   );

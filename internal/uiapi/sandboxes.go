@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"time"
 )
@@ -201,7 +202,7 @@ func (s *Server) handleSandboxHTTPProxy(w http.ResponseWriter, r *http.Request) 
 		scheme = "https"
 		transport = s.nodeTransport()
 	}
-	upstreamURL := fmt.Sprintf("%s://%s:%s/sandbox-proxy/%s/%s/%s", scheme, nodeAddr, s.ConsolePort, runtimeID, port, rest)
+	upstreamURL := fmt.Sprintf("%s://%s/sandbox-proxy/%s/%s/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), runtimeID, port, rest)
 	if q := r.URL.RawQuery; q != "" {
 		upstreamURL += "?" + q
 	}

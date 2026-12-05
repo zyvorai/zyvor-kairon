@@ -34,9 +34,12 @@ configured; see [OIDC](kairon-ui-oidc.md).
   `Admin@321` instead. An existing `kairon-ui-session` password is never replaced and an
   explicit `ui.auth.defaultAdminPassword` wins. Read, rotate and GitOps notes:
   [Dashboard password](../getting-started.md#dashboard-password).
-- `scripts/deploy-remote.sh --with-ui` seeds a lab `admin` account; see the
-  "Well-known default password" paragraph in [SECURITY.md](https://github.com/zyvorai/zyvor-kairon/blob/main/SECURITY.md)
-  before exposing the port beyond a lab network.
+- `scripts/deploy-remote.sh --with-ui` seeds `admin` with a random password in
+  `/etc/kairon/kairon-ui.env` on the host; read it with
+  `sudo grep '^KAIRON_UI_DEFAULT_ADMIN_PASSWORD=' /etc/kairon/kairon-ui.env`.
+- The sign-in page has a **Don't have a password?** section with these read
+  commands and a copy button. It uses the default namespace and Secret names and
+  never shows a secret value.
 - Named operators (`ui.auth.users`) change their own password from **Account**
   (`POST /api/v1/auth/password`). The seeded `admin` account cannot.
 - A session that signed in with the well-known lab password `Admin@321` shows a
