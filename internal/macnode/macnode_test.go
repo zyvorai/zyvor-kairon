@@ -55,7 +55,7 @@ func TestLabelsMakeTheNodeSchedulable(t *testing.T) {
 }
 
 func TestLinuxNodeIsNotLabelledVZ(t *testing.T) {
-	linux := Info{CPUs: 12, MemoryMiB: 32768, Arch: "amd64", OS: "linux", InternalIP: "175.110.122.71"}
+	linux := Info{CPUs: 12, MemoryMiB: 32768, Arch: "amd64", OS: "linux", InternalIP: "192.0.2.30"}
 	l := Labels("lab-2", linux)
 	if _, ok := l[LabelBackendVZ]; ok {
 		t.Fatalf("a Linux host must not claim the vz backend: %v", l)

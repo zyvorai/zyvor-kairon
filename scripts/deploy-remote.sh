@@ -237,13 +237,13 @@ kairon-node's health port is a private liveness/readiness probe, not a
 public API to expose.
 
 Examples:
-  $SCRIPT_NAME sus@80.79.5.173 --dry-run
-  $SCRIPT_NAME 80.79.5.173 sus
-  $SCRIPT_NAME sus@80.79.5.173 --kube-url=https://10.0.0.5:6443 --kube-insecure
-  $SCRIPT_NAME sus@80.79.5.173 --with-controller --with-ui
-  $SCRIPT_NAME sus@80.79.5.173 --with-ui --with-console
-  $SCRIPT_NAME status sus@80.79.5.173
-  $SCRIPT_NAME --uninstall sus@80.79.5.173
+  $SCRIPT_NAME user@host --dry-run
+  $SCRIPT_NAME 192.0.2.10 sus
+  $SCRIPT_NAME user@host --kube-url=https://10.0.0.5:6443 --kube-insecure
+  $SCRIPT_NAME user@host --with-controller --with-ui
+  $SCRIPT_NAME user@host --with-ui --with-console
+  $SCRIPT_NAME status user@host
+  $SCRIPT_NAME --uninstall user@host
 EOF
 }
 

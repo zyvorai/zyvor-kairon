@@ -11,6 +11,7 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 
 | I want to… | Read this |
 |---|---|
+| Install FluxVM, Kairon, Veyron, Netra and Kavach in order | [guides/install-the-stack.md](guides/install-the-stack.md) |
 | See the product landing | [Root README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) |
 | Install and run a first Machine | [getting-started.md](getting-started.md) |
 | Deploy to a host in one command, no local build | [getting-started.md#fastest-path](getting-started.md#fastest-path) |

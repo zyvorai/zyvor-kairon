@@ -37,6 +37,15 @@ Kairon runs real virtual machines straight on KVM and lets Kubernetes decide whe
 
 ## Quickstart
 
+**Install the dependencies in one step** (Debian or Ubuntu; uses `sudo`):
+
+```bash
+git clone https://github.com/zyvorai/zyvor-kairon.git && cd zyvor-kairon
+./scripts/install-deps.sh
+```
+
+It installs git, openssl, Go, Node 22, Helm and kubectl; tools that are already new enough are left alone, and downloads are checked against their published SHA-256. It does not create a Kubernetes cluster or install FluxVM. Installing more than one Zyvor product? See [Install the whole stack](docs/guides/install-the-stack.md).
+
 You need a Kubernetes cluster whose VM hosts are Linux with `/dev/kvm` and run [FluxVM](https://github.com/zyvorai/zyvor-fluxvm) (default `127.0.0.1:7788`), plus `helm` and a kubeconfig where you run these commands (on a k3s server: `export KUBECONFIG=/etc/rancher/k3s/k3s.yaml`, run as root).
 
 On each VM host, check that FluxVM is ready and create the image cache. `kairon-node` stays NotReady until `/readyz` answers 200 (its log says why), and the self-test needs the cache to download its test image; `kairon-node` runs as UID 65532, so it must own the directory:
