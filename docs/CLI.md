@@ -24,7 +24,7 @@ Global flags: `-n/--namespace`, `--kubeconfig PATH`, `--context NAME` (see [Meta
 
 ### Custom index (this repository)
 
-The repository is a Krew custom index (`plugins/` at the repo root). After a GitHub Release has published the `kairon_{darwin,linux}_{amd64,arm64}.tar.gz` archives **and** a filled `plugins/kairon.yaml` (valid sha256 digests, not placeholders) has been merged to the default branch:
+The repository is a Krew custom index (`plugins/` at the repo root). `plugins/kairon.yaml` points at the `v0.10.11` release archives:
 
 ```bash
 kubectl krew index add kairon https://github.com/zyvorai/zyvor-kairon.git
@@ -33,7 +33,7 @@ kubectl krew install kairon/kairon
 kubectl kairon version
 ```
 
-`kubectl krew install kairon` (no `kairon/` prefix) still talks to the public default index and will keep failing until the krew-index PR is merged. `plugins/kairon.yaml` is added by a maintainer after each release (`./scripts/krew-index-sync.sh vX.Y.Z` or a copy of the release asset); Krew rejects placeholder checksums, so the file is not committed until those sums are real. Until it exists on the default branch, `kubectl krew install kairon/kairon` will not find the plugin.
+`kubectl krew install kairon` (no `kairon/` prefix) still talks to the public default index and will keep failing until the krew-index PR is merged. A maintainer syncs `plugins/kairon.yaml` after each release (`./scripts/krew-index-sync.sh vX.Y.Z` or a copy of the release asset).
 
 ### Install from a release asset
 
