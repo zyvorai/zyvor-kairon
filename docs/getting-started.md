@@ -168,6 +168,7 @@ Later, `kaironctl upgrade` keeps the values you installed with (`--reset-values`
 Raw manifests still work from a checkout. The files under `deploy/` reference `:latest`; for a real install replace `:latest` with an image tag such as `v0.10.6` yourself, so the controller, node and dashboard run the same version. The manifests on `main` can be newer than those images:
 
 ```bash
+kubectl create namespace kairon-system
 kubectl apply -f deploy/crd.yaml
 kubectl apply -f deploy/rbac.yaml
 kubectl apply -f deploy/controller.yaml

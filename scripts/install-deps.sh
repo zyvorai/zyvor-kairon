@@ -7,7 +7,7 @@
 # Downloads come from each project's official site and are checked against its published SHA-256.
 set -euo pipefail
 
-APT_PACKAGES="git curl ca-certificates openssl jq xz-utils"
+APT_PACKAGES="git curl ca-certificates openssl jq xz-utils make gcc libc6-dev python3"
 
 say() { printf '==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
