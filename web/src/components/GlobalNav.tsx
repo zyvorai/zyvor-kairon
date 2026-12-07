@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { LogOut, Menu, Moon, Search, Sun, UserCog, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
+import { CLOSED, menuReducer } from '../lib/menu';
 import { api } from '../api';
 import { allNamespaces, allowedNamespace, currentNamespace, setAllNamespaces, setNamespace } from '../lib/namespace';
 import { NAV, NavItem, Page } from '../lib/nav';
@@ -24,11 +25,16 @@ export default function GlobalNav({
   onSearch: () => void;
   onSignOut: () => void;
 }) {
-  const [open, setOpen] = useState<string | null>(null);
+  const [menu, dispatch] = useReducer(menuReducer, CLOSED);
+  const open = menu.open;
+  const triggers = useRef<Record<string, HTMLButtonElement | null>>({});
+  const focusFirst = useRef(false);
   const [user, setUser] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [theme, setTheme] = useState<Theme>(storedTheme());
   const closeTimer = useRef<number | undefined>(undefined);
+  const menuRef = useRef(menu);
+  menuRef.current = menu;
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const namespace = currentNamespace();
   const all = allNamespaces();
@@ -49,13 +55,28 @@ export default function GlobalNav({
   }, []);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (setOpen(null), setUser(false), setMobile(false));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Escape returns focus to the trigger that opened the menu.
+      if (menuRef.current.open) triggers.current[menuRef.current.open]?.focus();
+      dispatch({ type: 'close' });
+      setUser(false);
+      setMobile(false);
+    };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
+  // Keyboard-opened menus move focus to their first item.
+  useEffect(() => {
+    if (open && focusFirst.current) {
+      focusFirst.current = false;
+      document.querySelector<HTMLElement>('.mega .mega-item')?.focus();
+    }
+  }, [open]);
+
   function pick(p: Page) {
-    setOpen(null);
+    dispatch({ type: 'close' });
     setUser(false);
     setMobile(false);
     go(p);
@@ -67,11 +88,11 @@ export default function GlobalNav({
   const openGroup = NAV.find((g) => g.group === open);
   const showMenu = (g: string) => {
     window.clearTimeout(closeTimer.current);
-    setOpen(g);
+    dispatch({ type: 'hover', group: g });
   };
   const hideMenu = () => {
     window.clearTimeout(closeTimer.current);
-    closeTimer.current = window.setTimeout(() => setOpen(null), 120);
+    closeTimer.current = window.setTimeout(() => dispatch({ type: 'leave' }), 120);
   };
   const activeGroup = NAV.find((g) => (g.items as readonly NavItem[]).some((i) => i.id === page))?.group;
 
@@ -93,7 +114,7 @@ export default function GlobalNav({
                 key={g.group}
                 className={'gn-link' + (activeGroup === g.group ? ' active' : '')}
                 onClick={() => pick(g.items[0].id as Page)}
-                onMouseEnter={() => (window.clearTimeout(closeTimer.current), setOpen(null))}
+                onMouseEnter={() => (window.clearTimeout(closeTimer.current), dispatch({ type: 'leave' }))}
               >
                 {g.group === 'Overview' ? 'Overview' : g.items[0].label}
               </button>
@@ -102,9 +123,24 @@ export default function GlobalNav({
                 key={g.group}
                 className={'gn-link' + (open === g.group ? ' open' : '') + (activeGroup === g.group ? ' active' : '')}
                 aria-expanded={open === g.group}
+                aria-haspopup="true"
+                aria-controls="gn-mega"
+                ref={(el) => void (triggers.current[g.group] = el)}
                 onMouseEnter={() => showMenu(g.group)}
-                onFocus={() => showMenu(g.group)}
-                onClick={() => setOpen(open === g.group ? null : g.group)}
+                onClick={(e) => {
+                  window.clearTimeout(closeTimer.current);
+                  // detail 0 is a keyboard activation (Enter/Space).
+                  if (e.detail === 0 && open !== g.group) focusFirst.current = true;
+                  dispatch({ type: 'click', group: g.group });
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    focusFirst.current = true;
+                    if (open === g.group) document.querySelector<HTMLElement>('.mega .mega-item')?.focus();
+                    else dispatch({ type: 'key-toggle', group: g.group });
+                  }
+                }}
               >
                 {g.group}
               </button>
@@ -149,9 +185,21 @@ export default function GlobalNav({
 
       {openGroup && (
         <>
-          <div className="mega-scrim" onMouseEnter={hideMenu} onClick={() => setOpen(null)} />
-          <div className="mega" data-tone={openGroup.tone} onMouseEnter={() => showMenu(openGroup.group)} onMouseLeave={hideMenu}>
-            <nav className="mega-inner" aria-label={openGroup.group}>
+          <div className="mega-scrim" onMouseEnter={hideMenu} onClick={() => dispatch({ type: 'close' })} />
+          <div className="mega" id="gn-mega" data-tone={openGroup.tone} onMouseEnter={() => showMenu(openGroup.group)} onMouseLeave={hideMenu}>
+            <nav
+              className="mega-inner"
+              aria-label={openGroup.group}
+              onKeyDown={(e) => {
+                const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('.mega-item'));
+                const i = items.indexOf(document.activeElement as HTMLElement);
+                const move = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+                if (move) {
+                  e.preventDefault();
+                  items[(i + move + items.length) % items.length]?.focus();
+                }
+              }}
+            >
               <span className="eyebrow">{openGroup.group}</span>
               <div className="mega-grid">
                 {(openGroup.items as readonly NavItem[]).map((it, i) => (

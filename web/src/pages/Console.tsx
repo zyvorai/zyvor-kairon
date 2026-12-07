@@ -40,7 +40,7 @@ export default function Console({ namespace, name, onClose }: { namespace: strin
           setStatus('disconnected');
           // The browser cannot read why a WebSocket upgrade failed, so say
           // where the reason is.
-          if (!connected) setMsg(`Could not open the console. Run "kaironctl vnc screenshot ${name} -n ${namespace}" for the node's reason.`);
+          if (!connected) setMsg(`Could not open the console. Run "kaironctl vnc screenshot ${name} -n ${namespace}" for the node's reason. An empty or instantly closed session usually means kairon-node cannot access the VM's vnc.sock (see "VNC console" in docs/getting-started.md).`);
           else setMsg(clean ? 'Console disconnected.' : 'Console connection lost.');
         });
         rfb.addEventListener('securityfailure', (e) => {
