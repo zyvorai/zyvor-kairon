@@ -83,7 +83,14 @@ type GatewayEndpointStatus struct {
 	Route     string `json:"route,omitempty"`
 	Service   string `json:"service,omitempty"`
 	HostPort  int32  `json:"hostPort,omitempty"`
-	NodeIP    string `json:"nodeIP,omitempty"`
+	// NodeIP is the endpoint for user-mode networking (the forward's
+	// hostPort lives on it); GuestIP is the endpoint for tap/macvtap.
+	NodeIP  string `json:"nodeIP,omitempty"`
+	GuestIP string `json:"guestIP,omitempty"`
+	// Listener is the parent Gateway listener the route attaches to;
+	// Managed is true when kairon-controller created it.
+	Listener string `json:"listener,omitempty"`
+	Managed  bool   `json:"managed,omitempty"`
 }
 
 // ValidateGatewayAccess checks spec.access.gateway.

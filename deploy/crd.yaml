@@ -5374,6 +5374,12 @@ spec:
                           type: integer
                         nodeIP:
                           type: string
+                        guestIP:
+                          type: string
+                        listener:
+                          type: string
+                        managed:
+                          type: boolean
               attachedInterfaces:
                 type: array
                 items:

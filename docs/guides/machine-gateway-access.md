@@ -30,8 +30,9 @@ deleting the Machine deletes them. They are labeled
 IP, which is not reachable for a user-mode (NAT) guest, whereas the hostPort
 forward is bound on the node.
 
-Traffic path: client -> Gateway listener -> Service/EndpointSlice -> node IP
-hostPort -> FluxVM user-mode forward -> guest port. The node must accept the
+Traffic path (user mode): client -> Gateway listener -> Service/EndpointSlice ->
+node IP hostPort -> FluxVM user-mode forward -> guest port. For tap/macvtap the
+endpoint is the guest IP and port directly. The node must accept the
 connection from wherever the Gateway data plane runs (node firewall).
 
 ### Request
@@ -55,50 +56,106 @@ spec:
 this; `kaironctl access vm1` shows it; `--off` removes it (the controller then
 deletes the Service/route).
 
-### Route kinds, honestly
+### Route kinds
 
-* **TCPRoute** (default): a TCP route has no routing key, so the listener
-  port selects the backend. One listener per Machine and protocol (Setura gives
-  a shared listener to the oldest route only, while every route still reports
-  `Accepted`, see [limits](setura-gateway.md#what-kairon-relies-on-in-setura)):
-  create the listeners on your Gateway or let the chart do it
-  (`machineGateway.gateway.listeners`), and name them per Machine with
-  `spec.access.gateway.sshListener` / `rdpListener` (or one chart default for
-  a single machine). The controller never edits the Gateway.
+* **TCPRoute** (default, the only kind for SSH): a TCP route has no routing
+  key, so the listener port selects the backend and each Machine and protocol
+  needs its own listener (Setura gives a shared listener to the oldest route
+  only, while every route still reports `Accepted`, see
+  [limits](setura-gateway.md#what-kairon-relies-on-in-setura)). Either create
+  listeners on your Gateway by hand or with the chart
+  (`machineGateway.gateway.listeners`) and name them per Machine with
+  `spec.access.gateway.sshListener` / `rdpListener` (or one chart default for a
+  single machine), or let the controller do it, see "Managed listeners". The
+  controller edits the Gateway only when managed listeners are enabled.
 * **TLSRoute**: SNI passthrough, so many Machines can share one listener, but
-  only for guest services that speak TLS (an SSH daemon does not; this suits
-  a TLS-wrapping proxy in the guest, or RDP only where the client sends SNI).
-  Set `machineGateway.routeKind=TLSRoute` and `hostname`.
+  only for guest services that speak TLS from the first byte. **Plain SSH cannot
+  use it** (an SSH client sends no TLS ClientHello or SNI), so with
+  `machineGateway.routeKind=TLSRoute` an `ssh` request gets
+  `GatewayReady=False`, reason `RouteKindUnsupported`, and nothing is created.
+  Use TLSRoute for `rdp` or TLS-wrapped services only, with `hostname` set.
+  `routeKind` is cluster-wide: run TCPRoute if you need SSH.
 
-### Forwards
+### Managed listeners
 
-The route needs a hostPort to target. `spec.network.forwards` is read only
-when the FluxVM runtime is created (the admission webhook already warns that
-an edit to a running Machine has no effect); a plain stop/start reuses
-FluxVM's kept config. So:
+`machineGateway.manageListeners=true` (default false) removes the manual
+listener step for TCPRoute. For every Machine/protocol that does not name its
+own listener, the controller adds a TCP listener named
+`kairon-<ns>-<machine>-<proto>` (names over 63 characters get a hash suffix)
+to the parent Gateway, with a port from `machineGateway.listenerPortRange`
+(default 30000-30999), and attaches the route to it by `sectionName`. The port
+is in `status.access.gateway[].port` with `managed: true`. The listener allows
+only TCPRoutes from the Machine's own namespace.
 
-* no forward for the guest port: `GatewayReady=False`, reason `ForwardMissing`,
-  message with the exact entry to add;
-* `autoForward: true`: the controller adds `{hostPort, guestPort}` itself,
-  choosing the lowest port in `machineGateway.autoForwardPortRange` (default
-  20000-29999) not used by any Machine's forwards on that node. It takes
-  effect when the runtime is next created;
-* `ForwardsPending` (new, general, always on): kairon-node now records the
-  forwards the runtime was created with in `status.appliedForwards`; when
-  `spec.network.forwards` differs, the Machine gets `ForwardsPending=True`
-  saying the change is not live yet. Runtimes created before this release
-  have no record and get no verdict.
-* only `network.mode` user (the default) is supported; other modes get
-  `UnsupportedNetworkMode`.
+Safety rules:
 
-No hot-add of forwards: FluxVM's create call is the only place forwards appear
-in this codebase.
+* only listeners whose name starts with `kairon-` are ever changed or removed;
+  everything else on the Gateway is round-tripped untouched, and writes are
+  guarded by `resourceVersion` (a concurrent edit gives `ListenerConflict` and
+  a retry next tick);
+* the Gateway must carry the annotation `kairon.zyvor.dev/manage-listeners: "true"`,
+  otherwise `GatewayNotManaged` and no edit. A missing Gateway is
+  `ParentGatewayNotFound`; a full range is `ListenerPortsExhausted`;
+* a listener is removed when the Machine withdraws access, is deleted, or no
+  longer wants that protocol. The controller reads the Gateway once per tick
+  while the mode is on, so that cleanup also catches deleted Machines;
+* RBAC (only when on): `gateways` get and patch, limited with `resourceNames`
+  to the parent Gateway's name. One kairon install per managed Gateway;
+* the chart-wide `sshListener`/`rdpListener` defaults are ignored in this mode;
+  a per-Machine `sshListener`/`rdpListener` still opts that Machine out;
+* your Gateway controller must be able to expose the ports in the range (for
+  example, a LoadBalancer Service for the Gateway that lists them).
+
+### Networking modes
+
+* **user** (default): the endpoint is the node's InternalIP and the forward's
+  hostPort (below).
+* **tap / macvtap**: the endpoint is the guest itself, first cluster-routable
+  address of `status.guestIPs` (then `guestIP`; link-local and loopback are
+  skipped, as in `kaironctl expose`), on guest port 22 or 3389. No forward is
+  needed, and the EndpointSlice follows the guest IP across restarts and
+  migrations. Until a routable address exists the reason is `GuestAddressUnknown`.
+  Status reports `guestIP`. A tap guest inside its own network namespace
+  (`netns: true`) has an address only its node can reach, so it stays
+  `GuestAddressUnknown`.
+* other modes: `UnsupportedNetworkMode`.
+
+### Forwards (user mode)
+
+The route needs a hostPort. What FluxVM does with `spec.network.forwards`
+(read from its code):
+
+* a VM's forwards are part of the network record FluxVM stores; `start`
+  (including stop/start) rebuilds QEMU from that record, so a spec edit alone
+  is never picked up by a restart;
+* FluxVM now has `PUT /v1/vms/{id}/network/forwards` (zyvorai/fluxvm), which
+  diffs the list and applies it to a running QEMU guest with `hostfwd_add` /
+  `hostfwd_remove`, and records it. kairon-node calls it whenever
+  `spec.network.forwards` differs from `status.appliedForwards`, so a forward
+  change is live within a reconcile tick. Forwards FluxVM holds that Kairon
+  never applied (its own control-path SSH) are kept, with their listen
+  address; only forwards Kairon applied earlier and has since dropped are
+  removed;
+* with an older FluxVM (the endpoint answers 404/405) or a non-QEMU backend the
+  change applies only when the Machine is recreated.
+
+Condition behaviour:
+
+* no forward for the guest port: `GatewayReady=False`, `ForwardMissing`, with
+  the exact entry to add;
+* `autoForward: true`: the controller adds the forward itself (lowest free port
+  in `machineGateway.autoForwardPortRange`, default 20000-29999, unused by any
+  Machine's forwards on that node), which kairon-node then applies live;
+* `ForwardsPending=True` (general, always on): `spec.network.forwards` differs
+  from `status.appliedForwards`. It clears when the hot-add succeeds; if it
+  stays True, FluxVM cannot change forwards here (see above).
 
 ### Status
 
 `status.access.gateway[]` lists, per protocol: `address` (parent Gateway
-`status.addresses[0]`), `hostname`, `port` (the listener's port), `routeKind`,
-`route`, `service`, `hostPort`, `nodeIP`. `GatewayReady` condition:
+`status.addresses[0]`), `hostname`, `port` (the listener's port), `listener`,
+`managed`, `routeKind`, `route`, `service`, and the target: `hostPort` +
+`nodeIP` (user mode) or `guestIP` (tap/macvtap). `GatewayReady` condition:
 
 | Reason | Meaning |
 | --- | --- |
@@ -107,7 +164,10 @@ in this codebase.
 | `GatewayAPINotInstalled` | the route kind is not served by the API server |
 | `ParentNotConfigured` | no `machineGateway.parentRef.name` |
 | `ForwardMissing` | no hostPort forward for the port |
-| `UnsupportedNetworkMode` | not user-mode networking |
+| `UnsupportedNetworkMode` | network mode is not user, tap or macvtap |
+| `GuestAddressUnknown` | tap/macvtap guest has no cluster-routable IP yet |
+| `RouteKindUnsupported` | ssh requested while routeKind is TLSRoute |
+| `GatewayNotManaged` / `ParentGatewayNotFound` / `ListenerConflict` / `ListenerPortsExhausted` | managed listeners, see above |
 | `NodeAddressUnknown` | Machine unscheduled or node has no InternalIP |
 | `RoutePending` | no Gateway controller has reported on the route yet |
 | `RouteNotAccepted` | parent says `Accepted=False` or `ResolvedRefs=False` (reason copied) |
@@ -162,7 +222,8 @@ The Gateway's listener must allow routes from the Machine's namespace
 (`allowedRoutes`), and cross-namespace parentRefs need no ReferenceGrant (only
 backendRefs do, and those are same-namespace). RBAC is added only when enabled:
 services (get/create/patch/delete), endpointslices (get/create/update), the one
-route kind (get/create/patch/delete) and gateways (get).
+route kind (get/create/patch/delete) and gateways (get, limited to the parent
+Gateway's name; plus patch with `manageListeners`).
 
 Disabling the feature later stops reconciling; objects already created stay
 until their Machine goes away (the controller no longer has the RBAC to delete

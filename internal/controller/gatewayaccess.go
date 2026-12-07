@@ -32,6 +32,12 @@ type MachineGateway struct {
 	// AutoForwardMin/Max bound host ports picked for autoForward.
 	AutoForwardMin uint16
 	AutoForwardMax uint16
+	// ManageListeners lets the controller add and remove TCP listeners
+	// (named kairon-*) on the parent Gateway, one per Machine and protocol,
+	// with a port from ListenerPortMin..Max. See gatewaylisteners.go.
+	ManageListeners bool
+	ListenerPortMin uint16
+	ListenerPortMax uint16
 }
 
 func (g MachineGateway) kind() string {
@@ -112,11 +118,31 @@ func (c *Controller) reconcileMachineAccess(ctx context.Context, machines []mode
 		servedKnown, served = true, ok
 	}
 
+	lst := &listenerState{}
+	if c.MachineGateway.Enabled && c.MachineGateway.ManageListeners && (!wanted || served) {
+		desired := map[string]string{}
+		for _, m := range machines {
+			g := accessOf(m)
+			if m.Metadata.DeletionTimestamp != nil || !g.Requested() {
+				continue
+			}
+			for _, p := range accessProtos {
+				if p.requested(g) && c.MachineGateway.wantsManagedListener(p, g) && (p.name != model.AccessProtocolSSH || c.MachineGateway.kind() != "TLSRoute") {
+					desired[managedListenerName(m.Namespace(), m.Metadata.Name, p.name)] = m.Namespace()
+				}
+			}
+		}
+		lst.ports, lst.fault = c.syncManagedListeners(ctx, desired)
+		if lst.fault != nil && !wanted {
+			c.Log.Warn("cannot garbage-collect managed Gateway listeners", "reason", lst.fault.reason, "message", lst.fault.msg)
+		}
+	}
+
 	for i := range machines {
 		m := machines[i]
 		var res *accessResult
 		if m.Metadata.DeletionTimestamp == nil {
-			res = c.machineAccessResult(ctx, m, nodeIP, used, servedKnown && served, servedKnown)
+			res = c.machineAccessResult(ctx, m, nodeIP, used, servedKnown && served, servedKnown, lst)
 		}
 		if err := c.patchMachineAccess(ctx, m, res); err != nil {
 			c.Log.Error("machine access status patch failed", "namespace", m.Namespace(), "machine", m.Metadata.Name, "error", err)
@@ -125,6 +151,19 @@ func (c *Controller) reconcileMachineAccess(ctx context.Context, machines []mode
 			}
 		}
 	}
+}
+
+// listenerState is this tick's managed-listener sync result.
+type listenerState struct {
+	ports map[string]int32
+	fault *listenerFault
+}
+
+func accessOf(m model.Machine) *model.GatewayAccessSpec {
+	if m.Spec.Access == nil {
+		return nil
+	}
+	return m.Spec.Access.Gateway
 }
 
 func usedHostPorts(machines []model.Machine) map[string]map[uint16]bool {
@@ -146,16 +185,14 @@ func usedHostPorts(machines []model.Machine) map[string]map[uint16]bool {
 
 // machineAccessResult reconciles the Service/EndpointSlice/route for m and
 // returns the status to publish. A nil result means no access is requested.
-func (c *Controller) machineAccessResult(ctx context.Context, m model.Machine, nodeIP map[string]string, used map[string]map[uint16]bool, served, servedKnown bool) *accessResult {
-	var g *model.GatewayAccessSpec
-	if m.Spec.Access != nil {
-		g = m.Spec.Access.Gateway
-	}
+func (c *Controller) machineAccessResult(ctx context.Context, m model.Machine, nodeIP map[string]string, used map[string]map[uint16]bool, served, servedKnown bool, lst *listenerState) *accessResult {
+	g := accessOf(m)
 	cfg := c.MachineGateway
 	res := &accessResult{}
 
 	// Clean up protocols no longer requested (only possible when enabled:
-	// the RBAC to delete exists only then).
+	// the RBAC to delete exists only then). Managed listeners are removed by
+	// syncManagedListeners.
 	if cfg.Enabled {
 		for _, p := range accessProtos {
 			if p.requested(g) || !hadAccess(m, p.name) {
@@ -183,16 +220,25 @@ func (c *Controller) machineAccessResult(ctx context.Context, m model.Machine, n
 	if err := model.ValidateGatewayAccess(m.Spec.Access); err != nil {
 		return fail(model.ReasonGatewayReconcileErr, err.Error())
 	}
-	if mode := m.Spec.Network.Mode; mode != "" && mode != "user" {
-		return fail(model.ReasonUnsupportedNetwork, fmt.Sprintf("spec.network.mode %q: gateway access targets a user-mode hostPort forward and only supports mode user", mode))
-	}
 	node := m.Status.NodeName
 	if node == "" {
 		node = m.Spec.NodeName
 	}
-	ip := net.ParseIP(nodeIP[node])
-	if node == "" || ip == nil {
+	nip := net.ParseIP(nodeIP[node])
+	mode := m.Spec.Network.Mode
+	bridged := mode == "tap" || mode == "macvtap"
+	switch {
+	case mode != "" && mode != "user" && !bridged:
+		return fail(model.ReasonUnsupportedNetwork, fmt.Sprintf("spec.network.mode %q: gateway access supports user (hostPort forward), tap and macvtap (guest IP)", mode))
+	case !bridged && (node == "" || nip == nil):
 		return fail(model.ReasonNodeAddressUnknown, "the Machine is not scheduled yet or its node has no InternalIP; the route is created once it is")
+	}
+	guestIP := ""
+	if bridged {
+		guestIP = routableGuestIP(m)
+		if guestIP == "" {
+			return fail(ReasonGuestAddressAbsent, fmt.Sprintf("%s networking: waiting for a cluster-routable guest IP in status.guestIPs (a link-local or in-namespace address is reachable only on its node)", mode))
+		}
 	}
 
 	var notReady []string
@@ -207,21 +253,45 @@ func (c *Controller) machineAccessResult(ctx context.Context, m model.Machine, n
 		if !p.requested(g) {
 			continue
 		}
-		fwd, ok := model.ForwardFor(m.Spec.Network.Forwards, p.guestPort)
-		if !ok {
-			if !g.AutoForward {
-				note(model.ReasonForwardMissing, fmt.Sprintf("%s needs a hostPort forward: add spec.network.forwards [{hostPort: <free port>, guestPort: %d}] (forwards are read when the VM runtime is created) or set spec.access.gateway.autoForward", p.name, p.guestPort))
-				continue
-			}
-			port, perr := c.autoForward(ctx, m, node, p, used)
-			if perr != nil {
-				note(model.ReasonForwardMissing, fmt.Sprintf("%s: cannot add the forward automatically: %v", p.name, perr))
-				continue
-			}
-			fwd = model.PortForward{HostPort: port, GuestPort: p.guestPort, Protocol: "tcp"}
-			m.Spec.Network.Forwards = append(m.Spec.Network.Forwards, fwd)
+		if p.name == model.AccessProtocolSSH && cfg.kind() == "TLSRoute" {
+			note(ReasonRouteKindForSSH, "ssh cannot use a TLSRoute (plain SSH carries no TLS/SNI to route on); use routeKind TCPRoute with machineGateway.manageListeners for one port per Machine")
+			continue
 		}
-		ep, reason, msg := c.ensureAccessObjects(ctx, m, p, g, fwd, ip.String(), cfg)
+		var tgt accessTarget
+		if bridged {
+			tgt = accessTarget{ip: guestIP, port: p.guestPort}
+		} else {
+			fwd, ok := model.ForwardFor(m.Spec.Network.Forwards, p.guestPort)
+			if !ok {
+				if !g.AutoForward {
+					note(model.ReasonForwardMissing, fmt.Sprintf("%s needs a hostPort forward: add spec.network.forwards [{hostPort: <free port>, guestPort: %d}] (applied live when FluxVM supports it, else when the Machine is recreated) or set spec.access.gateway.autoForward", p.name, p.guestPort))
+					continue
+				}
+				port, perr := c.autoForward(ctx, m, node, p, used)
+				if perr != nil {
+					note(model.ReasonForwardMissing, fmt.Sprintf("%s: cannot add the forward automatically: %v", p.name, perr))
+					continue
+				}
+				fwd = model.PortForward{HostPort: port, GuestPort: p.guestPort, Protocol: "tcp"}
+				m.Spec.Network.Forwards = append(m.Spec.Network.Forwards, fwd)
+			}
+			tgt = accessTarget{ip: nip.String(), port: fwd.HostPort, hostPort: fwd.HostPort, nodeIP: nip.String()}
+		}
+		listener, lport := listenerFor(cfg, p, g), int32(0)
+		if cfg.wantsManagedListener(p, g) {
+			listener = managedListenerName(m.Namespace(), m.Metadata.Name, p.name)
+			port, ok := lst.ports[listener]
+			if !ok {
+				if lst.fault != nil {
+					note(lst.fault.reason, p.name+": "+lst.fault.msg)
+				} else {
+					note(ReasonListenerConflict, p.name+": the managed listener is not on the Gateway yet")
+				}
+				continue
+			}
+			lport = port
+		}
+		ep, reason, msg := c.ensureAccessObjects(ctx, m, p, g, tgt, listener, lport, cfg)
 		res.endpoints = append(res.endpoints, ep)
 		if reason != "" {
 			note(reason, msg)
@@ -232,6 +302,27 @@ func (c *Controller) machineAccessResult(ctx context.Context, m model.Machine, n
 	}
 	res.gateway = &model.Condition{Type: model.ConditionGatewayReady, Status: "True", Reason: model.ReasonGatewayReady, Message: "routes accepted by the parent Gateway"}
 	return res
+}
+
+// accessTarget is where the Service's endpoint points: the node IP and the
+// forward's hostPort (user mode), or the guest IP and guest port (bridged).
+type accessTarget struct {
+	ip       string
+	port     uint16
+	hostPort uint16
+	nodeIP   string
+}
+
+// routableGuestIP picks the first cluster-routable address of m's guest
+// (status.guestIPs, then guestIP), the same filter `kaironctl expose` uses.
+func routableGuestIP(m model.Machine) string {
+	cands := append(append([]string{}, m.Status.GuestIPs...), m.Status.GuestIP)
+	for _, a := range cands {
+		if ip := net.ParseIP(a); ip != nil && kube.RoutableAddress(ip) {
+			return ip.String()
+		}
+	}
+	return ""
 }
 
 func hadAccess(m model.Machine, protocol string) bool {
@@ -279,7 +370,9 @@ func (c *Controller) deleteAccessObjects(ctx context.Context, m model.Machine, p
 	if err := c.Kube.DeleteRoute(ctx, cfg.version(), cfg.kind(), m.Namespace(), name); err != nil && !kube.IsNotFound(err) {
 		c.Log.Warn("delete gateway access route failed", "namespace", m.Namespace(), "route", name, "error", err)
 	}
-	// The EndpointSlice is owned by the Service and goes with it.
+	// The EndpointSlice is owned by the Service and goes with it. A managed
+	// Gateway listener is removed by syncManagedListeners (it is not in the
+	// desired set any more).
 	if err := c.Kube.DeleteService(ctx, m.Namespace(), name); err != nil && !kube.IsNotFound(err) {
 		c.Log.Warn("delete gateway access service failed", "namespace", m.Namespace(), "service", name, "error", err)
 	}
@@ -300,15 +393,15 @@ func accessLabels(m model.Machine, protocol string) map[string]string {
 
 // ensureAccessObjects creates or repairs the Service, EndpointSlice and
 // route for one protocol. reason is non-empty when the route is not ready.
-func (c *Controller) ensureAccessObjects(ctx context.Context, m model.Machine, p accessProto, g *model.GatewayAccessSpec, fwd model.PortForward, nodeIP string, cfg MachineGateway) (ep model.GatewayEndpointStatus, reason, msg string) {
+func (c *Controller) ensureAccessObjects(ctx context.Context, m model.Machine, p accessProto, g *model.GatewayAccessSpec, tgt accessTarget, listener string, listenerPort int32, cfg MachineGateway) (ep model.GatewayEndpointStatus, reason, msg string) {
 	ns := m.Namespace()
 	name := kube.GatewayAccessName(m.Metadata.Name, p.name)
-	ep = model.GatewayEndpointStatus{Protocol: p.name, RouteKind: cfg.kind(), Route: name, Service: name, HostPort: int32(fwd.HostPort), NodeIP: nodeIP, Hostname: g.Hostname}
+	ep = model.GatewayEndpointStatus{Protocol: p.name, RouteKind: cfg.kind(), Route: name, Service: name, HostPort: int32(tgt.hostPort), NodeIP: tgt.nodeIP, GuestIP: guestOf(tgt), Hostname: g.Hostname, Listener: listener, Port: listenerPort, Managed: listenerPort != 0}
 	errOut := func(what string, err error) (model.GatewayEndpointStatus, string, string) {
 		return ep, model.ReasonGatewayReconcileErr, fmt.Sprintf("%s %s: %v (check the controller's RBAC for services, endpointslices and %s)", p.name, what, err, kube.RoutePlural(cfg.kind()))
 	}
 
-	target := fwd.HostPort
+	target := tgt.port
 	tp := &kube.IntOrString{Int: int32(target)}
 	ports := []kube.ServicePort{{Name: p.name, Protocol: "TCP", Port: p.svcPort, TargetPort: tp}}
 	svc, err := c.Kube.GetService(ctx, ns, name)
@@ -326,7 +419,7 @@ func (c *Controller) ensureAccessObjects(ctx context.Context, m model.Machine, p
 	}
 
 	ready := m.Status.Phase == "Running" && model.MachineReady(m)
-	slice := desiredAccessSlice(svc, m, p, nodeIP, target, ready)
+	slice := desiredAccessSlice(svc, m, p, tgt.ip, target, ready)
 	cur, err := c.Kube.GetEndpointSlice(ctx, ns, slice.Metadata.Name)
 	switch {
 	case kube.IsNotFound(err):
@@ -339,7 +432,7 @@ func (c *Controller) ensureAccessObjects(ctx context.Context, m model.Machine, p
 		return errOut("endpointslice", err)
 	}
 
-	spec := routeSpec(cfg, name, p, g)
+	spec := routeSpec(cfg, name, listener, p, g)
 	route, err := c.Kube.GetRoute(ctx, cfg.version(), cfg.kind(), ns, name)
 	switch {
 	case kube.IsNotFound(err):
@@ -356,7 +449,7 @@ func (c *Controller) ensureAccessObjects(ctx context.Context, m model.Machine, p
 		return errOut("route", err)
 	}
 
-	c.fillGatewayEndpoint(ctx, &ep, cfg, listenerFor(cfg, p, g))
+	c.fillGatewayEndpoint(ctx, &ep, cfg, listener)
 	reason, msg = routeAcceptance(route, cfg, p.name)
 	return ep, reason, msg
 }
@@ -405,13 +498,13 @@ func listenerFor(cfg MachineGateway, p accessProto, g *model.GatewayAccessSpec) 
 	return l
 }
 
-func routeSpec(cfg MachineGateway, svcName string, p accessProto, g *model.GatewayAccessSpec) map[string]any {
+func routeSpec(cfg MachineGateway, svcName, listener string, p accessProto, g *model.GatewayAccessSpec) map[string]any {
 	parent := map[string]any{"name": cfg.ParentName}
 	if cfg.ParentNamespace != "" {
 		parent["namespace"] = cfg.ParentNamespace
 	}
-	if l := listenerFor(cfg, p, g); l != "" {
-		parent["sectionName"] = l
+	if listener != "" {
+		parent["sectionName"] = listener
 	}
 	spec := map[string]any{
 		"parentRefs": []any{parent},
@@ -507,7 +600,9 @@ func (c *Controller) fillGatewayEndpoint(ctx context.Context, ep *model.GatewayE
 		if l.Name != listener {
 			continue
 		}
-		ep.Port = l.Port
+		if ep.Port == 0 {
+			ep.Port = l.Port
+		}
 		if ep.Hostname == "" {
 			ep.Hostname = l.Hostname
 		}
@@ -525,7 +620,7 @@ func forwardsPendingCondition(m model.Machine) (model.Condition, bool) {
 	}
 	return model.Condition{
 		Type: model.ConditionForwardsPending, Status: "True", Reason: "RuntimeCreatedWithOtherForwards",
-		Message: "spec.network.forwards differs from the forwards the VM runtime was created with; port forwards are only read when the runtime is created, so this change is not live yet (recreate the Machine to apply it)",
+		Message: "spec.network.forwards differs from the forwards the VM has. kairon-node applies the difference live through FluxVM (QEMU, user-mode networking, FluxVM with PUT /network/forwards); if this stays True, that is not available here and the change only takes effect when the Machine is recreated",
 	}, true
 }
 
@@ -574,4 +669,13 @@ func conditionsEqual(a, b []model.Condition) bool {
 		}
 	}
 	return true
+}
+
+// guestOf is the guest IP a bridged target points at ("" for user mode,
+// whose target is the node).
+func guestOf(t accessTarget) string {
+	if t.nodeIP == "" {
+		return t.ip
+	}
+	return ""
 }

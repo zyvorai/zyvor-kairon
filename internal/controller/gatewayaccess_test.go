@@ -56,7 +56,7 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "nf", http.StatusNotFound)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"resources": []any{map[string]any{"name": "tcproutes"}}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"resources": []any{map[string]any{"name": "tcproutes"}, map[string]any{"name": "tlsroutes"}}})
 	case strings.Contains(path, "/machines/"):
 		if f.machinePat[path] == nil {
 			f.machinePat[path] = map[string]any{}
@@ -333,6 +333,175 @@ func TestForwardsPendingCondition(t *testing.T) {
 	m.Status.AppliedForwards = nil
 	c.reconcileMachineAccess(context.Background(), []model.Machine{m}, testNodes())
 	if cd := condOf(f.statusPatch("default", "vm1"), "ForwardsPending"); cd == nil || cd["status"] != "True" {
+		t.Fatalf("cond=%v", cd)
+	}
+}
+
+const gwPath = "/apis/gateway.networking.k8s.io/v1/namespaces/gw/gateways/edge"
+
+func managedGateway(f *fakeAPI, annotated bool, listeners ...any) {
+	meta := map[string]any{"resourceVersion": "7"}
+	if annotated {
+		meta["annotations"] = map[string]any{AnnotationManageListeners: "true"}
+	}
+	f.objs[gwPath] = map[string]any{"metadata": meta, "spec": map[string]any{"listeners": listeners}}
+}
+
+func listenerNames(f *fakeAPI) map[string]float64 {
+	out := map[string]float64{}
+	for _, l := range f.objs[gwPath]["spec"].(map[string]any)["listeners"].([]any) {
+		lm := l.(map[string]any)
+		out[lm["name"].(string)] = lm["port"].(float64)
+	}
+	return out
+}
+
+func TestManagedListenerAllocatedAndGarbageCollected(t *testing.T) {
+	f := newFakeAPI()
+	foreign := map[string]any{"name": "web", "port": float64(30000), "protocol": "TCP"}
+	managedGateway(f, true, foreign)
+	cfg := gwCfg
+	cfg.ManageListeners, cfg.ListenerPortMin, cfg.ListenerPortMax = true, 30000, 30010
+	c := gwController(t, f, cfg)
+	m := accessMachine(&model.GatewayAccessSpec{SSH: true}, model.PortForward{HostPort: 20022, GuestPort: 22})
+	m2 := m
+	m2.Metadata.Name = "vm2"
+	c.reconcileMachineAccess(context.Background(), []model.Machine{m, m2}, testNodes())
+
+	got := listenerNames(f)
+	if got["web"] != 30000 || got["kairon-default-vm1-ssh"] != 30001 || got["kairon-default-vm2-ssh"] != 30002 {
+		t.Fatalf("listeners=%v", got)
+	}
+	l := f.objs[gwPath]["spec"].(map[string]any)["listeners"].([]any)[1].(map[string]any)
+	sel := l["allowedRoutes"].(map[string]any)["namespaces"].(map[string]any)["selector"].(map[string]any)["matchLabels"].(map[string]any)
+	if sel["kubernetes.io/metadata.name"] != "default" {
+		t.Fatalf("allowedRoutes=%v", l["allowedRoutes"])
+	}
+	route := f.objs["/apis/gateway.networking.k8s.io/v1alpha2/namespaces/default/tcproutes/vm1-gw-ssh"]
+	if sn := route["spec"].(map[string]any)["parentRefs"].([]any)[0].(map[string]any)["sectionName"]; sn != "kairon-default-vm1-ssh" {
+		t.Fatalf("sectionName=%v", sn)
+	}
+	e := f.statusPatch("default", "vm1")["access"].(map[string]any)["gateway"].([]any)[0].(map[string]any)
+	if e["port"].(float64) != 30001 || e["managed"] != true || e["listener"] != "kairon-default-vm1-ssh" {
+		t.Fatalf("status=%v", e)
+	}
+
+	// vm2 withdrawn (deleted or request removed): only its listener goes.
+	c.reconcileMachineAccess(context.Background(), []model.Machine{m}, testNodes())
+	got = listenerNames(f)
+	if len(got) != 2 || got["web"] != 30000 || got["kairon-default-vm1-ssh"] != 30001 {
+		t.Fatalf("after withdraw: %v", got)
+	}
+	// Everything withdrawn: our listeners all go, the foreign one never does.
+	m.Spec.Access = nil
+	c.reconcileMachineAccess(context.Background(), []model.Machine{m}, testNodes())
+	if got = listenerNames(f); len(got) != 1 || got["web"] != 30000 {
+		t.Fatalf("after full withdraw: %v", got)
+	}
+}
+
+func TestManagedListenerRefusesUnannotatedGateway(t *testing.T) {
+	f := newFakeAPI()
+	managedGateway(f, false)
+	cfg := gwCfg
+	cfg.ManageListeners = true
+	c := gwController(t, f, cfg)
+	m := accessMachine(&model.GatewayAccessSpec{SSH: true}, model.PortForward{HostPort: 20022, GuestPort: 22})
+	c.reconcileMachineAccess(context.Background(), []model.Machine{m}, testNodes())
+	if cd := condOf(f.statusPatch("default", "vm1"), "GatewayReady"); cd["reason"] != "GatewayNotManaged" {
+		t.Fatalf("cond=%v", cd)
+	}
+	if len(listenerNames(f)) != 0 {
+		t.Fatal("edited a Gateway that is not ours")
+	}
+}
+
+func TestManagedListenerExplicitListenerIsNotAllocated(t *testing.T) {
+	f := newFakeAPI()
+	managedGateway(f, true)
+	cfg := gwCfg
+	cfg.ManageListeners = true
+	c := gwController(t, f, cfg)
+	m := accessMachine(&model.GatewayAccessSpec{SSH: true, SSHListener: "mine"}, model.PortForward{HostPort: 20022, GuestPort: 22})
+	c.reconcileMachineAccess(context.Background(), []model.Machine{m}, testNodes())
+	if len(listenerNames(f)) != 0 {
+		t.Fatalf("allocated despite an explicit listener: %v", listenerNames(f))
+	}
+}
+
+func TestTLSRouteRejectedForSSH(t *testing.T) {
+	f := newFakeAPI()
+	cfg := gwCfg
+	cfg.RouteKind = "TLSRoute"
+	c := gwController(t, f, cfg)
+	m := accessMachine(&model.GatewayAccessSpec{SSH: true, Hostname: "a.example"}, model.PortForward{HostPort: 20022, GuestPort: 22})
+	c.reconcileMachineAccess(context.Background(), []model.Machine{m}, testNodes())
+	cd := condOf(f.statusPatch("default", "vm1"), "GatewayReady")
+	if cd["reason"] != "RouteKindUnsupported" {
+		t.Fatalf("cond=%v", cd)
+	}
+	if len(f.objs) != 0 {
+		t.Fatalf("created %v", f.objs)
+	}
+}
+
+func TestTLSRouteStillServesRDP(t *testing.T) {
+	f := newFakeAPI()
+	cfg := gwCfg
+	cfg.RouteKind, cfg.RDPListener = "TLSRoute", "tls"
+	c := gwController(t, f, cfg)
+	m := accessMachine(&model.GatewayAccessSpec{RDP: true, Hostname: "a.example"}, model.PortForward{HostPort: 23389, GuestPort: 3389})
+	c.reconcileMachineAccess(context.Background(), []model.Machine{m}, testNodes())
+	r := f.objs["/apis/gateway.networking.k8s.io/v1alpha2/namespaces/default/tlsroutes/vm1-gw-rdp"]
+	if r == nil || r["spec"].(map[string]any)["hostnames"].([]any)[0] != "a.example" {
+		t.Fatalf("route=%v", r)
+	}
+}
+
+func TestGatewayAccessBridgedUsesGuestIP(t *testing.T) {
+	f := newFakeAPI()
+	c := gwController(t, f, gwCfg)
+	m := accessMachine(&model.GatewayAccessSpec{SSH: true, RDP: true})
+	m.Spec.Network.Mode = "macvtap"
+	m.Status.GuestIPs = []string{"169.254.1.1", "192.168.5.9"}
+	m.Status.GuestIP = "169.254.1.1"
+	c.reconcileMachineAccess(context.Background(), []model.Machine{m}, testNodes())
+	for proto, port := range map[string]float64{"ssh": 22, "rdp": 3389} {
+		sl := f.objs["/apis/discovery.k8s.io/v1/namespaces/default/endpointslices/vm1-gw-"+proto+"-kairon"]
+		if sl == nil {
+			t.Fatalf("no slice for %s (forward is not needed for bridged guests)", proto)
+		}
+		ep := sl["endpoints"].([]any)[0].(map[string]any)
+		if ep["addresses"].([]any)[0] != "192.168.5.9" || sl["ports"].([]any)[0].(map[string]any)["port"].(float64) != port {
+			t.Fatalf("%s slice=%v", proto, sl)
+		}
+	}
+	svc := f.objs["/api/v1/namespaces/default/services/vm1-gw-ssh"]
+	if svc["spec"].(map[string]any)["ports"].([]any)[0].(map[string]any)["targetPort"].(float64) != 22 {
+		t.Fatal("targetPort must be the guest port")
+	}
+	e := f.statusPatch("default", "vm1")["access"].(map[string]any)["gateway"].([]any)[0].(map[string]any)
+	if e["guestIP"] != "192.168.5.9" || e["nodeIP"] != nil {
+		t.Fatalf("status=%v", e)
+	}
+	// Guest IP moves (restart/migration): the slice follows on the next tick.
+	m.Status.GuestIPs = []string{"192.168.5.77"}
+	m.Status.GuestIP = "192.168.5.77"
+	c.reconcileMachineAccess(context.Background(), []model.Machine{m}, testNodes())
+	sl := f.objs["/apis/discovery.k8s.io/v1/namespaces/default/endpointslices/vm1-gw-ssh-kairon"]
+	if sl["endpoints"].([]any)[0].(map[string]any)["addresses"].([]any)[0] != "192.168.5.77" {
+		t.Fatal("slice did not follow the guest IP")
+	}
+}
+
+func TestGatewayAccessBridgedWithoutRoutableGuestIP(t *testing.T) {
+	f := newFakeAPI()
+	c := gwController(t, f, gwCfg)
+	m := accessMachine(&model.GatewayAccessSpec{SSH: true})
+	m.Spec.Network.Mode = "tap"
+	m.Status.GuestIP = "169.254.1.1"
+	c.reconcileMachineAccess(context.Background(), []model.Machine{m}, testNodes())
+	if cd := condOf(f.statusPatch("default", "vm1"), "GatewayReady"); cd["reason"] != "GuestAddressUnknown" {
 		t.Fatalf("cond=%v", cd)
 	}
 }

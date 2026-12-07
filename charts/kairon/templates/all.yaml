@@ -186,9 +186,12 @@ rules:
     resources: [{{ if eq .Values.machineGateway.routeKind "TLSRoute" }}"tlsroutes"{{ else }}"tcproutes"{{ end }}]
     verbs: ["get", "create", "patch", "delete"]
   - apiGroups: ["gateway.networking.k8s.io"]
-    # Read-only: the parent Gateway's address and listener port for status.access.
+    # The parent Gateway's address and listener port for status.access;
+    # patch (listeners) only with machineGateway.manageListeners. Limited to
+    # the parent Gateway's name.
     resources: ["gateways"]
-    verbs: ["get"]
+    resourceNames: [{{ .Values.machineGateway.parentRef.name | quote }}]
+    verbs: [{{ if .Values.machineGateway.manageListeners }}"get", "patch"{{ else }}"get"{{ end }}]
 {{ end }}
 {{ if .Values.network.ciliumAttach.enabled }}
   - apiGroups: ["cilium.io"]
@@ -514,6 +517,8 @@ spec:
             - "--machine-gateway-ssh-listener={{ .Values.machineGateway.sshListener }}"
             - "--machine-gateway-rdp-listener={{ .Values.machineGateway.rdpListener }}"
             - "--machine-gateway-auto-forward-range={{ .Values.machineGateway.autoForwardPortRange }}"
+            - "--machine-gateway-manage-listeners={{ .Values.machineGateway.manageListeners }}"
+            - "--machine-gateway-listener-port-range={{ .Values.machineGateway.listenerPortRange }}"
 {{ end }}
             - "--cilium-policy-sync={{ .Values.network.ciliumPolicySync.enabled }}"
 {{ if .Values.node.livenessLease.enabled }}
