@@ -199,6 +199,11 @@ func populateBootVolume(bootDisk, sourcePath string, sizeGiB uint64, raw bool) e
 	case err != nil && !os.IsNotExist(err):
 		return fmt.Errorf("stat boot disk %s: %w", bootDisk, err)
 	}
+	if dir := filepath.Dir(bootDisk); dir != "." {
+		if _, derr := os.Stat(dir); os.IsNotExist(derr) {
+			return fmt.Errorf("cannot seed the boot volume: its directory %s does not exist where kairon-node runs -- the Helm kairon-node pod does not mount PersistentVolume directories; run kairon-node on the host or mount the volume path into the pod, or put disk.img there yourself", dir)
+		}
+	}
 	if sourcePath == "" {
 		if sizeGiB == 0 {
 			return fmt.Errorf("spec.image.blank needs spec.image.diskSize")
