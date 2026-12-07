@@ -3,14 +3,26 @@ Kairon is installed in namespace {{ .Release.Namespace }}.
 
 kairon-ui (dashboard): {{ .Values.ui.service.type }} port {{ .Values.ui.service.port }}, {{ if .Values.ui.insecureHttp }}plain HTTP (ui.insecureHttp: logins and tokens are clear text on the pod network){{ else }}HTTPS{{ end }}
 {{- if not .Values.ui.insecureHttp }}
-{{- if not .Values.ui.tls.secretName }}
+{{- if not (or .Values.ui.tls.secretName (include "kairon.ui.gatewayGeneratesCert" .)) }}
 
 The dashboard generated a self-signed certificate at startup, so browsers warn
 and it changes on every restart. For a stable one set ui.tls.secretName to a
 kubernetes.io/tls Secret (for example from cert-manager).
 {{- end }}
 
-Reach it without an Ingress:
+{{- if .Values.ui.gateway.enabled }}
+
+The dashboard is routed through Setura (HTTPRoute and BackendTLSPolicy
+"kairon-ui"). Check that both are accepted:
+
+  kubectl -n {{ .Release.Namespace }} get gateway,httproute,backendtlspolicy
+{{- if .Values.ui.networkPolicy.enabled }}
+ui.networkPolicy is on: ui.networkPolicy.allowIngressFrom must admit the Setura
+pods (namespace setura-system), or every request fails.
+{{- end }}
+{{- end }}
+
+Reach it without a Gateway or Ingress:
 
   kubectl -n {{ .Release.Namespace }} port-forward svc/kairon-ui {{ .Values.ui.service.port }}:{{ .Values.ui.service.port }}
   open https://localhost:{{ .Values.ui.service.port }}

@@ -86,7 +86,7 @@ sudo right the `cleanup` case is `not run`. It also needs `curl`, `python3`,
 ## Resetting the lab to clean
 
 Delete workloads, not the platform: uninstall the Helm releases, then delete
-the application namespaces (`netra-system`, `veyron-*`, `envoy-gateway-system`).
+the application namespaces (`netra-system`, `veyron-*`, `setura-system`).
 Their PersistentVolumes use the `Delete` reclaim policy, so their data goes with
 them. Keep k3s, Cilium, the Kairon host services, the runners, and the
 `kairon-lab` ServiceAccount, RBAC and repo secrets: removing the cluster

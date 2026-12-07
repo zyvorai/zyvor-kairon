@@ -1,12 +1,15 @@
-# Machine access through the Gateway API
+# Machine access through Setura
 
-Status: experimental, opt-in, default off. Not exercised against a live Gateway controller yet.
+Status: experimental, opt-in, default off. The gateway is
+[Setura](setura-gateway.md); the routes are plain Gateway API objects. Checked
+against Setura 0.9.1 with a real API server and stand-in Machines, not yet on a
+full cluster with a real VM ([verification](setura-gateway.md#verification)).
 
 Today a Machine is reached three ways: a user-mode `spec.network.forwards`
 hostPort (SSH, RDP), the node relay (VNC, serial console) and, for the
 dashboard only, `ui.gateway` (HTTPRoute + BackendTLSPolicy). This guide adds
 the missing piece: publishing a Machine's forwarded SSH/RDP port through a
-Gateway API route that the cluster operator already runs.
+Gateway API route served by Setura.
 
 ## Design
 
@@ -55,8 +58,11 @@ deletes the Service/route).
 ### Route kinds, honestly
 
 * **TCPRoute** (default): a TCP route has no routing key, so the listener
-  port selects the backend. One listener per Machine and protocol: create the
-  listeners on your Gateway, and name them per Machine with
+  port selects the backend. One listener per Machine and protocol (Setura gives
+  a shared listener to the oldest route only, while every route still reports
+  `Accepted`, see [limits](setura-gateway.md#what-kairon-relies-on-in-setura)):
+  create the listeners on your Gateway or let the chart do it
+  (`machineGateway.gateway.listeners`), and name them per Machine with
   `spec.access.gateway.sshListener` / `rdpListener` (or one chart default for
   a single machine). The controller never edits the Gateway.
 * **TLSRoute**: SNI passthrough, so many Machines can share one listener, but
@@ -113,13 +119,44 @@ carries on; it never crash-loops.
 
 ## Install
 
+Setura with the experimental CRDs (TCPRoute `v1alpha2` is not served by the
+standard channel; on standard 1.6 or later set `machineGateway.apiVersion=v1`):
+
 ```sh
-helm upgrade --install kairon charts/kairon \
+GATEWAY_API_CHANNEL=experimental SETURA_SERVICE_TYPE=LoadBalancer ./scripts/install-setura-gateway.sh
+```
+
+That script leaves an existing Setura and existing CRDs as they are. Then let
+the chart create the parent Gateway `kairon-machines` in the release namespace:
+
+```yaml
+# machines.yaml
+machineGateway:
+  enabled: true
+  gateway:
+    create: true
+    listeners:                      # one per Machine and protocol (TCPRoute)
+      - {name: ssh-vm1, port: 2201, namespace: default}
+      - {name: rdp-vm1, port: 3401, namespace: default}
+```
+
+```sh
+helm upgrade --install kairon charts/kairon -n kairon-system -f machines.yaml
+kaironctl access vm1 --ssh --ssh-listener ssh-vm1 --auto-forward
+kaironctl access vm1                     # address, port, GatewayReady
+```
+
+Or attach to a Gateway you manage:
+
+```sh
+helm upgrade --install kairon charts/kairon -n kairon-system \
   --set machineGateway.enabled=true \
   --set machineGateway.parentRef.name=edge \
-  --set machineGateway.parentRef.namespace=gateway-system \
-  --set machineGateway.sshListener=ssh
+  --set machineGateway.parentRef.namespace=gateway-system
 ```
+
+With `routeKind: TLSRoute` the chart's listeners are `TLS` passthrough and may
+be shared, selected by `spec.access.gateway.hostname`.
 
 The Gateway's listener must allow routes from the Machine's namespace
 (`allowedRoutes`), and cross-namespace parentRefs need no ReferenceGrant (only
