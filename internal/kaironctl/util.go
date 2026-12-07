@@ -4,7 +4,6 @@
 package kaironctl
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -42,13 +41,11 @@ func friendlyError(err error) string {
 	if !errors.As(err, &ae) {
 		return err.Error()
 	}
-	var st struct {
-		Message string `json:"message"`
-	}
-	if json.Unmarshal([]byte(ae.Body), &st) != nil || st.Message == "" {
+	msg := ae.StatusMessage()
+	if msg == ae.Body {
 		return err.Error()
 	}
-	return strings.Replace(err.Error(), ae.Error(), fmt.Sprintf("%s (HTTP %d)", st.Message, ae.StatusCode), 1)
+	return strings.Replace(err.Error(), ae.Error(), fmt.Sprintf("%s (HTTP %d)", msg, ae.StatusCode), 1)
 }
 
 func dash(s string) string {
