@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -28,6 +29,7 @@ type snapshotTestServer struct {
 	volumeSnapshots    map[string]model.VolumeSnapshot
 	snapshotStatus     model.MachineSnapshotStatus
 	snapshotFinalizers []string
+	noSnapshotAPI      bool
 }
 
 func newSnapshotTestController(t *testing.T, machineAnnos map[string]string) (*Controller, *snapshotTestServer) {
@@ -62,6 +64,10 @@ func newSnapshotTestController(t *testing.T, machineAnnos map[string]string) (*C
 			}
 			http.Error(w, "not found", http.StatusNotFound)
 		case r.Method == http.MethodPost && r.URL.Path == "/apis/snapshot.storage.k8s.io/v1/namespaces/prod/volumesnapshots":
+			if fake.noSnapshotAPI {
+				http.Error(w, "404 page not found", http.StatusNotFound)
+				return
+			}
 			var vs model.VolumeSnapshot
 			_ = json.NewDecoder(r.Body).Decode(&vs)
 			fake.volumeSnapshots[vs.Metadata.Name] = vs
@@ -106,6 +112,7 @@ func snapshotWithPhase(phase string) model.MachineSnapshot {
 func quiesceMachine(annos map[string]string) model.Machine {
 	return model.Machine{
 		Metadata: model.ObjectMeta{Name: "vm-1", Namespace: "prod", Annotations: annos},
+		Status:   model.MachineStatus{Phase: "Running"},
 		Spec: model.MachineSpec{
 			GuestAgent: model.GuestAgentSpec{Enabled: true},
 			Volumes:    []model.MachineVolume{{Name: "root", ClaimName: "root-pvc"}},
@@ -320,3 +327,29 @@ func TestReconcileSnapshotDeletionRemovesFinalizerWhenTargetMachineIsGone(t *tes
 }
 
 func readyBoolPtr(b bool) *bool { return &b }
+
+func TestReconcileSnapshotSkipsQuiesceWhenMachineIsNotRunning(t *testing.T) {
+	ctl, fake := newSnapshotTestController(t, nil)
+	machine := quiesceMachine(nil)
+	machine.Status.Phase = "Stopped"
+	if err := ctl.reconcileSnapshot(context.Background(), snapshotWithPhase(""), machinesByKey(machine)); err != nil {
+		t.Fatalf("reconcileSnapshot: %v", err)
+	}
+	if len(fake.machineAnnos) != 0 {
+		t.Fatalf("a Stopped Machine must not be asked to freeze, got %+v", fake.machineAnnos)
+	}
+	if len(fake.volumeSnapshots) != 1 {
+		t.Fatalf("expected the VolumeSnapshot to be created directly, got %d", len(fake.volumeSnapshots))
+	}
+}
+
+func TestReconcileSnapshotExplainsMissingVolumeSnapshotAPI(t *testing.T) {
+	ctl, fake := newSnapshotTestController(t, nil)
+	fake.noSnapshotAPI = true
+	machine := quiesceMachine(nil)
+	machine.Spec.GuestAgent.Enabled = false
+	err := ctl.reconcileSnapshot(context.Background(), snapshotWithPhase(""), machinesByKey(machine))
+	if err == nil || !strings.Contains(err.Error(), "snapshot.storage.k8s.io/v1 API is not installed") {
+		t.Fatalf("want an error naming the missing VolumeSnapshot API, got %v", err)
+	}
+}

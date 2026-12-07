@@ -777,3 +777,15 @@ func TestTransientAPIError(t *testing.T) {
 		}
 	}
 }
+
+func TestProtectionPlanSaysWhenDRIsNotEnabled(t *testing.T) {
+	p := newDRPair(t)
+	p.ca.DR.SecretNamespace = ""
+	p.reconcile(t, p.ca)
+	if got := p.plan(t, p.a).Status.Message; got != drDisabledMessage {
+		t.Fatalf("status.message = %q, want the DR-disabled explanation", got)
+	}
+	if p.plan(t, p.a).Status.Phase != "" {
+		t.Fatalf("a disabled controller must not otherwise touch the plan, got phase %q", p.plan(t, p.a).Status.Phase)
+	}
+}

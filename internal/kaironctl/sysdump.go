@@ -33,6 +33,8 @@ var secretKey = regexp.MustCompile(`(?i)(password|passwd|token|api[-_]?key|priva
 // redactValue returns v with sensitive values replaced. It never mutates v.
 //   - any value under a key matching secretKey becomes "<redacted>";
 //   - an object whose kind is Secret keeps its metadata but loses data/stringData;
+//   - the kubectl last-applied-configuration annotation, a verbatim copy of the
+//     applied object, becomes "<redacted>";
 //   - a Machine's spec.cloudInit (runCmd/writeFiles may embed credentials) is
 //     reduced to a marker.
 func redactValue(v any) any {
@@ -51,6 +53,10 @@ func redactValue(v any) any {
 			case nameIsSecret && k == "value":
 				out[k] = redacted
 			case isSecret && (k == "data" || k == "stringData"):
+				out[k] = redacted
+			case k == "kubectl.kubernetes.io/last-applied-configuration":
+				// A full copy of the object as applied: cloudInit, Secret data
+				// and everything else redacted above would come back through it.
 				out[k] = redacted
 			case k == "cloudInit":
 				out[k] = map[string]any{"redacted": true}

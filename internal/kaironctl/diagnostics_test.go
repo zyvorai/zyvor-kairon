@@ -570,3 +570,17 @@ func TestDoctorSystemdInstallWarnsInsteadOfFailing(t *testing.T) {
 		t.Fatal("--strict must still fail on the warnings")
 	}
 }
+
+func TestRedactValueDropsLastAppliedConfiguration(t *testing.T) {
+	in := map[string]any{"metadata": map[string]any{"annotations": map[string]any{
+		"kubectl.kubernetes.io/last-applied-configuration": `{"spec":{"cloudInit":{"runCmd":["echo hunter2"]}}}`,
+		"app": "web",
+	}}}
+	out, _ := json.Marshal(redactValue(in))
+	if strings.Contains(string(out), "hunter2") {
+		t.Fatalf("last-applied annotation leaked into the bundle: %s", out)
+	}
+	if !strings.Contains(string(out), `"app":"web"`) {
+		t.Fatalf("other annotations must survive: %s", out)
+	}
+}

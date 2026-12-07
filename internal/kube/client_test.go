@@ -405,3 +405,15 @@ func TestAPIErrorErrorUsesStatusMessage(t *testing.T) {
 		t.Fatalf("non-Status body must pass through, got %q", got)
 	}
 }
+
+func TestExportStatusPatchClearsEmptyFields(t *testing.T) {
+	patch := exportStatusPatch(model.MachineExportStatus{Phase: "Ready", SizeBytes: 5})
+	for _, k := range []string{"message", "downloadPath", "format", "nodeName"} {
+		if v, ok := patch[k]; !ok || v != nil {
+			t.Errorf("%s = %v (present=%v), want an explicit null so a merge patch clears it", k, v, ok)
+		}
+	}
+	if patch["phase"] != "Ready" || patch["sizeBytes"] != int64(5) {
+		t.Errorf("patch = %v", patch)
+	}
+}

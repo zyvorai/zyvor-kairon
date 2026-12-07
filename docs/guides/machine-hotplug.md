@@ -110,7 +110,15 @@ or `kaironctl disk attach db data --claim db-data` /
 
 - The PV must be hostPath- or local-backed. A **Block**-mode PV attaches its
   device path (e.g. `/dev/vg0/data`); a **Filesystem**-mode PV attaches the
-  `disk.img` inside its directory, as for boot volumes.
+  `disk.img` inside its directory, as for boot volumes. That file must exist
+  already (the Machine's boot-volume seeding does not apply to `spec.disks`),
+  be raw, and sit in a directory FluxVM may write: its unit runs with
+  `ProtectSystem=strict`, so a `local-path` PVC under
+  `/var/lib/rancher/k3s/storage` fails with `blockdev-add ... Could not open
+  '.../disks/<name>.raw': Read-only file system` (the error shows in
+  kairon-node's log as `device hotplug reconcile failed`) until a FluxVM drop-in
+  adds `ReadWritePaths=-/var/lib/rancher/k3s/storage`
+  (see [machine-storage.md](machine-storage.md)).
 - A **CSI**-backed PV works too, with Kairon's own driver
   (`csi.kairon.zyvor.dev`, Filesystem or Block mode) or any driver on the node's
   third-party allowlist (Filesystem or Block mode, with a `VolumeAttachment`

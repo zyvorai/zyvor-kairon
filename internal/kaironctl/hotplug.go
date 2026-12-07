@@ -52,6 +52,19 @@ func withInterface(ns model.NetworkSpec, iface model.ExtraInterface, add bool) (
 	}
 }
 
+// requireClaim fails with a plain message when the PersistentVolumeClaim to
+// attach does not exist, instead of reporting "attached" for a disk that
+// kairon-node can never find.
+func requireClaim(ctx context.Context, kc *kube.Client, ns, claim string) error {
+	if _, err := kc.GetPersistentVolumeClaim(ctx, ns, claim); err != nil {
+		if kube.IsNotFound(err) {
+			return fmt.Errorf("PersistentVolumeClaim %s/%s not found", ns, claim)
+		}
+		return err
+	}
+	return nil
+}
+
 func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 2 {
 		fatal(fmt.Errorf("usage: kaironctl disk attach|detach|list MACHINE [NAME] [--claim PVC]"))
@@ -86,6 +99,9 @@ func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 	case "attach":
 		if *claim == "" {
 			fatal(fmt.Errorf("--claim is required"))
+		}
+		if err = requireClaim(ctx, kc, *ns, *claim); err != nil {
+			fatal(err)
 		}
 		disks, err = withDisk(m.Spec.Disks, name, *claim, true)
 	case "detach":

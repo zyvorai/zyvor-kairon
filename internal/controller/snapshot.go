@@ -60,7 +60,11 @@ func (c *Controller) reconcileSnapshot(ctx context.Context, snapshot model.Machi
 	}
 	machine.Spec.Volumes = volumes
 
-	quiesce := machine.Spec.GuestAgent.Enabled
+	// A freeze needs a running guest agent: a Stopped, Halted or Hibernated
+	// Machine has nothing to freeze, and asking would only burn the
+	// quiesceFreezeTimeout before the same crash-consistent snapshot. A
+	// snapshot already mid-dance keeps going so its thaw is never abandoned.
+	quiesce := machine.Spec.GuestAgent.Enabled && (snapshot.Status.Phase != "" || machine.Status.Phase == "Running")
 	switch {
 	case quiesce && snapshot.Status.Phase == "":
 		return c.requestGuestFreeze(ctx, snapshot, machine)
@@ -223,6 +227,9 @@ func (c *Controller) reconcileVolumeSnapshots(ctx context.Context, snapshot mode
 				vs.Spec.VolumeSnapshotClassName = &className
 			}
 			vs, err = c.Kube.CreateVolumeSnapshot(ctx, snapshot.Namespace(), vs)
+			if kube.IsNotFound(err) {
+				return fmt.Errorf("cannot create a VolumeSnapshot: the snapshot.storage.k8s.io/v1 API is not installed in this cluster -- MachineSnapshot needs the external-snapshotter CRDs and a CSI driver that supports snapshots (the local-path provisioner cannot snapshot): %w", err)
+			}
 			if err != nil {
 				return err
 			}

@@ -148,3 +148,11 @@ func TestResolveCdromsDownloadsIntoCache(t *testing.T) {
 		t.Fatalf("unresolved imageRef: %v", err)
 	}
 }
+
+func TestPopulateBootVolumeMissingDirectoryIsExplained(t *testing.T) {
+	disk := filepath.Join(t.TempDir(), "no-such-pv", "disk.img")
+	err := populateBootVolume(disk, "", 1, true)
+	if err == nil || !strings.Contains(err.Error(), "does not mount PersistentVolume directories") {
+		t.Fatalf("want an error naming the unmounted PV directory, got %v", err)
+	}
+}
