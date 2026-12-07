@@ -146,11 +146,21 @@ func (f *containerFlags) machine(image string, command []string, maxRestartsSet 
 		// VM has no reason to linger for exec afterwards.
 		o.ExitPolicy = "poweroff"
 	}
+	// The Machine CRD requires non-empty cpu and memory; fall back to the
+	// smallest size the guide allows when --cpu/--memory are not given.
+	cpu, memory := f.cpu, f.memory
+	if cpu == "" {
+		cpu = "1"
+	}
+	if memory == "" {
+		memory = "512Mi"
+	}
 	m := model.Machine{
+		TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachine},
 		Metadata: model.ObjectMeta{Name: name},
 		Spec: model.MachineSpec{
 			PowerState: "Running",
-			Resources:  model.ResourceSpec{CPU: f.cpu, Memory: f.memory},
+			Resources:  model.ResourceSpec{CPU: cpu, Memory: memory},
 			TTLSeconds: f.ttl,
 			Sandbox:    &model.SandboxSpec{OCI: o},
 		},

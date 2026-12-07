@@ -32,7 +32,7 @@ Probe types:
 | `type` | What runs | Needs |
 |--------|-----------|-------|
 | `GuestAgent` | a request to the guest agent (a `guest-network-get-interfaces` round trip) | `spec.guestAgent.enabled`, `qemu-guest-agent` running in the guest |
-| `TCP` | a TCP connect to `status.guestIP:port` from kairon-node | a guest IP the node can reach |
+| `TCP` | a TCP connect to `status.guestIP:port` from kairon-node | a guest IP the node can reach; a `mode: user` (QEMU NAT, the default) guest's `10.0.2.15` is not reachable, so a TCP probe times out and stays `Failing` -- use `GuestAgent` or `Exec` there |
 | `Exec` | `command` (argv, no shell) in the guest; exit 0 is healthy | `spec.guestAgent.enabled` |
 
 Probe fields: `initialDelaySeconds` (from when the Machine starts Running),

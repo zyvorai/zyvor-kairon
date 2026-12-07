@@ -57,6 +57,12 @@ func cmdClaim(ctx context.Context, kc *kube.Client, args []string) {
 		_, _ = rand.Read(buf)
 		name = pool + "-claim-" + hex.EncodeToString(buf)
 	}
+	if _, err := kc.GetMachinePool(ctx, ns, pool); err != nil {
+		if kube.IsNotFound(err) {
+			fatal(fmt.Errorf("machinepool %q not found in namespace %q (see `kaironctl get machinepools`)", pool, ns))
+		}
+		fatal(err)
+	}
 	claim := newMachineClaim(ns, name, pool, labelMap, *retain)
 	claim.Spec.TTLSeconds = int64(ttl.Seconds())
 	if len(fqdns)+len(sni)+len(cidrs)+len(ports)+len(dns) > 0 || *icmp {
@@ -69,7 +75,11 @@ func cmdClaim(ctx context.Context, kc *kube.Client, args []string) {
 		okf("machineclaim/%s created", name)
 		return
 	}
-	got, err := waitForClaim(ctx, kc, ns, name, *wait)
+	// The handler's own context is capped at 30s; --wait defaults to 60s, so
+	// waiting on it would end in a bare "context deadline exceeded".
+	waitCtx, cancel := context.WithTimeout(context.Background(), *wait+10*time.Second)
+	defer cancel()
+	got, err := waitForClaim(waitCtx, kc, ns, name, *wait)
 	if err != nil {
 		fatal(err)
 	}

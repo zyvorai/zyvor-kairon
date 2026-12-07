@@ -74,6 +74,9 @@ func TestContainerFlagsBuildMachine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if m.APIVersion != model.APIVersion || m.Kind != model.KindMachine {
+		t.Fatalf("typeMeta = %q/%q; the API server rejects a Machine without apiVersion/kind", m.APIVersion, m.Kind)
+	}
 	o := m.Spec.Sandbox.OCI
 	if m.Metadata.Name != "web" || o.Image != "envoyproxy/envoy:v1.40.0" || len(o.Command) != 2 || o.Restart != "always" ||
 		len(o.Entrypoint) != 2 || o.MaxRestarts == nil || *o.MaxRestarts != 4 || o.ExitPolicy != "poweroff" {
@@ -93,6 +96,9 @@ func TestContainerFlagsBuildMachine(t *testing.T) {
 		t.Fatal("a node selector without = must be rejected")
 	}
 	auto, err := (&containerFlags{}).machine("alpine", nil, false)
+	if err == nil && (auto.Spec.Resources.CPU != "1" || auto.Spec.Resources.Memory != "512Mi") {
+		t.Fatalf("default resources = %+v; the CRD rejects empty cpu/memory", auto.Spec.Resources)
+	}
 	if err != nil || !strings.HasPrefix(auto.Metadata.Name, "ctr-") {
 		t.Fatalf("auto name = %q err=%v", auto.Metadata.Name, err)
 	}

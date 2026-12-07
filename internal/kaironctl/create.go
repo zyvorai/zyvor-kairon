@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/zyvorai/kairon/internal/kube"
@@ -26,7 +27,7 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 	hostname := fs.String("hostname", "", "guest hostname to set via cloud-init")
 	guestUser := fs.String("user", "", `guest username to configure via cloud-init (FluxVM names it "cloud" when empty)`)
 	var sshKeys stringSliceFlag
-	fs.Var(&sshKeys, "ssh-key", "SSH public key to authorize in the guest via cloud-init (repeatable)")
+	fs.Var(&sshKeys, "ssh-key", "SSH public key (text or path of a .pub file) to authorize in the guest via cloud-init (repeatable)")
 	var packages stringSliceFlag
 	fs.Var(&packages, "package", "package to install via cloud-init at first boot (repeatable)")
 	var runcmd stringSliceFlag
@@ -51,6 +52,13 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 		pf, err := parseForwards(forwards)
 		if err != nil {
 			fatal(err)
+		}
+		keys, err := resolveSSHKeys(sshKeys)
+		if err != nil {
+			fatal(err)
+		}
+		if len(pf) > 0 && *network != "" && *network != "user" {
+			fatal(fmt.Errorf("--forward needs --network user (it is %q): port forwards are a user-mode networking feature", *network))
 		}
 		var lifecycle *model.LifecycleSpec
 		if *idleTimeout > 0 || *maxLifetime > 0 || *idleAction != "" || *wakeOnConnect {
@@ -102,7 +110,7 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 			CloudInit: model.CloudInitSpec{
 				Hostname:          *hostname,
 				User:              *guestUser,
-				SSHAuthorizedKeys: sshKeys,
+				SSHAuthorizedKeys: keys,
 				Packages:          packages,
 				RunCmd:            runcmd,
 			},
@@ -130,6 +138,42 @@ func createImageSpec(ref string) model.ImageSpec {
 		}
 	}
 	return model.ImageSpec{Path: ref}
+}
+
+// resolveSSHKeys accepts each --ssh-key as the public key text
+// ("ssh-ed25519 AAAA... comment") or the path of a .pub file, and rejects
+// anything else: a path or typo copied verbatim into cloud-init yields a
+// Machine nobody can log in to.
+func resolveSSHKeys(values []string) ([]string, error) {
+	var out []string
+	for _, v := range values {
+		v = strings.TrimSpace(v)
+		if looksLikeSSHPublicKey(v) {
+			out = append(out, v)
+			continue
+		}
+		data, err := os.ReadFile(v)
+		if err != nil {
+			return nil, fmt.Errorf("--ssh-key %q is neither a public key (ssh-ed25519 AAAA...) nor a readable public key file", v)
+		}
+		found := false
+		for _, line := range strings.Split(string(data), "\n") {
+			if line = strings.TrimSpace(line); looksLikeSSHPublicKey(line) {
+				out = append(out, line)
+				found = true
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("--ssh-key %s holds no public key line (expected ssh-ed25519 AAAA... or similar)", v)
+		}
+	}
+	return out, nil
+}
+
+func looksLikeSSHPublicKey(v string) bool {
+	typ, rest, ok := strings.Cut(v, " ")
+	return ok && strings.TrimSpace(rest) != "" &&
+		(strings.HasPrefix(typ, "ssh-") || strings.HasPrefix(typ, "ecdsa-sha2-") || strings.HasPrefix(typ, "sk-ssh-") || strings.HasPrefix(typ, "sk-ecdsa-"))
 }
 
 // createMachineFlagHelp lists the flags of `kaironctl create NAME`. The verb
@@ -248,6 +292,9 @@ func cmdCreateMachineSet(ctx context.Context, kc *kube.Client, args []string) {
 	labelMap, err := parseKeyValues(labels)
 	if err != nil {
 		fatal(err)
+	}
+	if *maxUnavailable != "" {
+		checkIntOrPercent("--max-unavailable", *maxUnavailable)
 	}
 	ms := model.MachineSet{
 		TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachineSet},
