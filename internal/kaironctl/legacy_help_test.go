@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -109,5 +111,31 @@ func TestCreateHelpListsMachineFlags(t *testing.T) {
 func TestCheckIntOrPercentAccepts(t *testing.T) {
 	for _, v := range []string{"0", "1", "25%", "100%"} {
 		checkIntOrPercent("--max-unavailable", v) // would exit the test binary on error
+	}
+}
+
+func TestResolveSSHKeys(t *testing.T) {
+	const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample user@host"
+	got, err := resolveSSHKeys([]string{key})
+	if err != nil || len(got) != 1 || got[0] != key {
+		t.Fatalf("literal key: %v %v", got, err)
+	}
+	path := filepath.Join(t.TempDir(), "id.pub")
+	if err := os.WriteFile(path, []byte("# comment\n"+key+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := resolveSSHKeys([]string{path}); err != nil || len(got) != 1 || got[0] != key {
+		t.Fatalf("key file: %v %v", got, err)
+	}
+	if _, err := resolveSSHKeys([]string{"garbage"}); err == nil {
+		t.Fatal("garbage accepted")
+	}
+	if _, err := resolveSSHKeys([]string{"/nonexistent/id.pub"}); err == nil {
+		t.Fatal("missing file accepted")
+	}
+	empty := filepath.Join(t.TempDir(), "empty.pub")
+	_ = os.WriteFile(empty, []byte("nothing here\n"), 0o600)
+	if _, err := resolveSSHKeys([]string{empty}); err == nil {
+		t.Fatal("file without a key accepted")
 	}
 }
