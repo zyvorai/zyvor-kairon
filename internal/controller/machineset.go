@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/zyvorai/kairon/internal/model"
 )
@@ -562,12 +563,25 @@ func boolStr(b bool) string {
 	return "False"
 }
 
+// upsertCondition replaces or appends c. LastTransitionTime is stamped when
+// the condition is new or its Status flips, and kept otherwise: these
+// messages carry replica counts, so a message change alone is not a
+// transition.
 func upsertCondition(conds []model.Condition, c model.Condition) []model.Condition {
 	for i, existing := range conds {
 		if existing.Type == c.Type {
+			switch {
+			case existing.Status == c.Status && !existing.LastTransitionTime.IsZero():
+				c.LastTransitionTime = existing.LastTransitionTime
+			case c.LastTransitionTime.IsZero():
+				c.LastTransitionTime = time.Now().UTC()
+			}
 			conds[i] = c
 			return conds
 		}
+	}
+	if c.LastTransitionTime.IsZero() {
+		c.LastTransitionTime = time.Now().UTC()
 	}
 	return append(conds, c)
 }

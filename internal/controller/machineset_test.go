@@ -768,3 +768,20 @@ func TestReconcileMachineSetSetsObservedGeneration(t *testing.T) {
 		t.Fatalf("paused MachineSet must not create or delete, created=%d deleted=%d", len(fake.created), len(fake.deleted))
 	}
 }
+
+func TestUpsertConditionStampsTransitionOnStatusFlipOnly(t *testing.T) {
+	conds := upsertCondition(nil, model.Condition{Type: "Available", Status: "False", Message: "0 of 2 ready"})
+	first := conds[0].LastTransitionTime
+	if first.IsZero() {
+		t.Fatal("new condition has no lastTransitionTime")
+	}
+	conds = upsertCondition(conds, model.Condition{Type: "Available", Status: "False", Message: "1 of 2 ready"})
+	if !conds[0].LastTransitionTime.Equal(first) {
+		t.Fatal("message-only change moved lastTransitionTime")
+	}
+	conds[0].LastTransitionTime = first.Add(-time.Hour)
+	conds = upsertCondition(conds, model.Condition{Type: "Available", Status: "True", Message: "2 ready"})
+	if !conds[0].LastTransitionTime.After(first.Add(-time.Hour)) {
+		t.Fatal("status flip did not move lastTransitionTime")
+	}
+}

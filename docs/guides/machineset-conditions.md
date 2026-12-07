@@ -105,9 +105,10 @@ Held-back replicas are retried on the next reconcile tick. See
 
 Paused and ScaleDownBlocked go through `model.SetCondition`, which stamps
 `lastTransitionTime` when Status, Reason or Message change. Progressing,
-Available and ReplicaFailure are written with a simpler upsert that does
-not set `lastTransitionTime`, so their AGE column is often `-` today.
-That is a display of what the controller wrote, not a bug in the command.
+Available and ReplicaFailure carry replica counts in their messages, so they
+stamp `lastTransitionTime` only when the condition first appears or its
+Status flips; a changing count alone does not reset AGE. A MachineSet
+reconciled by an older controller may still show `-` until its next flip.
 
 ## See also
 
