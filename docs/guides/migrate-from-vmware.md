@@ -89,9 +89,12 @@ about a minute and boots on virtio-blk and virtio-net to a login prompt.
 2. **UEFI guests.** If the OVF says `firmware=efi`, kaironctl prints a note.
    Run the Machine on a node whose FluxVM config sets `qemu_ovmf_code`
    (use a node selector or label).
-3. **Multiple disks.** Only the boot disk is attached. The other converted
-   disks are on the node under FluxVM's `images/imported/` directory; copy
-   them to PVCs and add them as `spec.volumes`.
+3. **Multiple disks.** Every disk of the OVA is attached: the first is the boot
+   disk, each further disk N becomes data disk `import-diskN` (a per-Machine
+   qcow2 overlay on the converted file; see
+   [machine-image-import.md](machine-image-import.md#converting-and-repairing)).
+   Check the mount points in the guest, because the disks are no longer on
+   VMware's SCSI controller order.
 4. **Windows.** Install the virtio-win drivers (viostor, vioscsi, netkvm) in
    the VM before exporting. Offline driver injection is not done.
 5. **Node cache.** Set the chart's `node.imageCacheDir` (off by default).

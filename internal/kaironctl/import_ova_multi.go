@@ -92,7 +92,7 @@ func parseOVFPackage(data []byte) ([]ovfInfo, []string, error) {
 			warns = append(warns, fmt.Sprintf("VM %q: vApp properties %s not converted", info.Name, propKeys(sys.Props)))
 		}
 		if info.Disks > 1 {
-			warns = append(warns, fmt.Sprintf("VM %q: has %d disks; only the boot disk is attached", info.Name, info.Disks))
+			warns = append(warns, fmt.Sprintf("VM %q: has %d disks; kairon-node attaches every disk of the OVA in order (the first as boot disk, the rest as import-diskN), not a per-VM selection", info.Name, info.Disks))
 		}
 		if info.Firmware == "efi" {
 			warns = append(warns, fmt.Sprintf("VM %q: boots UEFI; schedule it on a node whose FluxVM sets qemu_ovmf_code", info.Name))

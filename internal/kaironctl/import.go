@@ -285,7 +285,7 @@ func cmdImport(ctx context.Context, kc *kube.Client, args []string) {
 		fmt.Fprintln(os.Stderr, "note: the source VM boots UEFI; schedule it on a node whose FluxVM sets qemu_ovmf_code")
 	}
 	if info.Disks > 1 {
-		fmt.Fprintf(os.Stderr, "note: the OVA has %d disks; only the boot disk is attached\n", info.Disks)
+		fmt.Fprintf(os.Stderr, "note: the OVA has %d disks; the first is the boot disk and each other is attached as data disk import-diskN\n", info.Disks)
 	}
 	if *dryRun {
 		b, _ := json.MarshalIndent(m, "", "  ")
