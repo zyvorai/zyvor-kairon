@@ -100,3 +100,39 @@ func TestInsightsEndpointReturnsEmptyArray(t *testing.T) {
 		t.Fatalf("want empty JSON array, got %q (%v)", rr.Body.String(), err)
 	}
 }
+
+func TestComputeInsightsMigrationOfDeletedMachine(t *testing.T) {
+	now := time.Date(2026, 10, 11, 12, 0, 0, 0, time.UTC)
+	mig := func(name, machine, phase string) model.MachineMigration {
+		return model.MachineMigration{
+			Metadata: model.ObjectMeta{Name: name, Namespace: "prod", CreationTimestamp: now.Add(-time.Hour)},
+			Spec:     model.MachineMigrationSpec{MachineName: machine},
+			Status:   model.MachineMigrationStatus{Phase: phase, Message: "why"},
+		}
+	}
+	out := computeInsights(insightInput{
+		// "gone" exists only in another namespace.
+		Machines: []model.Machine{
+			{Metadata: model.ObjectMeta{Name: "web", Namespace: "prod"}},
+			{Metadata: model.ObjectMeta{Name: "gone", Namespace: "dev"}},
+		},
+		Migrations: []model.MachineMigration{
+			mig("blocked-gone", "gone", "Blocked"),
+			mig("blocked-live", "web", "Blocked"),
+			mig("recovery-gone", "gone", "NeedsRecovery"),
+			mig("running-gone", "gone", "Running"),
+		},
+	}, now)
+
+	if _, ok := findInsight(out, "migration-stuck/prod/blocked-gone"); ok {
+		t.Errorf("Blocked migration of a deleted Machine still flagged: %+v", out)
+	}
+	if i, ok := findInsight(out, "migration-stuck/prod/blocked-live"); !ok || i.Detail != "why" {
+		t.Errorf("Blocked migration of an existing Machine: %+v", out)
+	}
+	for _, id := range []string{"migration-recovery/prod/recovery-gone", "migration-stuck/prod/running-gone"} {
+		if i, ok := findInsight(out, id); !ok || i.Detail != "Machine gone no longer exists. why" {
+			t.Errorf("%s not flagged as orphaned: %+v", id, out)
+		}
+	}
+}

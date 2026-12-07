@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/zyvorai/kairon/internal/model"
@@ -63,8 +64,10 @@ func percent(used, total float64) float64 {
 func computeInsights(in insightInput, now time.Time) []insight {
 	var out []insight
 
+	machines := make(map[string]bool, len(in.Machines))
 	for _, m := range in.Machines {
 		ref := m.Namespace() + "/" + m.Metadata.Name
+		machines[ref] = true
 		if m.Status.Phase == "Failed" {
 			out = append(out, insight{
 				ID: "machine-failed/" + ref, Severity: sevCritical,
@@ -89,18 +92,28 @@ func computeInsights(in insightInput, now time.Time) []insight {
 
 	for _, mig := range in.Migrations {
 		ref := mig.Namespace() + "/" + mig.Metadata.Name
+		detail := mig.Status.Message
+		if name := mig.Spec.MachineName; name != "" && !machines[mig.Namespace()+"/"+name] {
+			// Blocked is final and there is nothing left to move, so it would
+			// be flagged forever. Other phases may still have a runtime to
+			// clean up, so they stay and say the Machine is gone.
+			if mig.Status.Phase == "Blocked" {
+				continue
+			}
+			detail = strings.TrimSpace(fmt.Sprintf("Machine %s no longer exists. %s", name, detail))
+		}
 		switch {
 		case mig.Status.Phase == "NeedsRecovery":
 			out = append(out, insight{
 				ID: "migration-recovery/" + ref, Severity: sevCritical,
 				Title:  fmt.Sprintf("Migration %s needs recovery", mig.Metadata.Name),
-				Detail: mig.Status.Message, Page: "migrations", Target: ref,
+				Detail: detail, Page: "migrations", Target: ref,
 			})
 		case !terminalMigrationPhase(mig.Status.Phase) && !mig.Metadata.CreationTimestamp.IsZero() && now.Sub(mig.Metadata.CreationTimestamp) >= migrationStuckAfter:
 			out = append(out, insight{
 				ID: "migration-stuck/" + ref, Severity: sevWarning,
 				Title:  fmt.Sprintf("Migration %s has been %s for %s", mig.Metadata.Name, mig.Status.Phase, now.Sub(mig.Metadata.CreationTimestamp).Round(time.Minute)),
-				Detail: mig.Status.Message, Page: "migrations", Target: ref,
+				Detail: detail, Page: "migrations", Target: ref,
 			})
 		}
 	}

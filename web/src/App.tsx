@@ -37,7 +37,7 @@ import Assistant from './pages/Assistant';
 import Login from './pages/Login';
 import OIDCCallback from './pages/OIDCCallback';
 import { api, logout, SESSION_CHANGED_EVENT, token, UNAUTHORIZED_EVENT, username, usingDefaultPassword } from './api';
-import { Machine } from './types';
+import { KaironNode, Machine } from './types';
 import Storage from './pages/Storage';
 import Pools from './pages/Pools';
 import AgentSessions from './pages/AgentSessions';
@@ -68,6 +68,7 @@ export default function App() {
     return () => window.removeEventListener(NAMESPACE_EVENT, onNs);
   }, []);
   const [machines, setMachines] = useState<Machine[]>([]);
+  const [nodes, setNodes] = useState<KaironNode[]>([]);
   const [health, setHealth] = useState<'ok' | 'bad' | 'unknown'>('unknown');
   // No client-side router elsewhere in this app -- this one path is the
   // sole exception, since the OIDC callback (see internal/uiapi/oidc.go)
@@ -117,6 +118,9 @@ export default function App() {
         .catch(() => !cancelled && setHealth('bad'));
       api<Machine[]>('/api/v1/machines')
         .then((m) => !cancelled && setMachines(m))
+        .catch(() => {});
+      api<KaironNode[]>('/api/v1/nodes')
+        .then((n) => !cancelled && setNodes(n ?? []))
         .catch(() => {});
     };
     tick();
@@ -175,8 +179,8 @@ export default function App() {
         run: () => setPage('account'),
       },
     ];
-    return [...actions, ...machineVerbEntries(machines, goMigrate, goSnapshot), ...pages, ...ms];
-  }, [machines, setPage, weakPassword]);
+    return [...actions, ...machineVerbEntries(machines, goMigrate, goSnapshot, nodes), ...pages, ...ms];
+  }, [machines, nodes, setPage, weakPassword]);
 
   function goMigrate(machine: string) {
     setPrefillMachine(machine);

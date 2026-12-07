@@ -16,6 +16,12 @@ describe('machineVerbEntries', () => {
     const e = machineVerbEntries([vm('a', 'Running'), vm('b', 'Stopped')], () => {}, () => {});
     expect(e.map((x) => x.label)).toEqual(['Migrate a', 'Snapshot a']);
   });
+  it('says in the hint when there is nowhere to migrate', () => {
+    const placed = vm('a', 'Running');
+    placed.spec.nodeName = 'n1';
+    const [m] = machineVerbEntries([placed], () => {}, () => {}, [{ metadata: { name: 'n1' } }]);
+    expect(m.hint).toMatch(/second Ready/);
+  });
   it('routes each verb to its handler', () => {
     const mig = vi.fn();
     const snap = vi.fn();

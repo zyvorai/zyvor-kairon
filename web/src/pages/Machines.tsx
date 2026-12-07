@@ -17,6 +17,7 @@ import { Plus } from 'lucide-react';
 import ResourceTable, { Column } from '../components/ResourceTable';
 import Inspector, { KV } from '../components/Inspector';
 import MachineOps from '../components/MachineOps';
+import MigrateButton from '../components/MigrateButton';
 import MachineTimeline from '../components/MachineTimeline';
 import MachineMetrics from '../components/MachineMetrics';
 import MachineActions from '../components/MachineActions';
@@ -685,7 +686,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
             <>
               <HeaderPower m={m} pending={pending[refOf(m)]} onPower={(action) => power(refOf(m), action)} />
               {m.status?.phase === 'Running' && consoleEnabled && consoleEligible(m) && <button className="primary" onClick={() => setConsoleFor(refOf(m))}>Open console</button>}
-              {nsOf(m) === currentNamespace() && <button onClick={() => onMigrate(m.metadata.name)}>Migrate</button>}
+              {nsOf(m) === currentNamespace() && <MigrateButton key={refOf(m)} machine={m} onMigrate={onMigrate} />}
               {nsOf(m) === currentNamespace() && (
                 // Without a PVC-backed volume, show why and the checkpoint instead.
                 <button title={snapshotBlock(m) || undefined} onClick={() => (snapshotBlock(m) ? setTab('backup') : onSnapshot(m.metadata.name))}>Snapshot</button>
