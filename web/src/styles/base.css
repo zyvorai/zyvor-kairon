@@ -318,3 +318,26 @@ main.stage:focus { outline: none; }
 .skiplink { position: fixed; left: 12px; top: -48px; z-index: 900; padding: 8px 14px; border-radius: 8px; background: var(--bg-elevated); color: var(--text); border: 1px solid var(--hairline); transition: top 0.12s; }
 .skiplink:focus { top: 10px; }
 .loginnotice { display: flex; gap: 8px; align-items: center; padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; background: var(--hairline); color: var(--text); font-size: 13px; }
+
+/* Inspector tabs, sections and helper text */
+.tabs { display: flex; flex-direction: column; min-width: 0; }
+.tablist { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--hairline); margin: 4px 0 0; scrollbar-width: none; position: sticky; top: 0; background: var(--bg-elevated); z-index: 1; }
+.tablist::-webkit-scrollbar { display: none; }
+.tab { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 10px 12px; font-size: 13px; color: var(--text-2); white-space: nowrap; min-height: 40px; box-shadow: none; }
+.tab:hover { color: var(--text); }
+.tab.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.tab.danger.on { border-bottom-color: var(--danger, #d92d20); }
+.tab.danger { color: var(--danger, #d92d20); }
+.tabbadge { margin-left: 6px; font-size: 11px; color: var(--text-3); }
+.tabpanel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.sect { padding: 6px 0 10px; border-bottom: 1px solid var(--hairline); }
+.sect:last-child { border-bottom: 0; }
+.sect h4 { margin-bottom: 2px; }
+.help { color: var(--text-2); font-size: 12px; line-height: 1.5; margin: 2px 0 8px; max-width: 62ch; }
+.rowactions.left { justify-content: flex-start; padding: 6px 0; flex-wrap: wrap; }
+.opform .check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); }
+.toollist { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.toolrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--hairline); }
+.toolrow:last-child { border-bottom: 0; }
+.toolrow b { display: block; font-size: 14px; font-weight: 600; }
+.toolrow span { display: block; color: var(--text-2); font-size: 12px; margin-top: 2px; line-height: 1.45; }

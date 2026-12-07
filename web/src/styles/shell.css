@@ -163,7 +163,7 @@
 .inspector-scrim { position: fixed; inset: var(--nav-h) 0 0 0; z-index: 180; background: transparent; }
 .inspector {
   position: fixed; top: var(--nav-h); right: 0; bottom: 0; z-index: 190;
-  width: min(420px, 100vw);
+  width: min(520px, 100vw);
   display: flex; flex-direction: column;
   background: var(--bg-elevated);
   border-left: 1px solid var(--hairline);

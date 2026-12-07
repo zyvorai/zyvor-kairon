@@ -21,7 +21,7 @@ export interface Machine {
     volumes?: { name: string; claimName?: string }[];
     resources: { cpu: string; memory: string; elasticMemory?: { min: string; freePageReporting?: boolean } };
     runtime?: { backend?: string };
-    network?: { mode?: string; netns?: boolean };
+    network?: { mode?: string; netns?: boolean; forwards?: { hostPort: number; guestPort: number; protocol?: string }[] };
     powerState?: string;
     guestAgent?: { enabled?: boolean; console?: boolean };
     priority?: number;

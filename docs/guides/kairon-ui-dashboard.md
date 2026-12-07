@@ -174,6 +174,12 @@ linkable: `#/machines`, `#/machines/default/web01`.
 | Operations | Fleet operations |
 | AI | Assistant |
 
+Menus: hover a group to preview it, **click to keep it open** (a second click,
+<kbd>Esc</kbd> or a click outside closes it). From the keyboard, <kbd>Enter</kbd>,
+<kbd>Space</kbd> or <kbd>↓</kbd> on a group opens it and moves focus to the first
+page, the arrow keys move between pages, and <kbd>Esc</kbd> returns focus to the
+group.
+
 Press <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> for the command palette, a
 fuzzy finder over every page. The theme is light by default; choose dark or
 follow-the-system from the theme control in the nav bar (the choice is stored
@@ -194,7 +200,20 @@ routes.
 
 ## Machine inspector
 
-Selecting a Machine opens the inspector. Besides phase, placement and
+Selecting a Machine opens the inspector, split into tabs: **Overview** (phase,
+usage, timeline, priority, health, fork), **Console** (graphical VNC, text
+console, exec, files, logs, each with a one-line description and, when it is
+unavailable, the reason), **Disks**, **Network** (how to reach the Machine,
+hot-add NIC, guest firewall, packet capture), **Backups** (snapshot, back up
+now, freeze, in-place VM snapshot) and **Danger zone** (halt, hibernate,
+delete). **Open console** is also in the header while the Machine is Running.
+
+The **Reach** column replaces a bare IP. A QEMU user-mode (NAT) Machine always
+reports the private address `10.0.2.15`, which is not reachable from outside, so
+the table shows its forwarded ports instead (`NAT · 2222→22`) or `NAT only` when
+there are none; a real guest address is shown as is.
+
+Besides phase, placement and
 conditions, its **Operations** panel exposes diagnostics and consistency
 actions that wrap the per-Machine routes:
 
