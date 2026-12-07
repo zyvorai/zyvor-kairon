@@ -943,7 +943,8 @@ func TestHandleVMListAndDeleteSnapshots(t *testing.T) {
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
 
-	do := func(method, path, token string) *http.Response {
+	// do returns the status and body; the body is closed here so bodyclose can see it.
+	do := func(method, path, token string) (int, []byte) {
 		req, _ := http.NewRequest(method, srv.URL+path, nil)
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
@@ -952,21 +953,22 @@ func TestHandleVMListAndDeleteSnapshots(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = resp.Body.Close() })
-		return resp
+		defer func() { _ = resp.Body.Close() }()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, b
 	}
-	if r := do(http.MethodGet, "/vm-snapshots/vm-1", "wrong"); r.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("expected 401, got %d", r.StatusCode)
+	if code, _ := do(http.MethodGet, "/vm-snapshots/vm-1", "wrong"); code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", code)
 	}
-	r := do(http.MethodGet, "/vm-snapshots/vm-1", "secret")
+	_, body := do(http.MethodGet, "/vm-snapshots/vm-1", "secret")
 	var out struct {
 		Snapshots []fluxvm.SnapshotInfo `json:"snapshots"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&out); err != nil || len(out.Snapshots) != 1 || out.Snapshots[0].Tag != "a" {
+	if err := json.Unmarshal(body, &out); err != nil || len(out.Snapshots) != 1 || out.Snapshots[0].Tag != "a" {
 		t.Fatalf("unexpected list response (err=%v): %+v", err, out)
 	}
-	if r := do(http.MethodDelete, "/vm-snapshots/vm-1/a", "secret"); r.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200, got %d", r.StatusCode)
+	if code, _ := do(http.MethodDelete, "/vm-snapshots/vm-1/a", "secret"); code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", code)
 	}
 	if len(calls) != 2 || calls[0] != "GET /v1/vms/vm-1/snapshots" || calls[1] != "DELETE /v1/vms/vm-1/snapshots/a" {
 		t.Fatalf("unexpected upstream calls: %v", calls)
