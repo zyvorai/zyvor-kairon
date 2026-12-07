@@ -63,3 +63,20 @@ func TestCheckAccessPersisted(t *testing.T) {
 		t.Fatalf("persisted access rejected: %v", err)
 	}
 }
+
+func TestWriteAccessShowsListenerInUse(t *testing.T) {
+	m := model.Machine{
+		Metadata: model.ObjectMeta{Name: "vm2"},
+		Spec:     model.MachineSpec{Access: &model.AccessSpec{Gateway: &model.GatewayAccessSpec{SSH: true}}},
+		Status: model.MachineStatus{Conditions: []model.Condition{{
+			Type: model.ConditionGatewayReady, Status: "False", Reason: model.ReasonListenerInUse,
+			Message: `ssh: listener "ssh" of Gateway "edge" is already used by a route in another namespace`,
+		}}},
+	}
+	var b strings.Builder
+	writeAccess(&b, m)
+	want := `GatewayReady: False (ListenerInUse) ssh: listener "ssh" of Gateway "edge" is already used by a route in another namespace`
+	if strings.TrimSpace(b.String()) != want {
+		t.Fatalf("got %q", b.String())
+	}
+}

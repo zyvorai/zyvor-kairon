@@ -138,11 +138,28 @@ func (c *Controller) reconcileMachineAccess(ctx context.Context, machines []mode
 		}
 	}
 
-	for i := range machines {
+	var owners *listenerOwners
+	var ownersErr error
+	if served && c.MachineGateway.ParentName != "" {
+		owners, ownersErr = c.loadListenerOwners(ctx, namespacesRequestingAccess(machines))
+		if ownersErr != nil {
+			c.Log.Warn("cannot tell which Gateway listeners are in use; no route is created or changed this tick", "error", ownersErr)
+		} else if c.MachineGateway.ManageListeners {
+			owners.reserveManaged(machines, c.MachineGateway)
+		}
+	}
+
+	// Oldest Machine first, so that of several Machines asking for one free
+	// listener the same one gets it on every tick and after a restart.
+	for _, i := range claimOrder(machines) {
 		m := machines[i]
 		var res *accessResult
-		if m.Metadata.DeletionTimestamp == nil {
-			res = c.machineAccessResult(ctx, m, nodeIP, used, servedKnown && served, servedKnown, lst)
+		switch {
+		case m.Metadata.DeletionTimestamp != nil:
+		case ownersErr != nil && accessOf(m).Requested():
+			res = ownershipUnknownResult(m, ownersErr)
+		default:
+			res = c.machineAccessResult(ctx, m, nodeIP, used, servedKnown && served, servedKnown, lst, owners)
 		}
 		if err := c.patchMachineAccess(ctx, m, res); err != nil {
 			c.Log.Error("machine access status patch failed", "namespace", m.Namespace(), "machine", m.Metadata.Name, "error", err)
@@ -185,7 +202,7 @@ func usedHostPorts(machines []model.Machine) map[string]map[uint16]bool {
 
 // machineAccessResult reconciles the Service/EndpointSlice/route for m and
 // returns the status to publish. A nil result means no access is requested.
-func (c *Controller) machineAccessResult(ctx context.Context, m model.Machine, nodeIP map[string]string, used map[string]map[uint16]bool, served, servedKnown bool, lst *listenerState) *accessResult {
+func (c *Controller) machineAccessResult(ctx context.Context, m model.Machine, nodeIP map[string]string, used map[string]map[uint16]bool, served, servedKnown bool, lst *listenerState, owners *listenerOwners) *accessResult {
 	g := accessOf(m)
 	cfg := c.MachineGateway
 	res := &accessResult{}
@@ -195,7 +212,7 @@ func (c *Controller) machineAccessResult(ctx context.Context, m model.Machine, n
 	// syncManagedListeners.
 	if cfg.Enabled {
 		for _, p := range accessProtos {
-			if p.requested(g) || !hadAccess(m, p.name) {
+			if p.requested(g) || (!hadAccess(m, p.name) && !owners.hasOwnRoute(m, p.name)) {
 				continue
 			}
 			c.deleteAccessObjects(ctx, m, p.name)
@@ -257,6 +274,33 @@ func (c *Controller) machineAccessResult(ctx context.Context, m model.Machine, n
 			note(ReasonRouteKindForSSH, "ssh cannot use a TLSRoute (plain SSH carries no TLS/SNI to route on); use routeKind TCPRoute with machineGateway.manageListeners for one port per Machine")
 			continue
 		}
+		listener, lport := listenerFor(cfg, p, g), int32(0)
+		if cfg.wantsManagedListener(p, g) {
+			listener = managedListenerName(m.Namespace(), m.Metadata.Name, p.name)
+			port, ok := lst.ports[listener]
+			if !ok {
+				if lst.fault != nil {
+					note(lst.fault.reason, p.name+": "+lst.fault.msg)
+				} else {
+					note(ReasonListenerConflict, p.name+": the managed listener is not on the Gateway yet")
+				}
+				continue
+			}
+			lport = port
+		}
+		// Before anything is created: a listener another route already uses
+		// would carry this Machine's clients to that route's backend.
+		claim := owners.claimFor(cfg, m, p, g, listener)
+		if holder, slot, taken := owners.takenBy(claim); taken {
+			if hadAccess(m, p.name) || owners.hasOwnRoute(m, p.name) {
+				c.deleteAccessObjects(ctx, m, p.name)
+			}
+			if cond, _ := model.FindCondition(m.Status.Conditions, model.ConditionGatewayReady); cond.Reason != model.ReasonListenerInUse {
+				c.Log.Warn("Gateway listener already in use; no route published", "namespace", m.Namespace(), "machine", m.Metadata.Name, "protocol", p.name, "listener", slot.listener, "heldBy", holder.key())
+			}
+			note(model.ReasonListenerInUse, listenerInUseMessage(cfg, m, p, slot, holder)+". It is published automatically once the listener is free")
+			continue
+		}
 		var tgt accessTarget
 		if bridged {
 			tgt = accessTarget{ip: guestIP, port: p.guestPort}
@@ -277,20 +321,7 @@ func (c *Controller) machineAccessResult(ctx context.Context, m model.Machine, n
 			}
 			tgt = accessTarget{ip: nip.String(), port: fwd.HostPort, hostPort: fwd.HostPort, nodeIP: nip.String()}
 		}
-		listener, lport := listenerFor(cfg, p, g), int32(0)
-		if cfg.wantsManagedListener(p, g) {
-			listener = managedListenerName(m.Namespace(), m.Metadata.Name, p.name)
-			port, ok := lst.ports[listener]
-			if !ok {
-				if lst.fault != nil {
-					note(lst.fault.reason, p.name+": "+lst.fault.msg)
-				} else {
-					note(ReasonListenerConflict, p.name+": the managed listener is not on the Gateway yet")
-				}
-				continue
-			}
-			lport = port
-		}
+		owners.take(claim)
 		ep, reason, msg := c.ensureAccessObjects(ctx, m, p, g, tgt, listener, lport, cfg)
 		res.endpoints = append(res.endpoints, ep)
 		if reason != "" {

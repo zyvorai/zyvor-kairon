@@ -46,6 +46,8 @@ type ObjectMeta struct {
 	Labels          map[string]string `json:"labels,omitempty"`
 	Annotations     map[string]string `json:"annotations,omitempty"`
 	OwnerReferences []OwnerReference  `json:"ownerReferences,omitempty"`
+	// CreationTimestamp is set by the apiserver (RFC 3339); never sent.
+	CreationTimestamp string `json:"creationTimestamp,omitempty"`
 }
 
 // IntOrString is the apiserver's int-or-name port reference.

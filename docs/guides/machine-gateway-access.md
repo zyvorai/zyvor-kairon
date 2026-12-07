@@ -60,9 +60,8 @@ deletes the Service/route).
 
 * **TCPRoute** (default, the only kind for SSH): a TCP route has no routing
   key, so the listener port selects the backend and each Machine and protocol
-  needs its own listener (Setura gives a shared listener to the oldest route
-  only, while every route still reports `Accepted`, see
-  [limits](setura-gateway.md#what-kairon-relies-on-in-setura)). Either create
+  needs its own listener (see
+  [below](#one-listener-one-machine-and-protocol)). Either create
   listeners on your Gateway by hand or with the chart
   (`machineGateway.gateway.listeners`) and name them per Machine with
   `spec.access.gateway.sshListener` / `rdpListener` (or one chart default for a
@@ -75,6 +74,47 @@ deletes the Service/route).
   `GatewayReady=False`, reason `RouteKindUnsupported`, and nothing is created.
   Use TLSRoute for `rdp` or TLS-wrapped services only, with `hostname` set.
   `routeKind` is cluster-wide: run TCPRoute if you need SSH.
+
+### One listener, one Machine and protocol
+
+Setura gives a shared TCP listener to the oldest route only, while every route
+still reports `Accepted`. Kairon therefore reads all routes of the configured
+kind in the cluster and the parent Gateway, and publishes a Machine's protocol
+only if nothing else is on its listener:
+
+* the holder is the route already on the listener; among several, the one
+  Setura serves (oldest `creationTimestamp`, then `namespace/name`). This
+  includes routes Kairon did not create. A route the listener's `allowedRoutes`
+  excludes does not count;
+* for a free listener wanted by several Machines, the oldest Machine wins
+  (then `namespace/name`); of one Machine's `ssh` and `rdp` on one listener,
+  `ssh` is taken first;
+* everyone else gets `GatewayReady=False`, reason `ListenerInUse`, no route
+  (an existing one is deleted with its Service) and no entry in
+  `status.access.gateway` for that protocol. It is published automatically
+  when the holder releases the listener;
+* an older route is never moved onto a listener that is in use, even though
+  Setura would prefer it there;
+* a route without `sectionName` (no listener named on the Machine or in the
+  chart) sits on **every** listener it is allowed on, so it is refused if any of
+  them is in use. Name a listener for every protocol;
+* with managed listeners, a `kairon-*` listener is kept for the Machine it was
+  made for;
+* with TLSRoute the unit is listener **and** hostname: different
+  `spec.access.gateway.hostname` values share a listener, equal ones do not. An
+  exact name and a wildcard that covers it count as different (the exact one is
+  served, as Gateway API specifies);
+* the message names the holder only if it is in the Machine's own namespace;
+  the controller log names it when the Machine is first refused;
+* if the routes cannot be listed (RBAC), nothing is created or changed and the
+  reason is `ReconcileFailed`.
+
+With `webhook.enabled`, a Machine create, or a change of
+`spec.access.gateway`, that names a listener in use is rejected. The webhook is
+an early warning; the controller decides. A route that another party creates or
+repoints onto a held listener with an older `creationTimestamp` is only noticed
+on the next reconcile tick, so restrict who may attach routes with the
+listener's `allowedRoutes`.
 
 ### Managed listeners
 
@@ -166,6 +206,7 @@ Condition behaviour:
 | `ForwardMissing` | no hostPort forward for the port |
 | `UnsupportedNetworkMode` | network mode is not user, tap or macvtap |
 | `GuestAddressUnknown` | tap/macvtap guest has no cluster-routable IP yet |
+| `ListenerInUse` | another Machine, protocol or route holds the listener ([rules](#one-listener-one-machine-and-protocol)) |
 | `RouteKindUnsupported` | ssh requested while routeKind is TLSRoute |
 | `GatewayNotManaged` / `ParentGatewayNotFound` / `ListenerConflict` / `ListenerPortsExhausted` | managed listeners, see above |
 | `NodeAddressUnknown` | Machine unscheduled or node has no InternalIP |
@@ -222,7 +263,7 @@ The Gateway's listener must allow routes from the Machine's namespace
 (`allowedRoutes`), and cross-namespace parentRefs need no ReferenceGrant (only
 backendRefs do, and those are same-namespace). RBAC is added only when enabled:
 services (get/create/patch/delete), endpointslices (get/create/update), the one
-route kind (get/create/patch/delete) and gateways (get, limited to the parent
+route kind (get/list/create/patch/delete) and gateways (get, limited to the parent
 Gateway's name; plus patch with `manageListeners`).
 
 Disabling the feature later stops reconciling; objects already created stay

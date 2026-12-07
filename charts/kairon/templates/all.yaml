@@ -184,7 +184,9 @@ rules:
     verbs: ["get", "create", "update"]
   - apiGroups: ["gateway.networking.k8s.io"]
     resources: [{{ if eq .Values.machineGateway.routeKind "TLSRoute" }}"tlsroutes"{{ else }}"tcproutes"{{ end }}]
-    verbs: ["get", "create", "patch", "delete"]
+    # list is cluster-wide: a listener already used by any route (Kairon's or
+    # not) is never given to a second Machine.
+    verbs: ["get", "list", "create", "patch", "delete"]
   - apiGroups: ["gateway.networking.k8s.io"]
     # The parent Gateway's address and listener port for status.access;
     # patch (listeners) only with machineGateway.manageListeners. Limited to

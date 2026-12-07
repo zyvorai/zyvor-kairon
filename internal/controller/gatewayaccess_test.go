@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
@@ -26,6 +27,8 @@ type fakeAPI struct {
 	gwServed    bool
 	machinePat  map[string]map[string]any // path -> merged patch body
 	routeStatus map[string]any            // injected into created routes
+	clock       int                       // creationTimestamp of the next POST
+	listFails   bool                      // route list is forbidden
 }
 
 func newFakeAPI() *fakeAPI {
@@ -57,6 +60,18 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"resources": []any{map[string]any{"name": "tcproutes"}, map[string]any{"name": "tlsroutes"}}})
+	case r.Method == http.MethodGet && (path == "/apis/gateway.networking.k8s.io/v1alpha2/tcproutes" || path == "/apis/gateway.networking.k8s.io/v1alpha2/tlsroutes"):
+		if f.listFails {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		items := []any{}
+		for p, o := range f.objs {
+			if strings.Contains(p, path[strings.LastIndex(path, "/"):]+"/") {
+				items = append(items, o)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"items": items})
 	case strings.Contains(path, "/machines/"):
 		if f.machinePat[path] == nil {
 			f.machinePat[path] = map[string]any{}
@@ -66,6 +81,8 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost:
 		name := body["metadata"].(map[string]any)["name"].(string)
 		body["metadata"].(map[string]any)["uid"] = "uid-" + name
+		f.clock++
+		body["metadata"].(map[string]any)["creationTimestamp"] = time.Date(2026, 1, 1, 0, 0, f.clock, 0, time.UTC).Format(time.RFC3339)
 		if f.routeStatus != nil && strings.Contains(path, "tcproutes") {
 			body["status"] = f.routeStatus
 		}
@@ -461,7 +478,7 @@ func TestTLSRouteStillServesRDP(t *testing.T) {
 func TestGatewayAccessBridgedUsesGuestIP(t *testing.T) {
 	f := newFakeAPI()
 	c := gwController(t, f, gwCfg)
-	m := accessMachine(&model.GatewayAccessSpec{SSH: true, RDP: true})
+	m := accessMachine(&model.GatewayAccessSpec{SSH: true, RDP: true, RDPListener: "rdp"})
 	m.Spec.Network.Mode = "macvtap"
 	m.Status.GuestIPs = []string{"169.254.1.1", "192.168.5.9"}
 	m.Status.GuestIP = "169.254.1.1"

@@ -363,7 +363,8 @@ machineGateway:
     namespace: ""
   # Have the chart create the parent Gateway. One listener per Machine and
   # protocol with TCPRoute: Setura sends everything on a TCP listener to the
-  # oldest attached route, so two Machines must never share one. With TLSRoute
+  # oldest attached route, so the controller publishes only one Machine and
+  # protocol per listener (others: GatewayReady=False, ListenerInUse). With TLSRoute
   # the listeners are TLS passthrough and can be shared (SNI selects).
   gateway:
     create: false
