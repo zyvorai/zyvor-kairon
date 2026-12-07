@@ -115,6 +115,17 @@ NAME       MINAVAILABLE  MAXUNAVAILABLE  EXPECTED  HEALTHY  DESIRED  ALLOWED
 web-tier   2             -               3         3        2        1
 ```
 
+## Malformed budgets
+
+A budget whose `minAvailable`/`maxUnavailable` cannot be read (or that sets
+both or neither) is **skipped** by `evacuate`, the webhook, scale-down gating
+and every other budget check; all other budgets keep being enforced. The
+controller sets `status.conditions` `Valid=False` (reason `InvalidSpec`, with
+the error as message) on that budget and logs it once per change; a valid
+budget carries `Valid=True`. While skipped the budget protects nothing, so fix
+or delete it. `kaironctl describe budget` refuses to preview such a budget and
+says why.
+
 ## Previewing who counts right now (`kaironctl describe`)
 
 `describe` for almost every other kind in this project prints the raw

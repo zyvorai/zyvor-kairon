@@ -745,6 +745,7 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 		a.Log.Error("resource limits reconcile failed", "namespace", m.Namespace(), "machine", m.Metadata.Name, "error", limitsErr)
 		status.Message = limitsErr.Error()
 	}
+	a.recordRuntimeConfigCondition(ctx, m, &status, errors.Join(hotplugErr, devErr, throttleErr, limitsErr))
 	// Best-effort, purely observational -- a stats read failing (e.g. a
 	// FluxVM predating this endpoint) never blocks the rest of
 	// reconcile; live usage is published to Prometheus when available.
@@ -2171,4 +2172,19 @@ func (a *Agent) recoverFailedDestination(ctx context.Context, item model.Machine
 		status.Message += ", but the source runtime could not be resumed: check it on the source node before reuse"
 	}
 	return true
+}
+
+// recordRuntimeConfigCondition surfaces hotplug, device, egress, throttle and
+// resource-limit failures as a RuntimeConfigReady condition and, when the
+// failure text changes, a Warning event, so they are visible with
+// `kubectl describe machine` and not only in the kairon-node log.
+func (a *Agent) recordRuntimeConfigCondition(ctx context.Context, m model.Machine, status *model.MachineStatus, err error) {
+	cond := model.Condition{Type: model.ConditionRuntimeConfigReady, Status: "True", Reason: "Applied"}
+	if err != nil {
+		cond.Status, cond.Reason, cond.Message = "False", "ReconcileFailed", err.Error()
+		if prev, ok := model.FindCondition(m.Status.Conditions, cond.Type); !ok || prev.Status != "False" || prev.Message != cond.Message {
+			a.recordEvent(ctx, m, "RuntimeConfigFailed", cond.Message, "Warning")
+		}
+	}
+	status.Conditions = model.SetCondition(status.Conditions, cond)
 }

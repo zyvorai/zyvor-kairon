@@ -3,6 +3,8 @@
 
 package model
 
+import "fmt"
+
 const KindMachineQuota = "MachineQuota"
 
 // MachineQuota caps how many Machines, and how much total CPU/memory, a
@@ -46,4 +48,27 @@ type MachineQuotaStatus struct {
 	UsedMachines       int    `json:"usedMachines,omitempty"`
 	UsedTotalCPUCores  uint32 `json:"usedTotalCpuCores,omitempty"`
 	UsedTotalMemoryMiB uint64 `json:"usedTotalMemoryMiB,omitempty"`
+	// Conditions carries a Valid condition: False when the spec cannot be
+	// read, in which case kairon-controller ignores the quota.
+	Conditions []Condition `json:"conditions,omitempty"`
+}
+
+// ConditionValid is the status condition type on MachineQuota and
+// MachineDisruptionBudget saying whether the spec can be enforced.
+const ConditionValid = "Valid"
+
+// ValidateMachineQuotaSpec reports why a quota's maxTotalCpu/maxTotalMemory
+// cannot be enforced, or nil.
+func ValidateMachineQuotaSpec(s MachineQuotaSpec) error {
+	if s.MaxTotalCPU != "" {
+		if _, err := ParseVCPUs(s.MaxTotalCPU); err != nil {
+			return fmt.Errorf("invalid maxTotalCpu: %w", err)
+		}
+	}
+	if s.MaxTotalMemory != "" {
+		if _, err := ParseMemoryMiB(s.MaxTotalMemory); err != nil {
+			return fmt.Errorf("invalid maxTotalMemory: %w", err)
+		}
+	}
+	return nil
 }

@@ -21,8 +21,10 @@ import (
 )
 
 type Controller struct {
-	Kube  *kube.Client
-	Fleet *fleet.Engine
+	// invalid dedupes log lines about unreadable quota/budget specs.
+	invalid invalidSpecs
+	Kube    *kube.Client
+	Fleet   *fleet.Engine
 	// Cosign, when set, makes the webhook verify the image signature of
 	// every agent-pool Machine. Nil keeps the annotation shape check only.
 	Cosign ImageVerifier
@@ -301,10 +303,7 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 	if err != nil && !kube.IsNotFound(err) {
 		return err
 	}
-	quotaTrackers, err := BuildQuotaTrackers(quotas, machines)
-	if err != nil {
-		return err
-	}
+	quotaTrackers := BuildQuotaTrackers(quotas, machines)
 	seedQuotaWithAgentSessions(quotaTrackers, agentSessions)
 	draPlacements, err := c.buildDRAPlacements(ctx, machines)
 	if err != nil {
@@ -478,10 +477,21 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 	for _, list := range quotaTrackers {
 		for _, t := range list {
 			q := t.quota
+			t.used.Conditions = validCondition(t.quota.Status.Conditions, nil)
+			c.reportSpecVerdict("MachineQuota", t.quota.Namespace(), t.quota.Metadata.Name, nil)
 			q.Status = t.used
 			observedQuotas = append(observedQuotas, q)
 			if statusErr := c.Kube.PatchMachineQuotaStatus(ctx, t.quota.Namespace(), t.quota.Metadata.Name, t.used); statusErr != nil {
 				c.Log.Error("machine quota status patch failed", "namespace", t.quota.Namespace(), "quota", t.quota.Metadata.Name, "error", statusErr)
+			}
+		}
+	}
+	for _, q := range quotas {
+		if err := model.ValidateMachineQuotaSpec(q.Spec); err != nil {
+			c.reportSpecVerdict("MachineQuota", q.Namespace(), q.Metadata.Name, err)
+			status := model.MachineQuotaStatus{Conditions: validCondition(q.Status.Conditions, err)}
+			if statusErr := c.Kube.PatchMachineQuotaStatus(ctx, q.Namespace(), q.Metadata.Name, status); statusErr != nil {
+				c.Log.Error("machine quota status patch failed", "namespace", q.Namespace(), "quota", q.Metadata.Name, "error", statusErr)
 			}
 		}
 	}

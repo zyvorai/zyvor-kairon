@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"flag"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -277,5 +278,27 @@ func TestMoveLeadingNamespaceLast(t *testing.T) {
 		if got := moveLeadingNamespaceLast(c.in); !slices.Equal(got, c.want) {
 			t.Errorf("%v -> %v, want %v", c.in, got, c.want)
 		}
+	}
+}
+
+func TestParseAllFlagsAcceptsNamespaceOnClusterWideVerbs(t *testing.T) {
+	fs := flag.NewFlagSet("evacuate", flag.ContinueOnError)
+	dry := fs.Bool("dry-run", false, "")
+	if err := parseAllFlags(fs, []string{"--dry-run", "--namespace", "x"}); err != nil || !*dry {
+		t.Fatalf("err=%v dry=%v", err, *dry)
+	}
+}
+
+func TestDryRunNeedsNoCluster(t *testing.T) {
+	if !dryRunNeedsNoCluster("import", []string{"ova", "x.ova", "--url", "u", "--dry-run"}) {
+		t.Error("import ova --dry-run must not need a cluster")
+	}
+	for _, a := range [][]string{{"ova", "x.ova"}, {"kubevirt", "--dry-run"}, {}} {
+		if dryRunNeedsNoCluster("import", a) {
+			t.Errorf("%v must need a cluster", a)
+		}
+	}
+	if dryRunNeedsNoCluster("create", []string{"ova", "--dry-run"}) {
+		t.Error("only import is offline")
 	}
 }

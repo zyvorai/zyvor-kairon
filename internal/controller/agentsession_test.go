@@ -108,13 +108,10 @@ func TestReconcileAgentSessionsPendingWithoutCapableNode(t *testing.T) {
 func TestReconcileAgentSessionsQuota(t *testing.T) {
 	c, fake := newSessionTestController(t)
 	maxMachines := 1
-	trackers, err := BuildQuotaTrackers([]model.MachineQuota{{
+	trackers := BuildQuotaTrackers([]model.MachineQuota{{
 		Metadata: model.ObjectMeta{Name: "q", Namespace: "prod"},
 		Spec:     model.MachineQuotaSpec{MaxMachines: &maxMachines},
 	}}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
 	running := testSession("old")
 	running.Spec.NodeName = "mac-1"
 	running.Status.Phase = model.AgentSessionRunning

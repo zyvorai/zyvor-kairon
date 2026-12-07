@@ -31,10 +31,7 @@ func TestAdmitQuotaBlocksOnceMaxMachinesReached(t *testing.T) {
 		Spec:     model.MachineQuotaSpec{MaxMachines: intPtr(2)},
 	}
 	machines := []model.Machine{scheduledMachine("a", "worker-1"), scheduledMachine("b", "worker-1")}
-	trackers, err := BuildQuotaTrackers([]model.MachineQuota{quota}, machines)
-	if err != nil {
-		t.Fatalf("BuildQuotaTrackers: %v", err)
-	}
+	trackers := BuildQuotaTrackers([]model.MachineQuota{quota}, machines)
 	if blocker := admitQuota(trackers, unscheduledMachine("c")); blocker == "" {
 		t.Fatal("expected the third machine to be blocked once maxMachines=2 is already reached")
 	}
@@ -45,10 +42,7 @@ func TestAdmitQuotaAllowsUnderLimitAndSpendsAcrossPass(t *testing.T) {
 		Metadata: model.ObjectMeta{Name: "q", Namespace: "prod"},
 		Spec:     model.MachineQuotaSpec{MaxMachines: intPtr(2)},
 	}
-	trackers, err := BuildQuotaTrackers([]model.MachineQuota{quota}, nil)
-	if err != nil {
-		t.Fatalf("BuildQuotaTrackers: %v", err)
-	}
+	trackers := BuildQuotaTrackers([]model.MachineQuota{quota}, nil)
 	if blocker := admitQuota(trackers, unscheduledMachine("a")); blocker != "" {
 		t.Fatalf("expected first machine admitted, got %q", blocker)
 	}
@@ -70,10 +64,7 @@ func TestAdmitQuotaEnforcesTotalCPUAndMemory(t *testing.T) {
 		Spec:     model.MachineQuotaSpec{MaxTotalMemory: "4Gi"},
 	}
 	existing := []model.Machine{scheduledMachine("a", "worker-1")} // 1 cpu, 1Gi already used
-	trackers, err := BuildQuotaTrackers([]model.MachineQuota{cpuQuota, memQuota}, existing)
-	if err != nil {
-		t.Fatalf("BuildQuotaTrackers: %v", err)
-	}
+	trackers := BuildQuotaTrackers([]model.MachineQuota{cpuQuota, memQuota}, existing)
 	big := model.Machine{
 		Metadata: model.ObjectMeta{Name: "big", Namespace: "prod"},
 		Spec:     model.MachineSpec{Resources: model.ResourceSpec{CPU: "2", Memory: "1Gi"}},
@@ -88,23 +79,28 @@ func TestAdmitQuotaIgnoresNamespacesWithNoQuota(t *testing.T) {
 		Metadata: model.ObjectMeta{Name: "q", Namespace: "prod"},
 		Spec:     model.MachineQuotaSpec{MaxMachines: intPtr(0)},
 	}
-	trackers, err := BuildQuotaTrackers([]model.MachineQuota{quota}, nil)
-	if err != nil {
-		t.Fatalf("BuildQuotaTrackers: %v", err)
-	}
+	trackers := BuildQuotaTrackers([]model.MachineQuota{quota}, nil)
 	other := model.Machine{Metadata: model.ObjectMeta{Name: "x", Namespace: "staging"}, Spec: model.MachineSpec{Resources: model.ResourceSpec{CPU: "1", Memory: "1Gi"}}}
 	if blocker := admitQuota(trackers, other); blocker != "" {
 		t.Fatalf("expected no quota to apply to a different namespace, got %q", blocker)
 	}
 }
 
-func TestBuildQuotaTrackersRejectsMalformedQuantities(t *testing.T) {
-	quota := model.MachineQuota{
-		Metadata: model.ObjectMeta{Name: "q", Namespace: "prod"},
+func TestBuildQuotaTrackersSkipsMalformedQuotaButKeepsOthers(t *testing.T) {
+	bad := model.MachineQuota{
+		Metadata: model.ObjectMeta{Name: "bad", Namespace: "other"},
 		Spec:     model.MachineQuotaSpec{MaxTotalCPU: "not-a-number"},
 	}
-	if _, err := BuildQuotaTrackers([]model.MachineQuota{quota}, nil); err == nil {
-		t.Fatal("expected an error for an invalid maxTotalCpu quantity")
+	good := model.MachineQuota{
+		Metadata: model.ObjectMeta{Name: "q", Namespace: "prod"},
+		Spec:     model.MachineQuotaSpec{MaxMachines: intPtr(1)},
+	}
+	trackers := BuildQuotaTrackers([]model.MachineQuota{bad, good}, []model.Machine{scheduledMachine("a", "worker-1")})
+	if len(trackers["other"]) != 0 {
+		t.Fatal("the malformed quota must not produce a tracker")
+	}
+	if blocker := admitQuota(trackers, unscheduledMachine("b")); blocker == "" {
+		t.Fatal("the valid quota in another namespace must still be enforced")
 	}
 }
 
@@ -117,10 +113,7 @@ func TestAdmitQuotaDoesNotCountUnscheduledOrStoppedMachinesAsUsed(t *testing.T) 
 		Metadata: model.ObjectMeta{Name: "stopped", Namespace: "prod"},
 		Spec:     model.MachineSpec{NodeName: "worker-1", PowerState: "Stopped", Resources: model.ResourceSpec{CPU: "1", Memory: "1Gi"}},
 	}
-	trackers, err := BuildQuotaTrackers([]model.MachineQuota{quota}, []model.Machine{stopped, unscheduledMachine("pending")})
-	if err != nil {
-		t.Fatalf("BuildQuotaTrackers: %v", err)
-	}
+	trackers := BuildQuotaTrackers([]model.MachineQuota{quota}, []model.Machine{stopped, unscheduledMachine("pending")})
 	if blocker := admitQuota(trackers, unscheduledMachine("new")); blocker != "" {
 		t.Fatalf("expected quota headroom since neither existing machine is actually running, got %q", blocker)
 	}
@@ -139,10 +132,7 @@ func TestAdmitQuotaDoesNotCountHaltedMachinesAsUsed(t *testing.T) {
 		Metadata: model.ObjectMeta{Name: "halted", Namespace: "prod"},
 		Spec:     model.MachineSpec{NodeName: "worker-1", PowerState: "Halted", Resources: model.ResourceSpec{CPU: "1", Memory: "1Gi"}},
 	}
-	trackers, err := BuildQuotaTrackers([]model.MachineQuota{quota}, []model.Machine{halted})
-	if err != nil {
-		t.Fatalf("BuildQuotaTrackers: %v", err)
-	}
+	trackers := BuildQuotaTrackers([]model.MachineQuota{quota}, []model.Machine{halted})
 	if blocker := admitQuota(trackers, unscheduledMachine("new")); blocker != "" {
 		t.Fatalf("expected quota headroom since the existing machine is Halted, got %q", blocker)
 	}

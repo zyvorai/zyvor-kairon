@@ -20,6 +20,12 @@ func parseFlags(fs *flag.FlagSet, args []string) {
 // stops at the first non-flag argument, so without this check every later
 // flag (--dry-run included) would be dropped without a word.
 func parseAllFlags(fs *flag.FlagSet, args []string) error {
+	// The root -n/--namespace is forwarded to every legacy verb. Cluster-wide
+	// verbs (evacuate, top) define no namespace flag; accept and ignore it
+	// instead of failing with "flag provided but not defined".
+	if fs.Lookup("namespace") == nil {
+		fs.String("namespace", "", "accepted for consistency; this command is not namespaced")
+	}
 	if err := fs.Parse(joinBoolValues(fs, args)); err != nil {
 		return err
 	}

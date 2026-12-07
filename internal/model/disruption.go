@@ -48,6 +48,16 @@ type MachineDisruptionBudgetStatus struct {
 	// -- how many more Machines matching Selector could be disrupted right
 	// now before this budget would be violated.
 	DisruptionsAllowed int `json:"disruptionsAllowed"`
+	// Conditions carries a Valid condition: False when minAvailable /
+	// maxUnavailable cannot be read, in which case the budget is ignored.
+	Conditions []Condition `json:"conditions,omitempty"`
+}
+
+// ValidateBudgetSpec reports why a budget's bound cannot be evaluated, or nil.
+// The outcome does not depend on how many Machines match.
+func ValidateBudgetSpec(s MachineDisruptionBudgetSpec) error {
+	_, err := s.DesiredHealthy(1)
+	return err
 }
 
 func (b MachineDisruptionBudget) Namespace() string {

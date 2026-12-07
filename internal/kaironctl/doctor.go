@@ -14,6 +14,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/zyvorai/kairon/charts"
+	"github.com/zyvorai/kairon/internal/crddrift"
 	"github.com/zyvorai/kairon/internal/kaironctl/style"
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
@@ -74,6 +76,8 @@ type doctorOpts struct {
 	NodeName    string
 	Strict      bool
 	Output      string
+	// ClientVersion is this binary's version, used to name the CRD fix command.
+	ClientVersion string
 }
 
 // crdGroup is the API group of every core Kairon CRD.
@@ -89,12 +93,13 @@ var coreCRDs = []string{
 }
 
 func newDoctorCmd(opts *Options) *cobra.Command {
-	d := &doctorOpts{Namespace: "kairon-system", ReleaseName: "kairon"}
+	d := &doctorOpts{Namespace: "kairon-system", ReleaseName: "kairon", ClientVersion: opts.Version}
 	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Check that Kairon is installed and healthy, with a hint for every problem",
 		Long: `Run read-only health checks against the cluster and the installed release:
-API server, CRDs (present, v1 storage), controller and node workloads, pod health
+API server, CRDs (present, v1 storage, and whether their schema has every field
+this kaironctl knows: Helm does not upgrade CRDs), controller and node workloads, pod health
 and readiness through the API server proxy, capable nodes, the admission webhook,
 the Helm release and migrations parked in NeedsRecovery.
 
@@ -193,6 +198,9 @@ func runDoctor(ctx context.Context, kc *kube.Client, d *doctorOpts) doctorReport
 
 	// 3. CRDs.
 	checkCRDs(ctx, kc, &rep, d.PreInstall)
+	if !d.PreInstall {
+		checkCRDDrift(ctx, kc, &rep, d.ClientVersion)
+	}
 	if d.PreInstall {
 		rep.Healthy = rep.Fail == 0
 		return rep
@@ -291,6 +299,41 @@ func checkCRDs(ctx context.Context, kc *kube.Client, rep *doctorReport, preInsta
 	default:
 		rep.add(doctorCheck{Name: "CRDs", Status: checkOK, Detail: fmt.Sprintf("%d CRDs, storage version v1", len(coreCRDs))})
 	}
+}
+
+// checkCRDDrift compares the installed CRD schemas with the ones embedded in
+// this binary and names every field the cluster's CRDs lack.
+func checkCRDDrift(ctx context.Context, kc *kube.Client, rep *doctorReport, clientVersion string) {
+	wanted, err := crddrift.Load(charts.ChartFS, "kairon/crds")
+	if err != nil {
+		rep.add(doctorCheck{Name: "CRD schema", Status: checkSkip, Detail: "embedded CRDs unreadable: " + err.Error()})
+		return
+	}
+	var readErr error
+	drift := crddrift.Compare(wanted, func(name string) (crddrift.CRD, bool) {
+		var live crddrift.CRD
+		if err := kubeGetJSON(ctx, kc, "/apis/apiextensions.k8s.io/v1/customresourcedefinitions/"+name, &live); err != nil {
+			if !kube.IsNotFound(err) {
+				readErr = err
+			}
+			return crddrift.CRD{}, false
+		}
+		return live, true
+	})
+	if readErr != nil {
+		rep.add(doctorCheck{Name: "CRD schema", Status: checkWarn, Detail: readErr.Error(), Hint: "the current identity cannot read CustomResourceDefinitions; check RBAC"})
+		return
+	}
+	if len(drift) == 0 {
+		rep.add(doctorCheck{Name: "CRD schema", Status: checkOK, Detail: "installed CRDs have every field this kaironctl knows"})
+		return
+	}
+	var parts []string
+	for _, d := range drift {
+		parts = append(parts, d.CRD+" "+d.Version+": "+strings.Join(d.Fields, ", "))
+	}
+	rep.add(doctorCheck{Name: "CRD schema", Status: checkWarn, Detail: "installed CRDs are older than this client; missing fields: " + strings.Join(parts, "; "),
+		Hint: crddrift.FixCommand(clientVersion) + " (Helm does not upgrade CRDs)"})
 }
 
 func checkRelease(rep *doctorReport, d *doctorOpts) {
