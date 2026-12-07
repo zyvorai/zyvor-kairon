@@ -5,6 +5,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
@@ -75,10 +76,9 @@ func (c *Controller) resolveInstanceTypeResources(ctx context.Context, machines 
 		}
 		res, ok := byKey[machineInstanceTypeKey(m)]
 		if !ok {
-			// Left unresolved -- surfaces downstream as a clear "cpu/memory
-			// quantity is empty" error at FluxVM creation time, the same
-			// failure mode a hand-typed empty spec.resources already has.
-			// With the webhook on, a missing reference is refused at create.
+			// Left unresolved and visible: without the webhook nothing else
+			// tells the user why the Machine has no cpu/memory.
+			c.markImageWaiting(ctx, m, fmt.Sprintf("waiting for %s %q", instanceTypeKind(m), m.Spec.InstanceTypeName))
 			continue
 		}
 		machines[i].Spec.Resources = res
