@@ -89,6 +89,25 @@ input, select, textarea {
 input::placeholder, textarea::placeholder { color: var(--text-faint); }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 input[type="checkbox"], input[type="radio"] { width: auto; min-height: 0; accent-color: var(--accent); }
+/* Themed checkbox: native ones ignore the dark palette, so draw the box from the tokens. */
+input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none;
+  flex: none; width: 16px; height: 16px; margin: 0 6px 0 0; padding: 0;
+  vertical-align: -3px; cursor: pointer;
+  border: 1px solid var(--text-faint); border-radius: 4px;
+  background: var(--bg-elevated) center / 12px no-repeat;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+input[type="checkbox"]:hover:not(:disabled) { border-color: var(--accent); }
+input[type="checkbox"]:checked, input[type="checkbox"]:indeterminate {
+  background-color: var(--accent); border-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:disabled { opacity: 0.5; cursor: not-allowed; }
+.snapshot-note { margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--text-faint); max-width: 48ch; }
 textarea { resize: vertical; }
 
 /* ── page frame ───────────────────────────────────────────────────────── */

@@ -9,6 +9,7 @@ import { MachineSnapshot } from '../types';
 import { badgeClass } from '../lib/phase';
 import { allNamespaces, currentNamespace } from '../lib/namespace';
 import { useLoadError } from '../lib/loadErrors';
+import { snapshotNote } from '../lib/snapshotNote';
 
 export default function Snapshots({ prefillMachine, onRestore }: { prefillMachine: string; onRestore: (snapshot: string) => void }) {
   const [items, setItems] = useState<MachineSnapshot[]>([]);
@@ -90,20 +91,29 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
             </tr>
           </thead>
           <tbody>
-            {items.map((s) => (
+            {items.map((s) => {
+              const note = snapshotNote(s);
+              return (
               <tr key={`${s.metadata.namespace || ''}/${s.metadata.name}`}>
                 {showNs && <td>{s.metadata.namespace}</td>}
                 <td>{s.metadata.name}</td>
                 <td>{s.spec.machineName}</td>
                 <td>
                   <span className={badgeClass(s.status?.phase || '')}>{s.status?.phase || 'Pending'}</span>
+                  {note && (
+                    <div className="snapshot-note">
+                      <div>{note.message}</div>
+                      {note.hint && <div>{note.hint}</div>}
+                    </div>
+                  )}
                 </td>
                 <td>{s.status?.readyToUse ? 'true' : 'false'}</td>
                 <td>
                   {s.status?.readyToUse && (!s.metadata.namespace || s.metadata.namespace === here) && <button onClick={() => onRestore(s.metadata.name)}>Restore</button>}
                 </td>
               </tr>
-            ))}
+              );
+            })}
             {items.length === 0 && (
               <tr>
                 <td colSpan={showNs ? 6 : 5} className="msg">
