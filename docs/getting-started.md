@@ -279,6 +279,28 @@ example from cert-manager), or `ui.tls.sans` to add the names it should cover.
 Plain HTTP is an explicit opt-out (`ui.insecureHttp: true`, only behind a
 proxy that terminates TLS); see the [dashboard guide](guides/kairon-ui-dashboard.md#https).
 
+### Your first sign-in
+
+You do not need to know Kubernetes to sign in. The user name is `admin`. The
+password is a random one made during the install.
+
+- **Installed with `kaironctl install`** (dashboard enabled): the end of the
+  install prints the password once, under "Save this now", and saves a copy in
+  `kairon-dashboard-credentials.txt` in your home folder (readable by you only).
+  Open the dashboard with `kaironctl ui`.
+- **Installed with `scripts/deploy-remote.sh --with-ui`**: the end of the run
+  prints the URL, user name and password once and saves a copy on the host in
+  `/root/kairon-dashboard-credentials.txt` (root only). Read it again with
+  `ssh user@host "sudo cat /root/kairon-dashboard-credentials.txt"`.
+- **Lost it?** The sign-in page has a **Where is my password?** section with the
+  exact command and a Copy button. Running the install again never changes or
+  prints the password a second time.
+- **Forgot it for good?** Set a new random one, printed once and never logged:
+  `kaironctl ui reset-password` (Kubernetes) or `sudo kairon-ui-reset-password`
+  on the host (installed by `deploy-remote.sh`; from a checkout:
+  `sudo scripts/kairon-ui-reset-password.sh`). Both restart the dashboard and
+  update the saved copy if there is one. Details below.
+
 ### Dashboard password
 
 No `ui.*` auth values are needed: with nothing else configured, a fresh install
@@ -309,8 +331,11 @@ kubectl -n kairon-system get secret kairon-ui-session -o jsonpath='{.data.defaul
   password changes on every render. Set `ui.auth.users`,
   `ui.auth.existingSecret` or `ui.auth.defaultAdminPassword` there.
 
-To replace the stored password of an existing install with a new random one
-(use the chart version or path you run):
+To replace the stored password of an existing install with a new random one,
+run `kaironctl ui reset-password` (add `-n NAMESPACE` if you did not use
+`kairon-system`). A password you pinned with `ui.auth.defaultAdminPassword` is
+written back by the next `helm upgrade`, so change that value instead. The
+manual way, with the chart version or path you run:
 
 ```bash
 kubectl -n kairon-system patch secret kairon-ui-session --type=json \

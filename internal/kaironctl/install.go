@@ -221,6 +221,19 @@ func formatHelmTimeout(d time.Duration) string {
 	return d.String()
 }
 
+// announceCredentialsFn prints the generated dashboard sign-in after a first
+// install; tests replace it.
+var announceCredentialsFn = func(ctx context.Context, ns string) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	kc, err := newKubeClient()
+	if err != nil {
+		return
+	}
+	announceDashboardCredentials(ctx, kc, os.Stdout, ns, credentialsPath(), time.Now())
+}
+
 func runHelmInstall(ctx context.Context, h *helmInstallOpts, upgradeOnly bool) error {
 	style.SetQuiet(h.DryRun)
 	chartLabel := h.Chart
@@ -251,6 +264,9 @@ func runHelmInstall(ctx context.Context, h *helmInstallOpts, upgradeOnly bool) e
 	}
 	style.Log(style.EmojiOK, "Kairon %s complete", action)
 	selftestHint()
+	if !upgradeOnly && !h.DryRun {
+		announceCredentialsFn(ctx, h.Namespace)
+	}
 	return nil
 }
 
@@ -287,6 +303,9 @@ func runHelmCLIInstall(ctx context.Context, h *helmInstallOpts, upgradeOnly bool
 	}
 	style.Log(style.EmojiOK, "Kairon %s complete", action)
 	selftestHint()
+	if !upgradeOnly && !h.DryRun {
+		announceCredentialsFn(ctx, h.Namespace)
+	}
 	return nil
 }
 

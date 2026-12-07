@@ -172,4 +172,13 @@ button.wide { width: 100%; min-height: 40px; }
 .loginhelp-cmd { margin-top: 10px; }
 .loginhelp-cmd small { display: block; margin-bottom: 4px; color: var(--text-3); }
 .loginhelp-cmd > div { display: flex; align-items: flex-start; gap: 6px; }
+.loginhelp summary:focus-visible, .loginhelp-cmd code:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.loginhelp-steps { margin: 10px 0 0; padding-left: 20px; }
+.loginhelp-steps li { margin: 4px 0; }
+.loginhelp-forgot { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--fill); }
+.loginhelp code { overflow-wrap: anywhere; }
+@media (max-width: 500px) {
+  .loginhelp { font-size: 13px; }
+  .loginhelp-cmd code { font-size: 12px; }
+}
 .loginhelp-cmd code { flex: 1; min-width: 0; background: var(--fill); padding: 8px 10px; border-radius: 8px; font-size: 11.5px; overflow-wrap: anywhere; user-select: all; }

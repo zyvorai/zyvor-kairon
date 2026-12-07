@@ -75,7 +75,7 @@ No port-forward, Ingress or cluster-internal address is needed. Stop with Ctrl+C
 			// machine, the same as kubectl proxy and port-forward.
 			link := "http://" + addr
 			style.Log(style.EmojiOK, "Dashboard proxy ready at %s (Ctrl+C to stop)", link)
-			style.Log(style.EmojiInfo, "Sign in as admin; see docs/getting-started.md for the generated password")
+			style.Log(style.EmojiInfo, "Sign in as admin. Password: the sign-in page says where it is; forgot it? kaironctl ui reset-password")
 			if !o.NoOpen {
 				if err := openBrowser(link); err != nil {
 					style.Warnf("could not open a browser: %v (open %s yourself)", err, link)
@@ -85,6 +85,7 @@ No port-forward, Ingress or cluster-internal address is needed. Stop with Ctrl+C
 			return nil
 		},
 	}
+	cmd.AddCommand(newUIResetPasswordCmd())
 	cmd.Flags().StringVarP(&o.Namespace, "namespace", "n", o.Namespace, "namespace where kairon-ui runs")
 	cmd.Flags().StringVar(&o.Service, "service", o.Service, "kairon-ui Service name")
 	cmd.Flags().IntVar(&o.SvcPort, "service-port", o.SvcPort, "kairon-ui Service port")
