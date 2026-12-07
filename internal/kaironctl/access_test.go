@@ -52,14 +52,14 @@ func TestWriteAccess(t *testing.T) {
 
 func TestCheckAccessPersisted(t *testing.T) {
 	m := model.Machine{Metadata: model.ObjectMeta{Name: "vm1"}}
-	if err := checkAccessPersisted(accessOptions{SSH: true}, m); err == nil || !strings.Contains(err.Error(), "CRD") {
+	if err := checkAccessPersisted(accessOptions{SSH: true}, m, "v1.2.3"); err == nil || !strings.Contains(err.Error(), "CRD is older than this client") && strings.Contains(err.Error(), "v1.2.3/deploy/crd.yaml") {
 		t.Fatalf("pruned spec.access must be an error, got %v", err)
 	}
-	if err := checkAccessPersisted(accessOptions{Off: true}, m); err != nil {
+	if err := checkAccessPersisted(accessOptions{Off: true}, m, "v1.2.3"); err != nil {
 		t.Fatalf("--off must not complain: %v", err)
 	}
 	m.Spec.Access = &model.AccessSpec{Gateway: &model.GatewayAccessSpec{SSH: true}}
-	if err := checkAccessPersisted(accessOptions{SSH: true}, m); err != nil {
+	if err := checkAccessPersisted(accessOptions{SSH: true}, m, "v1.2.3"); err != nil {
 		t.Fatalf("persisted access rejected: %v", err)
 	}
 }
