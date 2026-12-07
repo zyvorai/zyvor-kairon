@@ -242,7 +242,10 @@ type MachineSpec struct {
 	Network        NetworkSpec       `json:"network,omitempty"`
 	CloudInit      CloudInitSpec     `json:"cloudInit,omitempty"`
 	ServiceFabric  ServiceFabricSpec `json:"serviceFabric,omitempty"`
-	PowerState     string            `json:"powerState,omitempty"`
+	// Access asks kairon-controller to publish machine access (SSH/RDP)
+	// through a Gateway API route. Opt-in; see docs/guides/machine-gateway-access.md.
+	Access     *AccessSpec `json:"access,omitempty"`
+	PowerState string      `json:"powerState,omitempty"`
 	// Tenant is free-form metadata unless the Machine opts in. Admission
 	// enforces a DNS-1123 label when it is set, and rejects a later
 	// rename (internal/tenantfence). kairon.zyvor.dev/tenant-fence=true
@@ -1151,8 +1154,20 @@ type MachineStatus struct {
 	// Seeded from spec.resources at creation time; reset whenever the FluxVM
 	// runtime is recreated (a stop/start cycle loses every hotplugged
 	// resource, since they're not part of the boot-time -smp/-m args).
-	AppliedVCPUs     uint32 `json:"appliedVCPUs,omitempty"`
-	AppliedMemoryMiB uint64 `json:"appliedMemoryMiB,omitempty"`
+	// AppliedForwards is the spec.network.forwards list the FluxVM runtime
+	// was created with; AppliedForwardsRecorded is true once kairon-node has
+	// written it (runtimes created before this field existed leave it
+	// false, so no ForwardsPending verdict is made for them). Forwards are
+	// read once, in the create call, so a later spec edit is not live until
+	// the runtime is recreated -- the controller reports that gap as the
+	// ForwardsPending condition.
+	AppliedForwards         []PortForward `json:"appliedForwards"`
+	AppliedForwardsRecorded bool          `json:"appliedForwardsRecorded,omitempty"`
+	// Access is the machine-access address kairon-controller published
+	// through the Gateway API (spec.access.gateway).
+	Access           *AccessStatus `json:"access,omitempty"`
+	AppliedVCPUs     uint32        `json:"appliedVCPUs,omitempty"`
+	AppliedMemoryMiB uint64        `json:"appliedMemoryMiB,omitempty"`
 	// AppliedResourceLimits records the last spec.resources.limits Kairon
 	// successfully applied to the live FluxVM cgroup -- unlike
 	// AppliedVCPUs/AppliedMemoryMiB (a running tally of monotonically-grown

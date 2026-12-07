@@ -703,6 +703,14 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 	}
 	status.AppliedVCPUs = appliedVCPUs
 	status.AppliedMemoryMiB = appliedMemoryMiB
+	if freshlyCreated {
+		// Forwards are read only in the create call; record what this
+		// runtime got so the controller can flag a later spec edit
+		// (ForwardsPending). No omitempty on the field: an empty list
+		// must clear a previous runtime's record.
+		status.AppliedForwards = append([]model.PortForward(nil), m.Spec.Network.Forwards...)
+		status.AppliedForwardsRecorded = true
+	}
 	if hotplugErr != nil {
 		a.Log.Error("hotplug reconcile failed", "namespace", m.Namespace(), "machine", m.Metadata.Name, "error", hotplugErr)
 		status.Message = hotplugErr.Error()

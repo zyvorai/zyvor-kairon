@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -77,6 +78,14 @@ func run() int {
 	staleEvacuationMaxPerTick := flag.Int("stale-evacuation-max-per-tick", controller.DefaultStaleEvacuationMaxPerTick, "most Machines -stale-evacuation fences per reconcile tick")
 	ciliumAttach := flag.Bool("cilium-attach", envBool("KAIRON_CILIUM_ATTACH", false), "reconcile CiliumExternalWorkload for Machines with spec.network.ciliumAttach (requires Cilium CNI; off by default)")
 	ciliumPolicySync := flag.Bool("cilium-policy-sync", envBool("KAIRON_CILIUM_POLICY_SYNC", false), "sync MachineNetworkPolicy with spec.cilium.sync onto CiliumNetworkPolicy CRs (off by default)")
+	gwEnabled := flag.Bool("machine-gateway", envBool("KAIRON_MACHINE_GATEWAY", false), "publish spec.access.gateway (SSH/RDP) through Gateway API TCPRoute/TLSRoute routes backed by a selector-less Service and EndpointSlice on the node IP (off by default; see docs/guides/machine-gateway-access.md)")
+	gwRouteKind := flag.String("machine-gateway-route-kind", envDefault("KAIRON_MACHINE_GATEWAY_ROUTE_KIND", "TCPRoute"), "route kind for machine gateway access: TCPRoute or TLSRoute")
+	gwAPIVersion := flag.String("machine-gateway-api-version", envDefault("KAIRON_MACHINE_GATEWAY_API_VERSION", "v1alpha2"), "gateway.networking.k8s.io version of the route kind")
+	gwParentName := flag.String("machine-gateway-parent-name", os.Getenv("KAIRON_MACHINE_GATEWAY_PARENT_NAME"), "parent Gateway name machine routes attach to")
+	gwParentNamespace := flag.String("machine-gateway-parent-namespace", os.Getenv("KAIRON_MACHINE_GATEWAY_PARENT_NAMESPACE"), "parent Gateway namespace (empty: the route's own namespace)")
+	gwSSHListener := flag.String("machine-gateway-ssh-listener", os.Getenv("KAIRON_MACHINE_GATEWAY_SSH_LISTENER"), "default parent listener (sectionName) for SSH routes")
+	gwRDPListener := flag.String("machine-gateway-rdp-listener", os.Getenv("KAIRON_MACHINE_GATEWAY_RDP_LISTENER"), "default parent listener (sectionName) for RDP routes")
+	gwPortRange := flag.String("machine-gateway-auto-forward-range", envDefault("KAIRON_MACHINE_GATEWAY_AUTO_FORWARD_RANGE", "20000-29999"), "host port range spec.access.gateway.autoForward picks from, per node")
 	nodeLivenessLeaseNamespace := flag.String("node-liveness-lease-namespace", os.Getenv("KAIRON_NODE_LIVENESS_LEASE_NAMESPACE"), "when set, feed kairon-node liveness Leases in this namespace into NodeUnreachable detection (Ready + stale lease → unreachable); empty keeps Node-Ready-only detection. Pair with node.livenessLease.enabled on kairon-node")
 	webhookAddr := flag.String("webhook-addr", ":8443", "validating admission webhook listen address (see -webhook-tls-cert/-key)")
 	webhookTLSCert := flag.String("webhook-tls-cert", "", "TLS certificate PEM for the admission webhook; must be set together with -webhook-tls-key. Empty (the default) disables the webhook -- MachineQuota/MachineDisruptionBudget enforcement stays reconcile-loop/kaironctl-only, same as before this flag existed")
@@ -103,6 +112,11 @@ func run() int {
 	}
 	logLevel := new(slog.LevelVar)
 	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel}))
+	gwMin, gwMax, gwRangeErr := parsePortRange(*gwPortRange)
+	if gwRangeErr != nil {
+		log.Error("invalid -machine-gateway-auto-forward-range", "error", gwRangeErr)
+		os.Exit(2)
+	}
 	if (*webhookTLSCert == "") != (*webhookTLSKey == "") {
 		log.Error("secure startup refused", "reason", "-webhook-tls-cert and -webhook-tls-key must be set together")
 		return 1
@@ -216,6 +230,12 @@ func run() int {
 		DR: controller.DisasterRecovery{
 			SecretNamespace: *drSecretNamespace,
 			TestBridges:     splitList(*drTestBridges),
+		},
+		MachineGateway: controller.MachineGateway{
+			Enabled: *gwEnabled, RouteKind: *gwRouteKind, APIVersion: *gwAPIVersion,
+			ParentName: *gwParentName, ParentNamespace: *gwParentNamespace,
+			SSHListener: *gwSSHListener, RDPListener: *gwRDPListener,
+			AutoForwardMin: gwMin, AutoForwardMax: gwMax,
 		},
 		CiliumAttach:               *ciliumAttach,
 		CiliumPolicySync:           *ciliumPolicySync,
@@ -349,4 +369,18 @@ func splitList(v string) []string {
 		}
 	}
 	return out
+}
+
+// parsePortRange parses "lo-hi" (1-65535).
+func parsePortRange(v string) (uint16, uint16, error) {
+	lo, hi, ok := strings.Cut(strings.TrimSpace(v), "-")
+	if !ok {
+		return 0, 0, fmt.Errorf("%q: want lo-hi", v)
+	}
+	a, err1 := strconv.ParseUint(strings.TrimSpace(lo), 10, 16)
+	b, err2 := strconv.ParseUint(strings.TrimSpace(hi), 10, 16)
+	if err1 != nil || err2 != nil || a < 1 || b < a {
+		return 0, 0, fmt.Errorf("%q: want lo-hi within 1-65535", v)
+	}
+	return uint16(a), uint16(b), nil
 }

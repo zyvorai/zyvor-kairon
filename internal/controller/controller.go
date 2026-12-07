@@ -84,6 +84,9 @@ type Controller struct {
 	// Leases into detectUnreachableNodes (Ready + stale lease →
 	// NodeUnreachable). Empty keeps Node-Ready-only detection.
 	NodeLivenessLeaseNamespace string
+	// MachineGateway publishes spec.access.gateway through Gateway API
+	// routes (gatewayaccess.go). Zero value is off.
+	MachineGateway MachineGateway
 	// Atlas provisions spec.volumes[].atlas through the Atlas storage
 	// gateway (internal/controller/atlas.go). Zero value disables it.
 	Atlas AtlasConfig
@@ -168,6 +171,7 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	c.reconcileMachineAccess(ctx, machines, nodes)
 	nodeLoad := scheduler.BuildNodeLoad(machines)
 	agentSessions, err := c.listAgentSessions(ctx)
 	if err != nil {
