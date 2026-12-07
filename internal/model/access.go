@@ -12,6 +12,9 @@ import (
 const (
 	ConditionGatewayReady    = "GatewayReady"
 	ConditionForwardsPending = "ForwardsPending"
+	// ConditionRuntimeConfigReady is False while kairon-node cannot apply
+	// hotplug, device, egress, throttle or limit settings to a running VM.
+	ConditionRuntimeConfigReady = "RuntimeConfigReady"
 
 	ReasonGatewayAPIMissing   = "GatewayAPINotInstalled"
 	ReasonGatewayDisabled     = "MachineGatewayDisabled"

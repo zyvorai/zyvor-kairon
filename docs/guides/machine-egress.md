@@ -48,6 +48,14 @@ node IP is not rewritten.
   FluxVM, or through the console relay, on a Machine that never had the field is left alone; on a
   Machine that has the field, the spec wins on the next reconcile.
 
+## When the policy cannot be applied
+
+If kairon-node cannot apply the policy (or another hotplug, device, throttle or
+limit setting) to a running Machine, the Machine gets the condition
+`RuntimeConfigReady=False` (reason `ReconcileFailed`, the error as message) and
+a `RuntimeConfigFailed` Warning event, also visible in `kubectl describe
+machine`. The condition returns to `True` once the next reconcile succeeds.
+
 ## Console relay routes
 
 Bearer-authenticated like the other relay routes; bodies are capped at 64 KiB.
