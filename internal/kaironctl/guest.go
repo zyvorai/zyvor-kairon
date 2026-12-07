@@ -199,6 +199,20 @@ command line through the guest's shell. Exits with the guest command's exit code
 			Args:  cobra.ExactArgs(2),
 			RunE:  uiRun(http.MethodPost, mp("vm-restore-snapshot"), tagBody),
 		},
+		&cobra.Command{
+			Use:   "vm-snapshots MACHINE",
+			Short: "List the VM-state snapshots saved for the VM (admin)",
+			Args:  cobra.ExactArgs(1),
+			RunE:  uiRun(http.MethodGet, mp("vm-snapshots"), nil),
+		},
+		&cobra.Command{
+			Use:   "vm-snapshot-delete MACHINE TAG",
+			Short: "Delete the VM-state snapshot saved under TAG (admin)",
+			Args:  cobra.ExactArgs(2),
+			RunE: uiRun(http.MethodDelete, func(args []string) (string, error) {
+				return machinePath(opts.Namespace, args[0], "vm-snapshots/"+url.PathEscape(args[1])), nil
+			}, nil),
+		},
 	)
 	cmd.AddCommand(newGuestInfoCmds(opts)...)
 	return cmd

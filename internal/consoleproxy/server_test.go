@@ -927,3 +927,48 @@ func TestHandleBackupRootStreamsAndMapsNotFound(t *testing.T) {
 		t.Fatalf("no token: got %d, want 401", resp.StatusCode)
 	}
 }
+
+func TestHandleVMListAndDeleteSnapshots(t *testing.T) {
+	var calls []string
+	fluxSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"items":[{"tag":"a","size_bytes":5,"has_memory":true}]}`))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer fluxSrv.Close()
+	s := &Server{Flux: fluxvm.New(fluxSrv.URL, ""), Token: "secret"}
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+
+	do := func(method, path, token string) *http.Response {
+		req, _ := http.NewRequest(method, srv.URL+path, nil)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = resp.Body.Close() })
+		return resp
+	}
+	if r := do(http.MethodGet, "/vm-snapshots/vm-1", "wrong"); r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", r.StatusCode)
+	}
+	r := do(http.MethodGet, "/vm-snapshots/vm-1", "secret")
+	var out struct {
+		Snapshots []fluxvm.SnapshotInfo `json:"snapshots"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&out); err != nil || len(out.Snapshots) != 1 || out.Snapshots[0].Tag != "a" {
+		t.Fatalf("unexpected list response (err=%v): %+v", err, out)
+	}
+	if r := do(http.MethodDelete, "/vm-snapshots/vm-1/a", "secret"); r.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got %d", r.StatusCode)
+	}
+	if len(calls) != 2 || calls[0] != "GET /v1/vms/vm-1/snapshots" || calls[1] != "DELETE /v1/vms/vm-1/snapshots/a" {
+		t.Fatalf("unexpected upstream calls: %v", calls)
+	}
+}

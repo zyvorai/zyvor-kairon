@@ -116,3 +116,38 @@ func (c *Client) RestoreSnapshot(ctx context.Context, id, tag string) (*Record, 
 	}
 	return rec, nil
 }
+
+// SnapshotInfo is one VM-state checkpoint FluxVM holds for a VM, as listed
+// by GET /v1/vms/{id}/snapshots. Memory is false for a disk-only snapshot.
+type SnapshotInfo struct {
+	Tag       string `json:"tag"`
+	CreatedAt string `json:"created_at,omitempty"`
+	SizeBytes uint64 `json:"size_bytes"`
+	HasMemory *bool  `json:"has_memory,omitempty"`
+}
+
+// ListSnapshots returns the checkpoints saved for a VM (FluxVM's own
+// GET /v1/vms/{id}/snapshots, which wraps them as {"items": [...]}).
+func (c *Client) ListSnapshots(ctx context.Context, id string) ([]SnapshotInfo, error) {
+	data, err := c.do(ctx, http.MethodGet, "/v1/vms/"+url.PathEscape(id)+"/snapshots", nil)
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Items []SnapshotInfo `json:"items"`
+	}
+	if err := json.Unmarshal(data, &out); err != nil {
+		return nil, fmt.Errorf("decode snapshots response: %w", err)
+	}
+	if out.Items == nil {
+		out.Items = []SnapshotInfo{}
+	}
+	return out.Items, nil
+}
+
+// DeleteSnapshot drops one checkpoint tag (FluxVM's own
+// DELETE /v1/vms/{id}/snapshots/{tag}; admin-only on FluxVM's side too).
+func (c *Client) DeleteSnapshot(ctx context.Context, id, tag string) error {
+	_, err := c.do(ctx, http.MethodDelete, "/v1/vms/"+url.PathEscape(id)+"/snapshots/"+url.PathEscape(tag), nil)
+	return err
+}

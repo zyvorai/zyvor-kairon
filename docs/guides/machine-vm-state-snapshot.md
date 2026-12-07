@@ -35,6 +35,16 @@ disruptive as either):
   start-from-snapshot, itself. Expect a genuine (brief) interruption, not
   a live in-place swap.
 
+- **`GET /api/v1/machines/{ns}/{name}/vm-snapshots`** -- lists the saved
+  tags: `{"snapshots":[{"tag":"before-upgrade","created_at":"2026-12-07T10:00:00Z","size_bytes":1048576,"has_memory":true}]}`
+  (`created_at` and `has_memory` may be absent; `size_bytes` is the saved
+  VM-state size, 0 for a disk-only snapshot). Admin-gated.
+- **`DELETE /api/v1/machines/{ns}/{name}/vm-snapshots/{tag}`** -- drops one
+  tag (`{"status":"ok"}`). Admin-gated. Does not touch the running VM.
+
+`kaironctl guest vm-snapshots MACHINE` and
+`kaironctl guest vm-snapshot-delete MACHINE TAG` wrap the two.
+
 Under the hood: `browser/API client -> kairon-ui -> kairon-node
 (internal/consoleproxy) -> FluxVM's own POST /v1/vms/{id}/snapshot`,
 `/start-from-snapshot`, and `/stop`. No new `spec` field -- eligibility is
@@ -46,13 +56,7 @@ anything declared up front.
 - **Firecracker doesn't support this at all.** FluxVM's own clear error
   ("snapshot not supported for backend Firecracker") surfaces unmodified;
   Kairon doesn't pre-check `spec.runtime.backend` before asking.
-- **No dashboard button yet** -- REST API only (`kaironctl` has none
-  either). A UI panel is a reasonable future addition once real usage
-  shows what workflow people actually want (list saved tags? one-click
-  restore?) -- speculative to build ahead of that.
-- **No snapshot listing or deletion.** FluxVM itself owns tag storage;
-  Kairon has no endpoint to enumerate or prune tags on a Machine. Keeping
-  track of what you've tagged, and cleaning up old ones, is on you today.
+- **No dashboard button yet** -- REST API and `kaironctl` only.
 - **Restoring genuinely stops the Machine first**, even if it's currently
   `Running` -- there is no live, zero-interruption path back to a
   checkpoint. If the restore's own `start-from-snapshot` step fails after

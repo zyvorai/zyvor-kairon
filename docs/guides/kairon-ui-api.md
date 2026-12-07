@@ -173,6 +173,8 @@ user exists).
 | POST | `/api/v1/machines/{namespace}/{name}/thaw` | namespace |
 | POST | `/api/v1/machines/{namespace}/{name}/vm-restore-snapshot` | namespace |
 | POST | `/api/v1/machines/{namespace}/{name}/vm-snapshot` | namespace |
+| GET | `/api/v1/machines/{namespace}/{name}/vm-snapshots` | namespace |
+| DELETE | `/api/v1/machines/{namespace}/{name}/vm-snapshots/{tag}` | namespace |
 
 `GET /api/v1/machines`, `GET /api/v1/migrations` and `GET /api/v1/snapshots`
 also accept `?namespace=_all`: every object of that kind in every namespace the

@@ -307,6 +307,8 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/v1/machines/{namespace}/{name}/metrics", s.requireNamespace(namespaceFromPath, s.handleMachineMetrics))
 	api.HandleFunc("POST /api/v1/machines/{namespace}/{name}/vm-snapshot", s.requireNamespace(namespaceFromPath, s.handleVMSnapshot))
 	api.HandleFunc("POST /api/v1/machines/{namespace}/{name}/vm-restore-snapshot", s.requireNamespace(namespaceFromPath, s.handleVMRestoreSnapshot))
+	api.HandleFunc("GET /api/v1/machines/{namespace}/{name}/vm-snapshots", s.requireNamespace(namespaceFromPath, s.handleVMListSnapshots))
+	api.HandleFunc("DELETE /api/v1/machines/{namespace}/{name}/vm-snapshots/{tag}", s.requireNamespace(namespaceFromPath, s.handleVMDeleteSnapshot))
 
 	api.HandleFunc("GET /api/v1/migrations", s.orAllNamespaces(s.requireNamespace(namespaceParam, s.handleListMigrations), s.handleListAllMigrations))
 	api.HandleFunc("POST /api/v1/migrations", s.requireNamespace(namespaceParam, s.handleCreateMigration))
