@@ -45,7 +45,7 @@ func ExplainDrops(drops []Drop) []Hypothesis {
 		case "dns_deny":
 			h.Summary = "DNS qname is outside the MachineNetworkPolicy allowlist"
 			if d.DNS != "" {
-				h.Propose = []string{"if this name is intended, add it to allowFqdns: " + d.DNS}
+				h.Propose = []string{"if this name is intended, add it to allowDNS (or allowFqdns when allowDNS is empty): " + d.DNS}
 			} else {
 				h.Propose = []string{"inspect the qname before adding an allowFqdns entry"}
 			}
@@ -59,6 +59,22 @@ func ExplainDrops(drops []Drop) []Hypothesis {
 		case "rate_limit":
 			h.Summary = "edge token bucket dropped the frame"
 			h.Propose = []string{"raise maxEgressMbps only if the workload is expected to burst"}
+		case "policy_deny":
+			h.Summary = "a CIDR, port or protocol rule of the VM network policy refused this flow"
+			if d.Dst != "" {
+				h.Propose = []string{"if this destination is intended, add it to allowCidrs/allowPorts: " + d.Dst}
+			} else {
+				h.Propose = []string{"read network-effective to see which allowCidrs/allowPorts/denyCidrs apply"}
+			}
+		case "default_deny":
+			h.Summary = "no allow rule matched and defaultAllow is false"
+			h.Propose = []string{"add an allow rule for the destination, or set defaultAllow only if every destination is acceptable"}
+		case "malformed":
+			h.Summary = "unparsable, fragmented or non-IP traffic under a restrictive policy"
+			h.Propose = []string{"capture one flow before changing policy; this is rarely a missing allow rule"}
+		case "migration":
+			h.Summary = "a new flow was rejected while the VM was quiescing or restoring for a live migration"
+			h.Propose = []string{"no policy change needed; the guest retries once the migration finishes"}
 		default:
 			h.Summary = "drop reason has no compiled explanation; treat it as deny"
 			h.Propose = []string{"read network-effective before changing policy"}
