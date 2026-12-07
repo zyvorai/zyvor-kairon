@@ -244,7 +244,10 @@ func legacyCmd(opts *Options, use, short, example string, fn func(context.Contex
 			defer cancel()
 			kc, err := newKubeClient()
 			if err != nil {
-				return err
+				if !dryRunNeedsNoCluster(use, args) {
+					return err
+				}
+				kc = nil // the handler returns before touching the cluster
 			}
 			// Prefer root -n when the user put it before the verb; handlers
 			// still honor -n/--namespace inside args via nsFlag.
@@ -381,6 +384,21 @@ func withDefaultNamespace(ns string, args []string) []string {
 		out = append(out, "--namespace", ns)
 	}
 	return append(out, args[i:]...)
+}
+
+// dryRunNeedsNoCluster reports whether args ask for a --dry-run of a verb that
+// prints its result without contacting the cluster, so a missing kubeconfig
+// is not an error: today only `import ova ... --dry-run`.
+func dryRunNeedsNoCluster(use string, args []string) bool {
+	if strings.Fields(use)[0] != "import" || len(args) == 0 || !strings.EqualFold(args[0], "ova") {
+		return false
+	}
+	for _, a := range args {
+		if a == "--dry-run" || a == "-dry-run" || a == "--dry-run=true" || a == "-dry-run=true" {
+			return true
+		}
+	}
+	return false
 }
 
 // moveLeadingNamespaceLast moves a leading "--namespace NS" (as written by

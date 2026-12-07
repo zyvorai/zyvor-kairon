@@ -288,3 +288,17 @@ func TestParseAllFlagsAcceptsNamespaceOnClusterWideVerbs(t *testing.T) {
 		t.Fatalf("err=%v dry=%v", err, *dry)
 	}
 }
+
+func TestDryRunNeedsNoCluster(t *testing.T) {
+	if !dryRunNeedsNoCluster("import", []string{"ova", "x.ova", "--url", "u", "--dry-run"}) {
+		t.Error("import ova --dry-run must not need a cluster")
+	}
+	for _, a := range [][]string{{"ova", "x.ova"}, {"kubevirt", "--dry-run"}, {}} {
+		if dryRunNeedsNoCluster("import", a) {
+			t.Errorf("%v must need a cluster", a)
+		}
+	}
+	if dryRunNeedsNoCluster("create", []string{"ova", "--dry-run"}) {
+		t.Error("only import is offline")
+	}
+}
