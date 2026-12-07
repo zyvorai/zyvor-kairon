@@ -553,6 +553,9 @@ func cmdCreateBudget(ctx context.Context, kc *kube.Client, args []string) {
 	if (*minAvailable == "") == (*maxUnavailable == "") {
 		fatal(fmt.Errorf("exactly one of --min-available or --max-unavailable is required, not both or neither"))
 	}
+	if err := validateBudgetBounds(*minAvailable, *maxUnavailable); err != nil {
+		fatal(err)
+	}
 	selectorMap, err := parseKeyValues(selector)
 	if err != nil {
 		fatal(err)
@@ -570,6 +573,22 @@ func cmdCreateBudget(ctx context.Context, kc *kube.Client, args []string) {
 		fatal(err)
 	}
 	co.done(out, "budget/%s created", out.Metadata.Name)
+}
+
+// validateBudgetBounds refuses a bound the controller cannot parse. A budget
+// that fails to parse makes the controller's budget status computation (and
+// preemption's budget lookup) error out for every budget in the cluster on
+// each tick, not just for itself.
+func validateBudgetBounds(minAvailable, maxUnavailable string) error {
+	for flag, v := range map[string]string{"--min-available": minAvailable, "--max-unavailable": maxUnavailable} {
+		if v == "" {
+			continue
+		}
+		if _, err := model.ParseIntOrPercent(v, 1); err != nil {
+			return fmt.Errorf("%s: %w (want a whole number or a percentage such as 50%%)", flag, err)
+		}
+	}
+	return nil
 }
 
 // vmNetworkPolicyFromFlags registers every model.VmNetworkPolicy field as a

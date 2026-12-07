@@ -95,3 +95,16 @@ func TestValidateQuotaQuantities(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateBudgetBounds(t *testing.T) {
+	for _, ok := range []string{"", "0", "2", "50%", "100%"} {
+		if err := validateBudgetBounds(ok, ""); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"abc", "-1", "150%", "1.5", "%"} {
+		if err := validateBudgetBounds("", bad); err == nil {
+			t.Errorf("%q: expected an error", bad)
+		}
+	}
+}
