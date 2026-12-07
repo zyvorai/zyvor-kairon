@@ -338,6 +338,9 @@ func cmdCreateInstanceType(ctx context.Context, kc *kube.Client, args []string) 
 	if *numaNode >= 0 {
 		resources.NUMANode = numaNode
 	}
+	if err := model.ValidateQuantities(resources); err != nil {
+		fatal(err)
+	}
 	it := model.MachineInstanceType{
 		TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachineInstanceType},
 		Metadata: model.ObjectMeta{Name: name, Namespace: *ns},

@@ -53,6 +53,16 @@ func ValidateQuantities(r ResourceSpec) error {
 			return err
 		}
 	}
+	if r.MaxCPU != "" {
+		if _, err := ParseVCPUs(r.MaxCPU); err != nil {
+			return fmt.Errorf("maxCpu: %w", err)
+		}
+	}
+	if r.MaxMemory != "" {
+		if _, err := ParseMemoryMiB(r.MaxMemory); err != nil {
+			return fmt.Errorf("maxMemory: %w", err)
+		}
+	}
 	return nil
 }
 
