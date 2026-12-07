@@ -105,3 +105,9 @@ func TestCreateHelpListsMachineFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckIntOrPercentAccepts(t *testing.T) {
+	for _, v := range []string{"0", "1", "25%", "100%"} {
+		checkIntOrPercent("--max-unavailable", v) // would exit the test binary on error
+	}
+}

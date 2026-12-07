@@ -157,6 +157,16 @@ func editSpecFromFlags(fs *flag.FlagSet, args []string, setField func(spec map[s
 	okf("%s/%s updated", kind, resourceName)
 }
 
+// checkIntOrPercent exits with a usage error unless v is a non-negative
+// integer or "N%". Nothing server-side validates MachineSet's
+// maxUnavailable/maxSurge, and a bad value makes every controller reconcile
+// of that MachineSet fail.
+func checkIntOrPercent(flagName, v string) {
+	if _, err := model.ParseIntOrPercent(v, 1); err != nil {
+		fatal(fmt.Errorf("%s: %w (want an integer such as 1 or a percentage such as 25%%)", flagName, err))
+	}
+}
+
 func cmdEditMachineSet(ctx context.Context, kc *kube.Client, name string, args []string) {
 	fs := flag.NewFlagSet("edit machineset", flag.ExitOnError)
 	ns := fs.String("namespace", "default", "namespace")
@@ -169,8 +179,10 @@ func cmdEditMachineSet(ctx context.Context, kc *kube.Client, name string, args [
 		case "strategy":
 			spec["strategy"] = *strategy
 		case "max-unavailable":
+			checkIntOrPercent("--max-unavailable", *maxUnavailable)
 			spec["maxUnavailable"] = *maxUnavailable
 		case "max-surge":
+			checkIntOrPercent("--max-surge", *maxSurge)
 			spec["maxSurge"] = *maxSurge
 		case "paused":
 			spec["paused"] = *paused

@@ -249,6 +249,9 @@ func cmdCreateMachineSet(ctx context.Context, kc *kube.Client, args []string) {
 	if err != nil {
 		fatal(err)
 	}
+	if *maxUnavailable != "" {
+		checkIntOrPercent("--max-unavailable", *maxUnavailable)
+	}
 	ms := model.MachineSet{
 		TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachineSet},
 		Metadata: model.ObjectMeta{Name: name, Namespace: *ns},
