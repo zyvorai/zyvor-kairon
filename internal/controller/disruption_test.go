@@ -22,7 +22,7 @@ import (
 func webMachine(name, node, phase string) model.Machine {
 	return model.Machine{
 		Metadata: model.ObjectMeta{Name: name, Namespace: "prod", Labels: map[string]string{"tier": "web"}},
-		Spec:     model.MachineSpec{NodeName: node},
+		Spec:     model.MachineSpec{NodeName: node, Volumes: []model.MachineVolume{{Name: "root", ClaimName: name + "-root"}}},
 		Status:   model.MachineStatus{Phase: phase},
 	}
 }

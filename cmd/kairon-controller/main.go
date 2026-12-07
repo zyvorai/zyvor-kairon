@@ -61,6 +61,7 @@ func run() int {
 	memoryEvacuateStrategy := flag.String("memory-pressure-evacuate-strategy", "live", "migration strategy used by -memory-pressure-evacuate: live|auto|cold; with live, Machines with passthrough devices are skipped")
 	memoryEvacuateGrace := flag.Duration("memory-pressure-evacuate-grace", controller.DefaultMemoryEvacuateGrace, "how long KaironMemoryPressure must stay True before -memory-pressure-evacuate starts a migration")
 	memoryEvacuateMinRetryInterval := flag.Duration("memory-pressure-evacuate-min-retry-interval", controller.DefaultMemoryEvacuateMinRetryInterval, "minimum time between -memory-pressure-evacuate attempts for the same Machine")
+	retainVolumeSnapshots := flag.Bool("retain-volume-snapshots", envBool("KAIRON_RETAIN_VOLUME_SNAPSHOTS", false), "keep the CSI VolumeSnapshots of a deleted MachineSnapshot instead of releasing them (per object: the kairon.zyvor.dev/volume-snapshot-policy=Retain annotation)")
 	nodeMaintenance := flag.Bool("node-maintenance", envBool("KAIRON_NODE_MAINTENANCE", true), "act on Nodes annotated kairon.zyvor.dev/maintenance=true: cordon, migrate their Machines away, park the ones with no target per kairon.zyvor.dev/maintenance-fallback, and undo it when the annotation is removed (see internal/controller/maintenance.go)")
 	nodeMaintenanceMaxParallel := flag.Int("node-maintenance-max-parallel", controller.DefaultMaintenanceMaxParallel, "most in-flight maintenance migrations per node")
 	nodeMaintenanceMinRetryInterval := flag.Duration("node-maintenance-min-retry-interval", controller.DefaultMaintenanceMinRetryInterval, "minimum time between maintenance migration attempts for the same Machine")
@@ -197,12 +198,13 @@ func run() int {
 		}
 	}()
 	ctl := &controller.Controller{
-		Kube:                 kc,
-		Scheduler:            scheduler.Scheduler{RequireCapableLabel: *requireLabel},
-		Log:                  log,
-		Metrics:              rec,
-		MaxConcurrentPerNode: *maxPerNode,
-		MaxConcurrentCluster: *maxCluster,
+		RetainVolumeSnapshots: *retainVolumeSnapshots,
+		Kube:                  kc,
+		Scheduler:             scheduler.Scheduler{RequireCapableLabel: *requireLabel},
+		Log:                   log,
+		Metrics:               rec,
+		MaxConcurrentPerNode:  *maxPerNode,
+		MaxConcurrentCluster:  *maxCluster,
 		CordonEvacuation: controller.CordonEvacuation{
 			Enabled:          *cordonEvacuate,
 			Strategy:         *cordonEvacuateStrategy,

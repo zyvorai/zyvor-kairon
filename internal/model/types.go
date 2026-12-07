@@ -29,7 +29,20 @@ const (
 	FinalizerSnapshotQuiesce = "kairon.zyvor.dev/snapshot-quiesce"
 	// FinalizerAtlasSnapshots deletes a MachineSnapshot's Atlas snapshots.
 	FinalizerAtlasSnapshots = "kairon.zyvor.dev/atlas-snapshots"
-	CapableLabel            = "kairon.zyvor.dev/capable"
+	// FinalizerVolumeSnapshots deletes the CSI VolumeSnapshots Kairon
+	// created for a MachineSnapshot (internal/controller/snapshot_release.go).
+	FinalizerVolumeSnapshots = "kairon.zyvor.dev/volume-snapshots"
+	// AnnotationVolumeSnapshotPolicy, set to Retain on a MachineSnapshot or
+	// a MachineSnapshotSchedule, keeps the CSI VolumeSnapshots when the
+	// MachineSnapshot is deleted. An annotation rather than a spec field so
+	// that an out-of-date CRD cannot silently drop it.
+	AnnotationVolumeSnapshotPolicy = "kairon.zyvor.dev/volume-snapshot-policy"
+	// LabelSnapshot and LabelSnapshotMachine are stamped on every
+	// VolumeSnapshot Kairon creates, AnnotationSnapshotUID with them.
+	LabelSnapshot         = "kairon.zyvor.dev/snapshot"
+	LabelSnapshotMachine  = "kairon.zyvor.dev/machine"
+	AnnotationSnapshotUID = "kairon.zyvor.dev/snapshot-uid"
+	CapableLabel          = "kairon.zyvor.dev/capable"
 	// AssignedNodeLabel is stamped onto a Machine whenever the controller
 	// (or a migration cutover) sets spec.nodeName. kairon-node lists with
 	// this labelSelector so each agent only receives its own Machines
@@ -1559,6 +1572,14 @@ type MachineSnapshotStatus struct {
 	// MachineSnapshotRestore with spec.machine can recreate the Machine
 	// after the original is gone.
 	SourceSpec *MachineSpec `json:"sourceSpec,omitempty"`
+}
+
+// RetainsVolumeSnapshots reports whether these annotations opt out of
+// releasing VolumeSnapshots. Any value other than empty or "Delete" retains,
+// so a misspelled opt-out never costs data.
+func RetainsVolumeSnapshots(annotations map[string]string) bool {
+	v := strings.TrimSpace(annotations[AnnotationVolumeSnapshotPolicy])
+	return v != "" && !strings.EqualFold(v, "Delete")
 }
 
 type VolumeSnapshotReference struct {

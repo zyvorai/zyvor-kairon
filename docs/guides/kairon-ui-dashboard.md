@@ -219,7 +219,8 @@ while the Machine is Running.
 A Machine nothing has reported on yet shows `Pending` and has no power button.
 One that was deleted but is still being cleaned up shows `Deleting`, with its
 actions disabled. Snapshots are blocked, with the reason, for a Machine without
-PVC-backed `spec.volumes`; the Snapshots page can delete a `MachineSnapshot`.
+PVC-backed `spec.volumes`; the Snapshots page can delete a `MachineSnapshot`,
+which [releases its data](machine-snapshot-restore.md#deleting-a-snapshot).
 
 The **Reach** column replaces a bare IP. A QEMU user-mode (NAT) Machine always
 reports the private address `10.0.2.15`, which is not reachable from outside, so

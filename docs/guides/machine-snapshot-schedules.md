@@ -144,6 +144,20 @@ Retention is per-Machine, not per-schedule-in-total: a schedule matching 5
 Machines with `keepLast: 3` keeps up to 3 snapshots *for each* of those 5
 Machines, not 3 total across all of them.
 
+Pruning deletes the snapshot's data too: the CSI `VolumeSnapshot`s are
+released with it. See
+[Deleting a snapshot](machine-snapshot-restore.md#deleting-a-snapshot),
+including how to retain them.
+
+## Machines a snapshot could only fail for
+
+A matching Machine with no PVC-backed `spec.volumes` (or a volume without a
+name and `claimName`) is skipped rather than given a `MachineSnapshot` that
+ends `Failed`. The schedule says which in `status.lastRunError` and in a
+`MachinesSkipped` condition, and records a Warning Event when that changes.
+The condition needs the updated CRD (`helm upgrade` does not update CRDs).
+`Failed` snapshots made by earlier releases are not removed.
+
 ## Daily runs, jitter and age-based retention
 
 ```yaml

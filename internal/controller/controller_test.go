@@ -468,6 +468,8 @@ func TestSnapshotCreatesStandardCSIVolumeSnapshot(t *testing.T) {
 			ready := true
 			vs.Status.ReadyToUse = &ready
 			_ = json.NewEncoder(w).Encode(vs)
+		case r.Method == http.MethodPatch && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machinesnapshots/before-upgrade":
+			w.WriteHeader(http.StatusOK) // volume snapshot finalizer
 		case r.Method == http.MethodPatch && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machinesnapshots/before-upgrade/status":
 			var p struct {
 				Status model.MachineSnapshotStatus `json:"status"`
@@ -980,6 +982,8 @@ func TestSnapshotFailsOnMissingVolumeFields(t *testing.T) {
 			http.NotFound(w, r)
 		case r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/machinesnapshots":
 			_ = json.NewEncoder(w).Encode(model.MachineSnapshotList{Items: []model.MachineSnapshot{snapshot}})
+		case r.Method == http.MethodPatch && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machinesnapshots/before-upgrade":
+			w.WriteHeader(http.StatusOK) // volume snapshot finalizer
 		case r.Method == http.MethodPatch && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machinesnapshots/before-upgrade/status":
 			var p struct {
 				Status model.MachineSnapshotStatus `json:"status"`
@@ -1025,6 +1029,8 @@ func TestSnapshotFailsOnVolumeSnapshotError(t *testing.T) {
 			msg := "backend quota exceeded"
 			vs.Status.Error = &model.VolumeSnapshotError{Message: &msg}
 			_ = json.NewEncoder(w).Encode(vs)
+		case r.Method == http.MethodPatch && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machinesnapshots/before-upgrade":
+			w.WriteHeader(http.StatusOK) // volume snapshot finalizer
 		case r.Method == http.MethodPatch && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machinesnapshots/before-upgrade/status":
 			var p struct {
 				Status model.MachineSnapshotStatus `json:"status"`
@@ -1070,6 +1076,8 @@ func TestSnapshotPendingWhenNotYetReady(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&vs)
 			// vs.Status.ReadyToUse left nil -- not yet ready.
 			_ = json.NewEncoder(w).Encode(vs)
+		case r.Method == http.MethodPatch && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machinesnapshots/before-upgrade":
+			w.WriteHeader(http.StatusOK) // volume snapshot finalizer
 		case r.Method == http.MethodPatch && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machinesnapshots/before-upgrade/status":
 			var p struct {
 				Status model.MachineSnapshotStatus `json:"status"`

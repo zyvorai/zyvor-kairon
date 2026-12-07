@@ -12,6 +12,10 @@ import (
 
 const KindMachineSnapshotSchedule = "MachineSnapshotSchedule"
 
+// ConditionMachinesSkipped is True on a MachineSnapshotSchedule whose last
+// run left out matching Machines that a snapshot could only fail for.
+const ConditionMachinesSkipped = "MachinesSkipped"
+
 // SnapshotScheduleLabel is stamped onto every MachineSnapshot a
 // MachineSnapshotSchedule creates (value: the schedule's own Metadata.Name),
 // the same "operator/controller-asserted fact" label shape
@@ -369,13 +373,16 @@ func TriggerNowRequested(annotationValue, lastHandled string) bool {
 // "already ran recently" from "never ran"/"ran long enough ago").
 type MachineSnapshotScheduleStatus struct {
 	LastRunTime          time.Time `json:"lastRunTime,omitempty"`
-	LastRunSnapshotCount int       `json:"lastRunSnapshotCount,omitempty"`
+	LastRunSnapshotCount int       `json:"lastRunSnapshotCount"`
 	// LastRunError is set to the first per-Machine MachineSnapshot creation
 	// error the last due run encountered, if any -- a schedule can still
 	// have LastRunSnapshotCount > 0 alongside a non-empty LastRunError (some
 	// matches succeeded, one or more didn't). Cleared (empty) on a run with
 	// no errors at all.
-	LastRunError string `json:"lastRunError,omitempty"`
+	// Neither field is omitempty: status is merge-patched, so an omitted
+	// zero would leave the previous run's value in place.
+	LastRunError string      `json:"lastRunError"`
+	Conditions   []Condition `json:"conditions,omitempty"`
 	// NextRunTime is set alongside LastRunTime, every time this schedule
 	// actually fires, to LastRunTime + IntervalSeconds -- a simple
 	// as-of-last-fire projection, not a live countdown recomputed on every
