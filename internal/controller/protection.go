@@ -38,12 +38,14 @@ const (
 	protectionTestSuffix = "-drtest"
 )
 
-// reconcileProtectionPlans runs every MachineProtectionPlan. Off unless
-// DR.SecretNamespace is set; tolerant of the CRD not being installed.
+// drDisabledMessage is the status message of a plan on a controller started
+// without --dr-secret-namespace, which does not reconcile plans at all.
+const drDisabledMessage = "cross-cluster DR is not enabled on kairon-controller (Helm controller.dr.enabled=true, flag --dr-secret-namespace); this plan is not being reconciled"
+
+// reconcileProtectionPlans runs every MachineProtectionPlan. Without
+// DR.SecretNamespace it only marks the plans as not reconciled; tolerant of the
+// CRD not being installed.
 func (c *Controller) reconcileProtectionPlans(ctx context.Context, machines []model.Machine) error {
-	if c.DR.SecretNamespace == "" {
-		return nil
-	}
 	plans, err := c.Kube.ListMachineProtectionPlans(ctx)
 	if err != nil {
 		if kube.IsNotFound(err) {
@@ -52,6 +54,21 @@ func (c *Controller) reconcileProtectionPlans(ctx context.Context, machines []mo
 		return err
 	}
 	if len(plans) == 0 {
+		return nil
+	}
+	if c.DR.SecretNamespace == "" {
+		// Say so on the plan instead of leaving an empty status that looks
+		// like a plan nobody has picked up yet.
+		for _, p := range plans {
+			if p.Status.Message == drDisabledMessage {
+				continue
+			}
+			st := p.Status
+			st.Message = drDisabledMessage
+			if err := c.Kube.PatchMachineProtectionPlanStatus(ctx, p.Namespace(), p.Metadata.Name, st); err != nil {
+				c.Log.Error("protection plan status patch failed", "namespace", p.Namespace(), "plan", p.Metadata.Name, "error", err)
+			}
+		}
 		return nil
 	}
 	backups, err := c.Kube.ListMachineBackups(ctx)
