@@ -96,6 +96,9 @@ func TestContainerFlagsBuildMachine(t *testing.T) {
 		t.Fatal("a node selector without = must be rejected")
 	}
 	auto, err := (&containerFlags{}).machine("alpine", nil, false)
+	if err == nil && (auto.Spec.Resources.CPU != "1" || auto.Spec.Resources.Memory != "512Mi") {
+		t.Fatalf("default resources = %+v; the CRD rejects empty cpu/memory", auto.Spec.Resources)
+	}
 	if err != nil || !strings.HasPrefix(auto.Metadata.Name, "ctr-") {
 		t.Fatalf("auto name = %q err=%v", auto.Metadata.Name, err)
 	}
