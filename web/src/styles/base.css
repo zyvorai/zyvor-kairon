@@ -320,9 +320,9 @@ main.stage:focus { outline: none; }
 .loginnotice { display: flex; gap: 8px; align-items: center; padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; background: var(--hairline); color: var(--text); font-size: 13px; }
 
 /* Inspector tabs, sections and helper text */
-.tabs { display: flex; flex-direction: column; min-width: 0; }
-.tablist { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--hairline); margin: 4px 0 0; scrollbar-width: none; position: sticky; top: 0; background: var(--bg-elevated); z-index: 1; }
-.tablist::-webkit-scrollbar { display: none; }
+.itabs { display: flex; flex-direction: column; min-width: 0; }
+.itablist { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--hairline); margin: 4px 0 0; scrollbar-width: none; position: sticky; top: 0; background: var(--bg-elevated); z-index: 1; }
+.itablist::-webkit-scrollbar { display: none; }
 .tab { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 10px 12px; font-size: 13px; color: var(--text-2); white-space: nowrap; min-height: 40px; box-shadow: none; }
 .tab:hover { color: var(--text); }
 .tab.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
@@ -341,3 +341,41 @@ main.stage:focus { outline: none; }
 .toolrow:last-child { border-bottom: 0; }
 .toolrow b { display: block; font-size: 14px; font-weight: 600; }
 .toolrow span { display: block; color: var(--text-2); font-size: 12px; margin-top: 2px; line-height: 1.45; }
+
+/* ── Apple-lite refinement ────────────────────────────────────────────── */
+body { line-height: 1.47; letter-spacing: -0.012em; }
+h1, h2, h3, h4 { font-weight: 500; }
+main.stage { padding-bottom: 96px; }
+.card { padding: 28px; margin-bottom: 20px; border-radius: var(--radius-lg); box-shadow: none; }
+.card h2 { font-weight: var(--weight-light); letter-spacing: -0.04em; }
+.card h3 { font-weight: 500; font-size: 17px; }
+.grid { gap: 20px; }
+.tile { padding: 18px 20px; border-radius: var(--radius-md); }
+.tile b { font-weight: var(--weight-light); font-size: 30px; }
+
+button, .buttonlike { background: transparent; border-color: var(--border); font-weight: 400; padding: 8px 18px; min-height: 36px; font-size: 14px; }
+button:hover:not(:disabled), .buttonlike:hover { background: var(--fill-hover); }
+button.primary, .primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+button.primary:hover:not(:disabled), .primary:hover { background: #0066cc; }
+button.sm, .rowactions button { min-height: 30px; padding: 4px 14px; font-size: 13px; }
+input, select, textarea { background: var(--fill); border-color: var(--hairline); border-radius: 12px; font-size: 14px; min-height: 38px; }
+input:focus, select:focus, textarea:focus { background: var(--bg-elevated); }
+
+.table-wrap { box-shadow: none; border-radius: var(--radius-lg); background: transparent; }
+table.datatable { font-size: 14px; }
+table.datatable th { background: transparent; padding: 14px 18px; font-weight: 500; letter-spacing: 0.08em; }
+table.datatable td { padding: 18px; }
+table.datatable tbody tr:hover { background: var(--fill); }
+.badge { font-weight: 500; font-size: 12px; padding: 3px 12px; }
+.help, .usageHint { color: var(--text-2); }
+
+/* focus: a clear ring that also works on glass */
+button:focus-visible, .buttonlike:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: var(--focus-ring); }
+.itablist { background: transparent; }
+
+/* motion is opt-in: honour the OS setting everywhere, including smooth scroll */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1; transform: none; }
+  .mega-item { opacity: 1; animation: none; }
+}

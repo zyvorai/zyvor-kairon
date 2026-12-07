@@ -27,8 +27,8 @@ export default function Tabs({ tabs, value, onChange, children, label }: { tabs:
     document.getElementById(`${uid}-tab-${tabs[next].id}`)?.focus();
   }
   return (
-    <div className="tabs">
-      <div className="tablist" role="tablist" aria-label={label} onKeyDown={onKey}>
+    <div className="itabs">
+      <div className="itablist" role="tablist" aria-label={label} onKeyDown={onKey}>
         {tabs.map((t) => (
           <button
             key={t.id}

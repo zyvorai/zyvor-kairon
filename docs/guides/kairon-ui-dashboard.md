@@ -14,7 +14,7 @@ guest agent, Machine phase).
 ## Signing in
 
 The sign-in page shows live fleet stats (CRD and API-route counts, fed by
-`GET /api/v1/auth/config`) and one username-and-password form under the Zyvor "Z" logo (the username is
+`GET /api/v1/auth/config`) and one username-and-password form under the Kairon mark (the username is
 pre-filled with `admin`, or the account remembered on this device; "Remember
 me" applies to password sign-ins only). The submit handler reads the field
 values from the form itself, so browser autofill and password managers work
@@ -181,9 +181,14 @@ page, the arrow keys move between pages, and <kbd>Esc</kbd> returns focus to the
 group.
 
 Press <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> for the command palette, a
-fuzzy finder over every page. The theme is light by default; choose dark or
-follow-the-system from the theme control in the nav bar (the choice is stored
-in the browser only).
+fuzzy finder over every page. The dashboard is dark by default (near-black,
+large light-weight type, hairline borders, a frosted nav bar). The sun/moon
+button in the nav bar cycles dark, light and follow-the-system (also in the
+account menu); the choice is stored in the browser only and the light theme is
+fully supported. Colours meet WCAG AA contrast (checked by a unit test over
+`web/src/styles/tokens.css`) and animation is switched off under
+`prefers-reduced-motion`. The Kairon mark (an open ring with a point in the
+gap) is in the nav bar, the sign-in page and the favicon.
 
 ## Pages added with the v1 API
 

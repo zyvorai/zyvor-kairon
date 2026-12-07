@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import Logo from '../components/Logo';
 import { loginFailure, peekSessionExpired, clearSessionExpired } from '../lib/session';
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
@@ -32,12 +33,12 @@ function remember(user: string | null) {
 function LoginChrome({ children, hint, stats }: { children: React.ReactNode; hint?: string; stats?: AuthConfig['stats'] }) {
   const card = useRef<HTMLElement>(null);
   return (
-    <div className="loginwrap force-light">
+    <div className="loginwrap">
       <main className="login-scroll">
         <section className="login-chapter login-hero" data-tone="sky">
           <div className="login-chapter-inner">
             <div className="login-lockup">
-              <img src="/zyvor-favicon.svg" alt="Zyvor" width={34} height={34} />
+              <Logo size={34} />
               <span><b>Zyvor</b> Kairon</span>
             </div>
             <div className="login-chips">
