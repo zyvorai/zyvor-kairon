@@ -45,7 +45,7 @@ func RunAs(name string, args []string, version string) int {
 			// propagate it without an "Error:" banner.
 			return ec.Code
 		}
-		fmt.Fprintln(os.Stderr, "Error:", err)
+		fmt.Fprintln(os.Stderr, "Error:", friendlyError(err))
 		return 1
 	}
 	return 0
