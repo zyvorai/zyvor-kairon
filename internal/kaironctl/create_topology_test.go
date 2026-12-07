@@ -81,3 +81,17 @@ func TestTopologyFlagsValidated(t *testing.T) {
 		t.Fatalf("want cpuPinning error, got %v", err)
 	}
 }
+
+func TestValidateQuotaQuantities(t *testing.T) {
+	if err := validateQuotaQuantities("40", "160Gi"); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateQuotaQuantities("", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range [][2]string{{"abc", ""}, {"", "4Xi"}, {"0", ""}} {
+		if err := validateQuotaQuantities(c[0], c[1]); err == nil {
+			t.Errorf("%v: expected an error", c)
+		}
+	}
+}

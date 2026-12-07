@@ -469,6 +469,24 @@ func cmdCreateSnapshotSchedule(ctx context.Context, kc *kube.Client, args []stri
 // provably does nothing" instinct as requiring --selector elsewhere, just
 // enforced client-side here since the CRD schema can't express "at least
 // one of these three."
+// validateQuotaQuantities refuses a cap the controller cannot parse. The
+// controller reads every MachineQuota on each tick, so one unreadable value
+// would stall quota enforcement and Machine scheduling cluster-wide when the
+// admission webhook is off.
+func validateQuotaQuantities(cpu, memory string) error {
+	if cpu != "" {
+		if _, err := model.ParseVCPUs(cpu); err != nil {
+			return fmt.Errorf("--max-total-cpu: %w", err)
+		}
+	}
+	if memory != "" {
+		if _, err := model.ParseMemoryMiB(memory); err != nil {
+			return fmt.Errorf("--max-total-memory: %w", err)
+		}
+	}
+	return nil
+}
+
 func cmdCreateQuota(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 1 {
 		fatal(fmt.Errorf("usage: kaironctl create quota NAME [--max-machines N] [--max-total-cpu N] [--max-total-memory SIZE]"))
@@ -483,6 +501,9 @@ func cmdCreateQuota(ctx context.Context, kc *kube.Client, args []string) {
 	parseFlags(fs, args[1:])
 	if *maxMachines < 0 && *maxTotalCPU == "" && *maxTotalMemory == "" {
 		fatal(fmt.Errorf("at least one of --max-machines, --max-total-cpu, --max-total-memory is required -- a quota with no dimension set caps nothing"))
+	}
+	if err := validateQuotaQuantities(*maxTotalCPU, *maxTotalMemory); err != nil {
+		fatal(err)
 	}
 	spec := model.MachineQuotaSpec{MaxTotalCPU: *maxTotalCPU, MaxTotalMemory: *maxTotalMemory}
 	if *maxMachines >= 0 {
