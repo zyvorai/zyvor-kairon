@@ -841,7 +841,18 @@ func TestMigrationBlockedWhenNoEligibleTarget(t *testing.T) {
 	migration := model.MachineMigration{Metadata: model.ObjectMeta{Name: "move-db", Namespace: "prod"}, Spec: model.MachineMigrationSpec{MachineName: "db", Strategy: "live"}}
 	// Only the source node exists (Choose excludes it), so no target is eligible.
 	phase, message := reconcileMigrationBlockedCheck(t, machine, []model.Node{readyCapableNode("worker-1")}, migration)
-	if phase != "Blocked" || !strings.Contains(message, "no migration target available") {
+	if phase != "Blocked" || !strings.Contains(message, `there is no node other than source node "worker-1"`) || strings.Contains(message, "0 node(s)") {
+		t.Fatalf("phase=%q message=%q", phase, message)
+	}
+}
+
+func TestMigrationBlockedReasonsCountOnlyTheOtherNodes(t *testing.T) {
+	machine := model.Machine{Metadata: model.ObjectMeta{Name: "db", Namespace: "prod"}, Spec: model.MachineSpec{NodeName: "worker-1", PowerState: "Running"}, Status: model.MachineStatus{NodeName: "worker-1", Phase: "Running"}}
+	migration := model.MachineMigration{Metadata: model.ObjectMeta{Name: "move-db", Namespace: "prod"}, Spec: model.MachineMigrationSpec{MachineName: "db", Strategy: "cold"}}
+	cordoned := readyCapableNode("worker-2")
+	cordoned.Spec.Unschedulable = true
+	phase, message := reconcileMigrationBlockedCheck(t, machine, []model.Node{readyCapableNode("worker-1"), cordoned}, migration)
+	if phase != "Blocked" || !strings.Contains(message, "1 node(s): node is unschedulable or not Ready") {
 		t.Fatalf("phase=%q message=%q", phase, message)
 	}
 }

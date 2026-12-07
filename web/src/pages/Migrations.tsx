@@ -6,7 +6,8 @@ import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
 import NameSuggestions, { MACHINE_LIST, NODE_LIST } from '../components/NameSuggestions';
-import { MachineMigration } from '../types';
+import { KaironNode, Machine, MachineMigration } from '../types';
+import { migrateBlock } from '../lib/migrate';
 import { useLiveChanges } from '../lib/live';
 import { badgeClass, formatBytes, formatDuration, transferProgress } from '../lib/phase';
 import TerminalFrame from '../components/TerminalFrame';
@@ -67,6 +68,21 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
     if (prefillMachine) setForm((f) => ({ ...f, machine: prefillMachine }));
   }, [prefillMachine]);
 
+  // Every migration entry point lands on this form, so it refuses here too.
+  const [machines, setMachines] = useState<Machine[]>([]);
+  const [nodes, setNodes] = useState<KaironNode[]>([]);
+  useEffect(() => {
+    const load = () => {
+      api<Machine[]>('/api/v1/machines').then((r) => setMachines(r ?? [])).catch(() => {});
+      api<KaironNode[]>('/api/v1/nodes').then((r) => setNodes(r ?? [])).catch(() => {});
+    };
+    load();
+    const t = setInterval(load, 15000);
+    return () => clearInterval(t);
+  }, []);
+  const chosen = machines.find((m) => m.metadata.name === form.machine && (m.metadata.namespace || currentNamespace()) === currentNamespace());
+  const block = chosen ? migrateBlock(chosen, nodes) : '';
+
   const refresh = () =>
     api<MachineMigration[]>('/api/v1/migrations').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
 
@@ -88,6 +104,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
+    if (block) return;
     setBusy(true);
     setMsg('');
     try {
@@ -188,9 +205,10 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
             )}
           </div>
           <div className="formactions">
-            <button className="primary" type="submit" disabled={busy}>
+            <button className="primary" type="submit" disabled={busy || !!block}>
               {busy ? 'Submitting...' : 'Start migration'}
             </button>
+            {block && <span className="help" role="status">{chosen?.metadata.name} cannot be migrated now. {block}</span>}
           </div>
         </form>
 

@@ -1,0 +1,25 @@
+// Copyright 2026 Zyvor · https://zyvor.dev
+// SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
+
+import { describe, it, expect } from 'vitest';
+import { migrateBlock } from './migrate';
+import type { KaironNode, Machine } from '../types';
+
+const node = (name: string, ready = 'True', unschedulable = false): KaironNode => ({
+  metadata: { name },
+  spec: { unschedulable },
+  status: { conditions: [{ type: 'Ready', status: ready }] },
+});
+const vm: Machine = { metadata: { name: 'a' }, spec: { nodeName: 'n1', image: { path: '' }, resources: { cpu: '1', memory: '1Gi' } } };
+
+describe('migrateBlock', () => {
+  it('blocks when no other node is Ready and schedulable', () => {
+    expect(migrateBlock(vm, [node('n1')])).toMatch(/second Ready/);
+    expect(migrateBlock(vm, [node('n1'), node('n2', 'False'), node('n3', 'True', true)])).toMatch(/second Ready/);
+  });
+  it('allows when another node could take it, or when it cannot tell', () => {
+    expect(migrateBlock(vm, [node('n1'), node('n2')])).toBe('');
+    expect(migrateBlock(vm, [])).toBe('');
+    expect(migrateBlock({ ...vm, spec: { ...vm.spec, nodeName: undefined } }, [node('n1')])).toBe('');
+  });
+});

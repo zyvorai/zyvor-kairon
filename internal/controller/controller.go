@@ -781,6 +781,11 @@ func (c *Controller) migrationTarget(ctx context.Context, machine model.Machine,
 	if requested != "" && len(candidates) == 0 {
 		return "", fmt.Errorf("target node %q does not exist or is the current source node", requested)
 	}
+	// Without this the scheduler, which never sees the source node, would
+	// report an empty candidate list as an empty cluster.
+	if len(candidates) == 0 {
+		return "", fmt.Errorf("no migration target available: there is no node other than source node %q; migration needs a second Ready, schedulable node", machine.Spec.NodeName)
+	}
 	// No DRA hint here: a Machine with deviceClaims migrating to a
 	// different node would leave its VFIO passthrough device behind on the
 	// source node anyway (device claims aren't re-resolved by a
