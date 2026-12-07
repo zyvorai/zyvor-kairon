@@ -108,3 +108,17 @@ func TestValidateBudgetBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateImageSpec(t *testing.T) {
+	cases := map[string]model.ImageSpec{
+		"/var/lib/fluxvm/images/a.qcow2": {Path: "/var/lib/fluxvm/images/a.qcow2"},
+		"catalog:ubuntu-24.04":           {CatalogName: "ubuntu-24.04"},
+		"image:ubuntu-v3":                {ImageRef: "ubuntu-v3"},
+		"relative.qcow2":                 {Path: "relative.qcow2"},
+	}
+	for in, want := range cases {
+		if got := createImageSpec(in); got != want {
+			t.Errorf("%q: got %+v want %+v", in, got, want)
+		}
+	}
+}

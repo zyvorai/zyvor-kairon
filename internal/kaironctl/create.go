@@ -15,7 +15,7 @@ import (
 )
 
 func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, image *string) {
-	image = fs.String("image", "", "FluxVM host-local image path")
+	image = fs.String("image", "", "FluxVM host-local image path, catalog:NAME (FluxVM image catalog) or image:NAME (a MachineImage)")
 	cpu := fs.String("cpu", "2", "vCPU quantity")
 	memory := fs.String("memory", "2Gi", "memory quantity")
 	backend := fs.String("backend", "qemu", "qemu|cloud-hypervisor|firecracker|flux-vm|auto")
@@ -95,7 +95,7 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 			InstanceTypeKind: itKind,
 			PreferenceName:   *preference,
 			PreferenceKind:   prefKind,
-			Image:            model.ImageSpec{Path: *image},
+			Image:            createImageSpec(*image),
 			Resources:        resources,
 			Runtime:          model.RuntimeSpec{Backend: runtimeBackend},
 			Network:          model.NetworkSpec{Mode: *network, NetNS: *netns, Forwards: pf},
@@ -118,6 +118,18 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 		}
 		return spec
 	}, image
+}
+
+// createImageSpec maps --image to spec.image: "catalog:NAME" and "image:NAME"
+// select the FluxVM catalog or a MachineImage (as `kaironctl new` does);
+// anything else is a node path, as before.
+func createImageSpec(ref string) model.ImageSpec {
+	if strings.HasPrefix(ref, "catalog:") || strings.HasPrefix(ref, "image:") {
+		if spec, err := imageSpecFromRef(ref); err == nil {
+			return spec
+		}
+	}
+	return model.ImageSpec{Path: ref}
 }
 
 // createMachineFlagHelp lists the flags of `kaironctl create NAME`. The verb
