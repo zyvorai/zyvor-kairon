@@ -73,7 +73,7 @@ func (s *Server) handleExec(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	out, err := s.relayExec(ctx, nodeAddr, m.Status.RuntimeID, req)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -100,7 +100,7 @@ func (s *Server) handleSoftReboot(w http.ResponseWriter, r *http.Request) {
 		out, err = s.relayExec(ctx, nodeAddr, m.Status.RuntimeID, execRequest{Powershell: "Restart-Computer -Force", TimeoutSeconds: &t})
 	}
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	if out.ExitCode != 0 {
@@ -158,7 +158,7 @@ func (s *Server) execGate(w http.ResponseWriter, r *http.Request) (m model.Machi
 	}
 	nodeAddr, err = s.nodeInternalIP(r.Context(), m.Status.NodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return m, "", "", false
 	}
 	if woke {

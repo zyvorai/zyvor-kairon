@@ -471,7 +471,7 @@ function RecoveryPanel({ migration, onChanged }: { migration: MachineMigration; 
           </div>
           <div>
             <span>Destination runtime found</span>
-            <b>{r?.destinationRuntimeFound ? 'true' : 'false'}</b>
+            <b>{r?.destinationRuntimeFound ? 'Yes' : 'No'}</b>
           </div>
           <div>
             <span>Destination runtime status</span>

@@ -25,6 +25,7 @@ export function badgeClass(phase: string): string {
       return 'badge badge-progress';
     case 'NeedsRecovery':
     case 'Paused':
+    case 'Deleting':
       return 'badge badge-warn';
     case 'Failed':
     case 'Blocked':

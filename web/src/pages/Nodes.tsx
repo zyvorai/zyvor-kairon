@@ -104,7 +104,7 @@ export default function Nodes() {
             { header: 'Name', render: (n) => n.metadata.name },
             { header: 'Platform', render: (n) => platformSummary(n) },
             { header: 'Ready', render: (n) => <span className={badgeClass(nodeReadyStatus(n))}>{nodeReadyStatus(n)}</span> },
-            { header: 'Unschedulable', render: (n) => (n.spec?.unschedulable ? 'true' : 'false') },
+            { header: 'Unschedulable', render: (n) => (n.spec?.unschedulable ? 'Yes' : 'No') },
             { header: 'Taints', render: (n) => nodeTaintsSummary(n) },
             { header: 'Addresses', render: (n) => formatAddresses(n) },
             { header: 'Machines', render: (n) => usage[n.metadata.name]?.machines ?? 0 },

@@ -6,6 +6,7 @@ package uiapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -37,14 +38,14 @@ func (s *Server) handleListPools(w http.ResponseWriter, r *http.Request) {
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), nodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
 	defer cancel()
 	var out map[string]any
 	if err := s.relayToNodeGet(ctx, nodeAddr, "pools", &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -61,14 +62,14 @@ func (s *Server) handleGetPool(w http.ResponseWriter, r *http.Request) {
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), nodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
 	defer cancel()
 	var out map[string]any
 	if err := s.relayToNodeGet(ctx, nodeAddr, "pools/"+name, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -107,7 +108,7 @@ func (s *Server) handleCreatePool(w http.ResponseWriter, r *http.Request) {
 	}
 	var out map[string]any
 	if err := s.relayToNode(ctx, nodeAddr, "pools", req, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -129,7 +130,7 @@ func (s *Server) handleDeletePool(w http.ResponseWriter, r *http.Request) {
 		s.Log.Info("uiapi pool delete requested", "username", usernameFromContext(r.Context()), "node", nodeName, "name", name)
 	}
 	if err := s.relayToNodeDelete(ctx, nodeAddr, "pools/"+name); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -323,7 +324,7 @@ func (s *Server) handleClaimPool(w http.ResponseWriter, r *http.Request) {
 		// claim response).
 		var poolOut map[string]any
 		if err := s.relayToNodeGet(ctx, nodeAddr, "pools/"+name, &poolOut); err != nil {
-			writeError(w, http.StatusBadGateway, "fetching pool template: "+err.Error())
+			writeUpstreamError(w, fmt.Errorf("fetching pool template: %w", err))
 			return
 		}
 		if t, ok := poolOut["template"].(map[string]any); ok {
@@ -349,7 +350,7 @@ func (s *Server) handleClaimPool(w http.ResponseWriter, r *http.Request) {
 	}
 	var claimed map[string]any
 	if err := s.relayToNode(ctx, nodeAddr, "pools/"+name+"/claim", body, &claimed); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	if !req.CreateMachine {

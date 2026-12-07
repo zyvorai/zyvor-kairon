@@ -98,7 +98,7 @@ func (s *Server) handleVMSnapshot(w http.ResponseWriter, r *http.Request) {
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), m.Status.NodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
@@ -109,7 +109,7 @@ func (s *Server) handleVMSnapshot(w http.ResponseWriter, r *http.Request) {
 	var out vmSnapshotResponse
 	nodePath := "vm-snapshot/" + m.Status.RuntimeID
 	if err := s.relayToNode(ctx, nodeAddr, nodePath, req, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -143,7 +143,7 @@ func (s *Server) handleVMRestoreSnapshot(w http.ResponseWriter, r *http.Request)
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), m.Status.NodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
@@ -154,7 +154,7 @@ func (s *Server) handleVMRestoreSnapshot(w http.ResponseWriter, r *http.Request)
 	var out vmSnapshotResponse
 	nodePath := "vm-restore-snapshot/" + m.Status.RuntimeID
 	if err := s.relayToNode(ctx, nodeAddr, nodePath, req, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -172,7 +172,7 @@ func (s *Server) handleVMListSnapshots(w http.ResponseWriter, r *http.Request) {
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), m.Status.NodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
@@ -181,7 +181,7 @@ func (s *Server) handleVMListSnapshots(w http.ResponseWriter, r *http.Request) {
 		Snapshots []fluxvm.SnapshotInfo `json:"snapshots"`
 	}
 	if err := s.relayToNodeGet(ctx, nodeAddr, "vm-snapshots/"+m.Status.RuntimeID, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	if out.Snapshots == nil {
@@ -207,7 +207,7 @@ func (s *Server) handleVMDeleteSnapshot(w http.ResponseWriter, r *http.Request) 
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), m.Status.NodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
@@ -218,7 +218,7 @@ func (s *Server) handleVMDeleteSnapshot(w http.ResponseWriter, r *http.Request) 
 	var out vmSnapshotResponse
 	nodePath := "vm-snapshots/" + m.Status.RuntimeID + "/" + url.PathEscape(tag)
 	if err := s.relayToNodeNoBody(ctx, http.MethodDelete, nodeAddr, nodePath, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)

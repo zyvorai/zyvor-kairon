@@ -92,14 +92,14 @@ func (s *Server) handleQGAFsfreezeStatus(w http.ResponseWriter, r *http.Request)
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), m.Status.NodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
 	defer cancel()
 	var out fsfreezeStatusResponse
 	if err := s.relayToNodeGet(ctx, nodeAddr, "qga-fsfreeze-status/"+m.Status.RuntimeID, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -136,14 +136,14 @@ func handleQGAFirewallToggle[Req any](s *Server, w http.ResponseWriter, r *http.
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), m.Status.NodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
 	defer cancel()
 	var out firewallResponse
 	if err := s.relayToNode(ctx, nodeAddr, "qga-firewall/"+action+"/"+m.Status.RuntimeID, req, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)

@@ -197,9 +197,14 @@ func (s *Server) handleEvacuate(w http.ResponseWriter, r *http.Request) {
 			Spec:     model.MachineMigrationSpec{MachineName: machine.Metadata.Name, Strategy: req.Strategy},
 		}
 		if _, err := s.Kube.CreateMachineMigration(r.Context(), machine.Namespace(), migration); err != nil {
-			writeJSON(w, http.StatusPartialContent, map[string]any{
+			status, msg := upstreamStatus(err)
+			if len(created) > 0 {
+				// Some migrations exist now, so this is not a plain failure.
+				status = http.StatusPartialContent
+			}
+			writeJSON(w, status, map[string]any{
 				"created": created,
-				"error":   "create migration for " + machine.Namespace() + "/" + machine.Metadata.Name + ": " + err.Error(),
+				"error":   "create migration for " + machine.Namespace() + "/" + machine.Metadata.Name + ": " + msg,
 			})
 			return
 		}

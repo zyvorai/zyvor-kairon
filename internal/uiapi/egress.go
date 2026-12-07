@@ -55,7 +55,7 @@ func (s *Server) handleEgressCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), nodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
@@ -66,7 +66,7 @@ func (s *Server) handleEgressCheck(w http.ResponseWriter, r *http.Request) {
 		Reason              string `json:"reason"`
 	}
 	if err := s.relayToNode(ctx, nodeAddr, "egress-check", req, &decision); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, egressCheckResponse{

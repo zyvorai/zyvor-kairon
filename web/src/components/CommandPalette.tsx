@@ -4,6 +4,7 @@
 import { Search } from 'lucide-react';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { fuzzyFilter } from '../lib/fuzzy';
+import { machinePhase } from '../lib/machineState';
 import { NAV, NavItem, Page } from '../lib/nav';
 import { iconFor } from './navIcons';
 import type { Machine } from '../types';
@@ -38,7 +39,7 @@ export function pageEntries(go: (p: Page) => void): PaletteEntry[] {
 // so a mistyped Enter cannot change the fleet.
 export function machineVerbEntries(machines: Machine[], onMigrate: (name: string) => void, onSnapshot: (name: string) => void): PaletteEntry[] {
   return machines
-    .filter((m) => m.status?.phase === 'Running')
+    .filter((m) => machinePhase(m) === 'Running')
     .flatMap<PaletteEntry>((m) => [
       { key: `verb:migrate:${m.metadata.namespace}/${m.metadata.name}`, group: 'Actions', label: `Migrate ${m.metadata.name}`, hint: 'Pick a target node', tone: 'emerald', run: () => onMigrate(m.metadata.name) },
       { key: `verb:snapshot:${m.metadata.namespace}/${m.metadata.name}`, group: 'Actions', label: `Snapshot ${m.metadata.name}`, hint: 'Point-in-time copy', tone: 'emerald', run: () => onSnapshot(m.metadata.name) },

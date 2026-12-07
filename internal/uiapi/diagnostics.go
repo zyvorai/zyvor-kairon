@@ -21,14 +21,14 @@ func (s *Server) handleRuntimeCapabilities(w http.ResponseWriter, r *http.Reques
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), nodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
 	defer cancel()
 	var out map[string]any
 	if err := s.relayToNodeGet(ctx, nodeAddr, "capabilities", &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -64,7 +64,7 @@ func (s *Server) requireDiagnosticsAccess(w http.ResponseWriter, r *http.Request
 	}
 	nodeAddr, err = s.nodeInternalIP(r.Context(), m.Status.NodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return "", "", false
 	}
 	return nodeAddr, m.Status.RuntimeID, true
@@ -83,7 +83,7 @@ func (s *Server) handlePressure(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	var out map[string]any
 	if err := s.relayToNodeGet(ctx, nodeAddr, "pressure/"+runtimeID, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -102,7 +102,7 @@ func (s *Server) handleCPUSet(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	var out map[string]any
 	if err := s.relayToNodeGet(ctx, nodeAddr, "cpuset/"+runtimeID, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -120,7 +120,7 @@ func (s *Server) handleFrozen(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	var out map[string]any
 	if err := s.relayToNodeGet(ctx, nodeAddr, "frozen/"+runtimeID, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -163,7 +163,7 @@ func (s *Server) requireFreezeAccess(w http.ResponseWriter, r *http.Request, nam
 	}
 	nodeAddr, err = s.nodeInternalIP(r.Context(), m.Status.NodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return "", "", false
 	}
 	return nodeAddr, m.Status.RuntimeID, true
@@ -187,7 +187,7 @@ func (s *Server) handleFreeze(w http.ResponseWriter, r *http.Request) {
 	}
 	var out map[string]any
 	if err := s.relayToNode(ctx, nodeAddr, "freeze/"+runtimeID, struct{}{}, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -208,7 +208,7 @@ func (s *Server) handleThaw(w http.ResponseWriter, r *http.Request) {
 	}
 	var out map[string]any
 	if err := s.relayToNode(ctx, nodeAddr, "thaw/"+runtimeID, struct{}{}, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)

@@ -11,6 +11,8 @@ export interface ObjectMeta {
   labels?: Record<string, string>;
   annotations?: Record<string, string>;
   creationTimestamp?: string;
+  // Set while the object is being finalized after a delete.
+  deletionTimestamp?: string;
 }
 
 export interface Machine {
@@ -30,6 +32,7 @@ export interface Machine {
     phase?: string;
     nodeName?: string;
     guestIP?: string;
+    runtimeID?: string;
     message?: string;
     resourceUsage?: { cpuPercent?: number; memoryBytes?: number; diskReadBytes?: number; diskWriteBytes?: number };
     guestIPs?: string[];

@@ -33,7 +33,7 @@ func (s *Server) requireCatalogAdmin(w http.ResponseWriter, r *http.Request, nod
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), nodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return "", false
 	}
 	return nodeAddr, true
@@ -56,14 +56,14 @@ func (s *Server) handleListCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), nodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
 	defer cancel()
 	var out map[string]any
 	if err := s.relayToNodeGet(ctx, nodeAddr, "catalog", &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -95,7 +95,7 @@ func (s *Server) handleAddCatalogEntry(w http.ResponseWriter, r *http.Request) {
 	}
 	var out map[string]any
 	if err := s.relayToNode(ctx, nodeAddr, "catalog", req, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -115,7 +115,7 @@ func (s *Server) handleRemoveCatalogEntry(w http.ResponseWriter, r *http.Request
 		s.Log.Info("uiapi catalog remove requested", "username", usernameFromContext(r.Context()), "node", nodeName, "name", name)
 	}
 	if err := s.relayToNodeDelete(ctx, nodeAddr, "catalog/"+name); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -178,7 +178,7 @@ func (s *Server) handleRenameCatalogEntry(w http.ResponseWriter, r *http.Request
 	defer cancel()
 	var out map[string]any
 	if err := s.relayToNode(ctx, nodeAddr, "catalog/"+name+"/rename", req, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -205,7 +205,7 @@ func (s *Server) handleCloneCatalogEntry(w http.ResponseWriter, r *http.Request)
 	defer cancel()
 	var out map[string]any
 	if err := s.relayToNode(ctx, nodeAddr, "catalog/"+name+"/clone", req, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -233,7 +233,7 @@ func (s *Server) handleExportCatalogEntry(w http.ResponseWriter, r *http.Request
 	defer cancel()
 	var out map[string]any
 	if err := s.relayToNode(ctx, nodeAddr, "catalog/"+name+"/export", req, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -261,7 +261,7 @@ func (s *Server) handleSetCatalogReadOnly(w http.ResponseWriter, r *http.Request
 	defer cancel()
 	var out map[string]any
 	if err := s.relayToNode(ctx, nodeAddr, "catalog/"+name+"/read-only", req, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -280,7 +280,7 @@ func (s *Server) handleCleanCatalogDownloads(w http.ResponseWriter, r *http.Requ
 	defer cancel()
 	var out map[string]any
 	if err := s.relayToNode(ctx, nodeAddr, "catalog/clean", struct{}{}, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)

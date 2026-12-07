@@ -65,7 +65,7 @@ func (s *Server) handleAgentExec(w http.ResponseWriter, r *http.Request) {
 func relayGuestAgentRequest[Req, Resp any](s *Server, w http.ResponseWriter, r *http.Request, m model.Machine, req Req, out *Resp, nodePath, logMsg, username, namespace, name string) {
 	nodeAddr, err := s.nodeInternalIP(r.Context(), m.Status.NodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
@@ -74,7 +74,7 @@ func relayGuestAgentRequest[Req, Resp any](s *Server, w http.ResponseWriter, r *
 		s.Log.Info(logMsg, "username", username, "namespace", namespace, "name", name)
 	}
 	if err := s.relayToNode(ctx, nodeAddr, nodePath, req, out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, *out)

@@ -29,7 +29,7 @@ func (s *Server) handleListNodeSandboxes(w http.ResponseWriter, r *http.Request)
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), nodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
@@ -38,7 +38,7 @@ func (s *Server) handleListNodeSandboxes(w http.ResponseWriter, r *http.Request)
 		Items []map[string]any `json:"items"`
 	}
 	if err := s.relayToNodeGet(ctx, nodeAddr, "sandboxes", &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -55,7 +55,7 @@ func (s *Server) handleListTemplates(w http.ResponseWriter, r *http.Request) {
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), nodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
@@ -64,7 +64,7 @@ func (s *Server) handleListTemplates(w http.ResponseWriter, r *http.Request) {
 		Items []map[string]any `json:"items"`
 	}
 	if err := s.relayToNodeGet(ctx, nodeAddr, "templates", &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -106,7 +106,7 @@ func (s *Server) handleBuildTemplate(w http.ResponseWriter, r *http.Request) {
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), nodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), buildTemplateTimeout)
@@ -116,7 +116,7 @@ func (s *Server) handleBuildTemplate(w http.ResponseWriter, r *http.Request) {
 	}
 	var out map[string]any
 	if err := s.relayToNode(ctx, nodeAddr, "templates", req, &out); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, out)
@@ -175,7 +175,7 @@ func (s *Server) requireSandboxAccess(w http.ResponseWriter, r *http.Request, na
 	}
 	nodeAddr, err = s.nodeInternalIP(r.Context(), m.Status.NodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return "", "", "", false
 	}
 	return nodeAddr, m.Status.RuntimeID, username, true

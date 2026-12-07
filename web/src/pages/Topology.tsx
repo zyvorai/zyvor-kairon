@@ -11,6 +11,7 @@ import { buildLanes, canMigrateTo, Lane, TopoPod, UNSCHEDULED } from '../lib/top
 import { useToast } from '../components/Toast';
 import EmptyHint from '../components/EmptyHint';
 import { useLoadError } from '../lib/loadErrors';
+import { machinePhase } from '../lib/machineState';
 
 const TONE: Record<string, string> = {
   Running: 'ok', Succeeded: 'ok',
@@ -52,7 +53,7 @@ export default function Topology() {
 
   const lanes = buildLanes(machines, nodes, pods);
   const ns = currentNamespace();
-  const movable = (m: Machine) => (m.metadata.namespace ?? ns) === ns && m.status?.phase === 'Running';
+  const movable = (m: Machine) => (m.metadata.namespace ?? ns) === ns && machinePhase(m) === 'Running';
 
   async function confirmMove() {
     if (!pending) return;
@@ -119,9 +120,9 @@ export default function Topology() {
               {l.machines.map((m) => (
                 <a
                   key={`${m.metadata.namespace}/${m.metadata.name}`}
-                  className={'topo-vm ' + (TONE[m.status?.phase ?? 'Unknown'] ?? '')}
+                  className={'topo-vm ' + (TONE[machinePhase(m)] ?? '')}
                   href={formatHash({ page: 'machines', target: `${m.metadata.namespace ?? ns}/${m.metadata.name}` })}
-                  title={`${m.metadata.name} · ${m.status?.phase ?? 'Unknown'}${movable(m) ? ' · drag to migrate' : ''}`}
+                  title={`${m.metadata.name} · ${machinePhase(m)}${movable(m) ? ' · drag to migrate' : ''}`}
                   draggable={movable(m)}
                   onDragStart={() => setDrag(m)}
                   onDragEnd={() => {

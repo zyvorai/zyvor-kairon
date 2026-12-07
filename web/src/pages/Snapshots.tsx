@@ -5,7 +5,11 @@ import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
 import NameSuggestions, { MACHINE_LIST } from '../components/NameSuggestions';
-import { MachineSnapshot } from '../types';
+import { Machine, MachineSnapshot } from '../types';
+import { useConfirm } from '../components/Confirm';
+import { useToast } from '../components/Toast';
+import { isDeleting, snapshotBlock } from '../lib/machineState';
+import { formatHash } from '../lib/route';
 import { badgeClass } from '../lib/phase';
 import { allNamespaces, currentNamespace } from '../lib/namespace';
 import { useLoadError } from '../lib/loadErrors';
@@ -21,11 +25,19 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
   const [busy, setBusy] = useState(false);
   const showNs = allNamespaces();
   const here = currentNamespace();
+  const ask = useConfirm();
+  const toast = useToast();
+  const [machines, setMachines] = useState<Machine[]>([]);
+  const target = machines.find((m) => m.metadata.name === machine && (m.metadata.namespace || here) === here);
+  const blocked = target ? snapshotBlock(target) : '';
 
   useEffect(() => setMachine(prefillMachine), [prefillMachine]);
 
-  const refresh = () =>
-    api<MachineSnapshot[]>('/api/v1/snapshots').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
+  const refresh = () => {
+    // Only used to explain a refusal early; the server checks it again.
+    api<Machine[]>('/api/v1/machines').then((r) => setMachines(r ?? [])).catch(() => undefined);
+    return api<MachineSnapshot[]>('/api/v1/snapshots').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
+  };
 
   useEffect(() => {
     refresh();
@@ -35,7 +47,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    if (!machine) return;
+    if (!machine || blocked) return;
     setBusy(true);
     setMsg('');
     try {
@@ -47,6 +59,20 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
       setMsg(friendlyError(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function remove(s: MachineSnapshot) {
+    const name = s.metadata.name;
+    const body = 'The MachineSnapshot is removed and can no longer be restored from. CSI VolumeSnapshot objects it created are not deleted with it.';
+    if (!(await ask({ title: `Delete snapshot "${name}"?`, body, confirmLabel: 'Delete snapshot' }))) return;
+    setMsg('');
+    try {
+      await api(`/api/v1/snapshots/${encodeURIComponent(s.metadata.namespace || here)}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      toast(`Deleting snapshot ${name}…`);
+      await refresh();
+    } catch (err) {
+      setMsg(friendlyError(err));
     }
   }
 
@@ -67,8 +93,13 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
               <input value={volumeClass} onChange={(e) => setVolumeClass(e.target.value)} placeholder="cluster default if empty" />
             </label>
           </div>
+          {blocked && (
+            <p className="msg error" role="alert">
+              {blocked} Use a VM-state checkpoint instead, under <a href={formatHash({ page: 'machines', target: `${here}/${machine}` })}>the Machine</a>, Backups tab.
+            </p>
+          )}
           <div className="formactions">
-            <button className="primary" type="submit" disabled={busy}>
+            <button className="primary" type="submit" disabled={busy || !!blocked}>
               {busy ? 'Creating...' : 'Create snapshot'}
             </button>
             {load.error && <span role="alert" className="msg error">{load.error}</span>}
@@ -99,7 +130,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
                 <td>{s.metadata.name}</td>
                 <td>{s.spec.machineName}</td>
                 <td>
-                  <span className={badgeClass(s.status?.phase || '')}>{s.status?.phase || 'Pending'}</span>
+                  <span className={badgeClass(isDeleting(s) ? 'Deleting' : s.status?.phase || 'Pending')}>{isDeleting(s) ? 'Deleting' : s.status?.phase || 'Pending'}</span>
                   {note && (
                     <div className="snapshot-note">
                       <div>{note.message}</div>
@@ -107,9 +138,12 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
                     </div>
                   )}
                 </td>
-                <td>{s.status?.readyToUse ? 'true' : 'false'}</td>
+                <td>{s.status?.readyToUse ? <span className="badge badge-ok">Yes</span> : <span className="badge badge-idle">No</span>}</td>
                 <td>
-                  {s.status?.readyToUse && (!s.metadata.namespace || s.metadata.namespace === here) && <button onClick={() => onRestore(s.metadata.name)}>Restore</button>}
+                  <span className="rowactions">
+                    {s.status?.readyToUse && !isDeleting(s) && (!s.metadata.namespace || s.metadata.namespace === here) && <button onClick={() => onRestore(s.metadata.name)}>Restore</button>}
+                    <button className="danger" disabled={isDeleting(s)} onClick={() => remove(s)}>Delete</button>
+                  </span>
                 </td>
               </tr>
               );
