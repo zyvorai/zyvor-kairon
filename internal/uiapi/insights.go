@@ -76,6 +76,15 @@ func computeInsights(in insightInput, now time.Time) []insight {
 			})
 		}
 		for _, c := range m.Status.Conditions {
+			// kairon-node only keeps this condition current while the VM
+			// runs, so a stopped or deleting Machine is not flagged.
+			if c.Type == model.ConditionRuntimeConfigReady && c.Status == "False" && m.Status.Phase == "Running" && m.Metadata.DeletionTimestamp == nil {
+				out = append(out, insight{
+					ID: "runtime-config/" + ref, Severity: sevWarning,
+					Title:  fmt.Sprintf("%s is running without a requested change", m.Metadata.Name),
+					Detail: c.Message, Page: "machines", Target: ref,
+				})
+			}
 			if c.Type == "Scheduled" && c.Status == "False" && !c.LastTransitionTime.IsZero() && now.Sub(c.LastTransitionTime) >= unschedulableAfter {
 				detail := c.Reason
 				if c.Message != "" {

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { api, apiErrorText, apiJSON, downloadFile, isAdmin } from '../api';
 import JsonTerminal, { Field } from './JsonTerminal';
 import { Section } from './Tabs';
+import { portError, ruleNameError } from '../lib/guestAgent';
 
 interface DiagBundle {
   token: string;
@@ -23,7 +24,21 @@ interface Capture {
 // Diagnostics and consistency operations from the machine inspector. Every
 // button maps onto an existing /api/v1/machines/{ns}/{name}/... route; the
 // server enforces the real gates (admin, namespace, guest agent, phase).
-export default function MachineOps({ namespace, name, part }: { namespace: string; name: string; part: 'health' | 'consistency' | 'agent' | 'network' }) {
+export default function MachineOps({
+  namespace,
+  name,
+  part,
+  qga = '',
+  agentExec = '',
+}: {
+  namespace: string;
+  name: string;
+  part: 'health' | 'consistency' | 'agent' | 'network';
+  /** Why qemu-guest-agent controls cannot work on this Machine, if they cannot. */
+  qga?: string;
+  /** The same for the run-a-command control. */
+  agentExec?: string;
+}) {
   const base = `/api/v1/machines/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
   const admin = isAdmin();
   const [out, setOut] = useState<{ title: string; value?: unknown; error?: string }>();
@@ -73,6 +88,9 @@ export default function MachineOps({ namespace, name, part }: { namespace: strin
     });
   }
 
+  const nameErr = ruleNameError(fw.name);
+  const portErr = portError(fw.port);
+
   const show = (p: typeof part) => part === p;
   return (
     <>
@@ -93,8 +111,9 @@ export default function MachineOps({ namespace, name, part }: { namespace: strin
             <div className="rowactions opgrid">
               <button disabled={!!busy} onClick={() => post('freeze', 'freeze')}>Freeze</button>
               <button disabled={!!busy} onClick={() => post('thaw', 'thaw')}>Thaw</button>
-              <button disabled={!!busy} onClick={() => get('guest fsfreeze', 'qga/fsfreeze-status')}>Freeze status</button>
+              <button disabled={!!busy || !!qga} onClick={() => get('guest fsfreeze', 'qga/fsfreeze-status')}>Freeze status</button>
             </div>
+            {qga && <p className="help">Freeze status is unavailable. {qga}</p>}
           </Section>
         </>
       )}
@@ -104,12 +123,13 @@ export default function MachineOps({ namespace, name, part }: { namespace: strin
           <Section title="Run a command" help="Runs once inside the guest through the guest agent. No SSH or network path needed.">
             <div className="opform">
               <Field label="Command">
-                <input value={cmd} onChange={(e) => setCmd(e.target.value)} placeholder="uname -a" />
+                <input value={cmd} disabled={!!agentExec} onChange={(e) => setCmd(e.target.value)} placeholder="uname -a" />
               </Field>
-              <button disabled={!!busy || !cmd} onClick={() => post('agent-exec', 'agent-exec', { command: cmd, timeoutSeconds: 30 })}>
+              <button disabled={!!busy || !cmd || !!agentExec} onClick={() => post('agent-exec', 'agent-exec', { command: cmd, timeoutSeconds: 30 })}>
                 Run
               </button>
             </div>
+            {agentExec && <p className="help">Unavailable. {agentExec}</p>}
           </Section>
           <Section title="Incident bundle" help="Collect logs, config and (optionally) a short packet capture into one archive for support.">
             <div className="opform">
@@ -138,29 +158,34 @@ export default function MachineOps({ namespace, name, part }: { namespace: strin
       )}
 
       {show('network') && admin && (
-        <Section title="Guest firewall" help="Open or close a port on the guest's own firewall (through the guest agent). This is separate from node port forwards and network policies.">
-          <div className="opform">
-            <Field label="Rule name">
-              <input value={fw.name} onChange={(e) => setFw({ ...fw, name: e.target.value })} placeholder="ssh" />
-            </Field>
-            <Field label="Port">
-              <input type="number" value={fw.port} onChange={(e) => setFw({ ...fw, port: e.target.value })} placeholder="22" />
-            </Field>
-            <Field label="Protocol">
-              <select value={fw.protocol} onChange={(e) => setFw({ ...fw, protocol: e.target.value })}>
-                <option>tcp</option>
-                <option>udp</option>
-              </select>
-            </Field>
-          </div>
-          <div className="rowactions left">
-            <button disabled={!!busy || !fw.name || !fw.port} onClick={() => post('firewall open', 'qga/firewall/open', { name: fw.name, port: Number(fw.port), protocol: fw.protocol })}>
-              Open
-            </button>
-            <button disabled={!!busy || !fw.name} onClick={() => post('firewall close', 'qga/firewall/close', { name: fw.name })}>
-              Close
-            </button>
-          </div>
+        <Section title="Guest firewall" help="Open or close a port on a Windows guest's own firewall (PowerShell, run through the guest agent). This is separate from node port forwards and network policies.">
+          {qga && <p className="help">Unavailable. {qga}</p>}
+          <fieldset className="plainfieldset" disabled={!!qga}>
+            <div className="opform">
+              <Field label="Rule name">
+                <input value={fw.name} onChange={(e) => setFw({ ...fw, name: e.target.value })} placeholder="web" aria-invalid={!!nameErr} />
+              </Field>
+              <Field label="Port">
+                <input type="number" min={1} max={65535} value={fw.port} onChange={(e) => setFw({ ...fw, port: e.target.value })} placeholder="443" aria-invalid={!!portErr} />
+              </Field>
+              <Field label="Protocol">
+                <select value={fw.protocol} onChange={(e) => setFw({ ...fw, protocol: e.target.value })}>
+                  <option>tcp</option>
+                  <option>udp</option>
+                </select>
+              </Field>
+            </div>
+            {nameErr && <p className="msg error" role="alert">{nameErr}</p>}
+            {portErr && <p className="msg error" role="alert">{portErr}</p>}
+            <div className="rowactions left">
+              <button disabled={!!busy || !fw.name || !fw.port || !!nameErr || !!portErr} onClick={() => post('firewall open', 'qga/firewall/open', { name: fw.name, port: Number(fw.port), protocol: fw.protocol })}>
+                Open
+              </button>
+              <button disabled={!!busy || !fw.name || !!nameErr} onClick={() => post('firewall close', 'qga/firewall/close', { name: fw.name })}>
+                Close
+              </button>
+            </div>
+          </fieldset>
         </Section>
       )}
 

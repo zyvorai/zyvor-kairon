@@ -23,7 +23,8 @@ export interface Machine {
     volumes?: { name: string; claimName?: string }[];
     resources: { cpu: string; memory: string; elasticMemory?: { min: string; freePageReporting?: boolean } };
     runtime?: { backend?: string };
-    network?: { mode?: string; netns?: boolean; forwards?: { hostPort: number; guestPort: number; protocol?: string }[] };
+    disks?: { name: string; claimName: string }[];
+    network?: { mode?: string; netns?: boolean; forwards?: { hostPort: number; guestPort: number; protocol?: string }[]; extraInterfaces?: { name: string; bridge: string; mac?: string }[] };
     powerState?: string;
     guestAgent?: { enabled?: boolean; console?: boolean };
     priority?: number;
@@ -34,6 +35,9 @@ export interface Machine {
     guestIP?: string;
     runtimeID?: string;
     message?: string;
+    conditions?: { type: string; status: string; reason?: string; message?: string }[];
+    attachedDisks?: string[];
+    attachedInterfaces?: { name: string; bridge: string; mac?: string }[];
     resourceUsage?: { cpuPercent?: number; memoryBytes?: number; diskReadBytes?: number; diskWriteBytes?: number };
     guestIPs?: string[];
     network?: MachineNetworkStatus;

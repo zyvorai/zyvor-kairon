@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zyvorai/kairon/internal/model"
 )
@@ -76,9 +77,63 @@ func TestForkRefusesBackendThatCannotFork(t *testing.T) {
 	}
 }
 
+func claim(phase string) model.PersistentVolumeClaim {
+	return model.PersistentVolumeClaim{Status: model.PersistentVolumeClaimStatus{Phase: phase}}
+}
+
+func TestHotplugDiskChecksClaim(t *testing.T) {
+	deleting := claim("Bound")
+	now := time.Now()
+	deleting.Metadata.DeletionTimestamp = &now
+	for _, tc := range []struct {
+		name, claim string
+		readStatus  int
+		want        int
+		message     string
+	}{
+		{name: "missing", claim: "nope", want: http.StatusUnprocessableEntity, message: "does not exist"},
+		{name: "lost", claim: "lost", want: http.StatusUnprocessableEntity, message: "Lost"},
+		{name: "being deleted", claim: "going", want: http.StatusUnprocessableEntity, message: "being deleted"},
+		{name: "not a name", claim: "..", want: http.StatusBadRequest, message: "not a PersistentVolumeClaim name"},
+		{name: "pending is accepted", claim: "waiting", want: http.StatusNoContent},
+		{name: "bound", claim: "ready", want: http.StatusNoContent},
+		{name: "unreadable by RBAC", claim: "nope", readStatus: http.StatusForbidden, want: http.StatusNoContent},
+		{name: "API server trouble", claim: "nope", readStatus: http.StatusInternalServerError, want: http.StatusNoContent},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fk := newFakeKube()
+			fk.machines["web"] = runningMachine("web")
+			fk.claims = map[string]model.PersistentVolumeClaim{"lost": claim("Lost"), "going": deleting, "waiting": claim("Pending"), "ready": claim("Bound")}
+			fk.claimStatus = tc.readStatus
+			h := newTestServer(t, fk, "").Handler()
+
+			rr := doJSON(t, h, http.MethodPost, "/api/v1/machines/default/web/disks", "", hotplugRequest{Action: "attach", Name: "data", Claim: tc.claim})
+			if rr.Code != tc.want || !strings.Contains(rr.Body.String(), tc.message) {
+				t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+			}
+			if patched := len(fk.patches) > 0; patched != (tc.want == http.StatusNoContent) {
+				t.Errorf("patched = %v", patched)
+			}
+		})
+	}
+}
+
+func TestHotplugDiskDetachNeedsNoClaim(t *testing.T) {
+	fk := newFakeKube()
+	m := runningMachine("web")
+	m.Spec.Disks = []model.MachineDisk{{Name: "data", ClaimName: "gone"}}
+	fk.machines["web"] = m
+	h := newTestServer(t, fk, "").Handler()
+
+	if rr := doJSON(t, h, http.MethodPost, "/api/v1/machines/default/web/disks", "", hotplugRequest{Action: "detach", Name: "data"}); rr.Code != http.StatusNoContent {
+		t.Fatalf("detach: %d %s", rr.Code, rr.Body.String())
+	}
+}
+
 func TestHotplugDiskAttachDetach(t *testing.T) {
 	fk := newFakeKube()
 	fk.machines["web"] = runningMachine("web")
+	fk.claims = map[string]model.PersistentVolumeClaim{"pvc-1": claim("Bound")}
 	h := newTestServer(t, fk, "").Handler()
 
 	rr := doJSON(t, h, http.MethodPost, "/api/v1/machines/default/web/disks", "", hotplugRequest{Action: "attach", Name: "data", Claim: "pvc-1"})

@@ -229,6 +229,16 @@ actions disabled. Snapshots are blocked, with the reason, for a Machine without
 PVC-backed `spec.volumes`; the Snapshots page can delete a `MachineSnapshot`,
 which [releases its data](machine-snapshot-restore.md#deleting-a-snapshot).
 
+**Disks** and **Network** list every requested `spec.disks` entry and extra
+interface as `attaching`, `attached`, `failed` (with the node's reason),
+`detaching`, `detach failed` or `not running`, each with its own Detach or
+Remove, which asks first. Attach and Add only record the request. Attaching a
+claim that does not exist, is being deleted or is `Lost` is refused; a
+`Pending` claim is accepted and attached once Bound, and if kairon-ui cannot
+read the claim the request is accepted and kairon-node reports any problem.
+While a running Machine has `RuntimeConfigReady=False`, its row says
+`Change not applied` and it is listed under **Needs attention**.
+
 The **Reach** column replaces a bare IP. A QEMU user-mode (NAT) Machine always
 reports the private address `10.0.2.15`, which is not reachable from outside, so
 the table shows its forwarded ports instead (`NAT · 2222→22`) or `NAT only` when
@@ -250,10 +260,14 @@ actions that wrap the per-Machine routes:
   [guest exec](machine-guest-exec.md)) and file get/put
   ([guest agent files](machine-guest-agent-files.md)),
 - filesystem freeze/thaw and VM-state snapshot/restore,
-- guest firewall open/close through the guest agent.
+- guest firewall open/close through the guest agent (Windows guests). A rule
+  name is 1-64 letters, digits, spaces or `. _ - ( )`, starting with a letter
+  or digit, and the port 1-65535; the API enforces the same.
 
-Actions that need the guest agent, an administrator, or a specific phase return
-the server's error text in the panel rather than being hidden.
+The guest firewall, freeze status and run-a-command controls are disabled, with
+the reason, when the Machine lacks the guest agent they need. Other actions that
+need an administrator or a specific phase return the server's error text in the
+panel rather than being hidden.
 
 The inspector also shows:
 

@@ -29,17 +29,22 @@ export default function MachineActions({
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [note, setNote] = useState('');
   const [forkCount, setForkCount] = useState('1');
   const [disk, setDisk] = useState({ name: '', claim: '' });
   const [nic, setNic] = useState({ name: '', bridge: '' });
   const [quiesce, setQuiesce] = useState('auto');
 
-  async function act(label: string, fn: () => Promise<unknown>) {
+  // requested, when given, stays on screen: the 204 means the change was
+  // recorded, not that the node has done it.
+  async function act(label: string, fn: () => Promise<unknown>, requested = '') {
     setBusy(true);
     setErr('');
+    setNote('');
     try {
       await fn();
       toast(label);
+      setNote(requested);
       onChanged?.();
     } catch (e) {
       setErr(apiErrorText(e));
@@ -49,6 +54,25 @@ export default function MachineActions({
   }
 
   const error = err && <p className="msg error" role="alert">{err}</p>;
+  const status = note && <p className="help" role="status">{note}</p>;
+  const pendingNote = (what: string) =>
+    `${what} requested, not attached yet. ${running ? 'Its state is listed above; the node can take a minute.' : 'It is attached once the Machine is Running.'}`;
+
+  async function attachDisk() {
+    const { name: d, claim } = disk;
+    await act(`Disk ${d} requested`, async () => {
+      await apiJSON(`${base}/disks`, 'POST', { action: 'attach', name: d, claim });
+      setDisk({ name: '', claim: '' });
+    }, pendingNote(`Disk ${d}`));
+  }
+
+  async function addNic() {
+    const { name: n, bridge } = nic;
+    await act(`Interface ${n} requested`, async () => {
+      await apiJSON(`${base}/nics`, 'POST', { action: 'add', name: n, bridge });
+      setNic({ name: '', bridge: '' });
+    }, pendingNote(`Interface ${n}`));
+  }
 
   if (part === 'fork')
     return (
@@ -89,7 +113,7 @@ export default function MachineActions({
 
   if (part === 'disks')
     return (
-      <Section title="Hot-attach a disk" help="Attach or detach a PersistentVolumeClaim while the Machine runs. Detach only needs the disk name.">
+      <Section title="Hot-attach a disk" help="Ask for a PersistentVolumeClaim to be attached while the Machine runs. Requested disks are listed above with their state.">
         <div className="opform">
           <Field label="Disk name (inside this Machine)">
             <input placeholder="data1" value={disk.name} onChange={(e) => setDisk({ ...disk, name: e.target.value })} />
@@ -99,9 +123,9 @@ export default function MachineActions({
           </Field>
         </div>
         <div className="rowactions left">
-          <button disabled={busy || !disk.name || !disk.claim} onClick={() => act(`Disk ${disk.name} attaching`, () => apiJSON(`${base}/disks`, 'POST', { action: 'attach', name: disk.name, claim: disk.claim }))}>Attach</button>
-          <button disabled={busy || !disk.name} onClick={() => act(`Disk ${disk.name} detaching`, () => apiJSON(`${base}/disks`, 'POST', { action: 'detach', name: disk.name }))}>Detach</button>
+          <button disabled={busy || !disk.name || !disk.claim} onClick={attachDisk}>Attach</button>
         </div>
+        {status}
         {error}
       </Section>
     );
@@ -117,9 +141,9 @@ export default function MachineActions({
         </Field>
       </div>
       <div className="rowactions left">
-        <button disabled={busy || !nic.name || !nic.bridge} onClick={() => act(`NIC ${nic.name} adding`, () => apiJSON(`${base}/nics`, 'POST', { action: 'add', name: nic.name, bridge: nic.bridge }))}>Add</button>
-        <button disabled={busy || !nic.name} onClick={() => act(`NIC ${nic.name} removing`, () => apiJSON(`${base}/nics`, 'POST', { action: 'remove', name: nic.name }))}>Remove</button>
+        <button disabled={busy || !nic.name || !nic.bridge} onClick={addNic}>Add</button>
       </div>
+      {status}
       {error}
     </Section>
   );

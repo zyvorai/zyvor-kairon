@@ -52,7 +52,7 @@ stdout/stderr once the command completes.
 
 Two more `qemu-guest-agent`-backed calls ride the exact same authorization
 model as exec (admin account, `spec.guestAgent.enabled`, `Running`) but
-have no dedicated dashboard button yet -- reachable via the REST API only:
+are smaller than exec (the dashboard has buttons for both):
 
 - **`GET /api/v1/machines/{ns}/{name}/qga/fsfreeze-status`** -- a
   read-only check of what qemu-guest-agent itself currently reports for
@@ -63,7 +63,9 @@ have no dedicated dashboard button yet -- reachable via the REST API only:
   `MachineSnapshot`'s own phase.
 - **`POST /api/v1/machines/{ns}/{name}/qga/firewall/open`** /
   **`.../qga/firewall/close`** (body: `{"name", "port", "protocol"}` /
-  `{"name"}`) -- toggles a named firewall rule inside the guest. FluxVM
+  `{"name"}`) -- toggles a named firewall rule inside a Windows guest.
+  `name` is 1-64 letters, digits, spaces or `. _ - ( )`, starting with a
+  letter or digit; `port` is 1-65535. FluxVM
   implements both as a guest-side command run over the same channel
   `exec` uses, so the result has the same shape (`exitCode`/`stdout`/
   `stderr`).
