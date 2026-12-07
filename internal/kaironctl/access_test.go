@@ -49,3 +49,17 @@ func TestWriteAccess(t *testing.T) {
 		t.Fatal(b.String())
 	}
 }
+
+func TestCheckAccessPersisted(t *testing.T) {
+	m := model.Machine{Metadata: model.ObjectMeta{Name: "vm1"}}
+	if err := checkAccessPersisted(accessOptions{SSH: true}, m); err == nil || !strings.Contains(err.Error(), "CRD") {
+		t.Fatalf("pruned spec.access must be an error, got %v", err)
+	}
+	if err := checkAccessPersisted(accessOptions{Off: true}, m); err != nil {
+		t.Fatalf("--off must not complain: %v", err)
+	}
+	m.Spec.Access = &model.AccessSpec{Gateway: &model.GatewayAccessSpec{SSH: true}}
+	if err := checkAccessPersisted(accessOptions{SSH: true}, m); err != nil {
+		t.Fatalf("persisted access rejected: %v", err)
+	}
+}
