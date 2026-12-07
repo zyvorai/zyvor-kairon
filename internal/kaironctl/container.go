@@ -147,6 +147,7 @@ func (f *containerFlags) machine(image string, command []string, maxRestartsSet 
 		o.ExitPolicy = "poweroff"
 	}
 	m := model.Machine{
+		TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachine},
 		Metadata: model.ObjectMeta{Name: name},
 		Spec: model.MachineSpec{
 			PowerState: "Running",
