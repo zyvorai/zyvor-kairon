@@ -37,9 +37,10 @@ import (
 var pciBDFPattern = regexp.MustCompile(`(?i)^(?:[0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$`)
 
 type Agent struct {
-	NodeName string
-	Kube     *kube.Client
-	Flux     *fluxvm.Client
+	forwardsUnsupportedLogged sync.Map
+	NodeName                  string
+	Kube                      *kube.Client
+	Flux                      *fluxvm.Client
 	// GuestAgentClient overrides the guest-agent calls spec.healthCheck
 	// probes make; nil uses Flux. Tests set a fake.
 	GuestAgentClient GuestAgentClient
@@ -704,12 +705,15 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 	status.AppliedVCPUs = appliedVCPUs
 	status.AppliedMemoryMiB = appliedMemoryMiB
 	if freshlyCreated {
-		// Forwards are read only in the create call; record what this
-		// runtime got so the controller can flag a later spec edit
-		// (ForwardsPending). No omitempty on the field: an empty list
-		// must clear a previous runtime's record.
+		// The create call just carried spec.network.forwards.
 		status.AppliedForwards = append([]model.PortForward(nil), m.Spec.Network.Forwards...)
 		status.AppliedForwardsRecorded = true
+	} else if rec != nil {
+		var fwErr error
+		status.AppliedForwards, status.AppliedForwardsRecorded, fwErr = a.reconcileForwards(ctx, m, rec)
+		if fwErr != nil && !errors.Is(fwErr, fluxvm.ErrForwardsUnsupported) {
+			a.Log.Error("port forward reconcile failed", "namespace", m.Namespace(), "machine", m.Metadata.Name, "error", fwErr)
+		}
 	}
 	if hotplugErr != nil {
 		a.Log.Error("hotplug reconcile failed", "namespace", m.Namespace(), "machine", m.Metadata.Name, "error", hotplugErr)

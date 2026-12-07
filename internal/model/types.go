@@ -1154,13 +1154,12 @@ type MachineStatus struct {
 	// Seeded from spec.resources at creation time; reset whenever the FluxVM
 	// runtime is recreated (a stop/start cycle loses every hotplugged
 	// resource, since they're not part of the boot-time -smp/-m args).
-	// AppliedForwards is the spec.network.forwards list the FluxVM runtime
-	// was created with; AppliedForwardsRecorded is true once kairon-node has
-	// written it (runtimes created before this field existed leave it
-	// false, so no ForwardsPending verdict is made for them). Forwards are
-	// read once, in the create call, so a later spec edit is not live until
-	// the runtime is recreated -- the controller reports that gap as the
-	// ForwardsPending condition.
+	// AppliedForwards is the spec.network.forwards list the FluxVM VM has
+	// (kairon-node sets it at creation and after each live change via
+	// FluxVM's PUT /network/forwards); AppliedForwardsRecorded is true once
+	// kairon-node has written it (older runtimes leave it false until they
+	// match the spec). The controller reports a difference from the spec as
+	// the ForwardsPending condition.
 	AppliedForwards         []PortForward `json:"appliedForwards"`
 	AppliedForwardsRecorded bool          `json:"appliedForwardsRecorded,omitempty"`
 	// Access is the machine-access address kairon-controller published

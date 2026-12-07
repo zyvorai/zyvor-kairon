@@ -152,3 +152,22 @@ func (c *Client) DeleteRoute(ctx context.Context, version, kind, ns, name string
 func (c *Client) PatchServicePorts(ctx context.Context, ns, name string, ports []ServicePort) error {
 	return c.request(ctx, http.MethodPatch, servicesPath(ns)+"/"+url.PathEscape(name), map[string]any{"spec": map[string]any{"ports": ports}}, nil, "application/merge-patch+json")
 }
+
+// GetGatewayRaw reads a Gateway as a generic object, so a caller that edits
+// spec.listeners round-trips every field it does not know about.
+func (c *Client) GetGatewayRaw(ctx context.Context, ns, name string) (map[string]any, error) {
+	var g map[string]any
+	err := c.request(ctx, http.MethodGet, fmt.Sprintf("/apis/%s/v1/namespaces/%s/gateways/%s", GatewayGroup, url.PathEscape(ns), url.PathEscape(name)), nil, &g, "")
+	return g, err
+}
+
+// PatchGatewayListeners replaces spec.listeners, guarded by resourceVersion
+// so a concurrent edit of the Gateway surfaces as IsConflict instead of
+// being overwritten.
+func (c *Client) PatchGatewayListeners(ctx context.Context, ns, name, resourceVersion string, listeners []any) error {
+	body := map[string]any{
+		"metadata": map[string]any{"resourceVersion": resourceVersion},
+		"spec":     map[string]any{"listeners": listeners},
+	}
+	return c.request(ctx, http.MethodPatch, fmt.Sprintf("/apis/%s/v1/namespaces/%s/gateways/%s", GatewayGroup, url.PathEscape(ns), url.PathEscape(name)), body, nil, "application/merge-patch+json")
+}

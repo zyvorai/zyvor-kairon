@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -88,6 +89,10 @@ type RecordForward struct {
 	HostPort  uint16 `json:"host_port"`
 	GuestPort uint16 `json:"guest_port"`
 	Protocol  string `json:"protocol,omitempty"`
+	// HostAddr is the address the forward listens on (unset: all
+	// interfaces). Kept so a forward list read back from FluxVM and sent to
+	// SetForwards does not widen a loopback-only forward.
+	HostAddr string `json:"host_addr,omitempty"`
 }
 
 func (r Record) ID() string {
@@ -857,6 +862,40 @@ func (c *Client) HotplugNIC(ctx context.Context, id, bridge, mac string) error {
 	_, err := c.do(ctx, http.MethodPost, "/v1/vms/"+url.PathEscape(id)+"/hotplug/nic", map[string]any{"bridge": bridge, "mac": mac})
 	return err
 }
+
+// SetForwardsResult is FluxVM's answer to SetForwards.
+type SetForwardsResult struct {
+	Added       int  `json:"added"`
+	Removed     int  `json:"removed"`
+	AppliedLive bool `json:"applied_live"`
+}
+
+// SetForwards makes the VM's user-mode port forwards equal forwards
+// (PUT /v1/vms/{id}/network/forwards): a running QEMU guest gets the
+// difference hot-added/removed, and the list is recorded either way. An
+// older FluxVM without the endpoint answers 404/405; see ErrForwardsUnsupported.
+func (c *Client) SetForwards(ctx context.Context, id string, forwards []RecordForward) (SetForwardsResult, error) {
+	if forwards == nil {
+		forwards = []RecordForward{}
+	}
+	var out SetForwardsResult
+	data, err := c.do(ctx, http.MethodPut, "/v1/vms/"+url.PathEscape(id)+"/network/forwards", map[string]any{"forwards": forwards})
+	if err != nil {
+		if strings.Contains(err.Error(), "HTTP 404") || strings.Contains(err.Error(), "HTTP 405") {
+			return out, fmt.Errorf("%w: %v", ErrForwardsUnsupported, err)
+		}
+		return out, err
+	}
+	if len(data) > 0 {
+		if err := json.Unmarshal(data, &out); err != nil {
+			return out, fmt.Errorf("decode set forwards response: %w", err)
+		}
+	}
+	return out, nil
+}
+
+// ErrForwardsUnsupported marks a FluxVM that has no port-forward update endpoint.
+var ErrForwardsUnsupported = errors.New("this FluxVM cannot change port forwards on an existing VM")
 
 // UnplugNIC hot-removes the extra NIC with this MAC and deletes its tap.
 func (c *Client) UnplugNIC(ctx context.Context, id, mac string) error {

@@ -378,6 +378,15 @@ machineGateway:
   rdpListener: ""
   # Host ports spec.access.gateway.autoForward picks from, per node.
   autoForwardPortRange: "20000-29999"
+  # Let the controller create and remove TCP listeners (named kairon-<ns>-<machine>-<proto>)
+  # on the parent Gateway, one per Machine and protocol, so TCPRoutes need no
+  # hand-made listener. Default off. Needs gateways get/patch (granted, limited
+  # to the parent Gateway's name, only when on) and the annotation
+  # kairon.zyvor.dev/manage-listeners=true on that Gateway. The chart-wide
+  # sshListener/rdpListener are ignored in this mode. The Gateway controller
+  # must be able to expose the ports in listenerPortRange.
+  manageListeners: false
+  listenerPortRange: "30000-30999"
 atlas:
   # Provision spec.volumes[].atlas through the Atlas storage gateway
   # (docs/guides/machine-storage-atlas.md). The controller creates the

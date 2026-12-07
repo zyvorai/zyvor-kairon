@@ -86,6 +86,8 @@ func run() int {
 	gwSSHListener := flag.String("machine-gateway-ssh-listener", os.Getenv("KAIRON_MACHINE_GATEWAY_SSH_LISTENER"), "default parent listener (sectionName) for SSH routes")
 	gwRDPListener := flag.String("machine-gateway-rdp-listener", os.Getenv("KAIRON_MACHINE_GATEWAY_RDP_LISTENER"), "default parent listener (sectionName) for RDP routes")
 	gwPortRange := flag.String("machine-gateway-auto-forward-range", envDefault("KAIRON_MACHINE_GATEWAY_AUTO_FORWARD_RANGE", "20000-29999"), "host port range spec.access.gateway.autoForward picks from, per node")
+	gwManage := flag.Bool("machine-gateway-manage-listeners", envBool("KAIRON_MACHINE_GATEWAY_MANAGE_LISTENERS", false), "let the controller add/remove kairon-* TCP listeners on the parent Gateway (which must be annotated kairon.zyvor.dev/manage-listeners=true); needs gateways patch RBAC")
+	gwListenerRange := flag.String("machine-gateway-listener-port-range", envDefault("KAIRON_MACHINE_GATEWAY_LISTENER_PORT_RANGE", "30000-30999"), "port range managed Gateway listeners are allocated from")
 	nodeLivenessLeaseNamespace := flag.String("node-liveness-lease-namespace", os.Getenv("KAIRON_NODE_LIVENESS_LEASE_NAMESPACE"), "when set, feed kairon-node liveness Leases in this namespace into NodeUnreachable detection (Ready + stale lease → unreachable); empty keeps Node-Ready-only detection. Pair with node.livenessLease.enabled on kairon-node")
 	webhookAddr := flag.String("webhook-addr", ":8443", "validating admission webhook listen address (see -webhook-tls-cert/-key)")
 	webhookTLSCert := flag.String("webhook-tls-cert", "", "TLS certificate PEM for the admission webhook; must be set together with -webhook-tls-key. Empty (the default) disables the webhook -- MachineQuota/MachineDisruptionBudget enforcement stays reconcile-loop/kaironctl-only, same as before this flag existed")
@@ -113,6 +115,11 @@ func run() int {
 	}
 	logLevel := new(slog.LevelVar)
 	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel}))
+	lMin, lMax, lRangeErr := parsePortRange(*gwListenerRange)
+	if lRangeErr != nil {
+		log.Error("invalid -machine-gateway-listener-port-range", "error", lRangeErr)
+		os.Exit(2)
+	}
 	gwMin, gwMax, gwRangeErr := parsePortRange(*gwPortRange)
 	if gwRangeErr != nil {
 		log.Error("invalid -machine-gateway-auto-forward-range", "error", gwRangeErr)
@@ -238,6 +245,7 @@ func run() int {
 			ParentName: *gwParentName, ParentNamespace: *gwParentNamespace,
 			SSHListener: *gwSSHListener, RDPListener: *gwRDPListener,
 			AutoForwardMin: gwMin, AutoForwardMax: gwMax,
+			ManageListeners: *gwManage, ListenerPortMin: lMin, ListenerPortMax: lMax,
 		},
 		CiliumAttach:               *ciliumAttach,
 		CiliumPolicySync:           *ciliumPolicySync,

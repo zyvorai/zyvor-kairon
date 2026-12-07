@@ -198,7 +198,7 @@ func createOnlyFieldWarnings(req *admission.Request) []string {
 		w = append(w, "spec.cloudInit is only applied when the VM is created; this change to an existing Machine has no effect. Delete and recreate the Machine to apply it.")
 	}
 	if !reflect.DeepEqual(oldM.Spec.Network.Forwards, newM.Spec.Network.Forwards) {
-		w = append(w, "spec.network.forwards is only applied when the VM is created; this change to an existing Machine has no effect. Delete and recreate the Machine to apply it.")
+		w = append(w, "spec.network.forwards on an existing Machine is applied live by kairon-node only when FluxVM supports changing forwards (QEMU, user-mode networking); watch the ForwardsPending condition. Otherwise it has no effect until the Machine is deleted and recreated.")
 	}
 	return w
 }
