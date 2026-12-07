@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -149,7 +150,7 @@ func TestBudgetStateStatusReportsRealNumbers(t *testing.T) {
 	// 3 machines match; web-1 is mid-migration so only web-2/web-3 count as
 	// healthy (2); minAvailable=2 desired; disruptionsAllowed = 2-2 = 0.
 	want := model.MachineDisruptionBudgetStatus{ExpectedMachines: 3, CurrentHealthy: 2, DesiredHealthy: 2, DisruptionsAllowed: 0}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Status() = %+v, want %+v", got, want)
 	}
 }
@@ -185,7 +186,11 @@ func TestReconcileDisruptionBudgetsStatusPatchesRealStatus(t *testing.T) {
 		t.Fatal("expected a status patch to have been sent")
 	}
 	want := model.MachineDisruptionBudgetStatus{ExpectedMachines: 2, CurrentHealthy: 2, DesiredHealthy: 1, DisruptionsAllowed: 1}
-	if got != want {
+	if len(got.Conditions) != 1 || got.Conditions[0].Type != model.ConditionValid || got.Conditions[0].Status != "True" {
+		t.Fatalf("expected a Valid=True condition, got %+v", got.Conditions)
+	}
+	got.Conditions = nil
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("patched status = %+v, want %+v", got, want)
 	}
 }
@@ -234,5 +239,65 @@ func TestReconcileDisruptionBudgetsStatusObservesMetrics(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q in:\n%s", want, body)
 		}
+	}
+}
+
+func TestLoadBudgetStatesSkipsMalformedBudgetButKeepsOthers(t *testing.T) {
+	bad := webBudget("bad", "abc")
+	bad.Metadata.Namespace = "other"
+	good := webBudget("web-pdb", "1")
+	machines := []model.Machine{{Metadata: model.ObjectMeta{Name: "web-1", Namespace: "prod", Labels: map[string]string{"tier": "web"}}, Status: model.MachineStatus{Phase: "Running"}}}
+	states, err := LoadBudgetStates([]model.MachineDisruptionBudget{bad, good}, machines, nil)
+	if err != nil {
+		t.Fatalf("a malformed budget must not abort the others: %v", err)
+	}
+	if len(states) != 1 || states[0].Budget().Metadata.Name != "web-pdb" {
+		t.Fatalf("want only the valid budget, got %d states", len(states))
+	}
+}
+
+func TestReconcileDisruptionBudgetsStatusFlagsMalformedBudget(t *testing.T) {
+	patched := map[string]model.MachineDisruptionBudgetStatus{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const prefix = "/apis/kairon.zyvor.dev/v1/namespaces/prod/machinedisruptionbudgets/"
+		if r.Method == http.MethodPatch && strings.HasPrefix(r.URL.Path, prefix) && strings.HasSuffix(r.URL.Path, "/status") {
+			var body map[string]model.MachineDisruptionBudgetStatus
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			patched[strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, prefix), "/status")] = body["status"]
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/machinedisruptionbudgets" {
+			_ = json.NewEncoder(w).Encode(model.MachineDisruptionBudgetList{Items: []model.MachineDisruptionBudget{webBudget("bad", "abc"), webBudget("web-pdb", "1")}})
+			return
+		}
+		http.Error(w, "unexpected "+r.Method+" "+r.URL.Path, http.StatusNotFound)
+	}))
+	defer srv.Close()
+	kc, err := kube.New(srv.URL, "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kc.HTTP = srv.Client()
+	ctl := &Controller{Kube: kc, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	machines := []model.Machine{webMachine("web-1", "node-a", "Running"), webMachine("web-2", "node-a", "Running")}
+	if err := ctl.reconcileDisruptionBudgetsStatus(context.Background(), machines, nil); err != nil {
+		t.Fatal(err)
+	}
+	bad := patched["bad"].Conditions
+	if len(bad) != 1 || bad[0].Status != "False" || bad[0].Reason != "InvalidSpec" || !strings.Contains(bad[0].Message, "abc") {
+		t.Fatalf("bad budget must get Valid=False with the reason, got %+v", bad)
+	}
+	if patched["web-pdb"].ExpectedMachines != 2 {
+		t.Fatalf("the valid budget must still be computed, got %+v", patched["web-pdb"])
+	}
+}
+
+func TestInvalidSpecsLogsOncePerChange(t *testing.T) {
+	var s invalidSpecs
+	if !s.note("k", "boom") || s.note("k", "boom") {
+		t.Fatal("same message must be reported once")
+	}
+	if !s.note("k", "") || !s.note("k", "boom") {
+		t.Fatal("recovery and a new failure must be reported again")
 	}
 }

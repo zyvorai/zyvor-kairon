@@ -70,6 +70,11 @@ func LoadBudgetStates(budgets []model.MachineDisruptionBudget, machines []model.
 	}
 	states := make([]*BudgetState, 0, len(budgets))
 	for _, b := range budgets {
+		// An unreadable budget is skipped (the controller reports it on the
+		// object's own status) so it cannot disable every other budget.
+		if model.ValidateBudgetSpec(b.Spec) != nil {
+			continue
+		}
 		total, healthy := 0, 0
 		for _, m := range machines {
 			if !model.LabelsMatch(m.Metadata.Labels, b.Spec.Selector) {
@@ -82,7 +87,7 @@ func LoadBudgetStates(budgets []model.MachineDisruptionBudget, machines []model.
 		}
 		desired, err := b.Spec.DesiredHealthy(total)
 		if err != nil {
-			return nil, fmt.Errorf("MachineDisruptionBudget %s/%s: %w", b.Namespace(), b.Metadata.Name, err)
+			continue // unreachable after ValidateBudgetSpec; skip rather than abort
 		}
 		allowed := healthy - desired
 		if allowed < 0 {
@@ -145,10 +150,22 @@ func (c *Controller) reconcileDisruptionBudgetsStatus(ctx context.Context, machi
 	if err != nil {
 		return err
 	}
+	for _, b := range budgets {
+		if verr := model.ValidateBudgetSpec(b.Spec); verr != nil {
+			c.reportSpecVerdict("MachineDisruptionBudget", b.Namespace(), b.Metadata.Name, verr)
+			status := model.MachineDisruptionBudgetStatus{Conditions: validCondition(b.Status.Conditions, verr)}
+			if statusErr := c.Kube.PatchMachineDisruptionBudgetStatus(ctx, b.Namespace(), b.Metadata.Name, status); statusErr != nil {
+				c.Log.Error("machine disruption budget status patch failed", "namespace", b.Namespace(), "budget", b.Metadata.Name, "error", statusErr)
+			}
+		}
+	}
 	observed := make([]model.MachineDisruptionBudget, 0, len(states))
 	for _, st := range states {
 		b := st.Budget()
+		prev := b.Status.Conditions
 		b.Status = st.Status()
+		b.Status.Conditions = validCondition(prev, nil)
+		c.reportSpecVerdict("MachineDisruptionBudget", b.Namespace(), b.Metadata.Name, nil)
 		observed = append(observed, b)
 		if statusErr := c.Kube.PatchMachineDisruptionBudgetStatus(ctx, b.Namespace(), b.Metadata.Name, b.Status); statusErr != nil {
 			c.Log.Error("machine disruption budget status patch failed", "namespace", b.Namespace(), "budget", b.Metadata.Name, "error", statusErr)

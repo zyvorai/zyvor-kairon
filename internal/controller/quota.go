@@ -32,9 +32,14 @@ type QuotaTracker struct {
 // that exists but hasn't been scheduled yet doesn't count until it actually
 // gets in -- quota blocks *new* scheduling, it doesn't evict or retroactively
 // un-admit anything.
-func BuildQuotaTrackers(quotas []model.MachineQuota, machines []model.Machine) (map[string][]*QuotaTracker, error) {
+func BuildQuotaTrackers(quotas []model.MachineQuota, machines []model.Machine) map[string][]*QuotaTracker {
 	trackers := map[string][]*QuotaTracker{}
 	for _, q := range quotas {
+		// A quota whose caps cannot be parsed is skipped (and reported on its
+		// own status by the controller) so it cannot stall every namespace.
+		if model.ValidateMachineQuotaSpec(q.Spec) != nil {
+			continue
+		}
 		trackers[q.Namespace()] = append(trackers[q.Namespace()], &QuotaTracker{quota: q})
 	}
 	for _, m := range machines {
@@ -48,21 +53,7 @@ func BuildQuotaTrackers(quotas []model.MachineQuota, machines []model.Machine) (
 			t.used.UsedTotalMemoryMiB += mem
 		}
 	}
-	for _, list := range trackers {
-		for _, t := range list {
-			if t.quota.Spec.MaxTotalCPU != "" {
-				if _, err := model.ParseVCPUs(t.quota.Spec.MaxTotalCPU); err != nil {
-					return nil, fmt.Errorf("MachineQuota %s/%s: invalid maxTotalCpu: %w", t.quota.Namespace(), t.quota.Metadata.Name, err)
-				}
-			}
-			if t.quota.Spec.MaxTotalMemory != "" {
-				if _, err := model.ParseMemoryMiB(t.quota.Spec.MaxTotalMemory); err != nil {
-					return nil, fmt.Errorf("MachineQuota %s/%s: invalid maxTotalMemory: %w", t.quota.Namespace(), t.quota.Metadata.Name, err)
-				}
-			}
-		}
-	}
-	return trackers, nil
+	return trackers
 }
 
 // MachineFootprint returns m's own CPU/memory footprint as MachineQuota
@@ -171,9 +162,5 @@ func QuotaTrackersForNamespace(ctx context.Context, kc *kube.Client, namespace s
 	if err != nil {
 		return nil, false, fmt.Errorf("list Machines: %w", err)
 	}
-	trackers, err = BuildQuotaTrackers(quotas, machines)
-	if err != nil {
-		return nil, false, err
-	}
-	return trackers, true, nil
+	return BuildQuotaTrackers(quotas, machines), true, nil
 }

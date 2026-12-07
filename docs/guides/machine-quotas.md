@@ -185,10 +185,11 @@ its namespace the whole time it sat stuck (see `MachineFootprint`,
 `internal/controller/quota.go`). A `MachineQuota` `CREATE`/`UPDATE` gets
 the same treatment for its own `maxTotalCpu`/`maxTotalMemory` (a new
 `/validate-machinequota` route) -- worth calling out separately, since a
-malformed value here doesn't just break its own namespace: `BuildQuotaTrackers`
-parses every `MachineQuota` in the cluster on every reconcile tick, so one
-bad object anywhere used to abort quota enforcement *and Machine
-scheduling* cluster-wide. See `SECURITY.md`'s "Machine / MachineQuota
+malformed value here used to break more than its own namespace:
+`BuildQuotaTrackers` parses every `MachineQuota` in the cluster on every
+reconcile tick, and one bad object anywhere aborted quota enforcement *and
+Machine scheduling* cluster-wide. It no longer does (see "Malformed quotas"
+below). See `SECURITY.md`'s "Machine / MachineQuota
 resource-quantity admission" section for the full detail.
 
 ## Real limits today (v1 of this feature)
@@ -207,8 +208,20 @@ resource-quantity admission" section for the full detail.
   `Machine.spec.resources` (`internal/model.ParseVCPUs`/`ParseMemoryMiB`) --
   a `maxTotalCpu: "4.5"` cap behaves like `5`.
 - The syntax-level checks above are admission-time prevention only, same
-  opt-in gate as everything else on this page: an already-existing
-  malformed `MachineQuota` (created before this existed, or with the
-  webhook disabled) still aborts cluster-wide quota enforcement exactly as
-  before -- containing that blast radius for an object that already
-  slipped through isn't something this v1 does.
+  opt-in gate as everything else on this page. An existing malformed
+  `MachineQuota` is handled by the controller as described next.
+
+## Malformed quotas
+
+A `MachineQuota` whose `maxTotalCpu`/`maxTotalMemory` cannot be parsed is
+**skipped**: the other quotas keep being enforced and scheduling continues.
+The controller sets `status.conditions` `Valid=False` (reason `InvalidSpec`,
+the parse error as message) on that quota and logs it once per change; a
+valid quota carries `Valid=True`. Note the consequence: while a quota is
+skipped, its namespace is **not capped** by it. Fix the value (or delete the
+object) and the next tick enforces it again.
+
+```console
+$ kubectl get machinequota bad -o jsonpath='{.status.conditions}'
+[{"type":"Valid","status":"False","reason":"InvalidSpec","message":"invalid maxTotalCpu: invalid cpu quantity \"abc\"",...}]
+```

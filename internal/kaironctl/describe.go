@@ -536,6 +536,9 @@ func describeBudget(ctx context.Context, kc *kube.Client, ns, name string) {
 	if err != nil && !kube.IsNotFound(err) {
 		fatal(err)
 	}
+	if verr := model.ValidateBudgetSpec(budget.Spec); verr != nil {
+		fatal(fmt.Errorf("MachineDisruptionBudget %s/%s is ignored by the controller: %w", budget.Namespace(), budget.Metadata.Name, verr))
+	}
 	states, err := controller.LoadBudgetStates([]model.MachineDisruptionBudget{budget}, machines, migrations)
 	if err != nil {
 		fatal(err)
