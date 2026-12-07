@@ -30,16 +30,16 @@ func cmdScale(ctx context.Context, kc *kube.Client, args []string) {
 		cmdScaleSelector(ctx, kc, rest)
 		return
 	}
-	if len(rest) < 1 {
-		fatal(fmt.Errorf("usage: kaironctl scale machineset NAME --replicas N"))
+	if len(rest) < 1 || strings.HasPrefix(rest[0], "-") {
+		fatal(fmt.Errorf("usage: kaironctl scale machineset NAME --replicas N (or --selector k=v --replicas N): a MachineSet name or --selector is required"))
 	}
 	name := rest[0]
 	fs := flag.NewFlagSet("scale", flag.ExitOnError)
 	ns := fs.String("namespace", "default", "namespace")
 	replicas := fs.Int("replicas", -1, "desired replica count (required)")
 	parseFlags(fs, rest[1:])
-	if *replicas < 0 {
-		fatal(fmt.Errorf("--replicas N is required"))
+	if err := checkReplicas(*replicas); err != nil {
+		fatal(err)
 	}
 	if err := kc.PatchMachineSet(ctx, *ns, name, map[string]any{"spec": map[string]any{"replicas": *replicas}}); err != nil {
 		fatal(err)
@@ -49,16 +49,16 @@ func cmdScale(ctx context.Context, kc *kube.Client, args []string) {
 
 // cmdScaleMachinePool sets a MachinePool's warm size.
 func cmdScaleMachinePool(ctx context.Context, kc *kube.Client, args []string) {
-	if len(args) < 1 {
-		fatal(fmt.Errorf("usage: kaironctl scale machinepool NAME --replicas N"))
+	if len(args) < 1 || strings.HasPrefix(args[0], "-") {
+		fatal(fmt.Errorf("usage: kaironctl scale machinepool NAME --replicas N: a MachinePool name is required"))
 	}
 	name := args[0]
 	fs := flag.NewFlagSet("scale", flag.ExitOnError)
 	ns := fs.String("namespace", "default", "namespace")
 	replicas := fs.Int("replicas", -1, "warm Machines to keep (required)")
 	parseFlags(fs, args[1:])
-	if *replicas < 0 {
-		fatal(fmt.Errorf("--replicas N is required"))
+	if err := checkReplicas(*replicas); err != nil {
+		fatal(err)
 	}
 	if err := kc.PatchMachinePool(ctx, *ns, name, map[string]any{"spec": map[string]any{"replicas": *replicas}}); err != nil {
 		fatal(err)
@@ -95,8 +95,8 @@ func cmdScaleSelector(ctx context.Context, kc *kube.Client, args []string) {
 	replicas := fs.Int("replicas", -1, "desired replica count applied to every matching MachineSet (required)")
 	dryRun := fs.Bool("dry-run", false, "print what would be scaled without scaling anything")
 	parseFlags(fs, args)
-	if *replicas < 0 {
-		fatal(fmt.Errorf("--replicas N is required"))
+	if err := checkReplicas(*replicas); err != nil {
+		fatal(err)
 	}
 	sel, err := parseKeyValues(selectorFlag)
 	if err != nil {
@@ -131,3 +131,15 @@ func cmdScaleSelector(ctx context.Context, kc *kube.Client, args []string) {
 // invocation (tracked via fs.Visit, never a flag's zero-value default) so
 // an omitted flag can never clobber an already-set value back to zero.
 // migrationpolicy, snapshotschedule, quota, budget, machine, networkpolicy,
+
+// checkReplicas distinguishes a missing --replicas (the flag default is -1)
+// from an explicitly negative one, which "--replicas N is required" misreports.
+func checkReplicas(n int) error {
+	switch {
+	case n == -1:
+		return fmt.Errorf("--replicas N is required")
+	case n < 0:
+		return fmt.Errorf("--replicas must be 0 or greater, got %d", n)
+	}
+	return nil
+}
