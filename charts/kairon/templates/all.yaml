@@ -172,6 +172,24 @@ rules:
     # guest IP (internal/controller/expose.go).
     resources: ["endpointslices"]
     verbs: ["get", "create", "update"]
+{{ if .Values.machineGateway.enabled }}
+  - apiGroups: [""]
+    # Machine gateway access (internal/controller/gatewayaccess.go): one
+    # selector-less Service per Machine+protocol, owned by the Machine.
+    # kairon.zyvor.dev/gateway-access labels them; never listed.
+    resources: ["services"]
+    verbs: ["get", "create", "patch", "delete"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "create", "update"]
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: [{{ if eq .Values.machineGateway.routeKind "TLSRoute" }}"tlsroutes"{{ else }}"tcproutes"{{ end }}]
+    verbs: ["get", "create", "patch", "delete"]
+  - apiGroups: ["gateway.networking.k8s.io"]
+    # Read-only: the parent Gateway's address and listener port for status.access.
+    resources: ["gateways"]
+    verbs: ["get"]
+{{ end }}
 {{ if .Values.network.ciliumAttach.enabled }}
   - apiGroups: ["cilium.io"]
     # Opt-in: reconcile CiliumExternalWorkload for Machines with
@@ -483,6 +501,18 @@ spec:
             - "--dr-test-bridges={{ .Values.controller.dr.testBridges | join "," }}"
 {{ end }}
             - "--cilium-attach={{ .Values.network.ciliumAttach.enabled }}"
+{{ if .Values.machineGateway.enabled }}
+{{- if not .Values.machineGateway.parentRef.name }}{{ fail "machineGateway.parentRef.name is required when machineGateway.enabled" }}{{ end }}
+{{- if not (has .Values.machineGateway.routeKind (list "TCPRoute" "TLSRoute")) }}{{ fail "machineGateway.routeKind must be TCPRoute or TLSRoute" }}{{ end }}
+            - "--machine-gateway=true"
+            - "--machine-gateway-route-kind={{ .Values.machineGateway.routeKind }}"
+            - "--machine-gateway-api-version={{ .Values.machineGateway.apiVersion }}"
+            - "--machine-gateway-parent-name={{ .Values.machineGateway.parentRef.name }}"
+            - "--machine-gateway-parent-namespace={{ .Values.machineGateway.parentRef.namespace }}"
+            - "--machine-gateway-ssh-listener={{ .Values.machineGateway.sshListener }}"
+            - "--machine-gateway-rdp-listener={{ .Values.machineGateway.rdpListener }}"
+            - "--machine-gateway-auto-forward-range={{ .Values.machineGateway.autoForwardPortRange }}"
+{{ end }}
             - "--cilium-policy-sync={{ .Values.network.ciliumPolicySync.enabled }}"
 {{ if .Values.node.livenessLease.enabled }}
             - "--node-liveness-lease-namespace={{ .Release.Namespace }}"

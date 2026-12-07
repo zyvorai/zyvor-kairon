@@ -345,6 +345,27 @@ network:
     # namespaced CiliumNetworkPolicy. Grants controller RBAC on
     # ciliumnetworkpolicies when enabled.
     enabled: false
+# Machine access through the Gateway API (spec.access.gateway). Default off;
+# with it off nothing is read, written, or granted. Needs the Gateway API
+# experimental-channel CRDs (TCPRoute/TLSRoute) and a Gateway controller that
+# supports them; without the CRDs the Machine reports a GatewayReady=False
+# condition instead of failing. See docs/guides/machine-gateway-access.md.
+machineGateway:
+  enabled: false
+  # TCPRoute (a listener port per Machine) or TLSRoute (SNI passthrough by
+  # spec.access.gateway.hostname; the guest service must speak TLS).
+  routeKind: TCPRoute
+  apiVersion: v1alpha2
+  parentRef:
+    # Gateway the routes attach to; required when enabled.
+    name: ""
+    namespace: ""
+  # Default listener sectionNames; spec.access.gateway.sshListener/rdpListener
+  # override them per Machine.
+  sshListener: ""
+  rdpListener: ""
+  # Host ports spec.access.gateway.autoForward picks from, per node.
+  autoForwardPortRange: "20000-29999"
 atlas:
   # Provision spec.volumes[].atlas through the Atlas storage gateway
   # (docs/guides/machine-storage-atlas.md). The controller creates the

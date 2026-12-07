@@ -4929,6 +4929,27 @@ spec:
                           type: string
                       profile:
                         type: string
+              access:
+                type: object
+                description: Machine access published through the Gateway API
+                  (see docs/guides/machine-gateway-access.md). Opt-in.
+                properties:
+                  gateway:
+                    type: object
+                    properties:
+                      ssh:
+                        type: boolean
+                      rdp:
+                        type: boolean
+                      hostname:
+                        type: string
+                        maxLength: 253
+                      sshListener:
+                        type: string
+                      rdpListener:
+                        type: string
+                      autoForward:
+                        type: boolean
               serviceFabric:
                 type: object
                 properties:
@@ -5292,6 +5313,47 @@ spec:
                       type: string
                     block:
                       type: boolean
+              appliedForwards:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    hostPort:
+                      type: integer
+                    guestPort:
+                      type: integer
+                    protocol:
+                      type: string
+              appliedForwardsRecorded:
+                type: boolean
+              access:
+                type: object
+                properties:
+                  gateway:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - protocol
+                      properties:
+                        protocol:
+                          type: string
+                        address:
+                          type: string
+                        hostname:
+                          type: string
+                        port:
+                          type: integer
+                        routeKind:
+                          type: string
+                        route:
+                          type: string
+                        service:
+                          type: string
+                        hostPort:
+                          type: integer
+                        nodeIP:
+                          type: string
               attachedInterfaces:
                 type: array
                 items:
