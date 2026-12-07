@@ -642,6 +642,9 @@ func cmdCreateNetworkPolicy(ctx context.Context, kc *kube.Client, args []string)
 			Policy:      policyFn(),
 		},
 	}
+	if err := model.ValidateVmNetworkPolicy(p.Spec.Policy); err != nil {
+		fatal(err)
+	}
 	if co.preview(p) {
 		return
 	}
@@ -685,6 +688,9 @@ func cmdCreateSecurityGroup(ctx context.Context, kc *kube.Client, args []string)
 			Description: *description,
 			Policy:      policyFn(),
 		},
+	}
+	if err := model.ValidateVmNetworkPolicy(g.Spec.Policy); err != nil {
+		fatal(err)
 	}
 	if co.preview(g) {
 		return
