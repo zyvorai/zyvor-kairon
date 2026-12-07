@@ -116,6 +116,12 @@ func (f *fakeKubeSnapshots) handler(t *testing.T) http.HandlerFunc {
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			f.machinePatches = append(f.machinePatches, body)
+		case r.Method == http.MethodGet && strings.HasSuffix(p, "/machinesnapshotrestores"):
+			_ = json.NewEncoder(w).Encode(model.MachineSnapshotRestoreList{})
+			return
+		case r.Method == http.MethodGet && strings.HasSuffix(p, "/volumesnapshots"):
+			http.Error(w, "404 page not found", http.StatusNotFound)
+			return
 		case r.Method == http.MethodGet && strings.HasSuffix(p, "/machinesnapshots/snap"):
 			_ = json.NewEncoder(w).Encode(atlasSucceededSnapshot())
 			return
@@ -190,7 +196,7 @@ func TestAtlasMachineSnapshotLifecycle(t *testing.T) {
 	if err := ctl.reconcileSnapshot(ctx, snap, machines); err != nil {
 		t.Fatal(err)
 	}
-	if len(fk.finalizers) != 1 || fk.finalizers[0][0] != model.FinalizerAtlasSnapshots {
+	if len(fk.finalizers) != 2 || !model.HasFinalizerList(fk.finalizers[1], model.FinalizerAtlasSnapshots) {
 		t.Fatalf("expected atlas finalizer first, got %v", fk.finalizers)
 	}
 	if len(fa.snapCalls) != 1 || fa.snapCalls[0] != "vol-root" {
@@ -201,7 +207,7 @@ func TestAtlasMachineSnapshotLifecycle(t *testing.T) {
 		t.Fatalf("job id not persisted: %+v", st)
 	}
 
-	snap.Metadata.Finalizers = fk.finalizers[0]
+	snap.Metadata.Finalizers = fk.finalizers[1]
 	for i := 0; i < 2; i++ {
 		snap.Status = fk.snapStatuses[len(fk.snapStatuses)-1]
 		if err := ctl.reconcileSnapshot(ctx, snap, machines); err != nil {

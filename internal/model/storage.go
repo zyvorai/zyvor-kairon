@@ -24,6 +24,7 @@ type PersistentVolumeClaimSpec struct {
 	AccessModes      []string                        `json:"accessModes,omitempty"`
 	Resources        *PersistentVolumeClaimResources `json:"resources,omitempty"`
 	DataSource       *TypedLocalObjectReference      `json:"dataSource,omitempty"`
+	DataSourceRef    *TypedLocalObjectReference      `json:"dataSourceRef,omitempty"`
 	StorageClassName *string                         `json:"storageClassName,omitempty"`
 }
 

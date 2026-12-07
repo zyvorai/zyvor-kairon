@@ -70,6 +70,12 @@ controller:
     strategy: live # live|auto|cold
     grace: 2m
     minRetryInterval: 5m
+  # Deleting or pruning a MachineSnapshot also deletes the CSI
+  # VolumeSnapshots Kairon created for it. Set true to keep them (the
+  # behaviour before this was added). Per object:
+  # kairon.zyvor.dev/volume-snapshot-policy=Retain.
+  # See docs/guides/machine-snapshot-restore.md.
+  retainVolumeSnapshots: false
   staleEvacuation:
     # Fences Machines annotated kairon.zyvor.dev/evacuate=true off a
     # NotReady Node an operator attested dead with

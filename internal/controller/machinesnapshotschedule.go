@@ -6,6 +6,8 @@ package controller
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/zyvorai/kairon/internal/kube"
@@ -88,8 +90,14 @@ func (c *Controller) reconcileMachineSnapshotSchedules(ctx context.Context, mach
 		}
 		count := 0
 		var firstErr error
+		var skipped []string
+		retain := model.RetainsVolumeSnapshots(sched.Metadata.Annotations)
 		for _, m := range machines {
 			if m.Namespace() != sched.Namespace() || !model.LabelsMatch(m.Metadata.Labels, sched.Spec.Selector) {
+				continue
+			}
+			if reason := c.unsnapshottable(m); reason != "" {
+				skipped = append(skipped, m.Metadata.Name+" "+reason)
 				continue
 			}
 			snap := model.MachineSnapshot{
@@ -120,6 +128,9 @@ func (c *Controller) reconcileMachineSnapshotSchedules(ctx context.Context, mach
 					VolumeSnapshotClassName: sched.Spec.VolumeSnapshotClassName,
 				},
 			}
+			if retain {
+				snap.Metadata.Annotations = map[string]string{model.AnnotationVolumeSnapshotPolicy: "Retain"}
+			}
 			if _, err := c.Kube.CreateMachineSnapshot(ctx, sched.Namespace(), snap); err != nil {
 				c.Log.Error("scheduled snapshot create failed", "namespace", sched.Namespace(), "schedule", sched.Metadata.Name, "machine", m.Metadata.Name, "error", err)
 				if c.Metrics != nil {
@@ -132,12 +143,15 @@ func (c *Controller) reconcileMachineSnapshotSchedules(ctx context.Context, mach
 			}
 			count++
 			if sched.Spec.KeepLast > 0 || sched.Spec.MaxAgeSeconds > 0 {
-				c.pruneScheduledSnapshots(ctx, sched.Namespace(), sched.Metadata.Name, m.Metadata.Name, sched.Spec.KeepLast, sched.Spec.MaxAgeSeconds, now)
+				c.pruneScheduledSnapshots(ctx, sched.Namespace(), sched.Metadata.Name, m.Metadata.Name, sched.Spec.KeepLast, sched.Spec.MaxAgeSeconds, retain, now)
 			}
 		}
 		status := model.MachineSnapshotScheduleStatus{LastRunTime: now, LastRunSnapshotCount: count, NextRunTime: sched.NextRunAfter(now)}
+		skip := c.noteSkippedMachines(ctx, sched, skipped, &status)
 		if firstErr != nil {
 			status.LastRunError = firstErr.Error()
+		} else {
+			status.LastRunError = skip
 		}
 		if manual {
 			// Recorded in the SAME patch as the run it satisfies -- never a
@@ -154,6 +168,50 @@ func (c *Controller) reconcileMachineSnapshotSchedules(ctx context.Context, mach
 	return nil
 }
 
+// unsnapshottable says why a MachineSnapshot of m could only fail, or "".
+func (c *Controller) unsnapshottable(m model.Machine) string {
+	if len(m.Spec.Volumes) == 0 {
+		return "has no PVC-backed spec.volumes"
+	}
+	for _, v := range m.Spec.Volumes {
+		if v.Atlas != nil && c.Atlas.Client != nil {
+			continue
+		}
+		if strings.TrimSpace(v.Name) == "" || strings.TrimSpace(v.ClaimName) == "" {
+			return "has a volume without a name and claimName"
+		}
+	}
+	return ""
+}
+
+// maxSkippedNamed bounds how many skipped Machines one message names.
+const maxSkippedNamed = 5
+
+// noteSkippedMachines records this run's skipped Machines in a status
+// condition and, when that changes, an Event. It returns the message.
+func (c *Controller) noteSkippedMachines(ctx context.Context, sched model.MachineSnapshotSchedule, skipped []string, status *model.MachineSnapshotScheduleStatus) string {
+	cond := model.Condition{Type: model.ConditionMachinesSkipped, Status: "False", Reason: "AllSnapshottable"}
+	message := ""
+	if len(skipped) > 0 {
+		sort.Strings(skipped)
+		named := skipped
+		more := ""
+		if len(named) > maxSkippedNamed {
+			named, more = named[:maxSkippedNamed], fmt.Sprintf(" and %d more", len(skipped)-maxSkippedNamed)
+		}
+		message = fmt.Sprintf("skipped %d Machine(s) a snapshot could only fail for: %s%s", len(skipped), strings.Join(named, "; "), more)
+		cond = model.Condition{Type: model.ConditionMachinesSkipped, Status: "True", Reason: "NoSnapshottableVolumes", Message: message}
+	}
+	status.Conditions = model.SetCondition(sched.Status.Conditions, cond)
+	if message != "" && message != sched.Status.LastRunError {
+		c.Log.Warn("scheduled snapshot run skipped machines", "namespace", sched.Namespace(), "schedule", sched.Metadata.Name, "reason", message)
+		if err := c.Kube.RecordEvent(ctx, sched.Namespace(), model.KindMachineSnapshotSchedule, sched.Metadata.Name, sched.Metadata.UID, cond.Reason, message, "Warning"); err != nil {
+			c.Log.Warn("recording the skipped-machines Event failed", "namespace", sched.Namespace(), "schedule", sched.Metadata.Name, "error", err)
+		}
+	}
+	return message
+}
+
 // pruneScheduledSnapshots deletes the oldest ready-to-use MachineSnapshots
 // this exact schedule created for this exact Machine (identified by
 // model.SnapshotScheduleLabel, never a manually-created or
@@ -167,7 +225,7 @@ func (c *Controller) reconcileMachineSnapshotSchedules(ctx context.Context, mach
 // Best-effort: a list or delete failure is logged, counted against the
 // existing snapshotschedule reconcile-item-error metric, and left for the
 // next due tick to retry -- never fails the schedule's own status patch.
-func (c *Controller) pruneScheduledSnapshots(ctx context.Context, ns, scheduleName, machineName string, keepLast, maxAgeSeconds int, now time.Time) {
+func (c *Controller) pruneScheduledSnapshots(ctx context.Context, ns, scheduleName, machineName string, keepLast, maxAgeSeconds int, retain bool, now time.Time) {
 	all, err := c.Kube.ListMachineSnapshotsNamespace(ctx, ns)
 	if err != nil {
 		c.Log.Error("listing snapshots for schedule pruning failed", "namespace", ns, "schedule", scheduleName, "machine", machineName, "error", err)
@@ -178,12 +236,20 @@ func (c *Controller) pruneScheduledSnapshots(ctx context.Context, ns, scheduleNa
 	}
 	var mine []model.MachineSnapshot
 	for _, s := range all {
-		if s.Metadata.Labels[model.SnapshotScheduleLabel] == scheduleName && s.Spec.MachineName == machineName && s.Status.ReadyToUse {
+		if s.Metadata.Labels[model.SnapshotScheduleLabel] == scheduleName && s.Spec.MachineName == machineName && s.Status.ReadyToUse && s.Metadata.DeletionTimestamp == nil {
 			mine = append(mine, s)
 		}
 	}
 	for _, old := range model.ScheduledSnapshotsToPrune(mine, keepLast, maxAgeSeconds, now) {
-		if err := c.Kube.DeleteMachineSnapshot(ctx, ns, old.Metadata.Name); err != nil {
+		var err error
+		if retain && !model.RetainsVolumeSnapshots(old.Metadata.Annotations) {
+			// Taken before the schedule asked to retain: mark it first.
+			err = c.Kube.PatchMachineSnapshot(ctx, ns, old.Metadata.Name, map[string]any{"metadata": map[string]any{"annotations": map[string]string{model.AnnotationVolumeSnapshotPolicy: "Retain"}}})
+		}
+		if err == nil {
+			err = c.Kube.DeleteMachineSnapshot(ctx, ns, old.Metadata.Name)
+		}
+		if err != nil {
 			c.Log.Error("scheduled snapshot prune delete failed", "namespace", ns, "schedule", scheduleName, "machine", machineName, "snapshot", old.Metadata.Name, "error", err)
 			if c.Metrics != nil {
 				c.Metrics.ObserveReconcileItemError("snapshotschedule")

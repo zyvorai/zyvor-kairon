@@ -126,6 +126,59 @@ How it works:
   them yourself.
 - Atlas snapshots are not supported with `spec.machine`.
 
+## Deleting a snapshot
+
+**Deleting a `MachineSnapshot` deletes the data it holds.** That includes
+`keepLast`/`maxAgeSeconds` pruning by a schedule. Kairon deletes the CSI
+`VolumeSnapshot`s it created for it (and, as before, its Atlas snapshots).
+Whether the storage backend then drops the data is decided by the
+`VolumeSnapshotClass` `deletionPolicy`: `Delete` removes it, `Retain` keeps
+the `VolumeSnapshotContent` and the backend snapshot. Kairon never deletes
+`VolumeSnapshotContent`s.
+
+Earlier releases left the `VolumeSnapshot`s behind. To keep that behaviour:
+
+| Scope | How |
+|---|---|
+| One snapshot | `kubectl annotate machinesnapshot NAME kairon.zyvor.dev/volume-snapshot-policy=Retain` before deleting it |
+| A schedule's snapshots | the same annotation on the `MachineSnapshotSchedule`; it is copied to new snapshots and applied to older ones when they are pruned (not when you delete one by hand) |
+| The whole cluster | Helm `controller.retainVolumeSnapshots=true` (flag `--retain-volume-snapshots`, env `KAIRON_RETAIN_VOLUME_SNAPSHOTS`) |
+
+Any value of the annotation other than `Delete` retains.
+
+What is released:
+
+- Only `VolumeSnapshot`s Kairon created for that very object: they carry the
+  `kairon.zyvor.dev/snapshot` and `kairon.zyvor.dev/machine` labels and the
+  `kairon.zyvor.dev/snapshot-uid` annotation (ones made before the annotation
+  existed must not be older than the `MachineSnapshot`). A `VolumeSnapshot`
+  you created, even under the name Kairon would have used, is left alone.
+- Deletion waits, with the reason in `status.message`, while a
+  `MachineSnapshotRestore` of the snapshot is unfinished, or while a
+  `PersistentVolumeClaim` in the namespace names one of its
+  `VolumeSnapshot`s as `dataSource`/`dataSourceRef` and is not yet `Bound`.
+  Under `WaitForFirstConsumer` that lasts until something consumes the
+  claim; delete the restore and claim to give up on them. A restore created
+  after the deletion was requested fails.
+- References Kairon cannot see are not protected: a manifest or GitOps
+  repository naming a `VolumeSnapshot` for later use, or a claim in another
+  namespace. Retain those snapshots.
+
+How it works: the controller holds a `kairon.zyvor.dev/volume-snapshots`
+finalizer on each `MachineSnapshot`, including ones created before this
+behaviour existed (added on the first reconcile after the upgrade).
+
+- Upgrade the chart (or re-apply `deploy/rbac.yaml`) with the controller: it
+  needs `delete` on `volumesnapshots` and `list` on
+  `persistentvolumeclaims`. Without them deletions stay `Terminating`.
+- `VolumeSnapshot`s orphaned by earlier deletions are not cleaned up. Find
+  them with `kubectl get volumesnapshot -A -l kairon.zyvor.dev/snapshot` and
+  compare with `kubectl get machinesnapshot -A`.
+- Before uninstalling Kairon or downgrading to a release without this, a
+  `MachineSnapshot` still carrying the finalizer cannot be deleted until you
+  remove it: `kubectl patch machinesnapshot NAME --type merge -p
+  '{"metadata":{"finalizers":null}}'` (the `VolumeSnapshot`s then stay).
+
 ## Real limits today (v1 of this feature)
 
 - One volume restored per `MachineSnapshotRestore` -- for a Machine with

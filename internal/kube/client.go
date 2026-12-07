@@ -585,9 +585,19 @@ func (c *Client) GetVolumeSnapshot(ctx context.Context, ns, name string) (model.
 	return snap, err
 }
 
+// ListVolumeSnapshots lists a namespace's VolumeSnapshots matching a label
+// selector.
+func (c *Client) ListVolumeSnapshots(ctx context.Context, ns, labelSelector string) ([]model.VolumeSnapshot, error) {
+	var list struct {
+		Items []model.VolumeSnapshot `json:"items"`
+	}
+	path := fmt.Sprintf("/apis/snapshot.storage.k8s.io/v1/namespaces/%s/volumesnapshots?labelSelector=%s", url.PathEscape(ns), url.QueryEscape(labelSelector))
+	err := c.request(ctx, http.MethodGet, path, nil, &list, "")
+	return list.Items, err
+}
+
 // DeleteVolumeSnapshot deletes a CSI VolumeSnapshot (and, with a Delete
-// deletion policy, its snapshot content). A MachineSnapshot does not own the
-// VolumeSnapshots it creates, so deleting it alone leaves them behind.
+// deletion policy, its snapshot content).
 func (c *Client) DeleteVolumeSnapshot(ctx context.Context, ns, name string) error {
 	path := fmt.Sprintf("/apis/snapshot.storage.k8s.io/v1/namespaces/%s/volumesnapshots/%s", url.PathEscape(ns), url.PathEscape(name))
 	return c.request(ctx, http.MethodDelete, path, nil, nil, "")
@@ -1249,6 +1259,15 @@ func (c *Client) CreatePersistentVolumeClaim(ctx context.Context, ns string, pvc
 	var out model.PersistentVolumeClaim
 	err := c.request(ctx, http.MethodPost, fmt.Sprintf("/api/v1/namespaces/%s/persistentvolumeclaims", url.PathEscape(ns)), pvc, &out, "")
 	return out, err
+}
+
+func (c *Client) ListPersistentVolumeClaims(ctx context.Context, ns string) ([]model.PersistentVolumeClaim, error) {
+	var list struct {
+		Items []model.PersistentVolumeClaim `json:"items"`
+	}
+	path := fmt.Sprintf("/api/v1/namespaces/%s/persistentvolumeclaims", url.PathEscape(ns))
+	err := c.request(ctx, http.MethodGet, path, nil, &list, "")
+	return list.Items, err
 }
 
 func (c *Client) GetPersistentVolumeClaim(ctx context.Context, ns, name string) (model.PersistentVolumeClaim, error) {

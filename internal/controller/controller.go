@@ -68,6 +68,9 @@ type Controller struct {
 	Maintenance NodeMaintenance
 	// DRS rebalances Machines across nodes -- see drs.go.
 	DRS DRS
+	// RetainVolumeSnapshots keeps the CSI VolumeSnapshots of every deleted
+	// MachineSnapshot, as before they were released automatically.
+	RetainVolumeSnapshots bool
 	// DR runs MachineProtectionPlans -- see protection.go.
 	DR             DisasterRecovery
 	drsLastRun     time.Time

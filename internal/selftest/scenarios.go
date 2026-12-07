@@ -548,9 +548,9 @@ func runSnapshotRestore(ctx context.Context, s *session) error {
 		return fmt.Errorf("create MachineSnapshot: %w", err)
 	}
 	s.onCleanup(func(c context.Context) {
-		// The controller creates a CSI VolumeSnapshot per volume and does not
-		// tie it to the MachineSnapshot, so deleting the MachineSnapshot alone
-		// leaks the snapshot (and its data). Read the names first.
+		// The controller releases a deleted MachineSnapshot's VolumeSnapshots,
+		// but an older controller or one set to retain them does not, so
+		// remove the test's own here. Read the names first.
 		if cur, err := s.env.Kube.GetMachineSnapshot(c, ns, snapName); err == nil {
 			for _, vs := range cur.Status.VolumeSnapshots {
 				if vs.VolumeSnapshotName == "" {

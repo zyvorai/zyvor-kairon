@@ -13,7 +13,7 @@ import { formatHash } from '../lib/route';
 import { badgeClass } from '../lib/phase';
 import { allNamespaces, currentNamespace } from '../lib/namespace';
 import { useLoadError } from '../lib/loadErrors';
-import { snapshotNote } from '../lib/snapshotNote';
+import { deleteSnapshotBody, snapshotNote } from '../lib/snapshotNote';
 
 export default function Snapshots({ prefillMachine, onRestore }: { prefillMachine: string; onRestore: (snapshot: string) => void }) {
   const [items, setItems] = useState<MachineSnapshot[]>([]);
@@ -64,8 +64,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
 
   async function remove(s: MachineSnapshot) {
     const name = s.metadata.name;
-    const body = 'The MachineSnapshot is removed and can no longer be restored from. CSI VolumeSnapshot objects it created are not deleted with it.';
-    if (!(await ask({ title: `Delete snapshot "${name}"?`, body, confirmLabel: 'Delete snapshot' }))) return;
+    if (!(await ask({ title: `Delete snapshot "${name}"?`, body: deleteSnapshotBody(s), confirmLabel: 'Delete snapshot' }))) return;
     setMsg('');
     try {
       await api(`/api/v1/snapshots/${encodeURIComponent(s.metadata.namespace || here)}/${encodeURIComponent(name)}`, { method: 'DELETE' });

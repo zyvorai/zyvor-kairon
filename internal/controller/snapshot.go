@@ -35,6 +35,9 @@ func (c *Controller) reconcileSnapshot(ctx context.Context, snapshot model.Machi
 	if snapshot.Metadata.DeletionTimestamp != nil {
 		return c.reconcileSnapshotDeletion(ctx, snapshot, machines)
 	}
+	if !c.ensureVolumeSnapshotFinalizer(ctx, &snapshot) {
+		return nil // never create a VolumeSnapshot nothing would release
+	}
 	if snapshot.Status.Phase == "Succeeded" || snapshot.Status.Phase == "Failed" {
 		return nil
 	}
@@ -214,12 +217,16 @@ func (c *Controller) reconcileVolumeSnapshots(ctx context.Context, snapshot mode
 				return err
 			}
 			claim := volume.ClaimName
+			var annotations map[string]string
+			if snapshot.Metadata.UID != "" {
+				annotations = map[string]string{model.AnnotationSnapshotUID: snapshot.Metadata.UID}
+			}
 			vs = model.VolumeSnapshot{
 				TypeMeta: model.TypeMeta{APIVersion: "snapshot.storage.k8s.io/v1", Kind: "VolumeSnapshot"},
 				Metadata: model.ObjectMeta{Name: name, Namespace: snapshot.Namespace(), Labels: map[string]string{
-					"kairon.zyvor.dev/machine":  machine.Metadata.Name,
-					"kairon.zyvor.dev/snapshot": snapshot.Metadata.Name,
-				}},
+					model.LabelSnapshotMachine: machine.Metadata.Name,
+					model.LabelSnapshot:        snapshot.Metadata.Name,
+				}, Annotations: annotations},
 				Spec: model.VolumeSnapshotSpec{Source: model.VolumeSnapshotSource{PersistentVolumeClaimName: &claim}},
 			}
 			if snapshot.Spec.VolumeSnapshotClassName != "" {
@@ -274,35 +281,44 @@ func (c *Controller) reconcileVolumeSnapshots(ctx context.Context, snapshot mode
 	return c.Kube.PatchMachineSnapshotStatus(ctx, snapshot.Namespace(), snapshot.Metadata.Name, status)
 }
 
-// reconcileSnapshotDeletion is reconcileSnapshot's counterpart to
-// requestGuestFreeze's finalizer-add: refuses to let the MachineSnapshot
-// object actually disappear while it may still be the one holding
-// AnnotationQuiesceRequest/AnnotationQuiesceStatus on its target Machine,
-// requesting a thaw and waiting for kairon-node's confirmation first --
-// the same "never silently abandon a frozen guest" posture
-// awaitGuestThaw already has for the non-deletion path. A snapshot that
-// never reached requestGuestFreeze (no guestAgent, or hasn't gotten there
-// yet) never has the finalizer and returns immediately, deleting exactly
-// as before this existed.
+// reconcileSnapshotDeletion first undoes a guest freeze this snapshot may
+// still hold, then releases its stored data (snapshot_release.go). Errors
+// are noted in status.message and retried, never returned: that would mark
+// the snapshot Failed while a restore may still be reading it.
 func (c *Controller) reconcileSnapshotDeletion(ctx context.Context, snapshot model.MachineSnapshot, machines map[string]model.Machine) error {
-	if model.HasFinalizerList(snapshot.Metadata.Finalizers, model.FinalizerAtlasSnapshots) {
-		if err := c.releaseAtlasSnapshots(ctx, &snapshot); err != nil {
+	if model.HasFinalizerList(snapshot.Metadata.Finalizers, model.FinalizerSnapshotQuiesce) {
+		thawed, err := c.thawForDeletion(ctx, &snapshot, machines)
+		if err != nil || !thawed {
 			return err
 		}
 	}
-	if !model.HasFinalizerList(snapshot.Metadata.Finalizers, model.FinalizerSnapshotQuiesce) {
-		return nil
+	if err := c.releaseSnapshotData(ctx, &snapshot); err != nil {
+		if c.Metrics != nil {
+			c.Metrics.ObserveReconcileItemError("snapshot")
+		}
+		return c.noteSnapshotDeletion(ctx, snapshot, "deletion is retrying: "+err.Error())
 	}
+	return nil
+}
+
+// thawForDeletion is requestGuestFreeze's finalizer counterpart: it refuses
+// to let the MachineSnapshot disappear while it may still be the one holding
+// AnnotationQuiesceRequest/AnnotationQuiesceStatus on its target Machine,
+// requesting a thaw and waiting for kairon-node's confirmation first -- the
+// same "never silently abandon a frozen guest" posture awaitGuestThaw has
+// for the non-deletion path. It reports true once the quiesce finalizer is
+// removed.
+func (c *Controller) thawForDeletion(ctx context.Context, snapshot *model.MachineSnapshot, machines map[string]model.Machine) (bool, error) {
 	if machine, ok := machines[snapshot.Namespace()+"/"+snapshot.Spec.MachineName]; ok {
 		if requested, _, ok := model.ParseQuiesceRef(machine.Metadata.Annotations[model.AnnotationQuiesceRequest]); ok && requested == snapshot.Metadata.Name {
 			clear := map[string]any{"metadata": map[string]any{"annotations": map[string]any{model.AnnotationQuiesceRequest: nil}}}
 			if err := c.Kube.PatchMachine(ctx, machine.Namespace(), machine.Metadata.Name, clear); err != nil {
-				return fmt.Errorf("request guest thaw before deleting snapshot %s/%s: %w", snapshot.Namespace(), snapshot.Metadata.Name, err)
+				return false, fmt.Errorf("request guest thaw before deleting snapshot %s/%s: %w", snapshot.Namespace(), snapshot.Metadata.Name, err)
 			}
-			return nil // wait for kairon-node's thaw confirmation next tick
+			return false, nil // wait for kairon-node's thaw confirmation next tick
 		}
 		if confirmed, _, ok := model.ParseQuiesceRef(machine.Metadata.Annotations[model.AnnotationQuiesceStatus]); ok && confirmed == snapshot.Metadata.Name {
-			return nil // thaw requested but not yet confirmed -- retried indefinitely, never abandoned
+			return false, nil // thaw requested but not yet confirmed -- retried indefinitely, never abandoned
 		}
 	}
 	// Either the target Machine is gone too (nothing left to thaw), or the
@@ -310,7 +326,11 @@ func (c *Controller) reconcileSnapshotDeletion(ctx context.Context, snapshot mod
 	// snapshot's behalf in the first place) -- safe to let deletion proceed.
 	finals := model.RemoveFinalizer(snapshot.Metadata.Finalizers, model.FinalizerSnapshotQuiesce)
 	patch := map[string]any{"metadata": map[string]any{"finalizers": finals}}
-	return c.Kube.PatchMachineSnapshot(ctx, snapshot.Namespace(), snapshot.Metadata.Name, patch)
+	if err := c.Kube.PatchMachineSnapshot(ctx, snapshot.Namespace(), snapshot.Metadata.Name, patch); err != nil {
+		return false, err
+	}
+	snapshot.Metadata.Finalizers = finals
+	return true, nil
 }
 
 // snapshotVolumes returns the Machine volumes spec.volumeNames selects, or

@@ -64,6 +64,9 @@ func (c *Controller) reconcileSnapshotRestore(ctx context.Context, restore model
 		}
 		return fmt.Errorf("get MachineSnapshot %s: %w", restore.Spec.SnapshotName, err)
 	}
+	if restoreRequestedAfterDeletion(restore, snapshot) {
+		return fmt.Errorf("MachineSnapshot %s is being deleted", restore.Spec.SnapshotName)
+	}
 	if snapshot.Status.Phase != "Succeeded" || !snapshot.Status.ReadyToUse {
 		return c.parkRestorePending(ctx, restore, fmt.Sprintf("waiting for MachineSnapshot %s to become ready to restore from (phase=%q)", restore.Spec.SnapshotName, snapshot.Status.Phase))
 	}

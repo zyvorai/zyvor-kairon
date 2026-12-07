@@ -150,11 +150,15 @@ rules:
     resources: ["machinedisruptionbudgets/status"]
     verbs: ["patch"]
   - apiGroups: ["snapshot.storage.k8s.io"]
+    # delete: releases the VolumeSnapshots of a deleted MachineSnapshot
+    # (internal/controller/snapshot_release.go).
     resources: ["volumesnapshots"]
-    verbs: ["get", "list", "watch", "create"]
+    verbs: ["get", "list", "watch", "create", "delete"]
   - apiGroups: [""]
+    # list: a VolumeSnapshot a claim is still being provisioned from is
+    # not released.
     resources: ["persistentvolumeclaims"]
-    verbs: ["get", "create"]
+    verbs: ["get", "list", "create"]
   - apiGroups: ["resource.k8s.io"]
     # Read-only: backs the scheduler's DRA topology-awareness hint (see
     # internal/controller/dra.go's buildDRAHints) -- kairon-controller only
@@ -486,6 +490,9 @@ spec:
             - "--memory-pressure-evacuate-strategy={{ .Values.controller.memoryPressureEvacuation.strategy }}"
             - "--memory-pressure-evacuate-grace={{ .Values.controller.memoryPressureEvacuation.grace }}"
             - "--memory-pressure-evacuate-min-retry-interval={{ .Values.controller.memoryPressureEvacuation.minRetryInterval }}"
+{{- if .Values.controller.retainVolumeSnapshots }}
+            - "--retain-volume-snapshots"
+{{- end }}
             - "--stale-evacuation={{ .Values.controller.staleEvacuation.enabled }}"
             - "--stale-evacuation-max-per-tick={{ .Values.controller.staleEvacuation.maxPerTick }}"
             - "--node-maintenance={{ .Values.controller.nodeMaintenance.enabled }}"
@@ -1527,8 +1534,8 @@ rules:
   - apiGroups: ["snapshot.storage.k8s.io"]
     resources: ["volumesnapshotclasses"]
     verbs: ["get", "list"]
-  # Removes the CSI VolumeSnapshots a self-test snapshot created: a
-  # MachineSnapshot does not own them (internal/selftest, snapshot-restore).
+  # Removes the CSI VolumeSnapshots a self-test snapshot created without
+  # waiting for the controller (internal/selftest, snapshot-restore).
   - apiGroups: ["snapshot.storage.k8s.io"]
     resources: ["volumesnapshots"]
     verbs: ["get", "delete"]
