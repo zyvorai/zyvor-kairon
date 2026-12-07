@@ -228,7 +228,7 @@ CPU, and device state via FluxVM's real QEMU `savevm`/Cloud Hypervisor
 snapshot, restoring back into the *same* Machine rather than a new PVC.
 
 - **Admin-only, same posture as guest exec and guest file access.**
-  `handleVMSnapshot`/`handleVMRestoreSnapshot`
+  `handleVMSnapshot`/`handleVMRestoreSnapshot`/`handleVMListSnapshots`/`handleVMDeleteSnapshot`
   (`internal/uiapi/vmsnapshot.go`) require a `ui.auth.users[].admin`
   account outright; the same "no group-to-admin claim mapping" OIDC
   limitation applies.

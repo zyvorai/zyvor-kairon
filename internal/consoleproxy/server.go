@@ -73,6 +73,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /export/{namespace}/{name}", s.handleExport)
 	mux.HandleFunc("POST /vm-snapshot/{runtimeID}", s.handleVMSnapshot)
 	mux.HandleFunc("POST /vm-restore-snapshot/{runtimeID}", s.handleVMRestoreSnapshot)
+	mux.HandleFunc("GET /vm-snapshots/{runtimeID}", s.handleVMListSnapshots)
+	mux.HandleFunc("DELETE /vm-snapshots/{runtimeID}/{tag}", s.handleVMDeleteSnapshot)
 	mux.HandleFunc("GET /sandboxes", s.handleListSandboxes)
 	mux.HandleFunc("GET /templates", s.handleListTemplates)
 	mux.HandleFunc("POST /templates", s.handleBuildTemplate)
@@ -451,6 +453,35 @@ func (s *Server) handleVMRestoreSnapshot(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	_ = json.NewEncoder(w).Encode(vmSnapshotResponse{Status: rec.Status})
+}
+
+// handleVMListSnapshots forwards to FluxVM's GET /v1/vms/{id}/snapshots.
+func (s *Server) handleVMListSnapshots(w http.ResponseWriter, r *http.Request) {
+	if !s.checkToken(w, r) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), execRelayTimeout)
+	defer cancel()
+	snaps, err := s.Flux.ListSnapshots(ctx, r.PathValue("runtimeID"))
+	if err != nil {
+		http.Error(w, fmt.Sprintf("vm list snapshots: %v", err), http.StatusBadGateway)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"snapshots": snaps})
+}
+
+// handleVMDeleteSnapshot forwards to FluxVM's DELETE /v1/vms/{id}/snapshots/{tag}.
+func (s *Server) handleVMDeleteSnapshot(w http.ResponseWriter, r *http.Request) {
+	if !s.checkToken(w, r) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), execRelayTimeout)
+	defer cancel()
+	if err := s.Flux.DeleteSnapshot(ctx, r.PathValue("runtimeID"), r.PathValue("tag")); err != nil {
+		http.Error(w, fmt.Sprintf("vm delete snapshot: %v", err), http.StatusBadGateway)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(vmSnapshotResponse{Status: "ok"})
 }
 
 // execRelayTimeout bounds how long this node waits on FluxVM's own

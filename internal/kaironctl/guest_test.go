@@ -41,6 +41,8 @@ func TestGuestAndRuntimeCommandsHitTheirRoutes(t *testing.T) {
 		{[]string{"guest", "exec", "web", "--agent", "--", "df", "-h"}, call{"POST", "/api/v1/machines/prod/web/agent-exec", `{"command":"df -h","timeoutSeconds":30}`}},
 		{[]string{"guest", "firewall", "open", "web", "ssh", "22"}, call{"POST", "/api/v1/machines/prod/web/qga/firewall/open", `{"name":"ssh","port":22,"protocol":"tcp"}`}},
 		{[]string{"guest", "vm-restore", "web", "before"}, call{"POST", "/api/v1/machines/prod/web/vm-restore-snapshot", `{"tag":"before"}`}},
+		{[]string{"guest", "vm-snapshots", "web"}, call{"GET", "/api/v1/machines/prod/web/vm-snapshots", ""}},
+		{[]string{"guest", "vm-snapshot-delete", "web", "before"}, call{"DELETE", "/api/v1/machines/prod/web/vm-snapshots/before", ""}},
 		{[]string{"guest", "frozen", "web"}, call{"GET", "/api/v1/machines/prod/web/frozen", ""}},
 		{[]string{"runtime", "catalog", "n1"}, call{"GET", "/api/v1/nodes/n1/catalog", ""}},
 		{[]string{"runtime", "catalog", "rename", "n1", "a", "b"}, call{"POST", "/api/v1/nodes/n1/catalog/a/rename", `{"newName":"b"}`}},

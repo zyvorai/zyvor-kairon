@@ -6,7 +6,9 @@ package uiapi
 import (
 	"context"
 	"net/http"
+	"net/url"
 
+	"github.com/zyvorai/kairon/internal/fluxvm"
 	"github.com/zyvorai/kairon/internal/model"
 )
 
@@ -144,6 +146,66 @@ func (s *Server) handleVMRestoreSnapshot(w http.ResponseWriter, r *http.Request)
 	var out vmSnapshotResponse
 	nodePath := "vm-restore-snapshot/" + m.Status.RuntimeID
 	if err := s.relayToNode(ctx, nodeAddr, nodePath, req, &out); err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// handleVMListSnapshots lists the VM-state checkpoint tags FluxVM holds for
+// the Machine: kairon-ui -> kairon-node -> FluxVM's GET /v1/vms/{id}/snapshots.
+// Admin-only like the save/restore pair. Needs a Machine with a runtime
+// (any phase); FluxVM reads a stopped VM's tags from its disk.
+func (s *Server) handleVMListSnapshots(w http.ResponseWriter, r *http.Request) {
+	namespace, name := r.PathValue("namespace"), r.PathValue("name")
+	m, _, ok := s.requireVMSnapshotAccess(w, r, namespace, name)
+	if !ok {
+		return
+	}
+	nodeAddr, err := s.nodeInternalIP(r.Context(), m.Status.NodeName)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
+	defer cancel()
+	var out struct {
+		Snapshots []fluxvm.SnapshotInfo `json:"snapshots"`
+	}
+	if err := s.relayToNodeGet(ctx, nodeAddr, "vm-snapshots/"+m.Status.RuntimeID, &out); err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if out.Snapshots == nil {
+		out.Snapshots = []fluxvm.SnapshotInfo{}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// handleVMDeleteSnapshot drops one checkpoint tag from the Machine.
+func (s *Server) handleVMDeleteSnapshot(w http.ResponseWriter, r *http.Request) {
+	namespace, name, tag := r.PathValue("namespace"), r.PathValue("name"), r.PathValue("tag")
+	m, username, ok := s.requireVMSnapshotAccess(w, r, namespace, name)
+	if !ok {
+		return
+	}
+	if tag == "" {
+		writeError(w, http.StatusBadRequest, "tag is required")
+		return
+	}
+	nodeAddr, err := s.nodeInternalIP(r.Context(), m.Status.NodeName)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
+	defer cancel()
+	if s.Log != nil {
+		s.Log.Info("uiapi vm snapshot delete requested", "username", username, "namespace", namespace, "name", name, "tag", tag)
+	}
+	var out vmSnapshotResponse
+	nodePath := "vm-snapshots/" + m.Status.RuntimeID + "/" + url.PathEscape(tag)
+	if err := s.relayToNodeNoBody(ctx, http.MethodDelete, nodeAddr, nodePath, &out); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}

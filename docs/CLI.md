@@ -329,6 +329,8 @@ kaironctl credentials set-password MACHINE --user U [--password-stdin]
 kaironctl guest firewall open MACHINE RULE PORT [--protocol tcp|udp] | close MACHINE RULE
 kaironctl guest fsfreeze-status|freeze|thaw|frozen|pressure|cpuset MACHINE
 kaironctl guest vm-snapshot|vm-restore MACHINE TAG   # full VM state; restore restarts the VM in place
+kaironctl guest vm-snapshots MACHINE                 # list saved VM-state tags
+kaironctl guest vm-snapshot-delete MACHINE TAG       # delete one tag
 kaironctl runtime capabilities|sandboxes|templates|catalog|pools NODE
 kaironctl runtime templates build NODE NAME IMAGE-REF
 kaironctl runtime catalog add NODE NAME SOURCE [--format] | delete|rename|clone|export|read-only NODE NAME ... | clean NODE

@@ -148,6 +148,11 @@ func (s *Server) relayToNode(ctx context.Context, nodeAddr, nodePath string, bod
 // relayToNodeGet is relayToNode's GET counterpart -- for a read-only node
 // relay call that has no request body (e.g. handleQGAFsfreezeStatus).
 func (s *Server) relayToNodeGet(ctx context.Context, nodeAddr, nodePath string, out any) error {
+	return s.relayToNodeNoBody(ctx, http.MethodGet, nodeAddr, nodePath, out)
+}
+
+// relayToNodeNoBody is the body-less relay for any method (GET, DELETE).
+func (s *Server) relayToNodeNoBody(ctx context.Context, method, nodeAddr, nodePath string, out any) error {
 	scheme := "http"
 	transport := http.DefaultTransport
 	if s.ConsoleTLS != nil {
@@ -155,7 +160,7 @@ func (s *Server) relayToNodeGet(ctx context.Context, nodeAddr, nodePath string, 
 		transport = s.nodeTransport()
 	}
 	upstreamURL := fmt.Sprintf("%s://%s/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), nodePath)
-	upstreamReq, err := http.NewRequestWithContext(ctx, http.MethodGet, upstreamURL, nil)
+	upstreamReq, err := http.NewRequestWithContext(ctx, method, upstreamURL, nil)
 	if err != nil {
 		return err
 	}
