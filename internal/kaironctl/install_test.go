@@ -265,3 +265,17 @@ func TestShortNamespaceFlagAfterVerb(t *testing.T) {
 		t.Fatalf("patched %q", got)
 	}
 }
+
+func TestMoveLeadingNamespaceLast(t *testing.T) {
+	cases := []struct{ in, want []string }{
+		{[]string{"--namespace", "prod", "quota", "q", "--max-machines", "3"}, []string{"quota", "q", "--max-machines", "3", "--namespace", "prod"}},
+		{[]string{"quota", "q", "--namespace", "prod"}, []string{"quota", "q", "--namespace", "prod"}},
+		{[]string{"--namespace", "prod", "--", "x"}, []string{"--namespace", "prod", "--", "x"}},
+		{[]string{"--namespace", "prod", "web", "--", "ls"}, []string{"web", "--namespace", "prod", "--", "ls"}},
+	}
+	for _, c := range cases {
+		if got := moveLeadingNamespaceLast(c.in); !slices.Equal(got, c.want) {
+			t.Errorf("%v -> %v, want %v", c.in, got, c.want)
+		}
+	}
+}

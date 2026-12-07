@@ -104,7 +104,7 @@ func TestParseOVFPackage(t *testing.T) {
 			},
 			wantWarns: []string{
 				"disk ovf:/disk/vmdisk3 is shared by VMs node1, n2-id",
-				`VM "node1": has 2 disks; only the boot disk is attached`,
+				`VM "node1": has 2 disks; kairon-node attaches every disk of the OVA in order (the first as boot disk, the rest as import-diskN), not a per-VM selection`,
 			},
 		},
 	}

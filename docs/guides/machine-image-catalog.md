@@ -54,10 +54,13 @@ like sandbox templates, are **per-node** state; registering one on
 
 ## Real limits today (first cut)
 
-- **`kaironctl` has no dedicated verbs.** The only dashboard surface is the
-  "Image catalog" tab in the Nodes page's node tools (register, rename,
-  clone, export, read-only toggle, delete, clean); everything else goes
-  through the API.
+- **`kaironctl runtime catalog NODE` covers the node API.** `kaironctl runtime
+  catalog NODE` lists the entries; `add`, `rename`, `clone`, `export`,
+  `read-only`, `delete` and `clean` manage them. Like the dashboard's "Image
+  catalog" tab in the Nodes page's node tools, these go through kairon-ui, so
+  they need `KAIRON_UI_URL` (and `KAIRON_UI_TOKEN` or a login that allows
+  admin writes). `kaironctl create NAME --image catalog:ubuntu-24.04` sets
+  `spec.image.catalogName` (and `--image image:NAME` sets `spec.image.imageRef`).
 - **No signature generation from Kairon.** FluxVM's own `fluxvm catalog
   sign` CLI (out of band, on the node itself) is how a signed entry gets
   its signature -- Kairon only ever relays what FluxVM already reports,

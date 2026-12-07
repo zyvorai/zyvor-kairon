@@ -191,3 +191,12 @@ func TestDiagnoseIgnoresNormalFalseConditions(t *testing.T) {
 		t.Fatalf("causes = %+v", d.Causes)
 	}
 }
+
+func TestExplainDropsCoversDocumentedReasons(t *testing.T) {
+	for _, r := range []string{"spoof_mac", "spoof_ip", "dns_deny", "sni_deny", "rate_limit", "policy_deny", "default_deny", "malformed", "migration"} {
+		got := ExplainDrops([]Drop{{Reason: r}})
+		if len(got) != 1 || strings.Contains(got[0].Summary, "no compiled explanation") || got[0].Apply {
+			t.Errorf("%s: %#v", r, got)
+		}
+	}
+}

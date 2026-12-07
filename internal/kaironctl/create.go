@@ -15,7 +15,7 @@ import (
 )
 
 func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, image *string) {
-	image = fs.String("image", "", "FluxVM host-local image path")
+	image = fs.String("image", "", "FluxVM host-local image path, catalog:NAME (FluxVM image catalog) or image:NAME (a MachineImage)")
 	cpu := fs.String("cpu", "2", "vCPU quantity")
 	memory := fs.String("memory", "2Gi", "memory quantity")
 	backend := fs.String("backend", "qemu", "qemu|cloud-hypervisor|firecracker|flux-vm|auto")
@@ -95,7 +95,7 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 			InstanceTypeKind: itKind,
 			PreferenceName:   *preference,
 			PreferenceKind:   prefKind,
-			Image:            model.ImageSpec{Path: *image},
+			Image:            createImageSpec(*image),
 			Resources:        resources,
 			Runtime:          model.RuntimeSpec{Backend: runtimeBackend},
 			Network:          model.NetworkSpec{Mode: *network, NetNS: *netns, Forwards: pf},
@@ -118,6 +118,18 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 		}
 		return spec
 	}, image
+}
+
+// createImageSpec maps --image to spec.image: "catalog:NAME" and "image:NAME"
+// select the FluxVM catalog or a MachineImage (as `kaironctl new` does);
+// anything else is a node path, as before.
+func createImageSpec(ref string) model.ImageSpec {
+	if strings.HasPrefix(ref, "catalog:") || strings.HasPrefix(ref, "image:") {
+		if spec, err := imageSpecFromRef(ref); err == nil {
+			return spec
+		}
+	}
+	return model.ImageSpec{Path: ref}
 }
 
 // createMachineFlagHelp lists the flags of `kaironctl create NAME`. The verb
@@ -338,6 +350,9 @@ func cmdCreateInstanceType(ctx context.Context, kc *kube.Client, args []string) 
 	if *numaNode >= 0 {
 		resources.NUMANode = numaNode
 	}
+	if err := model.ValidateQuantities(resources); err != nil {
+		fatal(err)
+	}
 	it := model.MachineInstanceType{
 		TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachineInstanceType},
 		Metadata: model.ObjectMeta{Name: name, Namespace: *ns},
@@ -466,6 +481,24 @@ func cmdCreateSnapshotSchedule(ctx context.Context, kc *kube.Client, args []stri
 // provably does nothing" instinct as requiring --selector elsewhere, just
 // enforced client-side here since the CRD schema can't express "at least
 // one of these three."
+// validateQuotaQuantities refuses a cap the controller cannot parse. The
+// controller reads every MachineQuota on each tick, so one unreadable value
+// would stall quota enforcement and Machine scheduling cluster-wide when the
+// admission webhook is off.
+func validateQuotaQuantities(cpu, memory string) error {
+	if cpu != "" {
+		if _, err := model.ParseVCPUs(cpu); err != nil {
+			return fmt.Errorf("--max-total-cpu: %w", err)
+		}
+	}
+	if memory != "" {
+		if _, err := model.ParseMemoryMiB(memory); err != nil {
+			return fmt.Errorf("--max-total-memory: %w", err)
+		}
+	}
+	return nil
+}
+
 func cmdCreateQuota(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 1 {
 		fatal(fmt.Errorf("usage: kaironctl create quota NAME [--max-machines N] [--max-total-cpu N] [--max-total-memory SIZE]"))
@@ -480,6 +513,9 @@ func cmdCreateQuota(ctx context.Context, kc *kube.Client, args []string) {
 	parseFlags(fs, args[1:])
 	if *maxMachines < 0 && *maxTotalCPU == "" && *maxTotalMemory == "" {
 		fatal(fmt.Errorf("at least one of --max-machines, --max-total-cpu, --max-total-memory is required -- a quota with no dimension set caps nothing"))
+	}
+	if err := validateQuotaQuantities(*maxTotalCPU, *maxTotalMemory); err != nil {
+		fatal(err)
 	}
 	spec := model.MachineQuotaSpec{MaxTotalCPU: *maxTotalCPU, MaxTotalMemory: *maxTotalMemory}
 	if *maxMachines >= 0 {
@@ -529,6 +565,9 @@ func cmdCreateBudget(ctx context.Context, kc *kube.Client, args []string) {
 	if (*minAvailable == "") == (*maxUnavailable == "") {
 		fatal(fmt.Errorf("exactly one of --min-available or --max-unavailable is required, not both or neither"))
 	}
+	if err := validateBudgetBounds(*minAvailable, *maxUnavailable); err != nil {
+		fatal(err)
+	}
 	selectorMap, err := parseKeyValues(selector)
 	if err != nil {
 		fatal(err)
@@ -546,6 +585,22 @@ func cmdCreateBudget(ctx context.Context, kc *kube.Client, args []string) {
 		fatal(err)
 	}
 	co.done(out, "budget/%s created", out.Metadata.Name)
+}
+
+// validateBudgetBounds refuses a bound the controller cannot parse. A budget
+// that fails to parse makes the controller's budget status computation (and
+// preemption's budget lookup) error out for every budget in the cluster on
+// each tick, not just for itself.
+func validateBudgetBounds(minAvailable, maxUnavailable string) error {
+	for flag, v := range map[string]string{"--min-available": minAvailable, "--max-unavailable": maxUnavailable} {
+		if v == "" {
+			continue
+		}
+		if _, err := model.ParseIntOrPercent(v, 1); err != nil {
+			return fmt.Errorf("%s: %w (want a whole number or a percentage such as 50%%)", flag, err)
+		}
+	}
+	return nil
 }
 
 // vmNetworkPolicyFromFlags registers every model.VmNetworkPolicy field as a
@@ -639,6 +694,9 @@ func cmdCreateNetworkPolicy(ctx context.Context, kc *kube.Client, args []string)
 			Policy:      policyFn(),
 		},
 	}
+	if err := model.ValidateVmNetworkPolicy(p.Spec.Policy); err != nil {
+		fatal(err)
+	}
 	if co.preview(p) {
 		return
 	}
@@ -682,6 +740,9 @@ func cmdCreateSecurityGroup(ctx context.Context, kc *kube.Client, args []string)
 			Description: *description,
 			Policy:      policyFn(),
 		},
+	}
+	if err := model.ValidateVmNetworkPolicy(g.Spec.Policy); err != nil {
+		fatal(err)
 	}
 	if co.preview(g) {
 		return

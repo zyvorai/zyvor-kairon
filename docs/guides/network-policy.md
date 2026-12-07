@@ -124,6 +124,16 @@ spec:
 | `allowDNS` | DNS query-name allow list, same syntax; falls back to `allowFqdns` when empty; VM edge only |
 | `maxIngressMbps` / `maxIngressPps` | Network-to-guest limits; VM edge only |
 
+### Which Machines a policy can govern
+
+The policy lands on the VM's host-visible interface, so it needs a `tap`
+(or `macvtap`) Machine. A `mode: user` Machine has no such interface:
+FluxVM answers HTTP 400 (`native policy update needs a host-visible VM
+interface`), the policy goes to `status.phase: Error` with that text in
+`status.machineIssues`, and, if the policy is restrictive, kairon-node then
+also tries to block the Machine's traffic (see below). Use
+[`spec.network.egress`](machine-egress.md) for user-mode guests.
+
 ### When a policy cannot be applied
 
 The policy is pushed to every selected Machine that has a live runtime,

@@ -45,7 +45,7 @@ func RunAs(name string, args []string, version string) int {
 			// propagate it without an "Error:" banner.
 			return ec.Code
 		}
-		fmt.Fprintln(os.Stderr, "Error:", err)
+		fmt.Fprintln(os.Stderr, "Error:", friendlyError(err))
 		return 1
 	}
 	return 0
@@ -233,6 +233,10 @@ func legacyCmd(opts *Options, use, short, example string, fn func(context.Contex
 				return cmd.Help()
 			}
 			args = extractConnFlags(args)
+			args = withDefaultNamespace(opts.Namespace, args)
+			if positionalFirst[strings.Fields(use)[0]] {
+				args = moveLeadingNamespaceLast(args)
+			}
 			if err := checkLeadingPositional(use, args); err != nil {
 				return err
 			}
@@ -244,7 +248,7 @@ func legacyCmd(opts *Options, use, short, example string, fn func(context.Contex
 			}
 			// Prefer root -n when the user put it before the verb; handlers
 			// still honor -n/--namespace inside args via nsFlag.
-			fn(ctx, kc, withDefaultNamespace(opts.Namespace, args))
+			fn(ctx, kc, args)
 			return nil
 		},
 	}
@@ -377,6 +381,34 @@ func withDefaultNamespace(ns string, args []string) []string {
 		out = append(out, "--namespace", ns)
 	}
 	return append(out, args[i:]...)
+}
+
+// moveLeadingNamespaceLast moves a leading "--namespace NS" (as written by
+// withDefaultNamespace) behind the positional arguments, for verbs whose
+// handlers read the name or kind from args[0]: `kaironctl -n prod edit quota q`
+// and `kaironctl edit -n prod quota q` would otherwise be refused as "expected
+// a name or kind before flags". Anything after "--" is left alone.
+func moveLeadingNamespaceLast(args []string) []string {
+	n := 0
+	for n+1 < len(args) && args[n] == "--namespace" {
+		n += 2
+	}
+	if n == 0 {
+		return args
+	}
+	end := len(args)
+	for i, a := range args {
+		if a == "--" {
+			end = i
+			break
+		}
+	}
+	if end < n {
+		return args
+	}
+	out := append([]string{}, args[n:end]...)
+	out = append(out, args[:n]...)
+	return append(out, args[end:]...)
 }
 
 const getExamples = `  $ kaironctl get machines

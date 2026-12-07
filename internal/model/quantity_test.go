@@ -39,3 +39,19 @@ func TestParseMemoryMiB(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateQuantitiesCoversHeadroom(t *testing.T) {
+	if err := ValidateQuantities(ResourceSpec{CPU: "2", Memory: "4Gi", MaxCPU: "8", MaxMemory: "16Gi"}); err != nil {
+		t.Fatalf("valid spec rejected: %v", err)
+	}
+	for name, r := range map[string]ResourceSpec{
+		"cpu":       {CPU: "abc", Memory: "1Gi"},
+		"memory":    {CPU: "1", Memory: "1Xi"},
+		"maxCpu":    {CPU: "1", Memory: "1Gi", MaxCPU: "lots"},
+		"maxMemory": {CPU: "1", Memory: "1Gi", MaxMemory: "1Xi"},
+	} {
+		if err := ValidateQuantities(r); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}

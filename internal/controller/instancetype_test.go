@@ -16,9 +16,13 @@ import (
 	"github.com/zyvorai/kairon/internal/model"
 )
 
+// statuses records status patches sent by the last controller built.
+var statuses []string
+
 func newInstanceTypeTestController(t *testing.T, instanceTypes []model.MachineInstanceType) (*Controller, *[]string) {
 	t.Helper()
 	var patchedResources []string
+	statuses = nil
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/machineinstancetypes":
@@ -31,6 +35,13 @@ func newInstanceTypeTestController(t *testing.T, instanceTypes []model.MachineIn
 			}
 			_ = json.NewDecoder(r.Body).Decode(&patch)
 			patchedResources = append(patchedResources, patch.Spec.Resources.CPU+"/"+patch.Spec.Resources.Memory)
+			w.WriteHeader(http.StatusOK)
+		case r.Method == http.MethodPatch && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machines/vm-1/status":
+			var p struct {
+				Status model.MachineStatus `json:"status"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&p)
+			statuses = append(statuses, p.Status.Phase+": "+p.Status.Message)
 			w.WriteHeader(http.StatusOK)
 		default:
 			http.Error(w, "unexpected "+r.Method+" "+r.URL.Path, http.StatusNotFound)
@@ -107,6 +118,9 @@ func TestResolveInstanceTypesLeavesUnresolvedWhenNamedTypeMissing(t *testing.T) 
 	}
 	if len(*patched) != 0 {
 		t.Fatal("expected no patch when the named instance type doesn't exist")
+	}
+	if len(statuses) != 1 || statuses[0] != `Pending: waiting for MachineInstanceType "does-not-exist"` {
+		t.Fatalf("expected a Pending status naming the missing instance type, got %v", statuses)
 	}
 }
 

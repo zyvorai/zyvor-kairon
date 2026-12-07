@@ -273,6 +273,12 @@ func cmdEditQuota(ctx context.Context, kc *kube.Client, name string, args []stri
 	if len(spec) == 0 {
 		fatal(fmt.Errorf("nothing to edit: pass at least one of --max-machines, --max-total-cpu, or --max-total-memory"))
 	}
+	if err := validateQuotaQuantities(*maxTotalCPU, *maxTotalMemory); err != nil {
+		fatal(err)
+	}
+	if *maxMachines < 0 {
+		fatal(fmt.Errorf("--max-machines must not be negative"))
+	}
 	if err := kc.PatchMachineQuota(ctx, *ns, name, map[string]any{"spec": spec}); err != nil {
 		fatal(err)
 	}
@@ -316,6 +322,9 @@ func cmdEditBudget(ctx context.Context, kc *kube.Client, name string, args []str
 	})
 	if len(spec) == 0 {
 		fatal(fmt.Errorf("nothing to edit: pass at least one of --selector, --min-available, or --max-unavailable"))
+	}
+	if err := validateBudgetBounds(*minAvailable, *maxUnavailable); err != nil {
+		fatal(err)
 	}
 	if err := kc.PatchMachineDisruptionBudget(ctx, *ns, name, map[string]any{"spec": spec}); err != nil {
 		fatal(err)

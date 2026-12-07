@@ -81,3 +81,44 @@ func TestTopologyFlagsValidated(t *testing.T) {
 		t.Fatalf("want cpuPinning error, got %v", err)
 	}
 }
+
+func TestValidateQuotaQuantities(t *testing.T) {
+	if err := validateQuotaQuantities("40", "160Gi"); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateQuotaQuantities("", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range [][2]string{{"abc", ""}, {"", "4Xi"}, {"0", ""}} {
+		if err := validateQuotaQuantities(c[0], c[1]); err == nil {
+			t.Errorf("%v: expected an error", c)
+		}
+	}
+}
+
+func TestValidateBudgetBounds(t *testing.T) {
+	for _, ok := range []string{"", "0", "2", "50%", "100%"} {
+		if err := validateBudgetBounds(ok, ""); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"abc", "-1", "150%", "1.5", "%"} {
+		if err := validateBudgetBounds("", bad); err == nil {
+			t.Errorf("%q: expected an error", bad)
+		}
+	}
+}
+
+func TestCreateImageSpec(t *testing.T) {
+	cases := map[string]model.ImageSpec{
+		"/var/lib/fluxvm/images/a.qcow2": {Path: "/var/lib/fluxvm/images/a.qcow2"},
+		"catalog:ubuntu-24.04":           {CatalogName: "ubuntu-24.04"},
+		"image:ubuntu-v3":                {ImageRef: "ubuntu-v3"},
+		"relative.qcow2":                 {Path: "relative.qcow2"},
+	}
+	for in, want := range cases {
+		if got := createImageSpec(in); got != want {
+			t.Errorf("%q: got %+v want %+v", in, got, want)
+		}
+	}
+}

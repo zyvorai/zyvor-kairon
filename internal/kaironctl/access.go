@@ -56,6 +56,20 @@ func accessPatch(o accessOptions, cur *model.GatewayAccessSpec) (map[string]any,
 	return map[string]any{"spec": map[string]any{"access": map[string]any{"gateway": g}}}, nil
 }
 
+// checkAccessPersisted catches an API server whose Machine CRD predates
+// spec.access: it prunes the unknown field, the patch "succeeds" and nothing
+// is requested. Without this the command would print "no gateway access
+// requested" right after being asked to request it.
+func checkAccessPersisted(o accessOptions, m model.Machine) error {
+	if o.Off {
+		return nil
+	}
+	if m.Spec.Access == nil || !m.Spec.Access.Gateway.Requested() {
+		return fmt.Errorf("the API server did not keep spec.access on machine/%s: its Machine CRD predates this field; update the Kairon CRDs (helm does not upgrade them) and retry", m.Metadata.Name)
+	}
+	return nil
+}
+
 func writeAccess(w io.Writer, m model.Machine) {
 	g := (*model.GatewayAccessSpec)(nil)
 	if m.Spec.Access != nil {
@@ -127,6 +141,9 @@ shows the current request and the resulting address.`,
 					return err
 				}
 				if m, err = kc.GetMachine(cmd.Context(), ns, args[0]); err != nil {
+					return err
+				}
+				if err := checkAccessPersisted(o, m); err != nil {
 					return err
 				}
 			}
