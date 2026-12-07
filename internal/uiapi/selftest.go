@@ -158,11 +158,12 @@ func (s *Server) handleSelftestScenarios(w http.ResponseWriter, r *http.Request)
 		ID      string `json:"id"`
 		Title   string `json:"title"`
 		Profile string `json:"profile"`
+		Notice  string `json:"notice,omitempty"` // show before running the check
 	}
 	catalogue := selftest.List()
 	out := make([]row, 0, len(catalogue))
 	for _, sc := range catalogue {
-		out = append(out, row{ID: sc.ID, Title: sc.Title, Profile: string(sc.Profile)})
+		out = append(out, row{ID: sc.ID, Title: sc.Title, Profile: string(sc.Profile), Notice: sc.Notice})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

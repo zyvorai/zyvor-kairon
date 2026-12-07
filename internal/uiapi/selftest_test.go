@@ -6,6 +6,7 @@ package uiapi
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -121,6 +122,20 @@ func TestSelftestRequiresAdminAndRejectsBadInput(t *testing.T) {
 		rr := doJSON(t, h, tc.method, tc.path, tc.token, tc.body)
 		if rr.Code != tc.want {
 			t.Errorf("%s: status %d, want %d (%s)", tc.name, rr.Code, tc.want, rr.Body.String())
+		}
+	}
+}
+
+func TestSelftestCatalogueWarnsAboutTheNetworkPort(t *testing.T) {
+	h, token := selftestServer(t, newFakeKube())
+	rr := doJSON(t, h, http.MethodGet, "/api/v1/selftest/scenarios", token, nil)
+	var rows []struct{ ID, Notice string }
+	if err := json.Unmarshal(rr.Body.Bytes(), &rows); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if (r.ID == "network") != strings.Contains(r.Notice, "0.0.0.0") {
+			t.Errorf("%s: notice %q", r.ID, r.Notice)
 		}
 	}
 }

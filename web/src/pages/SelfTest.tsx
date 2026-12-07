@@ -6,7 +6,7 @@ import { api, apiErrorText, apiJSON, isAdmin } from '../api';
 import { friendlyError } from '../lib/errors';
 import EmptyHint from '../components/EmptyHint';
 import {
-  formatAt, formatDuration, GLYPH, Line, mergeLines, Run, scenariosFor, Scenario, stepGlyph, verdict,
+  formatAt, formatDuration, GLYPH, Line, mergeLines, noticesFor, Run, scenariosFor, Scenario, stepGlyph, verdict,
 } from '../lib/selftest';
 
 type Profile = 'quick' | 'standard' | 'full';
@@ -145,6 +145,7 @@ export default function SelfTest() {
           <input type="checkbox" checked={noVm} onChange={(e) => setNoVm(e.target.checked)} disabled={running} />
           Control plane only (no VM)
         </label>
+        {noticesFor(planned).map((n) => <p key={n} className="msg error" role="note">{n}</p>)}
         <div className="rowactions" style={{ justifyContent: 'flex-start', marginTop: 8 }}>
           {running ? (
             <button className="danger" onClick={cancel}>Cancel</button>

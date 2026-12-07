@@ -46,6 +46,10 @@ type fakeKube struct {
 	// deviceErr, when set, is what kairon-node reports in status.message
 	// instead of attaching a hotplugged disk or NIC.
 	deviceErr string
+	// forwardPatches records every spec.network.forwards patch, nil being a
+	// removal; noLiveForwards is a node that cannot apply them.
+	forwardPatches [][]model.PortForward
+	noLiveForwards bool
 }
 
 func newFakeKube() *fakeKube {
@@ -118,6 +122,14 @@ func (f *fakeKube) PatchMachine(_ context.Context, _, name string, patch map[str
 	}
 	_, hasDisks := spec["disks"]
 	netSpec, _ := spec["network"].(map[string]any)
+	if v, ok := netSpec["forwards"]; ok {
+		forwards, _ := v.([]model.PortForward)
+		f.forwardPatches = append(f.forwardPatches, forwards)
+		m.Spec.Network.Forwards = forwards
+		if !f.noLiveForwards {
+			m.Status.AppliedForwards = forwards
+		}
+	}
 	_, hasNICs := netSpec["extraInterfaces"]
 	if (hasDisks || hasNICs) && f.deviceErr != "" {
 		m.Status.Message = f.deviceErr
@@ -792,5 +804,142 @@ func TestBootReportsUnreadableSerialLog(t *testing.T) {
 		if !strings.Contains(detail, "serial console could not be read") || !strings.Contains(detail, serialErr.Error()) || strings.Contains(detail, "never finished booting") {
 			t.Errorf("%s: boot result = %s", name, detail)
 		}
+	}
+}
+
+func assertNoForwardAtCreate(t *testing.T, k *fakeKube) {
+	t.Helper()
+	if len(k.createdSpecs) == 0 {
+		t.Fatal("no Machine was created")
+	}
+	for _, m := range k.createdSpecs {
+		if len(m.Spec.Network.Forwards) != 0 {
+			t.Errorf("%s was created with forwards %+v", m.Metadata.Name, m.Spec.Network.Forwards)
+		}
+	}
+}
+
+func assertForwardOpenedThenRemoved(t *testing.T, k *fakeKube) {
+	t.Helper()
+	p := k.forwardPatches
+	if len(p) != 2 || len(p[0]) != 1 || p[0][0].GuestPort != 22 || p[1] != nil {
+		t.Fatalf("forward patches = %+v, want one forward added and then removed", p)
+	}
+}
+
+func TestNoForwardUnlessTheNetworkCheckRuns(t *testing.T) {
+	for name, opt := range map[string]Options{
+		"quick":        {Profile: ProfileQuick},
+		"skip network": {Profile: ProfileFull, Skip: []string{"network"}},
+		"only power":   {Profile: ProfileStandard, Only: []string{"boot", "power"}},
+	} {
+		k := newFakeKube()
+		Run(context.Background(), baseEnv(k), &recorder{}, opt)
+		assertNoForwardAtCreate(t, k)
+		if len(k.forwardPatches) != 0 {
+			t.Errorf("%s: forward patches = %+v", name, k.forwardPatches)
+		}
+		if n := Notices(opt, false); len(n) != 0 {
+			t.Errorf("%s: notices = %v", name, n)
+		}
+	}
+}
+
+func TestNetworkCheckOpensTheForwardOnlyWhileItRuns(t *testing.T) {
+	k := newFakeKube()
+	env := baseEnv(k)
+	env.Keep = true // the kept Machine must not keep the port
+	var dialed []string
+	env.Dial = func(_ context.Context, addr string) (string, error) {
+		dialed = append(dialed, addr)
+		if len(k.forwardPatches) != 1 {
+			t.Errorf("dialled with forward patches %+v", k.forwardPatches)
+		}
+		return "SSH-2.0-dropbear", nil
+	}
+	rec := &recorder{}
+	Run(context.Background(), env, rec, Options{Profile: ProfileStandard, Only: []string{"boot", "network"}})
+	if rec.status("network") != Pass {
+		t.Fatalf("network = %q", rec.status("network"))
+	}
+	assertNoForwardAtCreate(t, k)
+	assertForwardOpenedThenRemoved(t, k)
+	want := fmt.Sprintf("10.0.0.1:%d", k.forwardPatches[0][0].HostPort)
+	if len(dialed) != 1 || dialed[0] != want {
+		t.Errorf("dialled %v, want %s", dialed, want)
+	}
+	for name, m := range k.machines {
+		if len(m.Spec.Network.Forwards) != 0 || len(m.Status.AppliedForwards) != 0 {
+			t.Errorf("%s still has a forward", name)
+		}
+	}
+}
+
+func TestNetworkForwardRemovedWhenCancelledOrNotApplied(t *testing.T) {
+	k := newFakeKube()
+	env := baseEnv(k)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	env.Dial = func(context.Context, string) (string, error) {
+		cancel()
+		return "", errors.New("interrupted")
+	}
+	Run(ctx, env, &recorder{}, Options{Profile: ProfileStandard, Only: []string{"boot", "network"}})
+	assertForwardOpenedThenRemoved(t, k)
+	if len(k.machines) != 0 {
+		t.Errorf("machines left after cancel: %d", len(k.machines))
+	}
+
+	k = newFakeKube()
+	k.noLiveForwards = true
+	env = baseEnv(k)
+	env.StepTimeout = 20 * time.Millisecond
+	env.Dial = func(context.Context, string) (string, error) {
+		t.Error("dialled a forward the node never applied")
+		return "", nil
+	}
+	rec := &recorder{}
+	Run(context.Background(), env, rec, Options{Profile: ProfileStandard, Only: []string{"boot", "network"}})
+	if rec.status("network") != Skip {
+		t.Errorf("network = %q, want skip", rec.status("network"))
+	}
+	assertForwardOpenedThenRemoved(t, k)
+}
+
+func TestMachinesAreLifetimeBoundedUnlessKept(t *testing.T) {
+	lifetime := func(ctx context.Context, keep bool) int64 {
+		k := newFakeKube()
+		env := baseEnv(k)
+		env.Keep = keep
+		Run(ctx, env, &recorder{}, Options{Profile: ProfileQuick, Only: []string{"boot"}})
+		if len(k.createdSpecs) != 1 {
+			t.Fatalf("created %d Machines", len(k.createdSpecs))
+		}
+		if l := k.createdSpecs[0].Spec.Lifecycle; l != nil {
+			return l.MaxLifetimeSeconds
+		}
+		return 0
+	}
+	if got := lifetime(context.Background(), false); got != int64(defaultLifetime.Seconds()) {
+		t.Errorf("lifetime without a deadline = %ds", got)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+	defer cancel()
+	if got := lifetime(ctx, false); got != int64((time.Hour + lifetimeMargin).Seconds()) {
+		t.Errorf("lifetime for a one-hour run = %ds", got)
+	}
+	if got := lifetime(context.Background(), true); got != 0 {
+		t.Errorf("lifetime with Keep = %ds", got)
+	}
+}
+
+func TestNoticesFollowTheSelection(t *testing.T) {
+	for _, opt := range []Options{{}, {Profile: ProfileFull}, {Profile: ProfileStandard, Only: []string{"network"}}} {
+		if n := Notices(opt, false); len(n) != 1 || !strings.Contains(n[0], "0.0.0.0") {
+			t.Errorf("%+v: notices = %v", opt, n)
+		}
+	}
+	if n := Notices(Options{Profile: ProfileFull}, true); len(n) != 0 {
+		t.Errorf("no-VM run: notices = %v", n)
 	}
 }

@@ -41,7 +41,7 @@ var scenarios = []Scenario{
 			return ""
 		}},
 	{ID: "power", Title: "Stop and start", Profile: ProfileQuick, DependsOn: "boot", Run: runPower},
-	{ID: "network", Title: "Guest network answers on a forwarded port", Profile: ProfileStandard, DependsOn: "boot", Run: runNetwork},
+	{ID: "network", Title: "Guest network answers on a forwarded port", Profile: ProfileStandard, DependsOn: "boot", Run: runNetwork, Notice: networkNotice},
 	{ID: "pause-resume", Title: "Pause and resume", Profile: ProfileStandard, DependsOn: "boot", Run: runPauseResume},
 	{ID: "hotplug-cpu", Title: "Hot-add a vCPU", Profile: ProfileStandard, DependsOn: "boot", Run: runHotplugCPU},
 	{ID: "observability", Title: "Usage, conditions and events are reported", Profile: ProfileStandard, DependsOn: "boot", Run: runObservability},
@@ -85,6 +85,14 @@ var scenarios = []Scenario{
 			return ""
 		}},
 }
+
+// networkNotice is shown before any run that includes the network check. The
+// exposure cannot be engineered away: Machine forwards have no bind address,
+// and SSH is the only service the CirrOS guest offers.
+const networkNotice = "The network check opens a random port on all interfaces (0.0.0.0) of the node running the test VM " +
+	"and forwards it to SSH in the CirrOS guest, which has a publicly known default login. " +
+	"The port is open only while that check runs, but anyone who can reach the node on it can try to sign in. " +
+	"On a node reachable from untrusted networks without a firewall, leave the check out (quick profile, or --skip network)."
 
 func runControlPlane(ctx context.Context, s *session) error {
 	checks := s.env.ControlPlane(ctx)
@@ -132,15 +140,13 @@ func runBoot(ctx context.Context, s *session) error {
 		}
 	}
 	m := s.newMachine("vm", img)
-	s.hostPort = randomPort()
-	m.Spec.Network.Forwards = []model.PortForward{{HostPort: uint16(s.hostPort), GuestPort: 22, Protocol: "tcp"}}
 	switch {
 	case img.Source != nil:
 		s.logf(LevelInfo, "image: %s (%s) — the node downloads and verifies it", img.Source.HTTPURL, shortDigest(img.Digest))
 	default:
 		s.logf(LevelInfo, "image: %s (node-local path)", img.Path)
 	}
-	s.logf(LevelInfo, "creating %s/%s (1 vCPU, 256Mi, arch %s, forward :%d→22)", m.Metadata.Namespace, m.Metadata.Name, s.arch, s.hostPort)
+	s.logf(LevelInfo, "creating %s/%s (1 vCPU, 256Mi, arch %s, no port forward)", m.Metadata.Namespace, m.Metadata.Name, s.arch)
 	if err := s.create(ctx, m); err != nil {
 		s.hint = "check quotas, RBAC for this identity and admission decisions: kaironctl events -n " + s.env.Namespace + " --warnings"
 		return fmt.Errorf("create Machine: %w", err)
@@ -288,7 +294,26 @@ func runNetwork(ctx context.Context, s *session) error {
 	if err != nil {
 		return err
 	}
-	target := net.JoinHostPort(addr, fmt.Sprint(s.hostPort))
+	port := uint16(randomPort())
+	// Deferred first: a patch that reports an error may still have landed.
+	defer s.closeForward(ctx, port)
+	s.logf(LevelWarn, "opening node port %d on all interfaces to the guest's SSH, for this check only", port)
+	forward := []model.PortForward{{HostPort: port, GuestPort: 22, Protocol: "tcp"}}
+	if err := s.patch(ctx, s.vm, forwardsPatch(forward)); err != nil {
+		return fmt.Errorf("add the port forward: %w", err)
+	}
+	err = s.waitFor(ctx, "kairon-node to apply the port forward", s.env.StepTimeout, func() (bool, error) {
+		cur, err := s.get(ctx, s.vm)
+		return err == nil && hasForward(cur.Status.AppliedForwards, port), nil
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return err
+		}
+		s.skipReason = "kairon-node did not apply the port forward to the running VM, so forwarding was not checked (changing forwards on a running VM needs FluxVM 0.4.29 or later; see kaironctl logs node)"
+		return nil
+	}
+	target := net.JoinHostPort(addr, fmt.Sprint(port))
 	s.logf(LevelInfo, "connecting to %s (node %s, forward to guest :22)", target, node)
 	dial := s.env.Dial
 	if dial == nil {
@@ -321,6 +346,50 @@ func runNetwork(ctx context.Context, s *session) error {
 	}
 	s.logf(LevelOK, "guest answered: %s", strings.TrimSpace(banner))
 	return nil
+}
+
+// closeForward removes the network check's forward and waits for the node to
+// confirm. It has its own context: a cancelled run must still close the port.
+func (s *session) closeForward(run context.Context, port uint16) {
+	ctx, cancel := context.WithTimeout(context.Background(), s.env.StepTimeout)
+	defer cancel()
+	warn := func(why string) {
+		s.logf(LevelWarn, "node port %d may still be open (%s); delete the Machine to close it: kaironctl delete machine %s -n %s", port, why, s.vm, s.env.Namespace)
+	}
+	if err := s.patch(ctx, s.vm, forwardsPatch(nil)); err != nil {
+		warn("could not remove the forward: " + err.Error())
+		return
+	}
+	if run.Err() != nil && !s.env.Keep {
+		return // cleanup deletes the Machine next
+	}
+	err := s.waitFor(ctx, "the port forward to close", s.env.StepTimeout, func() (bool, error) {
+		cur, err := s.get(ctx, s.vm)
+		return err == nil && !hasForward(cur.Status.AppliedForwards, port), nil
+	})
+	if err != nil {
+		warn(err.Error())
+		return
+	}
+	s.logf(LevelOK, "removed the forward on node port %d", port)
+}
+
+// forwardsPatch replaces spec.network.forwards; nil removes it.
+func forwardsPatch(forwards []model.PortForward) map[string]any {
+	var v any
+	if len(forwards) > 0 {
+		v = forwards
+	}
+	return map[string]any{"spec": map[string]any{"network": map[string]any{"forwards": v}}}
+}
+
+func hasForward(list []model.PortForward, hostPort uint16) bool {
+	for _, f := range list {
+		if f.HostPort == hostPort {
+			return true
+		}
+	}
+	return false
 }
 
 func runHotplugCPU(ctx context.Context, s *session) error {
@@ -527,7 +596,6 @@ func runSnapshotRestore(ctx context.Context, s *session) error {
 	s.logf(LevelOK, "test claim %s is Bound", srcPVC)
 
 	m := s.newMachine("snap", img)
-	m.Spec.Network.Forwards = nil
 	m.Spec.Volumes = []model.MachineVolume{{Name: "root", ClaimName: srcPVC}}
 	if err := s.create(ctx, m); err != nil {
 		return fmt.Errorf("create Machine on the volume: %w", err)

@@ -69,6 +69,11 @@ Profiles: quick (control plane, boot, console log, power), standard (adds networ
 pause/resume, hotplug, observability), full (adds NIC/disk hotplug, fork, migration).
 A check whose prerequisite is missing is SKIPPED with the reason, never silently dropped.
 
+Port exposure: only the network check (standard and full) opens a node port. While it runs,
+a random port on all interfaces of the node forwards to SSH in the CirrOS guest, which has a
+publicly known default login. Use --profile quick or --skip network where that is not
+acceptable.
+
 The CirrOS image is downloaded by kairon-node from download.cirros-cloud.net and
 verified against a pinned sha256. For an air-gapped cluster use --image PATH (a file
 already on the node) or --image-url with --image-digest.
@@ -188,7 +193,14 @@ func runSelftest(cmd *cobra.Command, o *selftestOpts, version string) error {
 		reporters = append(reporters, quietReporter{})
 	}
 
-	results := selftest.Run(ctx, env, reporters, selftest.Options{Profile: profile, Only: o.Only, Skip: o.Skip})
+	options := selftest.Options{Profile: profile, Only: o.Only, Skip: o.Skip}
+	for _, notice := range selftest.Notices(options, o.NoVM) {
+		reporters.Log(selftest.LevelWarn, notice)
+		if o.Output == "json" {
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+notice)
+		}
+	}
+	results := selftest.Run(ctx, env, reporters, options)
 
 	if o.Output == "json" {
 		enc := json.NewEncoder(out)
