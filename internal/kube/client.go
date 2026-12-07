@@ -425,7 +425,35 @@ func (c *Client) CreateMachineExport(ctx context.Context, ns string, e model.Mac
 }
 
 func (c *Client) PatchMachineExportStatus(ctx context.Context, ns, name string, status model.MachineExportStatus) error {
-	return c.request(ctx, http.MethodPatch, namespacedObjectPath(ns, "machineexports", name)+"/status", map[string]any{"status": status}, nil, "application/merge-patch+json")
+	return c.request(ctx, http.MethodPatch, namespacedObjectPath(ns, "machineexports", name)+"/status", map[string]any{"status": exportStatusPatch(status)}, nil, "application/merge-patch+json")
+}
+
+// exportStatusPatch is status as a merge-patch body that also clears the
+// fields status leaves empty: the struct's omitempty tags would otherwise keep
+// a stale message, size or download path after the export goes Ready or drops
+// back to Pending.
+func exportStatusPatch(status model.MachineExportStatus) map[string]any {
+	orNull := func(s string) any {
+		if s == "" {
+			return nil
+		}
+		return s
+	}
+	patch := map[string]any{
+		"phase":        orNull(status.Phase),
+		"nodeName":     orNull(status.NodeName),
+		"format":       orNull(status.Format),
+		"downloadPath": orNull(status.DownloadPath),
+		"message":      orNull(status.Message),
+		"sizeBytes":    nil,
+	}
+	if status.SizeBytes != 0 {
+		patch["sizeBytes"] = status.SizeBytes
+	}
+	if status.ExpiresAt != nil {
+		patch["expiresAt"] = status.ExpiresAt
+	}
+	return patch
 }
 
 func (c *Client) DeleteMachineExport(ctx context.Context, ns, name string) error {
