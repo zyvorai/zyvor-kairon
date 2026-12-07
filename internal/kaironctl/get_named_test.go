@@ -76,3 +76,14 @@ func TestAcceleratorProfilesAreClusterScoped(t *testing.T) {
 		t.Fatalf("listPath = %q, want %q", got, want)
 	}
 }
+
+func TestGetWideAddsColumns(t *testing.T) {
+	kc := namedGetServer(t)
+	out := captureStdout(t, func() { cmdGet(context.Background(), kc, []string{"machines", "-o", "wide"}) })
+	if !strings.HasPrefix(out, "NAME\tNODE\tPHASE\tCPU\tMEMORY\tIP\tHIBERNATED\tAGE\tINSTANCETYPE\tIMAGE\n") || !strings.Contains(out, "web-1") {
+		t.Fatalf("get machines -o wide = %q, want the wide header and rows", out)
+	}
+	if args, wide := stripWideOutput([]string{"machines", "--output=wide", "-n", "x"}); !wide || len(args) != 3 {
+		t.Fatalf("stripWideOutput = %v %v", args, wide)
+	}
+}

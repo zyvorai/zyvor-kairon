@@ -44,7 +44,7 @@ func extractOutput(args []string) (format string, rest []string, err error) {
 	case "", "json", "yaml", "name":
 		return format, rest, nil
 	}
-	return "", nil, fmt.Errorf("unknown output format %q (want json, yaml or name)", format)
+	return "", nil, fmt.Errorf("unknown output format %q (want json, yaml or name; \"wide\" only for get)", format)
 }
 
 // resourcePlural resolves every spelling `kaironctl get`/`describe`/`delete`

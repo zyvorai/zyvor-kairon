@@ -77,9 +77,10 @@ reflection-based one.
 - **Selector matching, not a general query language.** Same limit
   `delete --selector` already has: `model.LabelsMatch`'s plain
   equality-per-key semantics only, no set-based `in`/`notin`, no `!=`.
-- **No `-o wide`/`-o json` output mode.** `--selector` only narrows *which*
-  rows print, in the exact same tab-separated columns `kaironctl get`
-  already printed for that kind; it does not add a new output format.
+- **`--selector` adds no output format.** It only narrows *which* rows print,
+  in the same columns `kaironctl get` already printed for that kind.
+  `-o json|yaml|name` work as before; `-o wide` adds AGE, INSTANCETYPE and
+  IMAGE columns for Machines and prints the normal table for other kinds.
 - **No new RBAC.** This reuses exactly the same per-kind `list` calls
   `kaironctl get` already needed with no selector at all --
   `scripts/check_rbac_coverage.py` was re-run to confirm nothing changed.

@@ -22,6 +22,7 @@ type eventsOpts struct {
 	Watch     bool
 	Output    string
 	Interval  time.Duration
+	Limit     int
 }
 
 func newEventsCmd() *cobra.Command {
@@ -34,9 +35,13 @@ Machines live), -A for every namespace, --warnings to hide Normal events and -w 
 printing new events as they arrive.`,
 		Example: `  $ kaironctl events --warnings
   $ kaironctl events -n default -w
-  $ kaironctl events -A -o json`,
+  $ kaironctl events -A -o json
+  $ kaironctl events --limit 20`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if o.Limit < 0 {
+				return fmt.Errorf("--limit must be 0 or greater, got %d", o.Limit)
+			}
 			kc, err := newKubeClient()
 			if err != nil {
 				return err
@@ -52,6 +57,7 @@ printing new events as they arrive.`,
 	cmd.Flags().BoolVarP(&o.All, "all-namespaces", "A", false, "events from every namespace")
 	cmd.Flags().BoolVar(&o.Warnings, "warnings", false, "only Warning events")
 	cmd.Flags().BoolVarP(&o.Watch, "watch", "w", false, "keep printing new events")
+	cmd.Flags().IntVar(&o.Limit, "limit", 0, "show only the newest N events (0 = all)")
 	cmd.Flags().StringVarP(&o.Output, "output", "o", "", "output format: json|yaml (default: table)")
 	return cmd
 }
@@ -72,6 +78,7 @@ func runEvents(ctx context.Context, kc *kube.Client, out io.Writer, o *eventsOpt
 		if err != nil {
 			return err
 		}
+		evs = lastEvents(evs, o.Limit)
 		var fresh []eventSummary
 		for _, e := range evs {
 			if o.Warnings && e.Type != "Warning" {
@@ -109,6 +116,14 @@ func runEvents(ctx context.Context, kc *kube.Client, out io.Writer, o *eventsOpt
 		case <-time.After(o.Interval):
 		}
 	}
+}
+
+// lastEvents keeps the newest n of evs (oldest first, as listed); n <= 0 keeps all.
+func lastEvents(evs []eventSummary, n int) []eventSummary {
+	if n > 0 && len(evs) > n {
+		return evs[len(evs)-n:]
+	}
+	return evs
 }
 
 func writeEvents(w io.Writer, evs []eventSummary, withNS, header bool) {
