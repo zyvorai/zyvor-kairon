@@ -125,23 +125,23 @@ func announceDashboardCredentials(ctx context.Context, kc *kube.Client, w io.Wri
 	if now.Sub(sec.Created) > freshSecretWindow {
 		if credsPath != "" {
 			if _, err := os.Stat(credsPath); err == nil {
-				fmt.Fprintf(w, "\nDashboard sign-in is saved in %s.\nForgot it? Run: kaironctl ui reset-password\n", credsPath)
+				_, _ = fmt.Fprintf(w, "\nDashboard sign-in is saved in %s.\nForgot it? Run: kaironctl ui reset-password\n", credsPath)
 				return
 			}
 		}
-		fmt.Fprint(w, "\nThe dashboard password was generated on the first install and is not shown again.\nForgot it? Run: kaironctl ui reset-password\n")
+		_, _ = fmt.Fprint(w, "\nThe dashboard password was generated on the first install and is not shown again.\nForgot it? Run: kaironctl ui reset-password\n")
 		return
 	}
 	created, werr := writeCredentialsFile(credsPath, credentialsText(url, "admin", pw), false)
 	if !created && werr == nil {
-		fmt.Fprintf(w, "\nDashboard sign-in is already saved in %s.\nForgot it? Run: kaironctl ui reset-password\n", credsPath)
+		_, _ = fmt.Fprintf(w, "\nDashboard sign-in is already saved in %s.\nForgot it? Run: kaironctl ui reset-password\n", credsPath)
 		return
 	}
-	fmt.Fprintf(w, "\nDashboard sign-in. Save this now, it is shown only once.\n  URL:      %s\n  Username: admin\n  Password: %s\n", url, pw)
+	_, _ = fmt.Fprintf(w, "\nDashboard sign-in. Save this now, it is shown only once.\n  URL:      %s\n  Username: admin\n  Password: %s\n", url, pw)
 	if created {
-		fmt.Fprintf(w, "A copy is saved in %s (readable by you only).\n", credsPath)
+		_, _ = fmt.Fprintf(w, "A copy is saved in %s (readable by you only).\n", credsPath)
 	}
-	fmt.Fprint(w, "Forgot it later? Run: kaironctl ui reset-password\n")
+	_, _ = fmt.Fprint(w, "Forgot it later? Run: kaironctl ui reset-password\n")
 }
 
 // resetUIPassword sets a new random admin password in the kairon-ui-session
@@ -201,15 +201,15 @@ install made by deploy-remote.sh run "sudo kairon-ui-reset-password" on the host
 				return err
 			}
 			out := cmd.OutOrStdout()
-			fmt.Fprintf(out, "New dashboard password for admin (shown only once, save it now):\n\n  %s\n\n", pw)
+			_, _ = fmt.Fprintf(out, "New dashboard password for admin (shown only once, save it now):\n\n  %s\n\n", pw)
 			if p := credentialsPath(); p != "" {
 				if _, statErr := os.Stat(p); statErr == nil {
 					if _, err := writeCredentialsFile(p, credentialsText("https://127.0.0.1:18082 (run: kaironctl ui)", "admin", pw), true); err == nil {
-						fmt.Fprintf(out, "The saved copy in %s was updated.\n", p)
+						_, _ = fmt.Fprintf(out, "The saved copy in %s was updated.\n", p)
 					}
 				}
 			}
-			fmt.Fprint(out, "kairon-ui is restarting; sign in again in about a minute.\n")
+			_, _ = fmt.Fprint(out, "kairon-ui is restarting; sign in again in about a minute.\n")
 			return nil
 		},
 	}
