@@ -103,6 +103,7 @@ func run() int {
 	attestAllowDebug := flag.Bool("attestation-allow-debug", false, "accept debug-enabled confidential guests (lab only: the host can read their memory)")
 	attestWriters := flag.String("attestation-writers", os.Getenv("KAIRON_ATTESTATION_WRITERS"), "comma-separated usernames the webhook lets set attestation-verified/attestation-nonce; empty allows any kairon-controller service account")
 	drSecretNamespace := flag.String("dr-secret-namespace", os.Getenv("KAIRON_DR_SECRET_NAMESPACE"), "namespace holding MachineProtectionPlan peer credential Secrets (labelled kairon.zyvor.dev/dr-peer-credentials=true); empty leaves plans unable to reach their peer")
+	drPlans := flag.Bool("dr-plans", true, "reconcile MachineProtectionPlans; false skips the loop entirely (the Helm chart sets it when controller.dr.enabled=false, where the controller has no RBAC on machineprotectionplans)")
 	drTestBridges := flag.String("dr-test-bridges", os.Getenv("KAIRON_DR_TEST_BRIDGES"), "comma-separated isolated host bridges a MachineProtectionPlan DR test may attach its copies to; empty refuses DR tests")
 	showVersion := flag.Bool("version", false, "print version")
 	flag.Parse()
@@ -228,6 +229,7 @@ func run() int {
 			PressureMaxAge:           *drsPressureMaxAge,
 		},
 		DR: controller.DisasterRecovery{
+			Skip:            !*drPlans,
 			SecretNamespace: *drSecretNamespace,
 			TestBridges:     splitList(*drTestBridges),
 		},

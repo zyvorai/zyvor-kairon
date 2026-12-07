@@ -789,3 +789,19 @@ func TestProtectionPlanSaysWhenDRIsNotEnabled(t *testing.T) {
 		t.Fatalf("a disabled controller must not otherwise touch the plan, got phase %q", p.plan(t, p.a).Status.Phase)
 	}
 }
+
+func TestProtectionPlansSkippedWhenDRLoopOff(t *testing.T) {
+	p := newDRPair(t)
+	p.ca.DR.SecretNamespace = ""
+	p.ca.DR.Skip = true
+	// A client that fails every call proves the loop never touches the API
+	// (the Helm-disabled case, where listing plans is a 403).
+	dead, err := kube.New("http://127.0.0.1:1", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.ca.Kube = dead
+	if err := p.ca.reconcileProtectionPlans(context.Background(), nil); err != nil {
+		t.Fatalf("Skip must not call the API, got %v", err)
+	}
+}

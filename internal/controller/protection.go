@@ -24,6 +24,13 @@ import (
 
 // DisasterRecovery configures MachineProtectionPlans -- see protection.go.
 type DisasterRecovery struct {
+	// Skip turns the MachineProtectionPlan loop off entirely: the plans are
+	// not even listed. The Helm chart sets it when controller.dr.enabled is
+	// false, because the controller then has no RBAC on the resource and
+	// listing would fail with 403 on every pass. The zero value keeps the
+	// loop running (and marking plans with drDisabledMessage when
+	// SecretNamespace is empty).
+	Skip bool
 	// SecretNamespace is where peer credential Secrets are read from:
 	// kairon-controller's own namespace.
 	SecretNamespace string
@@ -46,6 +53,9 @@ const drDisabledMessage = "cross-cluster DR is not enabled on kairon-controller 
 // DR.SecretNamespace it only marks the plans as not reconciled; tolerant of the
 // CRD not being installed.
 func (c *Controller) reconcileProtectionPlans(ctx context.Context, machines []model.Machine) error {
+	if c.DR.Skip {
+		return nil
+	}
 	plans, err := c.Kube.ListMachineProtectionPlans(ctx)
 	if err != nil {
 		if kube.IsNotFound(err) {
