@@ -224,6 +224,7 @@ func legacyCmd(opts *Options, use, short, example string, fn func(context.Contex
 	return &cobra.Command{
 		Use:                use,
 		Short:              short,
+		Long:               legacyLongHelp(use, short),
 		Example:            example,
 		DisableFlagParsing: true,
 		ValidArgsFunction:  legacyCompletion(opts, use),
@@ -278,6 +279,33 @@ func powerCmd(opts *Options, use, state string) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// legacyFlagHelp documents the flags of legacy verbs. Their handlers parse
+// flags themselves (DisableFlagParsing), so cobra's generated help cannot list
+// them and `kaironctl get --help` would otherwise show none.
+var legacyFlagHelp = map[string]string{
+	"get": `Flags:
+  -n, --namespace NS     namespace (default "default")
+  -o, --output FORMAT    json|yaml|name, or wide (adds AGE, INSTANCETYPE and IMAGE for Machines)
+      --selector K=V     only resources carrying this label (repeatable; every pair must match)`,
+	"scale": `Flags:
+  -n, --namespace NS     namespace (default "default")
+      --replicas N       desired replica count (required)
+      --selector K=V     scale every MachineSet carrying this label (repeatable)
+      --dry-run          with --selector, print what would be scaled`,
+	"delete": `Flags:
+  -n, --namespace NS     namespace (default "default")
+      --selector K=V     delete every resource carrying this label (repeatable; required for bulk delete)
+      --dry-run          with --selector, print what would be deleted`,
+}
+
+func legacyLongHelp(use, short string) string {
+	flags, ok := legacyFlagHelp[strings.Fields(use)[0]]
+	if !ok {
+		return ""
+	}
+	return short + "\n\n" + flags
 }
 
 // wantsHelp reports whether args ask for help. Commands with

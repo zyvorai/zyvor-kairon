@@ -132,3 +132,23 @@ func TestPrintDRSPressurePlan(t *testing.T) {
 		t.Fatalf("out=%q: an unmeasured node shows - for its PSI", out)
 	}
 }
+
+func TestValidateDRSPlanFlags(t *testing.T) {
+	ok := controller.DRS{ThresholdPercent: 20, MinImprovementPercent: 5, MaxMoves: 1, PressureThresholdPercent: 25}
+	if err := validateDRSPlanFlags(ok, "json"); err != nil {
+		t.Fatalf("defaults must validate: %v", err)
+	}
+	bad := ok
+	bad.ThresholdPercent = -5
+	if err := validateDRSPlanFlags(bad, ""); err == nil || !strings.Contains(err.Error(), "--threshold-percent") {
+		t.Fatalf("negative threshold: %v", err)
+	}
+	bad = ok
+	bad.MaxMoves = 0
+	if err := validateDRSPlanFlags(bad, ""); err == nil {
+		t.Fatal("max-moves 0 must fail")
+	}
+	if err := validateDRSPlanFlags(ok, "yaml"); err == nil {
+		t.Fatal("-o yaml must fail")
+	}
+}

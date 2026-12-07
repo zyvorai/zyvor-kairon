@@ -18,6 +18,7 @@ import (
 )
 
 func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
+	args, wide := stripWideOutput(args)
 	format, args, err := extractOutput(args)
 	if err != nil {
 		fatal(err)
@@ -73,9 +74,17 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 			fatal(err)
 		}
 		items = getFilter(items, selector, names, func(m model.Machine) model.ObjectMeta { return m.Metadata })
-		fmt.Printf("NAME\tNODE\tPHASE\tCPU\tMEMORY\tIP\tHIBERNATED\n")
+		if wide {
+			fmt.Printf("NAME\tNODE\tPHASE\tCPU\tMEMORY\tIP\tHIBERNATED\tAGE\tINSTANCETYPE\tIMAGE\n")
+		} else {
+			fmt.Printf("NAME\tNODE\tPHASE\tCPU\tMEMORY\tIP\tHIBERNATED\n")
+		}
 		for _, m := range items {
-			fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\t%s\n", m.Metadata.Name, dash(m.Spec.NodeName), style.Phase(os.Stdout, m.Status.Phase), m.Spec.Resources.CPU, m.Spec.Resources.Memory, dash(m.Status.GuestIP), hibernatedColumn(m))
+			fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\t%s", m.Metadata.Name, dash(m.Spec.NodeName), style.Phase(os.Stdout, m.Status.Phase), m.Spec.Resources.CPU, m.Spec.Resources.Memory, dash(m.Status.GuestIP), hibernatedColumn(m))
+			if wide {
+				fmt.Printf("\t%s\t%s\t%s", auditAge(time.Now(), m.Metadata.CreationTimestamp), dash(m.Spec.InstanceTypeName), machineImageColumn(m))
+			}
+			fmt.Println()
 		}
 	case "migration", "migrations", "machinemigrations":
 		items, err := kc.ListMachineMigrationsNamespace(ctx, ns)
@@ -452,4 +461,39 @@ func printPreferences(rows []preferenceRow) {
 func hibernatedColumn(m model.Machine) string {
 	c, _ := model.FindCondition(m.Status.Conditions, "Hibernated")
 	return dash(c.Status)
+}
+
+// stripWideOutput removes "-o wide" (also -o=wide, --output wide,
+// --output=wide) from args. wide is not a structured format: it prints the
+// same table as the default with extra columns, so extractOutput never sees it.
+func stripWideOutput(args []string) ([]string, bool) {
+	rest := make([]string, 0, len(args))
+	wide := false
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case (a == "-o" || a == "--output") && i+1 < len(args) && args[i+1] == "wide":
+			wide = true
+			i++
+		case a == "-o=wide" || a == "--output=wide":
+			wide = true
+		default:
+			rest = append(rest, a)
+		}
+	}
+	return rest, wide
+}
+
+// machineImageColumn names a Machine's boot image: its node path, else the
+// download URL or OCI reference it is imported from.
+func machineImageColumn(m model.Machine) string {
+	if m.Spec.Image.Path != "" {
+		return m.Spec.Image.Path
+	}
+	if src := m.Spec.Image.Source; src != nil {
+		if src.OCI != "" {
+			return src.OCI
+		}
+		return dash(src.HTTPURL)
+	}
+	return "-"
 }

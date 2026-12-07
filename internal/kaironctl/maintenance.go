@@ -216,6 +216,9 @@ changed. Flags mirror the controller's -drs-* flags.`,
 			if err := controller.ValidateDRSSignal(cfg.Signal); err != nil {
 				return err
 			}
+			if err := validateDRSPlanFlags(cfg, output); err != nil {
+				return err
+			}
 			kc, err := newKubeClient()
 			if err != nil {
 				return err
@@ -244,6 +247,30 @@ changed. Flags mirror the controller's -drs-* flags.`,
 	plan.Flags().StringVarP(&output, "output", "o", "", "output format: json")
 	root.AddCommand(plan)
 	return root
+}
+
+// validateDRSPlanFlags rejects values the planner would otherwise silently
+// replace with its defaults (a negative threshold, 0 moves) or ignore (-o yaml).
+func validateDRSPlanFlags(cfg controller.DRS, output string) error {
+	for _, f := range []struct {
+		name string
+		v    int
+	}{
+		{"--threshold-percent", cfg.ThresholdPercent},
+		{"--min-improvement-percent", cfg.MinImprovementPercent},
+		{"--pressure-threshold-percent", cfg.PressureThresholdPercent},
+	} {
+		if f.v < 1 || f.v > 100 {
+			return fmt.Errorf("%s must be between 1 and 100, got %d", f.name, f.v)
+		}
+	}
+	if cfg.MaxMoves < 1 {
+		return fmt.Errorf("--max-moves must be at least 1, got %d", cfg.MaxMoves)
+	}
+	if output != "" && output != "json" {
+		return fmt.Errorf("unknown output format %q (want json)", output)
+	}
+	return nil
 }
 
 type drsLister interface {
