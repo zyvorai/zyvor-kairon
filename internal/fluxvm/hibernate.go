@@ -9,7 +9,21 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
+	"time"
 )
+
+// snapshotTimeout bounds saving or loading a checkpoint, which writes (or
+// reads) the guest's touched RAM and outlasts the client's default 20s on a
+// large VM.
+const snapshotTimeout = 5 * time.Minute
+
+var snapshotTagRE = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$`)
+
+// ValidSnapshotTag reports whether tag is acceptable to FluxVM: 1-128
+// characters of [A-Za-z0-9._-], not starting with '.'. Checking it up front
+// turns FluxVM's 400 into a client error instead of a 502.
+func ValidSnapshotTag(tag string) bool { return snapshotTagRE.MatchString(tag) }
 
 // Snapshot saves an in-place VM-state checkpoint -- QEMU's real `savevm`,
 // or a Cloud Hypervisor snapshot directory -- capturing RAM, CPU, and
@@ -23,7 +37,9 @@ import (
 // own clear error ("snapshot not supported for backend Firecracker")
 // surfaces unmodified if attempted.
 func (c *Client) Snapshot(ctx context.Context, id, tag string) error {
-	_, err := c.do(ctx, http.MethodPost, "/v1/vms/"+url.PathEscape(id)+"/snapshot", map[string]any{"tag": tag})
+	hc := *c.HTTP
+	hc.Timeout = snapshotTimeout
+	_, err := c.doWith(ctx, &hc, http.MethodPost, "/v1/vms/"+url.PathEscape(id)+"/snapshot", map[string]any{"tag": tag})
 	return err
 }
 
@@ -82,7 +98,9 @@ func (c *Client) Start(ctx context.Context, id string) (*Record, error) {
 // when the VM is already Running, which is exactly why RestoreSnapshot
 // below always stops first rather than calling this directly.
 func (c *Client) startFromSnapshot(ctx context.Context, id, tag string) (*Record, error) {
-	data, err := c.do(ctx, http.MethodPost, "/v1/vms/"+url.PathEscape(id)+"/start-from-snapshot", map[string]any{"tag": tag})
+	hc := *c.HTTP
+	hc.Timeout = snapshotTimeout
+	data, err := c.doWith(ctx, &hc, http.MethodPost, "/v1/vms/"+url.PathEscape(id)+"/start-from-snapshot", map[string]any{"tag": tag})
 	if err != nil {
 		return nil, err
 	}
@@ -107,6 +125,17 @@ func (c *Client) startFromSnapshot(ctx context.Context, id, tag string) (*Record
 // (unrestored, from its plain last-known-good state, not the snapshot)
 // as a safety net, not a second automatic restore attempt.
 func (c *Client) RestoreSnapshot(ctx context.Context, id, tag string) (*Record, error) {
+	// A misspelt tag must not cost the operator a running VM: check it exists
+	// before stopping (skipped only when FluxVM cannot list checkpoints).
+	if snaps, err := c.ListSnapshots(ctx, id); err == nil {
+		found := false
+		for _, sn := range snaps {
+			found = found || sn.Tag == tag
+		}
+		if !found {
+			return nil, fmt.Errorf("no checkpoint tagged %q on this VM; nothing was stopped (list them with `kaironctl guest vm-snapshots`)", tag)
+		}
+	}
 	if _, err := c.Stop(ctx, id); err != nil {
 		return nil, fmt.Errorf("stop before restore: %w", err)
 	}

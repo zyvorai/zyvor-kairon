@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -46,6 +47,10 @@ func TestSnapshotPropagatesErrors(t *testing.T) {
 func TestRestoreSnapshotOrchestratesStopThenStartFromSnapshot(t *testing.T) {
 	var calls []string
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet { // the tag-exists pre-check
+			_, _ = w.Write([]byte(`{"items":[{"tag":"before-upgrade"}]}`))
+			return
+		}
 		calls = append(calls, r.Method+" "+r.URL.Path)
 		switch r.URL.Path {
 		case "/v1/vms/vm-1/stop":
@@ -181,5 +186,30 @@ func TestStartPropagatesErrors(t *testing.T) {
 	c.HTTP = s.Client()
 	if _, err := c.Start(context.Background(), "vm-1"); err == nil {
 		t.Fatal("expected an error when the server rejects the request")
+	}
+}
+
+func TestRestoreSnapshotRefusesUnknownTagWithoutStopping(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/vms/vm-1/snapshots" {
+			_, _ = w.Write([]byte(`{"items":[{"tag":"real"}]}`))
+			return
+		}
+		t.Errorf("unexpected %s %s: a typo'd tag must not stop the VM", r.Method, r.URL.Path)
+	}))
+	defer s.Close()
+	c := New(s.URL, "")
+	c.HTTP = s.Client()
+	_, err := c.RestoreSnapshot(context.Background(), "vm-1", "tpyo")
+	if err == nil || !strings.Contains(err.Error(), "nothing was stopped") {
+		t.Fatalf("want a 'nothing was stopped' error, got %v", err)
+	}
+}
+
+func TestValidSnapshotTag(t *testing.T) {
+	for tag, want := range map[string]bool{"before-upgrade": true, "v1.2_x": true, "": false, ".hidden": false, "a/b": false, "bad tag": false} {
+		if got := ValidSnapshotTag(tag); got != want {
+			t.Errorf("ValidSnapshotTag(%q) = %v, want %v", tag, got, want)
+		}
 	}
 }

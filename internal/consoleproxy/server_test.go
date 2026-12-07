@@ -813,6 +813,10 @@ func TestHandleVMSnapshotRequiresTag(t *testing.T) {
 func TestHandleVMRestoreSnapshotOrchestratesStopThenStartFromSnapshot(t *testing.T) {
 	var calls []string
 	fluxSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet { // the tag-exists pre-check
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
 		calls = append(calls, r.Method+" "+r.URL.Path)
 		switch r.URL.Path {
 		case "/v1/vms/vm-1/stop":

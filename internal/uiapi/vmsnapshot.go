@@ -92,6 +92,10 @@ func (s *Server) handleVMSnapshot(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "tag is required")
 		return
 	}
+	if !fluxvm.ValidSnapshotTag(req.Tag) {
+		writeError(w, http.StatusBadRequest, "invalid tag: use 1-128 characters of [A-Za-z0-9._-], not starting with '.'")
+		return
+	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), m.Status.NodeName)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
@@ -131,6 +135,10 @@ func (s *Server) handleVMRestoreSnapshot(w http.ResponseWriter, r *http.Request)
 	}
 	if req.Tag == "" {
 		writeError(w, http.StatusBadRequest, "tag is required")
+		return
+	}
+	if !fluxvm.ValidSnapshotTag(req.Tag) {
+		writeError(w, http.StatusBadRequest, "invalid tag: use 1-128 characters of [A-Za-z0-9._-], not starting with '.'")
 		return
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), m.Status.NodeName)
@@ -191,6 +199,10 @@ func (s *Server) handleVMDeleteSnapshot(w http.ResponseWriter, r *http.Request) 
 	}
 	if tag == "" {
 		writeError(w, http.StatusBadRequest, "tag is required")
+		return
+	}
+	if !fluxvm.ValidSnapshotTag(tag) {
+		writeError(w, http.StatusBadRequest, "invalid tag: use 1-128 characters of [A-Za-z0-9._-], not starting with '.'")
 		return
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), m.Status.NodeName)

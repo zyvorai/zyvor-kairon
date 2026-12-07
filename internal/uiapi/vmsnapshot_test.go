@@ -134,6 +134,10 @@ func TestHandleVMSnapshotAllowsPausedMachine(t *testing.T) {
 func TestHandleVMRestoreSnapshotFullRelay(t *testing.T) {
 	var calls []string
 	fluxSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet { // the tag-exists pre-check
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
 		calls = append(calls, r.Method+" "+r.URL.Path)
 		switch r.URL.Path {
 		case "/v1/vms/runtime-1/stop":
@@ -349,5 +353,21 @@ func TestHandleVMListDeleteSnapshotsFullRelay(t *testing.T) {
 	}
 	if len(calls) != 2 || calls[1] != "DELETE /v1/vms/runtime-1/snapshots/before-upgrade" {
 		t.Fatalf("unexpected FluxVM calls: %v", calls)
+	}
+}
+
+func TestVMSnapshotRoutesRejectInvalidTagWith400(t *testing.T) {
+	fk := newFakeKube()
+	fk.machines["vm1"] = model.Machine{
+		Metadata: model.ObjectMeta{Name: "vm1", Namespace: "default"},
+		Status:   model.MachineStatus{Phase: "Running", NodeName: "worker-1", RuntimeID: "runtime-1"},
+	}
+	s, token := newAdminServer(t, fk)
+	h := s.Handler()
+	if rr := doJSON(t, h, http.MethodPost, "/api/v1/machines/default/vm1/vm-restore-snapshot", token, vmSnapshotRequest{Tag: "bad tag"}); rr.Code != http.StatusBadRequest {
+		t.Fatalf("restore: want 400, got %d: %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/api/v1/machines/default/vm1/vm-snapshot", token, vmSnapshotRequest{Tag: ".hidden"}); rr.Code != http.StatusBadRequest {
+		t.Fatalf("snapshot: want 400, got %d: %s", rr.Code, rr.Body.String())
 	}
 }
