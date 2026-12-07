@@ -48,7 +48,21 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("kubernetes %s %s: HTTP %d: %s", e.Method, e.Path, e.StatusCode, e.Body)
+	return fmt.Sprintf("kubernetes %s %s: HTTP %d: %s", e.Method, e.Path, e.StatusCode, e.statusMessage())
+}
+
+// statusMessage returns the human message of a Kubernetes metav1.Status body
+// (for example `machines.kairon.zyvor.dev "x" not found`) instead of the raw
+// JSON; any other body is returned unchanged. Body keeps the raw bytes.
+func (e *APIError) statusMessage() string {
+	var st struct {
+		Kind    string `json:"kind"`
+		Message string `json:"message"`
+	}
+	if json.Unmarshal([]byte(e.Body), &st) == nil && st.Kind == "Status" && st.Message != "" {
+		return st.Message
+	}
+	return e.Body
 }
 
 func IsNotFound(err error) bool {

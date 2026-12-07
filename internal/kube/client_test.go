@@ -392,3 +392,16 @@ func TestIsTransient(t *testing.T) {
 		}
 	}
 }
+
+func TestAPIErrorErrorUsesStatusMessage(t *testing.T) {
+	e := &APIError{Method: "GET", Path: "/apis/x/machines/nosuch", StatusCode: 404,
+		Body: `{"kind":"Status","apiVersion":"v1","message":"machines.kairon.zyvor.dev \"nosuch\" not found","reason":"NotFound","code":404}`}
+	want := `kubernetes GET /apis/x/machines/nosuch: HTTP 404: machines.kairon.zyvor.dev "nosuch" not found`
+	if got := e.Error(); got != want {
+		t.Fatalf("Error() = %q, want %q", got, want)
+	}
+	raw := &APIError{Method: "GET", Path: "/p", StatusCode: 500, Body: "boom"}
+	if got := raw.Error(); got != "kubernetes GET /p: HTTP 500: boom" {
+		t.Fatalf("non-Status body must pass through, got %q", got)
+	}
+}
