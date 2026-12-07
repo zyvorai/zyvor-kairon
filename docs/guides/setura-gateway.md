@@ -93,7 +93,7 @@ Checked against Setura 0.9.1.
 | --- | --- | --- |
 | HTTPRoute, RequestRedirect, upgrade (WebSocket), preserved `Host` | supported | `docs/builtin-gateway.md`, `internal/gateway/filters.go` |
 | BackendTLSPolicy v1, CA from a ConfigMap, fail closed | supported; not yet verified by an upstream conformance run | `internal/gateway/backendtls.go`, `docs/gateway-api-1-5.md` |
-| TCPRoute v1/v1alpha2 on TCP listeners | supported, **one route per listener** (see below) | `internal/gateway/l4route.go`, `kube_gw15.go` |
+| TCPRoute v1/v1alpha2 on TCP listeners | supported, **one route per listener** (Kairon enforces it, see below) | `internal/gateway/l4route.go`, `kube_gw15.go` |
 | TLSRoute, TLS passthrough | supported | `internal/gateway/tlsroute.go`, `docs/grpc-tls-routes.md` |
 | Selector-less Service with an EndpointSlice on a node IP | supported (ports matched by name) | `internal/gateway/kube.go` |
 | Gateway `status.addresses` | the Setura Service's LoadBalancer address, else its ClusterIP | `internal/gateway/kube_addr.go` |
@@ -103,12 +103,13 @@ No `setura.zyvor.dev/*` annotation is needed.
 
 Limits that affect Kairon:
 
-* **A TCP listener serves one Machine.** Setura sends every connection to the
-  oldest route on the listener and reports the other routes `Accepted=True` as
-  well, so a second Machine on the same listener shows `GatewayReady=True` while
-  its clients reach the first Machine. Kairon does not detect this. Give each
-  Machine and protocol its own listener, and take care with the chart-wide
-  `machineGateway.sshListener` / `rdpListener` defaults.
+* **A TCP listener serves one Machine and protocol.** Setura sends every
+  connection to the oldest route on the listener (ties: `namespace/name`) and
+  reports the other routes `Accepted=True` as well, so route status cannot show
+  who is served. Kairon works it out itself and publishes no route for anyone
+  else: they get `GatewayReady=False`, reason `ListenerInUse`
+  ([rules](machine-gateway-access.md#one-listener-one-machine-and-protocol)).
+  Setura still accepts a second route that something other than Kairon creates.
 * **One process serves all Gateways**, so a TCP port can be used by only one
   listener in the whole cluster.
 * Ports below 1024 are bound at port+8000, so do not combine them with listener
@@ -127,3 +128,9 @@ Kubernetes 1.34 API server, Gateway API 1.7.0 experimental CRDs and real
 `kairon-ui` and `kairon-controller` processes outside pods. The Machine, its
 node relay and its SSH server were stand-ins. **Not tested:** a cluster with
 kubelets and Services, Setura running as a pod, a LoadBalancer, a real VM.
+
+The `ListenerInUse` handling was run the same way with TCPRoute (chart RBAC,
+two stand-in SSH servers): two Machines on one listener, another namespace, a
+restart, release by the holder, a foreign route, and two Machines created
+together. TLSRoute hostnames, managed listeners and the webhook check are
+covered by unit tests only.

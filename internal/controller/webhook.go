@@ -381,6 +381,9 @@ func (c *Controller) validateMachineCreate(r *http.Request, req *admission.Reque
 	if err := c.checkAttestationWrite(req.UserInfo.Username, nil, m.Metadata.Annotations); err != nil {
 		return admission.Deny(err.Error())
 	}
+	if msg := c.checkGatewayListeners(r.Context(), m); msg != "" {
+		return admission.Deny(msg)
+	}
 	trackers, ok, err := QuotaTrackersForNamespace(r.Context(), c.Kube, req.Namespace)
 	if err != nil {
 		return admission.Deny(err.Error())
@@ -474,6 +477,16 @@ func (c *Controller) validateMachineResize(r *http.Request, req *admission.Reque
 	}
 	if err := model.ValidateMachineCdromsUpdate(oldM, newM); err != nil {
 		return admission.Deny(err.Error())
+	}
+	// Only when the request changed: a Machine already waiting for a listener
+	// must still accept unrelated updates.
+	if !reflect.DeepEqual(accessOf(oldM), accessOf(newM)) {
+		if newM.Metadata.Namespace == "" {
+			newM.Metadata.Namespace = req.Namespace
+		}
+		if msg := c.checkGatewayListeners(r.Context(), newM); msg != "" {
+			return admission.Deny(msg)
+		}
 	}
 	if !MachineCountsTowardQuota(oldM) {
 		return admission.Allow()

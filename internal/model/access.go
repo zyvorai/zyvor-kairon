@@ -24,6 +24,7 @@ const (
 	ReasonNodeAddressUnknown  = "NodeAddressUnknown"
 	ReasonRouteNotAccepted    = "RouteNotAccepted"
 	ReasonRoutePending        = "RoutePending"
+	ReasonListenerInUse       = "ListenerInUse"
 	ReasonGatewayReconcileErr = "ReconcileFailed"
 	ReasonGatewayReady        = "Ready"
 
@@ -52,8 +53,8 @@ type GatewayAccessSpec struct {
 	Hostname string `json:"hostname,omitempty"`
 	// SSHListener / RDPListener override the parent Gateway listener
 	// (sectionName) the route attaches to; empty takes the chart default.
-	// A TCPRoute owns its listener port, so with TCPRoute each Machine
-	// needs its own listener.
+	// A TCPRoute owns its listener port, so with TCPRoute each Machine and
+	// protocol needs its own listener; a second one gets ListenerInUse.
 	SSHListener string `json:"sshListener,omitempty"`
 	RDPListener string `json:"rdpListener,omitempty"`
 	// AutoForward lets kairon-controller add the missing spec.network.forwards

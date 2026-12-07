@@ -27,10 +27,26 @@ const (
 func GatewayAccessName(machine, protocol string) string { return machine + "-gw-" + protocol }
 
 type GatewayListener struct {
-	Name     string `json:"name"`
-	Port     int32  `json:"port"`
-	Protocol string `json:"protocol,omitempty"`
-	Hostname string `json:"hostname,omitempty"`
+	Name          string         `json:"name"`
+	Port          int32          `json:"port"`
+	Protocol      string         `json:"protocol,omitempty"`
+	Hostname      string         `json:"hostname,omitempty"`
+	AllowedRoutes *AllowedRoutes `json:"allowedRoutes,omitempty"`
+}
+
+// AllowedRoutes is a listener's attachment filter.
+type AllowedRoutes struct {
+	Kinds []struct {
+		Group string `json:"group,omitempty"`
+		Kind  string `json:"kind"`
+	} `json:"kinds,omitempty"`
+	Namespaces *struct {
+		From     string `json:"from,omitempty"`
+		Selector *struct {
+			MatchLabels      map[string]string `json:"matchLabels,omitempty"`
+			MatchExpressions []any             `json:"matchExpressions,omitempty"`
+		} `json:"selector,omitempty"`
+	} `json:"namespaces,omitempty"`
 }
 
 type Gateway struct {
@@ -124,6 +140,14 @@ func (c *Client) GetGateway(ctx context.Context, ns, name string) (Gateway, erro
 	var g Gateway
 	err := c.request(ctx, http.MethodGet, fmt.Sprintf("/apis/%s/v1/namespaces/%s/gateways/%s", GatewayGroup, url.PathEscape(ns), url.PathEscape(name)), nil, &g, "")
 	return g, err
+}
+
+// ListRoutes reads every route of kind in the cluster: whether a listener is
+// free depends on routes in all namespaces, Kairon's or not.
+func (c *Client) ListRoutes(ctx context.Context, version, kind string) ([]Route, error) {
+	var l RouteList
+	err := c.request(ctx, http.MethodGet, fmt.Sprintf("/apis/%s/%s/%s", GatewayGroup, version, RoutePlural(kind)), nil, &l, "")
+	return l.Items, err
 }
 
 func (c *Client) GetRoute(ctx context.Context, version, kind, ns, name string) (Route, error) {
