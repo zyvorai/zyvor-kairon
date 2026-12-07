@@ -72,7 +72,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	out.Machines.Total = len(machines)
 	out.Machines.ByPhase = map[string]int{}
 	for _, m := range machines {
-		phase := m.Status.Phase
+		phase := m.DisplayPhase()
 		if phase == "" {
 			phase = "Unknown"
 		}

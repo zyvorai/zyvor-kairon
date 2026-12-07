@@ -240,7 +240,7 @@ func collectStatus(ctx context.Context, kc *kube.Client, ns string) (clusterStat
 	}
 	st.MachineN = len(machines)
 	for _, m := range machines {
-		p := m.Status.Phase
+		p := m.DisplayPhase()
 		if p == "" {
 			p = "Unknown"
 		}

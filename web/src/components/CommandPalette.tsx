@@ -4,7 +4,7 @@
 import { Search } from 'lucide-react';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { fuzzyFilter } from '../lib/fuzzy';
-import { machinePhase } from '../lib/machineState';
+import { machinePhase, rowPowerAction } from '../lib/machineState';
 import { migrateBlock } from '../lib/migrate';
 import { NAV, NavItem, Page } from '../lib/nav';
 import { iconFor } from './navIcons';
@@ -33,6 +33,14 @@ export function pageEntries(go: (p: Page) => void): PaletteEntry[] {
       run: () => go(i.id as Page),
     })),
   );
+}
+
+// "Start web01" for each stopped machine. It only opens the machine, whose
+// header has the Start button.
+export function startEntries(machines: Machine[], open: (m: Machine) => void): PaletteEntry[] {
+  return machines
+    .filter((m) => machinePhase(m) === 'Stopped' && rowPowerAction(m) === 'start')
+    .map((m) => ({ key: `verb:start:${m.metadata.namespace}/${m.metadata.name}`, group: 'Actions', label: `Start ${m.metadata.name}`, hint: 'Open it to start', tone: 'emerald', run: () => open(m) }));
 }
 
 // Verb entries per machine ("Migrate web01", "Snapshot web01"). They only

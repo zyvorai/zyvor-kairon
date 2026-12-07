@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Machine } from '../types';
-import { machinePhase, rowPowerAction, snapshotBlock } from './machineState';
+import { machinePhase, neverStarted, rowPowerAction, snapshotBlock } from './machineState';
 import { machineNameError } from './machineName';
 import { checkpointBlock, validCheckpointTag } from './checkpoint';
 import { badgeClass } from './phase';
@@ -25,6 +25,24 @@ describe('machine state', () => {
     expect(rowPowerAction(vm('Paused'))).toBe('resume');
     expect(rowPowerAction(vm('Stopped'))).toBe('start');
     expect(rowPowerAction(vm('Pending', {}, { powerState: 'Stopped' }))).toBe('start');
+  });
+  it('shows a never-started Machine as Stopped with Start', () => {
+    for (const powerState of ['Stopped', 'Halted', 'Hibernated']) {
+      for (const m of [vm(undefined, {}, { powerState }), vm('Pending', {}, { powerState })]) {
+        expect(machinePhase(m)).toBe('Stopped');
+        expect(rowPowerAction(m)).toBe('start');
+      }
+    }
+  });
+  it('leaves scheduled, Paused and running-wanted Machines alone', () => {
+    // Paused is scheduled and booted paused; a placed one is about to be reported on.
+    expect(machinePhase(vm(undefined, {}, { powerState: 'Paused' }))).toBe('Pending');
+    expect(machinePhase(vm(undefined, {}, { powerState: 'Stopped', nodeName: 'n1' }))).toBe('Pending');
+    expect(machinePhase(vm(undefined, {}, { powerState: undefined }))).toBe('Pending');
+    expect(neverStarted(vm('Halted', {}, { powerState: 'Halted' }))).toBe(false);
+    const withRuntime = vm('Pending', {}, { powerState: 'Stopped' });
+    withRuntime.status!.runtimeID = 'r1';
+    expect(machinePhase(withRuntime)).toBe('Pending');
   });
   it('shows a Machine being finalized as Deleting with no actions', () => {
     const m = vm('Running', { deletionTimestamp: '2026-01-01T00:00:00Z' });

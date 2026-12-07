@@ -223,7 +223,9 @@ until the new phase is reported. After two minutes the dashboard says it is
 taking longer than expected and enables the buttons again. This is tracked in
 the browser tab, so a reload or another user sees only the reported phase.
 
-A Machine nothing has reported on yet shows `Pending` and has no power button.
+A Machine nothing has reported on yet shows `Pending` and has no power button,
+except one with no node that is wanted `Stopped`, `Halted` or `Hibernated`: it
+shows `Stopped` and offers Start.
 One that was deleted but is still being cleaned up shows `Deleting`, with its
 actions disabled. Snapshots are blocked, with the reason, for a Machine without
 PVC-backed `spec.volumes`; the Snapshots page can delete a `MachineSnapshot`,
