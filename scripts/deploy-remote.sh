@@ -642,7 +642,7 @@ Remote paths:
   /etc/kairon/kairon-node.env   (seeded only if absent)
   /etc/systemd/system/kairon-node.service$([[ "$WITH_CONTROLLER" == "1" ]] && echo ", kairon-controller.service")$([[ "$WITH_UI" == "1" ]] && echo ", kairon-ui.service")
 $([[ "$WITH_UI" == "1" ]] && echo "  /etc/kairon/ui-web/ (web assets, replaced on every --with-ui deploy)")
-$([[ "$WITH_UI" == "1" ]] && echo "Dashboard login:          admin / $(if [[ -n "$UI_ADMIN_PASSWORD" ]]; then echo "(from --ui-admin-password)"; else echo "(random on a fresh install; read it from kairon-ui.env)"; fi)  [token login stays enabled]")
+$([[ "$WITH_UI" == "1" ]] && echo "Dashboard login:          admin / $(if [[ -n "$UI_ADMIN_PASSWORD" ]]; then echo "(from --ui-admin-password)"; else echo "(random on a fresh install; printed once at the end and saved to /root/kairon-dashboard-credentials.txt)"; fi)  [token login stays enabled]")
 $([[ "$WITH_UI" == "1" ]] && echo "  /etc/kairon/kairon-ui.env   (seeded only if absent$([[ "$RESEED_UI_AUTH" == "1" ]] && echo "; admin password + session secret re-applied"))")
 EOF
 }
@@ -1290,6 +1290,8 @@ if [[ "$WITH_UI" == "1" ]]; then
   find /etc/kairon/ui-web -type d -exec chmod 0750 {} \; -exec chown root:kairon {} \;
   find /etc/kairon/ui-web -type f -exec chmod 0640 {} \; -exec chown root:kairon {} \;
   ok "installed web dashboard assets to /etc/kairon/ui-web"
+  install -m 0755 -o root -g root ./kairon-ui-reset-password.sh /usr/local/sbin/kairon-ui-reset-password
+  ok "installed /usr/local/sbin/kairon-ui-reset-password"
 
   if [[ ! -f /etc/kairon/kairon-ui.env ]]; then
     {
@@ -1325,6 +1327,25 @@ if [[ "$WITH_UI" == "1" ]]; then
     chmod 0640 /etc/kairon/kairon-ui.env
     chown root:kairon /etc/kairon/kairon-ui.env
     ok "seeded /etc/kairon/kairon-ui.env"
+    if [[ "$UI_ADMIN_PASSWORD_GENERATED" == "1" && -n "$UI_SESSION_SECRET" ]]; then
+      # Keep a root-only copy of the generated sign-in so nobody has to know
+      # where the env file is. It is rewritten only here, on a fresh seed.
+      ui_scheme_saved=https; [[ "$UI_INSECURE_HTTP" == "1" ]] && ui_scheme_saved=http
+      (
+        umask 077
+        {
+          echo "Kairon dashboard sign-in. Keep this file private."
+          echo
+          echo "URL:      ${ui_scheme_saved}://$(hostname -f 2>/dev/null || hostname):${UI_PORT:-18082}"
+          echo "Username: admin"
+          echo "Password: $UI_ADMIN_PASSWORD"
+          echo
+          echo "Forgot it? On this host run: sudo kairon-ui-reset-password"
+        } > /root/kairon-dashboard-credentials.txt
+      )
+      chmod 0600 /root/kairon-dashboard-credentials.txt
+      ok "saved the dashboard sign-in to /root/kairon-dashboard-credentials.txt (root only)"
+    fi
   else
     if [[ "$RESEED_UI_AUTH" == "1" && -n "$UI_SESSION_SECRET" ]]; then
       # Only the two username/password keys are touched; token, kube and
@@ -1505,6 +1526,7 @@ INSTALL_EOF
   fi
   if [[ "$WITH_UI" == "1" ]]; then
     scp_files+=("$REPO_ROOT/systemd/kairon-ui.service")
+    scp_files+=("$REPO_ROOT/scripts/kairon-ui-reset-password.sh")
     if [[ "$REMOTE_BUILD" != "1" ]]; then
       scp_files+=("$build_dir/kairon-ui")
       # bsdtar on macOS otherwise stores com.apple.* xattrs that GNU tar on the
@@ -1617,9 +1639,23 @@ INSTALL_EOF
       tip "the certificate is self-signed, so browsers warn once; pass --ui-tls-cert/--ui-tls-key for a trusted one"
     fi
     if [[ -n "$RESOLVED_UI_SESSION_SECRET" ]]; then
-      if ssh_exec_privileged "$REMOTE" "${SUDO} grep -q '^KAIRON_UI_DEFAULT_ADMIN_PASSWORD=' /etc/kairon/kairon-ui.env" >/dev/null 2>&1; then
-        ok "dashboard login: username 'admin' (the --ui-admin-password value, or the one generated on the first install)"
-        tip "read the password: ssh $REMOTE \"sudo grep '^KAIRON_UI_DEFAULT_ADMIN_PASSWORD=' /etc/kairon/kairon-ui.env\""
+      local creds_file="/root/kairon-dashboard-credentials.txt"
+      if [[ "$UI_ADMIN_PASSWORD_GENERATED" == "1" ]] \
+        && ssh_exec_privileged "$REMOTE" "${SUDO} grep -qxF 'KAIRON_UI_DEFAULT_ADMIN_PASSWORD=$UI_ADMIN_PASSWORD' /etc/kairon/kairon-ui.env" >/dev/null 2>&1; then
+        # Fresh install: this is the only time the password is printed.
+        echo
+        ok "dashboard sign-in (SAVE THIS NOW, it is not shown again):"
+        printf '      URL:      %s://%s:%s\n      Username: admin\n      Password: %s\n' "$ui_scheme" "$HOST_ARG" "${ui_port:-18082}" "$UI_ADMIN_PASSWORD"
+        tip "also saved on the host, readable by root only: ssh $REMOTE \"sudo cat $creds_file\""
+        tip "forgot it later? ssh $REMOTE \"sudo kairon-ui-reset-password\" sets a new one and prints it once"
+      elif ssh_exec_privileged "$REMOTE" "${SUDO} grep -q '^KAIRON_UI_DEFAULT_ADMIN_PASSWORD=' /etc/kairon/kairon-ui.env" >/dev/null 2>&1; then
+        if [[ -n "$UI_ADMIN_PASSWORD" && "$UI_ADMIN_PASSWORD_GENERATED" != "1" ]]; then
+          ok "dashboard login: username 'admin', the password you passed with --ui-admin-password"
+        else
+          ok "dashboard login: username 'admin'; the password was created by the first install and is not shown again"
+          tip "it is saved on the host: ssh $REMOTE \"sudo cat $creds_file\""
+        fi
+        tip "forgot it? ssh $REMOTE \"sudo kairon-ui-reset-password\" sets a new one and prints it once"
       else
         tip "username/password login is not configured on this host yet; re-run with --reseed-ui-auth"
       fi

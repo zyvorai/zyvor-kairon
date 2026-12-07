@@ -129,6 +129,12 @@ kaironctl diagnose memory-dump MACHINE TOKEN [-o FILE]
 kaironctl ui [--port N] [--no-open] [-n kairon-system] [--service kairon-ui] [--service-port 18082] [--backend-http]
 ```
 
+```text
+kaironctl ui reset-password [-n kairon-system]
+```
+
+Sets a new random password for the dashboard's built-in `admin` account in the `kairon-ui-session` Secret, restarts `kairon-ui` and prints the password once; it is never logged. A saved copy in `~/kairon-dashboard-credentials.txt` is updated if it exists. It refuses installs that have no built-in admin (named users, token or SSO). `kaironctl install` itself prints the generated password once, at the end of a first install, and saves that file with mode 0600.
+
 Starts a proxy on `127.0.0.1` that forwards to the `kairon-ui` Service through the Kubernetes API server and opens it in a browser. No port-forward, Ingress or cluster-internal address is needed, and your kubeconfig credentials never reach the browser. The proxy is confined to that one Service path and refuses requests whose `Host` is not the loopback address; the dashboard still requires its own sign-in ([dashboard guide](guides/kairon-ui-dashboard.md)).
 
 ## Resources & power

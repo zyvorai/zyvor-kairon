@@ -37,8 +37,10 @@ configured; see [OIDC](kairon-ui-oidc.md).
 - `scripts/deploy-remote.sh --with-ui` seeds `admin` with a random password in
   `/etc/kairon/kairon-ui.env` on the host; read it with
   `sudo grep '^KAIRON_UI_DEFAULT_ADMIN_PASSWORD=' /etc/kairon/kairon-ui.env`.
-- The sign-in page has a **Don't have a password?** section with these read
-  commands and a copy button. It uses the default namespace and Secret names and
+- The sign-in page has a **Where is my password?** section with plain steps,
+  these read commands and a copy button, and a **Forgot it?** pointer to
+  `kaironctl ui reset-password` / `sudo kairon-ui-reset-password`
+  ([first sign-in](../getting-started.md#your-first-sign-in)). It uses the default namespace and Secret names and
   never shows a secret value.
 - Named operators (`ui.auth.users`) change their own password from **Account**
   (`POST /api/v1/auth/password`). The seeded `admin` account cannot.

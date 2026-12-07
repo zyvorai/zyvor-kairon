@@ -1,8 +1,8 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
-// Generic read commands for the sign-in page. They name only the chart's and
-// the host installer's default locations, never a value.
+// Generic read and reset commands for the sign-in page. They name only the
+// chart's and the host installer's default locations, never a value.
 export interface PasswordCommand {
   where: string;
   command: string;
@@ -21,5 +21,15 @@ export function passwordCommands(loginEnabled: boolean): PasswordCommand[] {
       where: 'Host install (deploy-remote.sh), run on the host',
       command: `sudo grep '^${envKey}=' /etc/kairon/kairon-ui.env`,
     },
+  ];
+}
+
+// Reset commands exist only for the built-in admin account; a token-only or
+// SSO server has nothing to reset from here.
+export function resetCommands(loginEnabled: boolean): PasswordCommand[] {
+  if (!loginEnabled) return [];
+  return [
+    { where: 'Kubernetes (Helm)', command: 'kaironctl ui reset-password' },
+    { where: 'Host install, run on the host', command: 'sudo kairon-ui-reset-password' },
   ];
 }
