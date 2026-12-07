@@ -89,7 +89,8 @@ func (s *Server) handleForkMachine(w http.ResponseWriter, r *http.Request) {
 			Spec: spec,
 		}
 		if _, err := s.Kube.CreateMachine(r.Context(), ns, child); err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]any{"error": fmt.Sprintf("create %s/%s: %v", ns, name, err), "created": created})
+			status, msg := upstreamStatus(err)
+			writeJSON(w, status, map[string]any{"error": fmt.Sprintf("create %s/%s: %s", ns, name, msg), "created": created})
 			return
 		}
 		created = append(created, name)

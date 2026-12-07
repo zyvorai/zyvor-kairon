@@ -321,6 +321,7 @@ identity gets `403`, and everyone else is filtered per namespace
 |---|---|---|
 | GET | `/api/v1/snapshots` | namespace |
 | POST | `/api/v1/snapshots` | namespace |
+| DELETE | `/api/v1/snapshots/{namespace}/{name}` | namespace |
 
 ### usage.csv
 
@@ -352,8 +353,13 @@ identity gets `403`, and everyone else is filtered per namespace
 - **`GET /api/v1/nodes/capacity`** reports allocatable against requested CPU and memory per node using the scheduler's own accounting. Rows also carry `guaranteedMemoryMiB` (elastic-memory Machines count their minimum), `memoryOvercommitRatio` and `memoryPressure` (the node's `KaironMemoryPressure` condition); see [elastic memory](machine-elastic-memory.md). With `?cpu=4&memory=8Gi` each row also says whether a Machine of that size would fit.
 - **`GET /api/v1/pods`** lists Kairon's own pods (`app.kubernetes.io/name=kairon-*`); add `scope=all` for every pod the caller may see and `node=NAME` to filter. **`GET /api/v1/health`** rolls those pods up per component. Both need the `kairon-ui` ClusterRole's `pods` and `events` read rules, which the chart and `deploy/rbac.yaml` now grant.
 
+## Errors
+
+Every failure answers `{"error": "..."}`. A request the Kubernetes API server refused keeps its status (`400`, `403`, `404`, `409`, `422`) and carries the API server's own message. `502` means a real upstream failure: the API server or a node relay could not be reached or failed.
+
 ## Actions
 
+- **`POST /api/v1/snapshots`** answers `422` for a Machine without PVC-backed `spec.volumes`, which a `MachineSnapshot` cannot copy; use a [VM-state checkpoint](machine-vm-state-snapshot.md). **`DELETE /api/v1/snapshots/{ns}/{name}`** removes the `MachineSnapshot`.
 - **`POST .../fork`** with `{"count": 1-32, "prefix": "..."}` forks a Running Machine without volumes, disks or device claims, as `kaironctl fork` does (without waiting).
 - **`POST .../disks`** with `{"action": "attach"|"detach", "name": "...", "claim": "pvc"}` and **`POST .../nics`** with `{"action": "add"|"remove", "name": "...", "bridge": "br0"}` edit `spec.disks` and `spec.network.extraInterfaces`; kairon-node applies them live. NICs need `spec.network.mode: tap`.
 - **`POST .../snapshot-schedules/.../trigger`** requests an immediate run, bypassing `spec.suspend`, as `kaironctl trigger` does.

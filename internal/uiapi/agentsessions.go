@@ -139,7 +139,7 @@ func (s *Server) agentSessionAccess(w http.ResponseWriter, r *http.Request, verb
 	}
 	nodeAddr, err = s.nodeInternalIP(r.Context(), sess.Status.NodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return sess, "", "", false
 	}
 	return sess, nodeAddr, username, true

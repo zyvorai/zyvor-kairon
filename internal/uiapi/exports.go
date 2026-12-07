@@ -134,7 +134,7 @@ func (s *Server) streamExport(w http.ResponseWriter, r *http.Request, namespace,
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), e.Status.NodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	scheme, hc := "http", &http.Client{}

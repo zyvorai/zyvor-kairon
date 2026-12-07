@@ -4,14 +4,14 @@
 package uiapi
 
 import (
+	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/zyvorai/kairon/internal/model"
 )
 
-// createSnapshotRequest mirrors cmdSnapshot's flags exactly. No delete
-// route -- internal/kube.Client has none for MachineSnapshots either.
+// createSnapshotRequest mirrors cmdSnapshot's flags exactly.
 type createSnapshotRequest struct {
 	Name    string `json:"name"`
 	Machine string `json:"machine"`
@@ -58,6 +58,17 @@ func (s *Server) handleCreateSnapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ns := namespaceParam(r)
+	// A MachineSnapshot copies PVC-backed spec.volumes only; without any the
+	// controller can only mark it Failed, so refuse it with the reason.
+	machine, err := s.Kube.GetMachine(r.Context(), ns, req.Machine)
+	if err != nil {
+		writeUpstreamError(w, err)
+		return
+	}
+	if len(machine.Spec.Volumes) == 0 {
+		writeError(w, http.StatusUnprocessableEntity, fmt.Sprintf("machine %s/%s has no PVC-backed volumes (spec.volumes), so a snapshot of it can only fail; use a VM-state checkpoint instead", ns, req.Machine))
+		return
+	}
 	if req.Name == "" {
 		req.Name = resourceName(req.Machine + "-" + time.Now().UTC().Format("20060102-150405"))
 	}
@@ -72,4 +83,14 @@ func (s *Server) handleCreateSnapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, out)
+}
+
+// handleDeleteSnapshot serves DELETE /api/v1/snapshots/{namespace}/{name},
+// the dashboard's counterpart to `kaironctl delete snapshot`.
+func (s *Server) handleDeleteSnapshot(w http.ResponseWriter, r *http.Request) {
+	if err := s.Kube.DeleteMachineSnapshot(r.Context(), r.PathValue("namespace"), r.PathValue("name")); err != nil {
+		writeUpstreamError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

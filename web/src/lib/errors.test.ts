@@ -11,6 +11,9 @@ describe('friendlyError', () => {
   it('explains a gateway failure', () => {
     expect(friendlyError(new ApiError(503, 'upstream down'))).toMatch(/not answering/);
   });
+  it('shows what kairon-ui said even on a 502', () => {
+    expect(friendlyError(new ApiError(502, '{"error":"node relay: connection refused"}'))).toBe('node relay: connection refused');
+  });
   it('explains an unreachable server', () => {
     expect(friendlyError(new TypeError('Failed to fetch'))).toMatch(/Cannot reach/);
     expect(friendlyError(new TypeError('Load failed'))).toMatch(/Cannot reach/);

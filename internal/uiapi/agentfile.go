@@ -199,7 +199,7 @@ func (s *Server) handleAgentPutFile(w http.ResponseWriter, r *http.Request) {
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), m.Status.NodeName)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
@@ -212,7 +212,7 @@ func (s *Server) handleAgentPutFile(w http.ResponseWriter, r *http.Request) {
 	}
 	nodePath := "agent-file/put/" + m.Status.RuntimeID
 	if err := s.relayToNode(ctx, nodeAddr, nodePath, req, &agentFileResponse{}); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeUpstreamError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

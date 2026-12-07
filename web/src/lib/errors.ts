@@ -43,6 +43,15 @@ export class ApiError extends Error {
   }
 }
 
+function serverMessage(body: string): string {
+  try {
+    const doc = JSON.parse(body);
+    return typeof doc?.error === 'string' ? doc.error : '';
+  } catch {
+    return '';
+  }
+}
+
 // A fetch that never got an answer throws a TypeError whose text differs by
 // browser ("Failed to fetch", "NetworkError when...", "Load failed").
 const NETWORK_ERROR = /failed to fetch|networkerror|load failed|network request failed/i;
@@ -50,10 +59,12 @@ const NETWORK_ERROR = /failed to fetch|networkerror|load failed|network request 
 // friendlyError is the sentence a page shows for anything a call can throw. The
 // server's own message is kept (it names the field or resource); only failures
 // that carry no useful message of their own are rewritten: no answer at all, and
-// a gateway that could not reach the API.
+// a gateway error without one.
 export function friendlyError(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.status === 502 || e.status === 503 || e.status === 504) {
+    // A gateway status with no {"error": ...} body came from something in
+    // front of kairon-ui; kairon-ui's own always says what failed.
+    if ((e.status === 502 || e.status === 503 || e.status === 504) && !serverMessage(e.body)) {
       return 'The Kairon API is not answering right now. It may be restarting; try again in a moment.';
     }
     return e.message.trim() || `Request failed (HTTP ${e.status}).`;

@@ -654,7 +654,11 @@ func (s *Server) handleSetOwnPassword(w http.ResponseWriter, r *http.Request) {
 		if s.Log != nil {
 			s.Log.Error("uiapi password change failed", "username", username, "error", err)
 		}
-		writeError(w, http.StatusInternalServerError, "failed to change password: "+err.Error())
+		status, msg := upstreamStatus(err)
+		if status == http.StatusBadGateway {
+			status = http.StatusInternalServerError
+		}
+		writeError(w, status, "failed to change password: "+msg)
 		return
 	}
 	if s.Log != nil {
@@ -710,7 +714,11 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 		if s.Log != nil {
 			s.Log.Error("uiapi password reset failed", "username", target, "error", err)
 		}
-		writeError(w, http.StatusInternalServerError, "failed to reset password: "+err.Error())
+		status, msg := upstreamStatus(err)
+		if status == http.StatusBadGateway {
+			status = http.StatusInternalServerError
+		}
+		writeError(w, status, "failed to reset password: "+msg)
 		return
 	}
 	changedAt := time.Now()

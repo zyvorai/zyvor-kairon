@@ -41,7 +41,7 @@ export default function InstanceTypes() {
     return () => clearInterval(t);
   }, []);
 
-  const yes = (b?: boolean) => (b ? 'true' : 'false');
+  const yes = (b?: boolean) => (b ? 'Yes' : 'No');
 
   return (
     <div className="grid">

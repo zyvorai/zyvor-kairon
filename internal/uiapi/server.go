@@ -320,6 +320,7 @@ func (s *Server) Handler() http.Handler {
 
 	api.HandleFunc("GET /api/v1/snapshots", s.orAllNamespaces(s.requireNamespace(namespaceParam, s.handleListSnapshots), s.handleListAllSnapshots))
 	api.HandleFunc("POST /api/v1/snapshots", s.requireNamespace(namespaceParam, s.handleCreateSnapshot))
+	api.HandleFunc("DELETE /api/v1/snapshots/{namespace}/{name}", s.requireNamespace(namespaceFromPath, s.handleDeleteSnapshot))
 	api.HandleFunc("GET /api/v1/restores", s.requireNamespace(namespaceParam, s.handleListRestores))
 	api.HandleFunc("POST /api/v1/restores", s.requireNamespace(namespaceParam, s.handleCreateRestore))
 	api.HandleFunc("DELETE /api/v1/restores/{namespace}/{name}", s.requireNamespace(namespaceFromPath, s.handleDeleteRestore))
@@ -914,16 +915,29 @@ func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})
 }
 
-// writeUpstreamError maps a kube.Client error to an HTTP status: a real
-// Kubernetes 404 becomes a 404 here (not a generic 502), everything else
-// is a 502 -- the UI backend has no opinion of its own on Kubernetes
-// object state, it only relays what the API server actually said.
-func writeUpstreamError(w http.ResponseWriter, err error) {
-	if kube.IsNotFound(err) {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
+// upstreamStatus maps a failed upstream call to the status and message this
+// API answers with. A request the Kubernetes API server itself refused (400,
+// 403, 404, 409, 422) keeps that status and carries the API server's own
+// sentence; everything else is a real upstream failure and answers 502. 401 is
+// deliberately a 502 too: it is kairon-ui's own credential that was rejected,
+// and passing it on would sign the operator out of the dashboard.
+func upstreamStatus(err error) (int, string) {
+	var apiErr *kube.APIError
+	if errors.As(err, &apiErr) {
+		switch apiErr.StatusCode {
+		case http.StatusBadRequest, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity:
+			// Keep whatever context wraps the API error.
+			return apiErr.StatusCode, strings.Replace(err.Error(), apiErr.Error(), apiErr.StatusMessage(), 1)
+		}
 	}
-	writeError(w, http.StatusBadGateway, err.Error())
+	return http.StatusBadGateway, err.Error()
+}
+
+// writeUpstreamError relays a kube.Client (or node relay) failure -- see
+// upstreamStatus.
+func writeUpstreamError(w http.ResponseWriter, err error) {
+	status, msg := upstreamStatus(err)
+	writeError(w, status, msg)
 }
 
 var invalidResourceName = regexp.MustCompile(`[^a-z0-9-]+`)

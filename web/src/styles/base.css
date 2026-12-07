@@ -319,6 +319,8 @@ table.datatable .rowactions { display: flex; gap: 6px; justify-content: flex-end
 
 .advanced { margin: 14px 0; }
 .advanced > summary { cursor: pointer; font-size: 12px; font-weight: 500; color: var(--text-2); margin-bottom: 10px; }
+/* Only there to disable a whole tab at once; it takes no part in layout. */
+.plainfieldset { display: contents; }
 .devicerows { border: 0; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; }
 .devicerows legend { font-size: 11px; font-weight: 500; color: var(--text-2); padding: 0; margin-bottom: 6px; }
 .devicerows .formgrid { padding: 10px; border: 1px solid rgba(128, 128, 128, 0.3); border-radius: 6px; }

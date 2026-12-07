@@ -56,7 +56,8 @@ anything declared up front.
 - **Firecracker doesn't support this at all.** FluxVM's own clear error
   ("snapshot not supported for backend Firecracker") surfaces unmodified;
   Kairon doesn't pre-check `spec.runtime.backend` before asking.
-- **No dashboard button yet** -- REST API and `kaironctl` only.
+- **In the dashboard**, a Machine's **Backups** tab saves, lists, restores and
+  deletes checkpoints (administrators, with the console relay enabled).
 - **Restoring genuinely stops the Machine first**, even if it's currently
   `Running` -- there is no live, zero-interruption path back to a
   checkpoint. If the restore's own `start-from-snapshot` step fails after

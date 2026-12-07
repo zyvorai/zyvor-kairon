@@ -20,6 +20,9 @@ import MachineOps from '../components/MachineOps';
 import MachineTimeline from '../components/MachineTimeline';
 import MachineMetrics from '../components/MachineMetrics';
 import MachineActions from '../components/MachineActions';
+import MachineCheckpoints from '../components/MachineCheckpoints';
+import { isDeleting, machinePhase, rowPowerAction, snapshotBlock } from '../lib/machineState';
+import { machineNameError } from '../lib/machineName';
 import Tabs, { Section } from '../components/Tabs';
 import { reach } from '../lib/reach';
 import MachinePlacement from '../components/MachinePlacement';
@@ -45,7 +48,7 @@ const Console = lazy(() => import('./Console'));
 // backend defaults to qemu server-side, so both count as eligible too.
 function consoleEligible(m: Machine): boolean {
   const backend = m.spec.runtime?.backend;
-  return m.status?.phase === 'Running' && (!backend || backend === 'qemu' || backend === 'auto');
+  return machinePhase(m) === 'Running' && (!backend || backend === 'qemu' || backend === 'auto');
 }
 
 // textConsoleEligible mirrors internal/uiapi/console.go's own
@@ -53,7 +56,7 @@ function consoleEligible(m: Machine): boolean {
 // works on every backend, since FluxVM's own vsock console channel isn't
 // tied to a QEMU-specific display device.
 function textConsoleEligible(m: Machine): boolean {
-  return m.status?.phase === 'Running' && !!m.spec.guestAgent?.console;
+  return machinePhase(m) === 'Running' && !!m.spec.guestAgent?.console;
 }
 
 // execEligible mirrors internal/uiapi/exec.go's own server-side checks
@@ -64,7 +67,7 @@ function textConsoleEligible(m: Machine): boolean {
 // FluxVM's real qemu-guest-agent channel, not a QEMU-specific display
 // device.
 function execEligible(m: Machine): boolean {
-  return m.status?.phase === 'Running' && !!m.spec.guestAgent?.enabled;
+  return machinePhase(m) === 'Running' && !!m.spec.guestAgent?.enabled;
 }
 
 // logsEligible mirrors internal/uiapi/logs.go's own server-side check:
@@ -72,7 +75,7 @@ function execEligible(m: Machine): boolean {
 // currently Running specifically -- a Paused Machine's log file is still
 // there on the node.
 function logsEligible(m: Machine): boolean {
-  return m.status?.phase === 'Running' || m.status?.phase === 'Paused';
+  return machinePhase(m) === 'Running' || machinePhase(m) === 'Paused';
 }
 
 function ToolRow({ name, desc, reason, onOpen }: { name: string; desc: string; reason: string; onOpen: () => void }) {
@@ -224,6 +227,10 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
+    if (machineNameError(form.name)) {
+      setMsg(`Invalid name. ${machineNameError(form.name)}`);
+      return;
+    }
     if (hasTelecomErrors(telecomErrors)) {
       setMsg('Fix the highlighted Advanced / telecom fields first.');
       return;
@@ -257,11 +264,8 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   const checkedItems = items.filter((x) => checked.has(refOf(x)));
 
   async function bulkPower(action: 'start' | 'stop') {
-    // Only act on machines the action applies to: start skips Running/Paused,
-    // stop skips everything not Running.
-    const targets = checkedItems.filter((x) =>
-      action === 'stop' ? x.status?.phase === 'Running' : x.status?.phase !== 'Running' && x.status?.phase !== 'Paused',
-    );
+    // Only act on machines whose own row offers this action.
+    const targets = checkedItems.filter((x) => rowPowerAction(x) === action);
     if (targets.length === 0) {
       toast(`None of the selected machines can be ${action === 'stop' ? 'stopped' : 'started'}`, 'err');
       return;
@@ -338,6 +342,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     setMsg('');
     try {
       await api(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      toast(`Deleting ${name}…`);
       await refresh();
     } catch (err) {
       setMsg(friendlyError(err));
@@ -351,7 +356,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       : []),
     { header: 'Name', render: (m) => <b>{m.metadata.name}</b>, sortValue: (m) => m.metadata.name },
     { header: 'Node', render: (m) => m.spec.nodeName || m.status?.nodeName || '-', sortValue: (m) => m.spec.nodeName || m.status?.nodeName || '' },
-    { header: 'Phase', render: (m) => <Status phase={m.status?.phase} />, sortValue: (m) => m.status?.phase || 'Unknown' },
+    { header: 'Phase', render: (m) => <Status phase={machinePhase(m)} />, sortValue: machinePhase },
     {
       header: 'CPU',
       render: (m) => (
@@ -385,13 +390,15 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       header: '',
       render: (m) => (
         <div className="rowactions" onClick={(e) => e.stopPropagation()}>
-          {m.status?.phase === 'Running' ? (
+          {isDeleting(m) ? (
+            <button className="sm" disabled>Deleting…</button>
+          ) : rowPowerAction(m) === 'stop' ? (
             <button className="sm" onClick={() => power(refOf(m), 'stop')}>Stop</button>
-          ) : m.status?.phase === 'Paused' ? (
+          ) : rowPowerAction(m) === 'resume' ? (
             <button className="sm" onClick={() => power(refOf(m), 'resume')}>Resume</button>
-          ) : (
+          ) : rowPowerAction(m) === 'start' ? (
             <button className="sm" onClick={() => power(refOf(m), 'start')}>Start</button>
-          )}
+          ) : null}
           <button className="sm ghost" onClick={() => setSelected(refOf(m))}>Details</button>
         </div>
       ),
@@ -443,7 +450,8 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
             <div className="formgrid">
               <label>
                 Name
-                <input required autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                <input required autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-invalid={!!machineNameError(form.name)} aria-describedby={machineNameError(form.name) ? 'machine-name-err' : undefined} />
+                {machineNameError(form.name) && <span id="machine-name-err" role="alert" className="msg error">{machineNameError(form.name)}</span>}
               </label>
               <label>
                 Image path
@@ -586,17 +594,24 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
         <Inspector
           title={m.metadata.name}
           subtitle={`${m.metadata.namespace} · ${m.spec.nodeName || m.status?.nodeName || 'unscheduled'}`}
-          status={<Status phase={m.status?.phase} />}
+          status={<Status phase={machinePhase(m)} />}
           onClose={() => setSelected(null)}
           actions={
+            isDeleting(m) ? (
+              <span className="help" role="status">Deleting… cleanup can take a few minutes. Actions are disabled.</span>
+            ) : (
             <>
               {m.status?.phase === 'Running' && <button onClick={() => power(refOf(m), 'pause')}>Pause</button>}
               {m.status?.phase === 'Paused' && <button onClick={() => power(refOf(m), 'resume')}>Resume</button>}
               {(m.status?.phase === 'Halted' || m.status?.phase === 'Hibernated') && <button onClick={() => power(refOf(m), 'start')}>Resume</button>}
               {m.status?.phase === 'Running' && consoleEnabled && consoleEligible(m) && <button className="primary" onClick={() => setConsoleFor(refOf(m))}>Open console</button>}
               {nsOf(m) === currentNamespace() && <button onClick={() => onMigrate(m.metadata.name)}>Migrate</button>}
-              {nsOf(m) === currentNamespace() && <button onClick={() => onSnapshot(m.metadata.name)}>Snapshot</button>}
+              {nsOf(m) === currentNamespace() && (
+                // Without a PVC-backed volume, show why and the checkpoint instead.
+                <button title={snapshotBlock(m) || undefined} onClick={() => (snapshotBlock(m) ? setTab('backup') : onSnapshot(m.metadata.name))}>Snapshot</button>
+              )}
             </>
+            )
           }
         >
           <Tabs
@@ -612,11 +627,13 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
               { id: 'danger', label: 'Danger zone', tone: 'danger' },
             ]}
           >
+            {/* disabled reaches every control in the tab while the Machine is going away */}
+            <fieldset className="plainfieldset" disabled={isDeleting(m)}>
             {tab === 'overview' && (
               <>
                 <KV
                   rows={[
-                    ['Phase', m.status?.phase || 'Unknown'],
+                    ['Phase', machinePhase(m)],
                     ['Reach', reach(m).label === '-' ? undefined : reach(m).label],
                     ['CPU', m.spec.resources.cpu],
                     ['Memory', m.spec.resources.memory],
@@ -629,7 +646,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                 />
                 <MachineMetrics namespace={nsOf(m)} name={m.metadata.name} />
                 <MachineTimeline namespace={nsOf(m)} name={m.metadata.name} phase={m.status?.phase} />
-                {(!m.status?.phase || m.status.phase === 'Pending') && m.spec.resources.cpu && m.spec.resources.memory && (
+                {machinePhase(m) === 'Pending' && m.spec.resources.cpu && m.spec.resources.memory && (
                   <MachinePlacement cpu={m.spec.resources.cpu} memory={m.spec.resources.memory} />
                 )}
                 <Section title="Scheduling priority" help="Higher numbers are placed first and evicted last when nodes are full. Default 0.">
@@ -726,9 +743,11 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
               <>
                 <Section title="Snapshots" help="Point-in-time copies kept in the cluster. Manage them under Lifecycle, Snapshots.">
                   <div className="rowactions left">
-                    {nsOf(m) === currentNamespace() && <button onClick={() => onSnapshot(m.metadata.name)}>Create snapshot</button>}
+                    {nsOf(m) === currentNamespace() && <button disabled={!!snapshotBlock(m)} onClick={() => onSnapshot(m.metadata.name)}>Create snapshot</button>}
                   </div>
+                  {snapshotBlock(m) && <p className="help">{snapshotBlock(m)} A VM-state checkpoint (below) works without one.</p>}
                 </Section>
+                <MachineCheckpoints key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} phase={machinePhase(m)} consoleEnabled={consoleEnabled} hasRuntime={!!m.status?.runtimeID} />
                 <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="backup" />
                 {consoleEnabled && m.status?.phase && m.status.phase !== 'Pending' && <MachineOps namespace={nsOf(m)} name={m.metadata.name} part="consistency" />}
               </>
@@ -755,6 +774,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                 </Section>
               </>
             )}
+            </fieldset>
           </Tabs>
         </Inspector>
       )}

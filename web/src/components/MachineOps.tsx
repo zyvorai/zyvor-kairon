@@ -1,7 +1,6 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
-import { useConfirm } from './Confirm';
 import { useState } from 'react';
 import { api, apiErrorText, apiJSON, downloadFile, isAdmin } from '../api';
 import JsonTerminal, { Field } from './JsonTerminal';
@@ -27,10 +26,8 @@ interface Capture {
 export default function MachineOps({ namespace, name, part }: { namespace: string; name: string; part: 'health' | 'consistency' | 'agent' | 'network' }) {
   const base = `/api/v1/machines/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
   const admin = isAdmin();
-  const ask = useConfirm();
   const [out, setOut] = useState<{ title: string; value?: unknown; error?: string }>();
   const [busy, setBusy] = useState('');
-  const [tag, setTag] = useState('');
   const [fw, setFw] = useState({ name: '', port: '', protocol: 'tcp' });
   const [cmd, setCmd] = useState('');
   const [cap, setCap] = useState({ seconds: '30', filter: '' });
@@ -89,7 +86,7 @@ export default function MachineOps({ namespace, name, part }: { namespace: strin
         </Section>
       )}
 
-      {show('consistency') && !admin && <p className="help">VM snapshots, freeze and thaw need an administrator account.</p>}
+      {show('consistency') && !admin && <p className="help">Freeze and thaw need an administrator account.</p>}
       {show('consistency') && admin && (
         <>
           <Section title="Freeze the guest filesystem" help="Pause guest writes so a backup or snapshot is consistent. Thaw when done; backups do this for you.">
@@ -97,21 +94,6 @@ export default function MachineOps({ namespace, name, part }: { namespace: strin
               <button disabled={!!busy} onClick={() => post('freeze', 'freeze')}>Freeze</button>
               <button disabled={!!busy} onClick={() => post('thaw', 'thaw')}>Thaw</button>
               <button disabled={!!busy} onClick={() => get('guest fsfreeze', 'qga/fsfreeze-status')}>Freeze status</button>
-            </div>
-          </Section>
-          <Section title="In-place VM snapshot" help="Tag the running VM's state. Restoring rolls the same Machine back and restarts it. Different from the Snapshot button above, which creates a snapshot object.">
-            <div className="opform">
-              <Field label="Snapshot tag">
-                <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="before-upgrade" />
-              </Field>
-              <button disabled={!!busy || !tag} onClick={() => post('vm-snapshot', 'vm-snapshot', { tag })}>Snapshot</button>
-              <button
-                className="danger"
-                disabled={!!busy || !tag}
-                onClick={async () => (await ask({ title: `Restore VM snapshot "${tag}"?`, body: 'This stops and restarts the VM in place; changes since the snapshot are lost.', confirmLabel: 'Restore' })) && post('vm-restore-snapshot', 'vm-restore-snapshot', { tag })}
-              >
-                Restore
-              </button>
             </div>
           </Section>
         </>

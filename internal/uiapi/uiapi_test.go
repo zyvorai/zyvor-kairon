@@ -1110,7 +1110,9 @@ func TestCancelMigrationAppliesPatchWhenValid(t *testing.T) {
 }
 
 func TestCreateSnapshot(t *testing.T) {
-	s := newTestServer(t, newFakeKube(), "")
+	fk := newFakeKube()
+	fk.machines["db"] = model.Machine{Metadata: model.ObjectMeta{Name: "db", Namespace: "default"}, Spec: model.MachineSpec{Volumes: []model.MachineVolume{{Name: "root", ClaimName: "db-root"}}}}
+	s := newTestServer(t, fk, "")
 	h := s.Handler()
 	rr := doJSON(t, h, http.MethodPost, "/api/v1/snapshots", "", createSnapshotRequest{Machine: "db"})
 	if rr.Code != http.StatusCreated {

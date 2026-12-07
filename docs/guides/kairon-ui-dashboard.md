@@ -211,9 +211,15 @@ Selecting a Machine opens the inspector, split into tabs: **Overview** (phase,
 usage, timeline, priority, health, fork), **Console** (graphical VNC, text
 console, exec, files, logs, each with a one-line description and, when it is
 unavailable, the reason), **Disks**, **Network** (how to reach the Machine,
-hot-add NIC, guest firewall, packet capture), **Backups** (snapshot, back up
-now, freeze, in-place VM snapshot) and **Danger zone** (halt, hibernate,
-delete). **Open console** is also in the header while the Machine is Running.
+hot-add NIC, guest firewall, packet capture), **Backups** (snapshot, VM-state
+checkpoints with save, list, restore and delete, back up now, freeze) and
+**Danger zone** (halt, hibernate, delete). **Open console** is also in the header
+while the Machine is Running.
+
+A Machine nothing has reported on yet shows `Pending` and has no power button.
+One that was deleted but is still being cleaned up shows `Deleting`, with its
+actions disabled. Snapshots are blocked, with the reason, for a Machine without
+PVC-backed `spec.volumes`; the Snapshots page can delete a `MachineSnapshot`.
 
 The **Reach** column replaces a bare IP. A QEMU user-mode (NAT) Machine always
 reports the private address `10.0.2.15`, which is not reachable from outside, so
