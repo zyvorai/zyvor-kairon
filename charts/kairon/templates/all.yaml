@@ -499,6 +499,8 @@ spec:
 {{ if .Values.controller.dr.enabled }}
             - "--dr-secret-namespace={{ .Release.Namespace }}"
             - "--dr-test-bridges={{ .Values.controller.dr.testBridges | join "," }}"
+{{ else }}
+            - "--dr-plans=false"
 {{ end }}
             - "--cilium-attach={{ .Values.network.ciliumAttach.enabled }}"
 {{ if .Values.machineGateway.enabled }}
