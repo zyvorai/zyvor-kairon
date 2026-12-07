@@ -26,7 +26,6 @@ import MachinePlacement from '../components/MachinePlacement';
 import Sheet from '../components/Sheet';
 import { EmptyState, Status } from '../components/ui';
 import { useToast } from '../components/Toast';
-import Console from './Console';
 import Exec from './Exec';
 import AgentFiles from './AgentFiles';
 import Logs from './Logs';
@@ -38,6 +37,8 @@ import { useLoadError } from '../lib/loadErrors';
 // shipping to every visitor when only a Machine with
 // spec.guestAgent.console even shows this button.
 const TextConsole = lazy(() => import('./TextConsole'));
+// noVNC is the other large dependency; load it only when a console is opened.
+const Console = lazy(() => import('./Console'));
 
 // QEMU is the only backend FluxVM gives a VNC display to at all (Cloud
 // Hypervisor/Firecracker have no display device) -- an empty/"auto"
@@ -758,7 +759,11 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
         </Inspector>
       )}
 
-      {consoleFor && <Console namespace={splitRef(consoleFor).ns} name={splitRef(consoleFor).name} onClose={() => setConsoleFor(null)} />}
+      {consoleFor && (
+        <Suspense fallback={<div className="consoleOverlay" />}>
+          <Console namespace={splitRef(consoleFor).ns} name={splitRef(consoleFor).name} onClose={() => setConsoleFor(null)} />
+        </Suspense>
+      )}
       {textConsoleFor && (
         <Suspense fallback={<div className="consoleOverlay" />}>
           <TextConsole namespace={splitRef(textConsoleFor).ns} name={splitRef(textConsoleFor).name} onClose={() => setTextConsoleFor(null)} />

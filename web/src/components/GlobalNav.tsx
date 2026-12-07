@@ -1,14 +1,15 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
-import { LogOut, Menu, Moon, Search, Sun, UserCog, X } from 'lucide-react';
+import { LogOut, Menu, Monitor, Moon, Search, Sun, UserCog, X } from 'lucide-react';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { CLOSED, menuReducer } from '../lib/menu';
 import { api } from '../api';
 import { allNamespaces, allowedNamespace, currentNamespace, setAllNamespaces, setNamespace } from '../lib/namespace';
 import { NAV, NavItem, Page } from '../lib/nav';
-import { applyTheme, storedTheme, Theme } from '../lib/theme';
+import { applyTheme, nextTheme, storedTheme, Theme } from '../lib/theme';
 import { iconFor } from './navIcons';
+import Logo from './Logo';
 
 export default function GlobalNav({
   page,
@@ -103,7 +104,7 @@ export default function GlobalNav({
           {mobile ? <X size={18} /> : <Menu size={18} />}
         </button>
         <button className="gn-brand" onClick={() => pick('overview')} aria-label="KAIRON by Zyvor, home">
-          <img src="/zyvor-logomark.svg" alt="" width={22} height={22} className="gn-mark" />
+          <Logo size={22} className="gn-mark" />
           KAIRON <small>by Zyvor</small>
         </button>
 
@@ -175,6 +176,14 @@ export default function GlobalNav({
             <Search size={14} />
             <span>Search</span>
             <kbd>⌘K</kbd>
+          </button>
+          <button
+            className="icon ghost gn-theme"
+            onClick={() => setT(nextTheme(theme))}
+            aria-label={`Theme: ${theme}. Switch to ${nextTheme(theme)}`}
+            title={`Theme: ${theme} (click for ${nextTheme(theme)})`}
+          >
+            {theme === 'dark' ? <Moon size={16} /> : theme === 'light' ? <Sun size={16} /> : <Monitor size={16} />}
           </button>
           <span className={'live-dot ' + health} title={health === 'ok' ? 'Control plane reachable' : health === 'bad' ? 'Control plane unreachable' : 'Checking…'} />
           <button className="icon ghost" onClick={() => setUser((u) => !u)} aria-label="Account menu" aria-expanded={user}>

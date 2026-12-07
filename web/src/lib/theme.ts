@@ -11,7 +11,12 @@ export function storedTheme(): Theme {
   } catch {
     /* private mode */
   }
-  return 'light';
+  return 'dark';
+}
+
+// Cycle used by the nav toggle: dark, light, then follow the system.
+export function nextTheme(t: Theme): Theme {
+  return t === 'dark' ? 'light' : t === 'light' ? 'system' : 'dark';
 }
 
 export function resolveTheme(t: Theme, prefersDark: boolean): 'dark' | 'light' {
@@ -20,7 +25,9 @@ export function resolveTheme(t: Theme, prefersDark: boolean): 'dark' | 'light' {
 
 export function applyTheme(t: Theme) {
   const prefersDark = typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-  document.documentElement.dataset.theme = resolveTheme(t, !!prefersDark);
+  const resolved = resolveTheme(t, !!prefersDark);
+  document.documentElement.dataset.theme = resolved;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved === 'dark' ? '#000000' : '#f5f5f7');
   try {
     localStorage.setItem(KEY, t);
   } catch {

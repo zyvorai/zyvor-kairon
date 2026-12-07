@@ -3,18 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1.0" />
-    <meta name="theme-color" content="#f5f5f7" />
-    <link rel="icon" href="/zyvor-favicon.svg" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" href="/kairon-favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Kairon · Zyvor</title>
     <script>
-      // Set the theme before first paint (light by default) -- no flash.
+      // Set the theme before first paint (dark by default) -- no flash.
       (function () {
         try {
-          var t = localStorage.getItem('kairon_theme') || 'light';
+          var t = localStorage.getItem('kairon_theme') || 'dark';
           var dark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-        } catch (e) { document.documentElement.dataset.theme = 'light'; }
+        } catch (e) { document.documentElement.dataset.theme = 'dark'; }
       })();
     </script>
   </head>

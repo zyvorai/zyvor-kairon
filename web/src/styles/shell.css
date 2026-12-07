@@ -59,13 +59,13 @@
 .gn .gn-burger { display: none; }
 
 .mega-scrim {
-  position: fixed; inset: var(--nav-h) 0 0 0; z-index: 150;
+  position: fixed; inset: var(--nav-h) 0 0 0; z-index: 192;
   background: var(--scrim);
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   animation: fade 0.2s var(--ease);
 }
 .mega {
-  position: fixed; top: var(--nav-h); left: 0; right: 0; z-index: 160;
+  position: fixed; top: var(--nav-h); left: 0; right: 0; z-index: 194;
   background: var(--menu-bg);
   -webkit-backdrop-filter: saturate(180%) blur(30px); backdrop-filter: saturate(180%) blur(30px);
   border-bottom: 1px solid var(--hairline);
@@ -270,7 +270,7 @@
   .gn-search span { display: none; }
   .gn-search kbd { display: none; }
   .mobile-sheet {
-    position: fixed; inset: var(--nav-h) 0 0 0; z-index: 170; overflow: auto;
+    position: fixed; inset: var(--nav-h) 0 0 0; z-index: 195; overflow: auto;
     background: var(--bg-page); padding: 16px var(--gutter) 40px;
     animation: fade 0.18s var(--ease);
   }
@@ -409,3 +409,52 @@
 .cursor::after { content: '▍'; margin-left: 4px; animation: stblink 1s steps(2, start) infinite; }
 @keyframes stblink { to { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .cursor::after { animation: none; } }
+
+/* ── Apple-lite refinement: large light type, hairlines, glass, restraint ─ */
+.gn { gap: 20px; }
+.gn-brand { font-weight: 600; letter-spacing: 0.02em; font-size: 15px; gap: 10px; }
+.gn-brand .gn-mark { color: var(--text); flex: none; }
+.gn-brand small { font-weight: 400; }
+.gn-link { font-size: 13px; letter-spacing: -0.01em; padding: 4px 14px; }
+.gn-link:hover:not(:disabled), .gn-link.open { background: transparent; color: var(--text); }
+.gn-link.active { font-weight: 500; }
+.gn-link:focus-visible, .gn-brand:focus-visible { border-radius: var(--radius-pill); }
+.gn-theme { color: var(--text-2); }
+.gn-theme:hover:not(:disabled) { color: var(--text); }
+.gn-search { border: 1px solid var(--hairline); background: transparent; border-radius: var(--radius-pill); }
+.gn-ns { border-color: var(--hairline); }
+.mega { padding: 36px var(--gutter) 44px; }
+.mega-grid { gap: 8px 28px; margin-top: 16px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.mega-item { padding: 14px 12px; }
+.mega-item b { font-size: 17px; font-weight: 400; letter-spacing: -0.02em; }
+.mega-item span { font-size: 13px; line-height: 1.4; margin-top: 3px; }
+.mega-item svg { color: var(--text-2); }
+.mega-item:hover svg { color: var(--accent); }
+
+.page-hero { padding: 56px 0 36px; }
+.page-hero h1 { font-weight: var(--weight-light); font-size: var(--fs-h1); letter-spacing: -0.038em; line-height: 1.05; margin-top: 10px; }
+.page-hero p.lede { font-size: clamp(17px, 1.6vw, 21px); font-weight: var(--weight-light); line-height: 1.4; margin-top: 14px; max-width: 720px; letter-spacing: -0.012em; }
+.page-hero .eyebrow, .eyebrow { color: var(--text-3); letter-spacing: 0.08em; font-weight: 500; }
+.page-hero.glow::before, .page-hero[data-tone].glow::before {
+  background: radial-gradient(700px 240px at 10% 0%, var(--hero-glow-a), transparent 70%);
+  animation: none;
+}
+.kpis { gap: 16px; margin: 20px 0 24px; }
+.kpi { padding: 24px 24px 22px; border-radius: var(--radius-lg); }
+.kpi .label { font-weight: 500; letter-spacing: 0.08em; }
+.kpi .value { font-size: clamp(34px, 3.4vw, 48px); font-weight: var(--weight-light); letter-spacing: -0.045em; margin-top: 10px; line-height: 1.05; }
+.kpi .sub { font-size: 13px; margin-top: 6px; }
+.empty { padding: 72px 16px; }
+.empty h3 { font-size: 22px; font-weight: var(--weight-light); }
+.inspector { box-shadow: none; border-left: 1px solid var(--hairline); -webkit-backdrop-filter: saturate(180%) blur(30px); backdrop-filter: saturate(180%) blur(30px); background: var(--menu-bg); }
+.inspector-head { padding: 28px 28px 18px; }
+.inspector-head h2 { font-size: 28px; font-weight: var(--weight-light); letter-spacing: -0.04em; }
+.inspector-body { padding: 8px 28px 32px; }
+.inspector-actions { padding: 16px 28px; }
+.inspector h4 { letter-spacing: 0.08em; font-weight: 500; }
+.kv { padding: 12px 0; }
+.palette, .menu { border-radius: 20px; }
+@media (max-width: 720px) {
+  .page-hero { padding: 36px 0 24px; }
+  .inspector-head, .inspector-body, .inspector-actions { padding-left: 18px; padding-right: 18px; }
+}
