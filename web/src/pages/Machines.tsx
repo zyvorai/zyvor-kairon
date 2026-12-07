@@ -22,6 +22,8 @@ import MachineMetrics from '../components/MachineMetrics';
 import MachineActions from '../components/MachineActions';
 import MachineCheckpoints from '../components/MachineCheckpoints';
 import { isDeleting, machinePhase, rowPowerAction, snapshotBlock } from '../lib/machineState';
+import { doneVerb, expire, FAST_POLL_MS, isBusy, latestOnly, Pendings, settle, shownPhase, slowNote } from '../lib/powerPending';
+import { DangerPower, HeaderPower, RowPower } from '../components/PowerControls';
 import { machineNameError } from '../lib/machineName';
 import Tabs, { Section } from '../components/Tabs';
 import { reach } from '../lib/reach';
@@ -126,9 +128,18 @@ const splitRef = (ref: string) => {
 };
 const toRef = (target: string) => (target.includes('/') ? target : `${currentNamespace()}/${target}`);
 
+// Kept outside the component so that leaving the page and coming back during a
+// slow action does not offer the old button again. lists numbers the list
+// requests those actions are compared against.
+let pendingStore: Pendings = {};
+const lists = latestOnly();
+
 export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machine: string) => void; onSnapshot: (machine: string) => void }) {
   const ask = useConfirm();
   const [items, setItems] = useState<Machine[]>([]);
+  // For callbacks that outlive the render they were made in (the Undo toast).
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const [form, setForm] = useState<CreateForm>(EMPTY_FORM);
   const [telecom, setTelecom] = useState<TelecomForm>(EMPTY_TELECOM);
   const telecomErrors = validateTelecom(telecom, form.backend);
@@ -164,6 +175,17 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   // Each Machine opens on Overview.
   useEffect(() => setTab('overview'), [selected]);
   const toast = useToast();
+  // pendingStore is the synchronous truth (a second click can arrive before the
+  // next render); the state only triggers rendering.
+  const [pending, setPendingState] = useState<Pendings>(pendingStore);
+  const setPending = (next: Pendings) => {
+    pendingStore = next;
+    setPendingState(next);
+  };
+  const dropPending = (ref: string) => {
+    const { [ref]: _, ...rest } = pendingStore;
+    setPending(rest);
+  };
 
   // Palette "New machine" and #/machines/<ns>/<name> deep links.
   useEffect(() => {
@@ -180,8 +202,29 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     };
   }, []);
 
-  const refresh = () =>
-    api<Machine[]>('/api/v1/machines').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
+  const refresh = () => {
+    const request = lists.next();
+    return api<Machine[]>('/api/v1/machines')
+      .then((r) => {
+        if (!lists.accept(request)) return;
+        const machines = r ?? [];
+        setItems(machines);
+        setLoaded(true);
+        load.ok();
+        const { next, done } = settle(pendingStore, new Map(machines.map((x) => [refOf(x), x])), request);
+        setPending(next);
+        for (const { ref, pending: p } of done) {
+          if (p.quiet) continue;
+          const back = p.undo;
+          toast(`${doneVerb(p.action)} ${splitRef(ref).name}`, 'ok', back ? () => void power(ref, back, true) : undefined);
+        }
+      })
+      .catch((e) => {
+        if (!lists.accept(request)) return;
+        load.fail(e);
+        setLoaded(true);
+      });
+  };
 
   // Live stream: a Machine change triggers a (debounced) refetch, so the
   // table updates in about a second; polling then only backstops it.
@@ -198,6 +241,19 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     const t = setInterval(refresh, live ? 30000 : 5000);
     return () => clearInterval(t);
   }, [live]);
+
+  // Poll faster while an action is in progress, and give up waiting on time
+  // even if the lists keep failing.
+  const waiting = Object.values(pending).some(isBusy);
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => {
+      const next = expire(pendingStore, Date.now());
+      if (next !== pendingStore) setPending(next);
+      refresh();
+    }, FAST_POLL_MS);
+    return () => clearInterval(t);
+  }, [waiting]);
 
   // A transient failure here used to hide every console button for the life of
   // the page, so retry a few times before giving up.
@@ -263,45 +319,69 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   // Selection survives the 5s poll, but drops machines that no longer exist.
   const checkedItems = items.filter((x) => checked.has(refOf(x)));
 
+  // send asks for one power action, tracking it until a list shows the result.
+  // The pending entry is set before the POST so the buttons go off at once.
+  async function send(ref: string, action: PowerAction, extra: { undo?: PowerAction; quiet?: boolean }) {
+    const { ns, name } = splitRef(ref);
+    const m = itemsRef.current.find((x) => refOf(x) === ref);
+    setPending({ ...pendingStore, [ref]: { action, from: m?.status?.phase ?? '', since: Date.now(), ...extra } });
+    try {
+      await api(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}/${action}`, { method: 'POST' });
+    } catch (err) {
+      dropPending(ref);
+      throw err;
+    }
+    const p = pendingStore[ref];
+    // Timed from the acceptance; only lists requested from now on count.
+    if (p) setPending({ ...pendingStore, [ref]: { ...p, since: Date.now(), after: lists.issued() } });
+  }
+
   async function bulkPower(action: 'start' | 'stop') {
     // Only act on machines whose own row offers this action.
-    const targets = checkedItems.filter((x) => rowPowerAction(x) === action);
+    const eligible = (x: Machine) => rowPowerAction(x) === action && !isBusy(pendingStore[refOf(x)]);
+    let targets = checkedItems.filter(eligible);
     if (targets.length === 0) {
       toast(`None of the selected machines can be ${action === 'stop' ? 'stopped' : 'started'}`, 'err');
       return;
     }
     const lost = targets.filter(losesDisk).length;
     if (action === 'stop' && !(await ask({ title: `Stop ${targets.length} machine${targets.length === 1 ? '' : 's'}?`, body: stopBody(lost), confirmLabel: 'Stop', danger: lost > 0 }))) return;
+    // Another action may have started while the question was open.
+    targets = targets.filter(eligible);
     setMsg('');
-    const failed: string[] = [];
+    const failed: Machine[] = [];
+    let reason = '';
     for (const x of targets) {
       try {
-        await api(`/api/v1/machines/${encodeURIComponent(nsOf(x))}/${encodeURIComponent(x.metadata.name)}/${action}`, { method: 'POST' });
-      } catch {
-        failed.push(x.metadata.name);
+        await send(refOf(x), action, { quiet: true });
+      } catch (err) {
+        failed.push(x);
+        reason ||= friendlyError(err);
       }
     }
     const done = targets.length - failed.length;
-    const verb = action === 'stop' ? 'Stopped' : 'Started';
-    if (failed.length === 0) toast(`${verb} ${done} machine${done === 1 ? '' : 's'}`);
-    else toast(`${verb} ${done}; failed: ${failed.join(', ')}`, 'err');
-    setChecked(new Set(failed.map((n) => refOf(targets.find((t) => t.metadata.name === n)!))));
+    const verb = action === 'stop' ? 'Stopping' : 'Starting';
+    if (failed.length === 0) toast(`${verb} ${done} machine${done === 1 ? '' : 's'}…`);
+    else {
+      setMsg(reason);
+      toast(`${verb} ${done}; failed: ${failed.map((x) => x.metadata.name).join(', ')}`, 'err');
+    }
+    setChecked(new Set(failed.map(refOf)));
     await refresh();
   }
 
   async function power(ref: string, action: PowerAction, isUndo = false) {
-    const { ns, name } = splitRef(ref);
+    const { name } = splitRef(ref);
+    if (isBusy(pendingStore[ref])) return;
     // Stop and halt interrupt a running guest: ask first, like delete does.
     const lossy = action === 'stop' && losesDisk(items.find((x) => refOf(x) === ref));
     if (!isUndo && action === 'stop' && !(await ask({ title: `Stop machine "${name}"?`, body: stopBody(lossy ? 1 : 0), confirmLabel: 'Stop', danger: lossy }))) return;
     if (action === 'halt' && !(await ask({ title: `Halt machine "${name}"?`, body: 'The guest is powered off without a clean shutdown; unsaved guest data can be lost.', confirmLabel: 'Halt' }))) return;
+    if (isBusy(pendingStore[ref])) return;
     setMsg('');
     try {
-      await api(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}/${action}`, { method: 'POST' });
-      const done = { start: 'Started', stop: 'Stopped', pause: 'Paused', resume: 'Resumed', halt: 'Halted', hibernate: 'Hibernated' }[action];
       // Starting again does not bring a discarded disk back, so no Undo there.
-      const back = isUndo || lossy ? undefined : undoFor(action);
-      toast(`${done} ${name}`, 'ok', back ? () => void power(ref, back, true) : undefined);
+      await send(ref, action, { undo: isUndo || lossy ? undefined : undoFor(action) });
       await refresh();
     } catch (err) {
       setMsg(friendlyError(err));
@@ -350,13 +430,23 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   }
 
   const selectedMachine = items.find((m) => refOf(m) === selected);
+  const bulkBusy = checkedItems.length > 0 && checkedItems.every((x) => isBusy(pending[refOf(x)]));
   const columns: Column<Machine>[] = [
     ...(allNamespaces()
       ? [{ header: 'Namespace', render: (m: Machine) => m.metadata.namespace || '-', sortValue: (m: Machine) => m.metadata.namespace || '' }]
       : []),
     { header: 'Name', render: (m) => <b>{m.metadata.name}</b>, sortValue: (m) => m.metadata.name },
     { header: 'Node', render: (m) => m.spec.nodeName || m.status?.nodeName || '-', sortValue: (m) => m.spec.nodeName || m.status?.nodeName || '' },
-    { header: 'Phase', render: (m) => <Status phase={machinePhase(m)} />, sortValue: machinePhase },
+    {
+      header: 'Phase',
+      render: (m) => (
+        <>
+          <Status phase={shownPhase(m, pending[refOf(m)])} />
+          {!isDeleting(m) && slowNote(pending[refOf(m)]) && <div className="snapshot-note" role="status">{slowNote(pending[refOf(m)])}</div>}
+        </>
+      ),
+      sortValue: (m) => shownPhase(m, pending[refOf(m)]),
+    },
     {
       header: 'CPU',
       render: (m) => (
@@ -390,15 +480,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       header: '',
       render: (m) => (
         <div className="rowactions" onClick={(e) => e.stopPropagation()}>
-          {isDeleting(m) ? (
-            <button className="sm" disabled>Deleting…</button>
-          ) : rowPowerAction(m) === 'stop' ? (
-            <button className="sm" onClick={() => power(refOf(m), 'stop')}>Stop</button>
-          ) : rowPowerAction(m) === 'resume' ? (
-            <button className="sm" onClick={() => power(refOf(m), 'resume')}>Resume</button>
-          ) : rowPowerAction(m) === 'start' ? (
-            <button className="sm" onClick={() => power(refOf(m), 'start')}>Start</button>
-          ) : null}
+          <RowPower m={m} pending={pending[refOf(m)]} onPower={(action) => power(refOf(m), action)} />
           <button className="sm ghost" onClick={() => setSelected(refOf(m))}>Details</button>
         </div>
       ),
@@ -417,8 +499,8 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       {checkedItems.length > 0 && (
         <div className="toolbar" role="region" aria-label="Bulk actions">
           <span className="usageHint">{checkedItems.length} selected</span>
-          <button className="sm" onClick={() => bulkPower('start')}>Start</button>
-          <button className="sm" onClick={() => bulkPower('stop')}>Stop</button>
+          <button className="sm" disabled={bulkBusy} onClick={() => bulkPower('start')}>Start</button>
+          <button className="sm" disabled={bulkBusy} onClick={() => bulkPower('stop')}>Stop</button>
           <button className="sm ghost" onClick={() => setChecked(new Set())}>Clear</button>
         </div>
       )}
@@ -594,22 +676,21 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
         <Inspector
           title={m.metadata.name}
           subtitle={`${m.metadata.namespace} · ${m.spec.nodeName || m.status?.nodeName || 'unscheduled'}`}
-          status={<Status phase={machinePhase(m)} />}
+          status={<Status phase={shownPhase(m, pending[refOf(m)])} />}
           onClose={() => setSelected(null)}
           actions={
             isDeleting(m) ? (
               <span className="help" role="status">Deleting… cleanup can take a few minutes. Actions are disabled.</span>
             ) : (
             <>
-              {m.status?.phase === 'Running' && <button onClick={() => power(refOf(m), 'pause')}>Pause</button>}
-              {m.status?.phase === 'Paused' && <button onClick={() => power(refOf(m), 'resume')}>Resume</button>}
-              {(m.status?.phase === 'Halted' || m.status?.phase === 'Hibernated') && <button onClick={() => power(refOf(m), 'start')}>Resume</button>}
+              <HeaderPower m={m} pending={pending[refOf(m)]} onPower={(action) => power(refOf(m), action)} />
               {m.status?.phase === 'Running' && consoleEnabled && consoleEligible(m) && <button className="primary" onClick={() => setConsoleFor(refOf(m))}>Open console</button>}
               {nsOf(m) === currentNamespace() && <button onClick={() => onMigrate(m.metadata.name)}>Migrate</button>}
               {nsOf(m) === currentNamespace() && (
                 // Without a PVC-backed volume, show why and the checkpoint instead.
                 <button title={snapshotBlock(m) || undefined} onClick={() => (snapshotBlock(m) ? setTab('backup') : onSnapshot(m.metadata.name))}>Snapshot</button>
               )}
+              {slowNote(pending[refOf(m)]) && <span className="help" role="status">{slowNote(pending[refOf(m)])}</span>}
             </>
             )
           }
@@ -633,7 +714,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
               <>
                 <KV
                   rows={[
-                    ['Phase', machinePhase(m)],
+                    ['Phase', shownPhase(m, pending[refOf(m)])],
                     ['Reach', reach(m).label === '-' ? undefined : reach(m).label],
                     ['CPU', m.spec.resources.cpu],
                     ['Memory', m.spec.resources.memory],
@@ -757,14 +838,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
               <>
                 <Section title="Power" help="Halt cuts power without a clean shutdown. Hibernate saves memory to disk and stops the VM.">
                   <div className="rowactions left">
-                    {m.status?.phase === 'Running' ? (
-                      <>
-                        <button onClick={() => power(refOf(m), 'halt')}>Halt</button>
-                        <button onClick={() => power(refOf(m), 'hibernate')}>Hibernate</button>
-                      </>
-                    ) : (
-                      <span className="help">Halt and hibernate apply to a Running Machine.</span>
-                    )}
+                    <DangerPower m={m} pending={pending[refOf(m)]} onPower={(action) => power(refOf(m), action)} />
                   </div>
                 </Section>
                 <Section title="Delete this Machine" help="Deletes the VM runtime and its disk. This cannot be undone; you will be asked to type the name.">

@@ -216,6 +216,13 @@ checkpoints with save, list, restore and delete, back up now, freeze) and
 **Danger zone** (halt, hibernate, delete). **Open console** is also in the header
 while the Machine is Running.
 
+After a power action (start, stop, pause, resume, halt, hibernate) the
+Machine shows `Starting…`, `Stopping…` and so on, its power buttons (row,
+header, Danger zone and bulk) are disabled, and the list is polled every 1.5 s
+until the new phase is reported. After two minutes the dashboard says it is
+taking longer than expected and enables the buttons again. This is tracked in
+the browser tab, so a reload or another user sees only the reported phase.
+
 A Machine nothing has reported on yet shows `Pending` and has no power button.
 One that was deleted but is still being cleaned up shows `Deleting`, with its
 actions disabled. Snapshots are blocked, with the reason, for a Machine without

@@ -11,6 +11,8 @@
 // spec.cancel, only reachable from Starting/Running).
 
 export function badgeClass(phase: string): string {
+  // "Pausing…" and the like: a power action in progress (powerPending.ts).
+  if (phase.endsWith('…')) return 'badge badge-progress';
   switch (phase) {
     case 'Running':
     case 'Succeeded':

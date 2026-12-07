@@ -1,0 +1,46 @@
+// Copyright 2026 Zyvor · https://zyvor.dev
+// SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
+
+import type { Machine } from '../types';
+import { isDeleting, rowPowerAction } from '../lib/machineState';
+import { isBusy, pendingLabel, PendingPower } from '../lib/powerPending';
+import type { PowerAction } from '../lib/undo';
+
+interface Props {
+  m: Machine;
+  pending?: PendingPower;
+  onPower: (action: PowerAction) => void;
+}
+
+const LABEL = { start: 'Start', stop: 'Stop', resume: 'Resume' } as const;
+
+/** The one power button of a table row. */
+export function RowPower({ m, pending, onPower }: Props) {
+  if (isDeleting(m)) return <button className="sm" disabled>Deleting…</button>;
+  if (pending && isBusy(pending)) return <button className="sm" disabled>{pendingLabel(pending)}</button>;
+  const action = rowPowerAction(m);
+  return action && <button className="sm" onClick={() => onPower(action)}>{LABEL[action]}</button>;
+}
+
+/** Pause and Resume in the inspector header. */
+export function HeaderPower({ m, pending, onPower }: Props) {
+  if (pending && isBusy(pending)) return <button disabled>{pendingLabel(pending)}</button>;
+  const phase = m.status?.phase;
+  if (phase === 'Running') return <button onClick={() => onPower('pause')}>Pause</button>;
+  if (phase === 'Paused') return <button onClick={() => onPower('resume')}>Resume</button>;
+  if (phase === 'Halted' || phase === 'Hibernated') return <button onClick={() => onPower('start')}>Resume</button>;
+  return null;
+}
+
+/** Halt and Hibernate in the inspector's danger zone. */
+export function DangerPower({ m, pending, onPower }: Props) {
+  const busy = isBusy(pending);
+  if (m.status?.phase !== 'Running' && !busy) return <span className="help">Halt and hibernate apply to a Running Machine.</span>;
+  return (
+    <>
+      <button disabled={busy} onClick={() => onPower('halt')}>Halt</button>
+      <button disabled={busy} onClick={() => onPower('hibernate')}>Hibernate</button>
+      {pending && busy && <span className="help" role="status">{pendingLabel(pending)} power actions are disabled until it finishes.</span>}
+    </>
+  );
+}
