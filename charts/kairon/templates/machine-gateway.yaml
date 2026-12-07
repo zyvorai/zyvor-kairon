@@ -1,0 +1,37 @@
+{{- if and .Values.machineGateway.enabled (((.Values.machineGateway.gateway).create) | default false) }}
+{{- $g := .Values.machineGateway.gateway }}
+{{- $tls := eq .Values.machineGateway.routeKind "TLSRoute" }}
+{{- if not $g.listeners }}{{ fail "machineGateway.gateway.create needs at least one entry in machineGateway.gateway.listeners" }}{{ end }}
+{{- $ports := list }}
+{{- $names := list }}
+{{- /* Parent Gateway of spec.access.gateway routes. kairon-controller never edits it. */ -}}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ include "kairon.machineGateway.parentName" . | quote }}
+  namespace: {{ include "kairon.machineGateway.parentNamespace" . | quote }}
+spec:
+  gatewayClassName: {{ $g.className | quote }}
+  listeners:
+{{- range $l := $g.listeners }}
+{{- if not (and $l.name $l.port $l.namespace) }}{{ fail "every machineGateway.gateway.listeners entry needs name, port and namespace" }}{{ end }}
+{{- if has (int $l.port) $ports }}{{ fail (printf "machineGateway.gateway.listeners: port %d is listed twice" (int $l.port)) }}{{ end }}
+{{- if has $l.name $names }}{{ fail (printf "machineGateway.gateway.listeners: name %q is listed twice" $l.name) }}{{ end }}
+{{- $ports = append $ports (int $l.port) }}
+{{- $names = append $names $l.name }}
+    - name: {{ $l.name | quote }}
+      port: {{ $l.port | int }}
+      protocol: {{ ternary "TLS" "TCP" $tls }}
+{{- if $tls }}
+      tls: {mode: Passthrough}
+{{- with $l.hostname }}
+      hostname: {{ . | quote }}
+{{- end }}
+{{- end }}
+      allowedRoutes:
+        kinds: [{group: gateway.networking.k8s.io, kind: {{ $.Values.machineGateway.routeKind }}}]
+        namespaces:
+          from: Selector
+          selector: {matchLabels: {kubernetes.io/metadata.name: {{ $l.namespace | quote }}}}
+{{- end }}
+{{- end }}

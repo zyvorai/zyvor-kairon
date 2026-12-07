@@ -87,6 +87,8 @@ jobs:
           test -f "$tmp/webhook/ca.pem"
           scripts/gen-migration-mtls-certs.sh "$tmp/mig" worker-1=10.0.0.11
           test -f "$tmp/mig/ca/ca.pem"
+      - name: Setura gateway chart and installer tests
+        run: scripts/test-setura-gateway.sh
       - name: actionlint
         run: actionlint -color -config-file .github/actionlint.yaml
       - name: kubeconform + YAML parse

@@ -504,13 +504,13 @@ spec:
 {{ end }}
             - "--cilium-attach={{ .Values.network.ciliumAttach.enabled }}"
 {{ if .Values.machineGateway.enabled }}
-{{- if not .Values.machineGateway.parentRef.name }}{{ fail "machineGateway.parentRef.name is required when machineGateway.enabled" }}{{ end }}
+{{- if not (include "kairon.machineGateway.parentName" .) }}{{ fail "machineGateway.parentRef.name is required when machineGateway.enabled (or set machineGateway.gateway.create=true)" }}{{ end }}
 {{- if not (has .Values.machineGateway.routeKind (list "TCPRoute" "TLSRoute")) }}{{ fail "machineGateway.routeKind must be TCPRoute or TLSRoute" }}{{ end }}
             - "--machine-gateway=true"
             - "--machine-gateway-route-kind={{ .Values.machineGateway.routeKind }}"
             - "--machine-gateway-api-version={{ .Values.machineGateway.apiVersion }}"
-            - "--machine-gateway-parent-name={{ .Values.machineGateway.parentRef.name }}"
-            - "--machine-gateway-parent-namespace={{ .Values.machineGateway.parentRef.namespace }}"
+            - "--machine-gateway-parent-name={{ include "kairon.machineGateway.parentName" . }}"
+            - "--machine-gateway-parent-namespace={{ include "kairon.machineGateway.parentNamespace" . }}"
             - "--machine-gateway-ssh-listener={{ .Values.machineGateway.sshListener }}"
             - "--machine-gateway-rdp-listener={{ .Values.machineGateway.rdpListener }}"
             - "--machine-gateway-auto-forward-range={{ .Values.machineGateway.autoForwardPortRange }}"
@@ -1712,7 +1712,7 @@ spec:
       serviceAccountName: kairon-ui{{ with include "kairon.podSpecExtras" (dict "name" "kairon-ui" "v" .Values.ui) }}{{ . | nindent 6 }}{{ end }}
 {{ if .Values.ui.imageStore.enabled }}
       securityContext: {fsGroup: {{ .Values.ui.imageStore.fsGroup }}}
-{{ else if or (and .Values.console.enabled .Values.console.tls.enabled) (and (not .Values.ui.insecureHttp) .Values.ui.tls.secretName) }}
+{{ else if or (and .Values.console.enabled .Values.console.tls.enabled) (and (not .Values.ui.insecureHttp) .Values.ui.tls.secretName) (include "kairon.ui.gatewayGeneratesCert" .) }}
       securityContext: {fsGroup: 65532}
 {{ end }}
       containers:
@@ -1821,7 +1821,7 @@ spec:
 {{ if .Values.ui.insecureHttp }}
             - name: KAIRON_UI_INSECURE_HTTP
               value: "true"
-{{ else if .Values.ui.tls.secretName }}
+{{ else if or .Values.ui.tls.secretName (include "kairon.ui.gatewayGeneratesCert" .) }}
             - name: KAIRON_UI_TLS_CERT
               value: /etc/kairon/ui-tls/tls.crt
             - name: KAIRON_UI_TLS_KEY
@@ -1870,7 +1870,7 @@ spec:
           resources:
 {{ toYaml .Values.ui.resources | indent 12 }}
 {{- $consoleTLS := and .Values.console.enabled .Values.console.tls.enabled }}
-{{- $uiTLS := and (not .Values.ui.insecureHttp) .Values.ui.tls.secretName }}
+{{- $uiTLS := or (and (not .Values.ui.insecureHttp) .Values.ui.tls.secretName) (include "kairon.ui.gatewayGeneratesCert" .) }}
 {{ if or $consoleTLS .Values.ui.imageStore.enabled $uiTLS }}
           volumeMounts:
 {{ if $consoleTLS }}
@@ -1892,7 +1892,7 @@ spec:
 {{ if $uiTLS }}
         - name: ui-tls
           secret:
-            secretName: {{ .Values.ui.tls.secretName }}
+            secretName: {{ .Values.ui.tls.secretName | default "kairon-ui-backend-tls" }}
             defaultMode: 0440
 {{ end }}
 {{ if .Values.ui.imageStore.enabled }}
@@ -1956,9 +1956,120 @@ spec:
               service: {name: kairon-ui, port: {name: {{ $uiPortName }}}}
 {{ end }}
 {{ if and .Values.ui.gateway.enabled (not .Values.ui.insecureHttp) }}
-{{- if not .Values.ui.gateway.parentRef.name }}{{ fail "ui.gateway.parentRef.name is required when ui.gateway.enabled" }}{{ end }}
-{{- if not .Values.ui.gateway.backendTLS.hostname }}{{ fail "ui.gateway.backendTLS.hostname is required (a SAN of the dashboard certificate)" }}{{ end }}
-{{- if not (or .Values.ui.gateway.backendTLS.caCertificateRefs .Values.ui.gateway.backendTLS.wellKnownCACertificates) }}{{ fail "ui.gateway.backendTLS needs caCertificateRefs or wellKnownCACertificates" }}{{ end }}
+{{- $gw := .Values.ui.gateway }}
+{{- $genCert := include "kairon.ui.gatewayGeneratesCert" . }}
+{{- $createGW := not $gw.parentRef.name }}
+{{- $svcHost := printf "kairon-ui.%s.svc" .Release.Namespace }}
+{{- $backendHost := $gw.backendTLS.hostname }}
+{{- if and $genCert (not $backendHost) }}{{ $backendHost = $svcHost }}{{ end }}
+{{- if not $backendHost }}{{ fail "ui.gateway.backendTLS.hostname is required (a SAN of the dashboard certificate)" }}{{ end }}
+{{- if and (not $genCert) (not (or $gw.backendTLS.caCertificateRefs $gw.backendTLS.wellKnownCACertificates)) }}{{ fail "ui.gateway.backendTLS needs caCertificateRefs or wellKnownCACertificates with your own ui.tls.secretName" }}{{ end }}
+{{- if $createGW }}
+{{- if and $gw.tlsSecretName $gw.plainHttp }}{{ fail "ui.gateway.tlsSecretName and ui.gateway.plainHttp are mutually exclusive" }}{{ end }}
+{{- if not (or $gw.tlsSecretName $gw.plainHttp) }}{{ fail "ui.gateway needs tlsSecretName for the HTTPS listener of the Gateway it creates (or parentRef.name for an existing Gateway, or plainHttp=true to send logins in clear text)" }}{{ end }}
+{{- end }}
+{{- if $genCert }}
+{{- $names := uniq (concat (list $backendHost "kairon-ui" (printf "kairon-ui.%s" .Release.Namespace) $svcHost (printf "%s.cluster.local" $svcHost) "localhost") (.Values.ui.tls.sans | default list)) }}
+{{- $dns := list }}
+{{- $ips := list "127.0.0.1" }}
+{{- range $n := $names }}
+{{- if or (regexMatch "^[0-9]+(\\.[0-9]+){3}$" $n) (contains ":" $n) }}{{ $ips = append $ips $n }}{{ else }}{{ $dns = append $dns $n }}{{ end }}
+{{- end }}
+{{- $sanKey := join "," $names }}
+{{- $crt := "" }}
+{{- $key := "" }}
+{{- $caCrt := "" }}
+{{- $old := lookup "v1" "Secret" .Release.Namespace "kairon-ui-backend-tls" }}
+{{- if and $old $old.data (eq (dig "metadata" "annotations" "kairon.zyvor.dev/sans" "" $old) $sanKey) (index $old.data "tls.crt") (index $old.data "tls.key") (index $old.data "ca.crt") }}
+{{- $crt = index $old.data "tls.crt" | b64dec }}
+{{- $key = index $old.data "tls.key" | b64dec }}
+{{- $caCrt = index $old.data "ca.crt" | b64dec }}
+{{- else }}
+{{- $ca := genCA "kairon-ui-ca" 3650 }}
+{{- $cert := genSignedCert "kairon-ui" $ips $dns 3650 $ca }}
+{{- $crt = $cert.Cert }}
+{{- $key = $cert.Key }}
+{{- $caCrt = $ca.Cert }}
+{{- end }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: kairon-ui-backend-tls
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    kairon.zyvor.dev/sans: {{ $sanKey | quote }}
+type: kubernetes.io/tls
+stringData:
+  tls.crt: |
+{{ $crt | indent 4 }}
+  tls.key: |
+{{ $key | indent 4 }}
+  ca.crt: |
+{{ $caCrt | indent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kairon-ui-ca
+  namespace: {{ .Release.Namespace }}
+data:
+  ca.crt: |
+{{ $caCrt | indent 4 }}
+{{- end }}
+{{- if $createGW }}
+{{- /* Setura serves all Gateways from one process: a listener hostname lets other dashboards share the port. */}}
+{{- $listenerHost := "" }}
+{{- if eq (len ($gw.hostnames | default list)) 1 }}{{ $listenerHost = first $gw.hostnames }}{{ end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: kairon-ui
+  namespace: {{ .Release.Namespace }}
+spec:
+  gatewayClassName: {{ $gw.className | quote }}
+  listeners:
+    - name: http
+      port: {{ $gw.httpPort | int }}
+      protocol: HTTP
+{{- if $listenerHost }}
+      hostname: {{ $listenerHost | quote }}
+{{- end }}
+      allowedRoutes: {namespaces: {from: Same}}
+{{- if $gw.tlsSecretName }}
+    - name: https
+      port: {{ $gw.httpsPort | int }}
+      protocol: HTTPS
+{{- if $listenerHost }}
+      hostname: {{ $listenerHost | quote }}
+{{- end }}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - {kind: Secret, name: {{ $gw.tlsSecretName | quote }}}
+      allowedRoutes: {namespaces: {from: Same}}
+{{- end }}
+{{- end }}
+{{- if and $createGW $gw.tlsSecretName }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: kairon-ui-redirect
+  namespace: {{ .Release.Namespace }}
+spec:
+  parentRefs:
+    - {name: kairon-ui, sectionName: http}
+{{- if $gw.hostnames }}
+  hostnames:
+{{ toYaml $gw.hostnames | indent 4 }}
+{{- end }}
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect: {scheme: https, port: {{ $gw.httpsPort | int }}, statusCode: 301}
+{{- end }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -1967,16 +2078,20 @@ metadata:
   namespace: {{ .Release.Namespace }}
 spec:
   parentRefs:
-    - name: {{ .Values.ui.gateway.parentRef.name | quote }}
-{{- if .Values.ui.gateway.parentRef.namespace }}
-      namespace: {{ .Values.ui.gateway.parentRef.namespace | quote }}
+{{- if $createGW }}
+    - {name: kairon-ui, sectionName: {{ ternary "https" "http" (ne $gw.tlsSecretName "") }}}
+{{- else }}
+    - name: {{ $gw.parentRef.name | quote }}
+{{- if $gw.parentRef.namespace }}
+      namespace: {{ $gw.parentRef.namespace | quote }}
 {{- end }}
-{{- if .Values.ui.gateway.parentRef.sectionName }}
-      sectionName: {{ .Values.ui.gateway.parentRef.sectionName | quote }}
+{{- if $gw.parentRef.sectionName }}
+      sectionName: {{ $gw.parentRef.sectionName | quote }}
 {{- end }}
-{{- if .Values.ui.gateway.hostnames }}
+{{- end }}
+{{- if $gw.hostnames }}
   hostnames:
-{{ toYaml .Values.ui.gateway.hostnames | indent 4 }}
+{{ toYaml $gw.hostnames | indent 4 }}
 {{- end }}
   rules:
     - backendRefs:
@@ -1991,12 +2106,15 @@ spec:
   targetRefs:
     - {group: "", kind: Service, name: kairon-ui}
   validation:
-    hostname: {{ .Values.ui.gateway.backendTLS.hostname | quote }}
-{{- if .Values.ui.gateway.backendTLS.caCertificateRefs }}
+    hostname: {{ $backendHost | quote }}
+{{- if $genCert }}
     caCertificateRefs:
-{{ toYaml .Values.ui.gateway.backendTLS.caCertificateRefs | indent 6 }}
+      - {group: "", kind: ConfigMap, name: kairon-ui-ca}
+{{- else if $gw.backendTLS.caCertificateRefs }}
+    caCertificateRefs:
+{{ toYaml $gw.backendTLS.caCertificateRefs | indent 6 }}
 {{- else }}
-    wellKnownCACertificates: {{ .Values.ui.gateway.backendTLS.wellKnownCACertificates | quote }}
+    wellKnownCACertificates: {{ $gw.backendTLS.wellKnownCACertificates | quote }}
 {{- end }}
 {{ end }}
 {{ end }}

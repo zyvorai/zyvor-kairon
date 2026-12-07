@@ -147,6 +147,8 @@ helm-check:
 	@if grep -q 'name: kairon-migration-adapter,' $(CURDIR)/.helm-check-host-adapter.yaml; then \
 		echo "helm-check: hostEnvFile rendered the adapter DaemonSet" >&2; rm -f $(CURDIR)/.helm-check-host-adapter.yaml; exit 1; fi
 	@rm -f $(CURDIR)/.helm-check-host-adapter.yaml
+	@# Setura: dashboard route, machine listeners and installer scripts (default off).
+	scripts/test-setura-gateway.sh
 
 # Multi-host migration matrix (docs/runbook-migration-matrix.md). Inputs come
 # from the environment or LAB_ENV (a KEY=value file, keep it 0600).

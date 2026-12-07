@@ -68,3 +68,23 @@ topologySpreadConstraints:
 {{- end }}
 {{- end }}
 {{- end -}}
+
+{{/*
+"true" when the chart issues the dashboard pod's certificate itself, so that
+Setura (ui.gateway) has a stable CA to verify: no ui.tls.secretName and no
+trust anchor of the operator's own.
+*/}}
+{{- define "kairon.ui.gatewayGeneratesCert" -}}
+{{- $g := .Values.ui.gateway -}}
+{{- if and $g.enabled (not .Values.ui.insecureHttp) (not .Values.ui.tls.secretName) (not $g.backendTLS.caCertificateRefs) (not $g.backendTLS.wellKnownCACertificates) -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/* Parent Gateway of machine routes; chart defaults apply when the chart creates it. */}}
+{{- define "kairon.machineGateway.parentName" -}}
+{{- .Values.machineGateway.parentRef.name | default (ternary "kairon-machines" "" (((.Values.machineGateway.gateway).create) | default false)) -}}
+{{- end -}}
+{{- define "kairon.machineGateway.parentNamespace" -}}
+{{- .Values.machineGateway.parentRef.namespace | default (ternary .Release.Namespace "" (((.Values.machineGateway.gateway).create) | default false)) -}}
+{{- end -}}

@@ -345,10 +345,10 @@ network:
     # namespaced CiliumNetworkPolicy. Grants controller RBAC on
     # ciliumnetworkpolicies when enabled.
     enabled: false
-# Machine access through the Gateway API (spec.access.gateway). Default off;
-# with it off nothing is read, written, or granted. Needs the Gateway API
-# experimental-channel CRDs (TCPRoute/TLSRoute) and a Gateway controller that
-# supports them; without the CRDs the Machine reports a GatewayReady=False
+# Machine access through Setura (spec.access.gateway). Default off; with it
+# off nothing is read, written, or granted. Needs Setura (or another Gateway
+# API implementation serving TCPRoute/TLSRoute) and the Gateway API
+# experimental-channel CRDs; without the CRDs the Machine reports a GatewayReady=False
 # condition instead of failing. See docs/guides/machine-gateway-access.md.
 machineGateway:
   enabled: false
@@ -357,9 +357,21 @@ machineGateway:
   routeKind: TCPRoute
   apiVersion: v1alpha2
   parentRef:
-    # Gateway the routes attach to; required when enabled.
+    # Gateway the routes attach to; required when enabled, unless gateway.create
+    # is true (then both default to "kairon-machines" in the release namespace).
     name: ""
     namespace: ""
+  # Have the chart create the parent Gateway. One listener per Machine and
+  # protocol with TCPRoute: Setura sends everything on a TCP listener to the
+  # oldest attached route, so two Machines must never share one. With TLSRoute
+  # the listeners are TLS passthrough and can be shared (SNI selects).
+  gateway:
+    create: false
+    className: setura
+    # [{name: ssh-vm1, port: 2201, namespace: team-a}]. namespace is the only
+    # namespace whose routes may attach. Avoid 8000-9023 together with ports
+    # below 1024 (Setura binds those at port+8000) and 19000 (its admin port).
+    listeners: []
   # Default listener sectionNames; spec.access.gateway.sshListener/rdpListener
   # override them per Machine.
   sshListener: ""
@@ -1176,30 +1188,50 @@ ui:
     className: ""
     host: ""
     annotations: {}
-    # The pod speaks HTTPS, so the controller must too. Envoy-based controllers
-    # do not read Ingress: use ui.gateway below. For an Ingress controller set
-    # its backend-protocol annotation in annotations (for example
+    # The pod speaks HTTPS, so the controller must too: set its
+    # backend-protocol annotation in annotations (for example
     # projectcontour.io/upstream-protocol.tls on the Service for Contour, or
-    # traefik.ingress.kubernetes.io/service.serversscheme: https).
+    # traefik.ingress.kubernetes.io/service.serversscheme: https). For Setura
+    # use ui.gateway below instead.
     # Terminate TLS at the Ingress for browsers, in the standard Ingress
     # shape: [{hosts: [dash.example.com], secretName: dash-tls}]
     tls: []
-  # Gateway API route for Envoy Gateway (or any Gateway API implementation):
-  # an HTTPRoute to the dashboard plus a BackendTLSPolicy so the proxy speaks
-  # HTTPS to the pod. Needs the Gateway API CRDs (v1.4+ for BackendTLSPolicy v1)
-  # and an existing Gateway. Not rendered when insecureHttp is true.
+  # Expose the dashboard through Setura, Zyvor's Gateway API implementation
+  # (https://github.com/zyvorai/zyvor-setura-gateway). Default off. Renders an
+  # HTTPRoute to the dashboard and a BackendTLSPolicy so Setura speaks HTTPS to
+  # the pod and verifies its certificate; the WebSocket consoles use the same
+  # route. Needs Setura and the Gateway API CRDs (v1.4+ for BackendTLSPolicy v1),
+  # see scripts/install-setura-gateway.sh and docs/guides/setura-gateway.md.
+  # Not rendered when insecureHttp is true.
   gateway:
     enabled: false
-    # The Gateway the route attaches to.
+    # GatewayClass of the Gateway the chart creates (see parentRef).
+    className: setura
+    # An existing Gateway the route attaches to. Empty name: the chart creates
+    # the Gateway "kairon-ui" of className, with the listeners below.
     parentRef:
       name: ""
       namespace: ""
       sectionName: ""
     hostnames: []
-    # How the proxy verifies the pod's certificate. hostname must be a name or
-    # IP SAN of that certificate (ui.tls.sans). Give either caCertificateRefs
-    # (ConfigMaps holding ca.crt) or wellKnownCACertificates: System.
+    # Created Gateway only. tlsSecretName is a kubernetes.io/tls Secret in the
+    # release namespace for the browser-facing HTTPS listener; httpPort then
+    # only redirects to httpsPort. Without a Secret the render fails unless
+    # plainHttp is true (logins and tokens are then clear text to browsers).
+    # Setura's install Service carries ports 80 and 443 only: for httpsPort
+    # 7443 Setura needs --expose-gateway-ports (or --listener-port 7443).
+    tlsSecretName: ""
+    plainHttp: false
+    httpPort: 80
+    httpsPort: 7443
+    # How Setura verifies the pod's certificate. Leave all three empty, with
+    # ui.tls.secretName empty too, and the chart generates a CA and certificate
+    # for the pod (Secret kairon-ui-backend-tls, CA in ConfigMap kairon-ui-ca).
+    # With your own ui.tls.secretName set hostname (a name or IP SAN of that
+    # certificate) and either caCertificateRefs (ConfigMaps holding ca.crt) or
+    # wellKnownCACertificates: System.
     backendTLS:
+      # Empty: kairon-ui.<release namespace>.svc (generated certificate only).
       hostname: ""
       caCertificateRefs: []
       wellKnownCACertificates: ""
