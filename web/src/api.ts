@@ -5,41 +5,49 @@ import { withNamespace } from './lib/namespace';
 import { ApiError, readableError } from './lib/errors';
 import { sessionRejected } from './lib/session';
 
-// The sign-in is kept in localStorage so that new and reopened tabs share it;
-// the server still ends it after its own lifetime or on sign-out.
-export const token = () => localStorage.getItem('kairon-token') || '';
-export const username = () => localStorage.getItem('kairon-username') || '';
-export const isAdmin = () => localStorage.getItem('kairon-is-admin') === 'true';
+// The sign-in lives in this tab (sessionStorage), or, with "Remember me", in
+// localStorage so that new and reopened tabs share it. The server ends it after
+// its own lifetime or on sign-out either way.
+const SESSION_KEYS = ['kairon-token', 'kairon-username', 'kairon-is-admin', 'kairon-role', 'kairon-default-pw'];
+// Set before leaving for the identity provider, so the choice survives the round trip.
+export const SSO_REMEMBER_KEY = 'kairon-sso-remember';
+const tabStore = () => (typeof sessionStorage === 'undefined' ? undefined : sessionStorage);
+const store = (): Storage => (tabStore()?.getItem('kairon-token') ? sessionStorage : localStorage);
+
+export const token = () => store().getItem('kairon-token') || '';
+export const username = () => store().getItem('kairon-username') || '';
+export const isAdmin = () => store().getItem('kairon-is-admin') === 'true';
 // A "viewer" account may only read (internal/uiapi/actionauth.go). Unknown for
 // token and SSO sessions, where the server still enforces it.
-export const isViewer = () => typeof localStorage !== 'undefined' && localStorage.getItem('kairon-role') === 'viewer';
+export const isViewer = () => typeof localStorage !== 'undefined' && store().getItem('kairon-role') === 'viewer';
 
 // True while this session signed in with the well-known lab password.
-export const usingDefaultPassword = () => localStorage.getItem('kairon-default-pw') === 'true';
+export const usingDefaultPassword = () => store().getItem('kairon-default-pw') === 'true';
 export const SESSION_CHANGED_EVENT = 'kairon:session-changed';
 function setDefaultPassword(on: boolean) {
-  if (on) localStorage.setItem('kairon-default-pw', 'true');
-  else localStorage.removeItem('kairon-default-pw');
+  if (on) store().setItem('kairon-default-pw', 'true');
+  else store().removeItem('kairon-default-pw');
   window.dispatchEvent(new Event(SESSION_CHANGED_EVENT));
 }
 
-export function setSession(tok: string, user: string, admin = false, role = '') {
-  if (user && role) localStorage.setItem('kairon-role', role);
-  else localStorage.removeItem('kairon-role');
-  if (!tok) localStorage.removeItem('kairon-default-pw');
-  if (tok) localStorage.setItem('kairon-token', tok);
-  else localStorage.removeItem('kairon-token');
-  if (user) localStorage.setItem('kairon-username', user);
-  else localStorage.removeItem('kairon-username');
-  if (user && admin) localStorage.setItem('kairon-is-admin', 'true');
-  else localStorage.removeItem('kairon-is-admin');
+// setSession with a token starts a session, replacing any stored one; without a
+// token it ends the one this tab is using.
+export function setSession(tok: string, user: string, admin = false, role = '', persist = false) {
+  const stores = tok ? [tabStore(), localStorage] : [store()];
+  for (const s of stores) for (const k of SESSION_KEYS) s?.removeItem(k);
+  if (!tok) return;
+  const s = persist ? localStorage : (tabStore() ?? localStorage);
+  s.setItem('kairon-token', tok);
+  if (user) s.setItem('kairon-username', user);
+  if (user && admin) s.setItem('kairon-is-admin', 'true');
+  if (user && role) s.setItem('kairon-role', role);
 }
 
 // setToken keeps the legacy raw-token entry point (still used by the
 // fallback token box when username/password login isn't configured on the
 // server) -- it never carries a username.
-export function setToken(v: string) {
-  setSession(v, '');
+export function setToken(v: string, persist = false) {
+  setSession(v, '', false, '', persist);
 }
 
 function headers(extra: Record<string, string> = {}): Record<string, string> {
@@ -90,7 +98,7 @@ export async function getAuthConfig(): Promise<AuthConfig> {
   return r.json();
 }
 
-export async function login(usernameInput: string, password: string): Promise<void> {
+export async function login(usernameInput: string, password: string, persist = false): Promise<void> {
   const r = await fetch('/api/v1/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -98,7 +106,7 @@ export async function login(usernameInput: string, password: string): Promise<vo
   });
   if (!r.ok) throw new ApiError(r.status, (await r.text()) || r.statusText);
   const out = await r.json();
-  setSession(out.token, out.username, out.isAdmin, out.role);
+  setSession(out.token, out.username, out.isAdmin, out.role, persist);
   if (out.defaultPassword) setDefaultPassword(true);
 }
 
@@ -107,11 +115,11 @@ export async function login(usernameInput: string, password: string): Promise<vo
 // serves both: when username/password sign-in is off (loginEnabled false) or
 // is refused, and the server accepts tokens, the password is tried as the
 // token. The token is only kept once an authenticated request succeeds.
-export async function loginOrToken(user: string, password: string, cfg: { loginEnabled: boolean; tokenEnabled: boolean }): Promise<'password' | 'token'> {
+export async function loginOrToken(user: string, password: string, cfg: { loginEnabled: boolean; tokenEnabled: boolean }, persist = false): Promise<'password' | 'token'> {
   let loginError: unknown = null;
   if (cfg.loginEnabled) {
     try {
-      await login(user, password);
+      await login(user, password, persist);
       return 'password';
     } catch (e) {
       loginError = e;
@@ -120,7 +128,7 @@ export async function loginOrToken(user: string, password: string, cfg: { loginE
   if (cfg.tokenEnabled) {
     const r = await fetch('/api/v1/overview', { headers: { Authorization: `Bearer ${password}` } });
     if (r.ok) {
-      setToken(password);
+      setToken(password, persist);
       return 'token';
     }
   }
@@ -149,7 +157,9 @@ export function parseSSOCallbackFragment(hash: string): { token: string; usernam
 export function completeSSOCallback(): string {
   const result = parseSSOCallbackFragment(window.location.hash);
   if ('error' in result) return result.error;
-  setSession(result.token, result.username, false);
+  const persist = tabStore()?.getItem(SSO_REMEMBER_KEY) === '1';
+  tabStore()?.removeItem(SSO_REMEMBER_KEY);
+  setSession(result.token, result.username, false, '', persist);
   return '';
 }
 
