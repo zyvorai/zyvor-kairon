@@ -1,3 +1,7 @@
+# Unreleased
+
+- **Packet capture:** the dashboard disables **Start capture** (and the filter field) when FluxVM reports it would be refused, with its reason; shows how each session was captured and any note; and marks expired captures. Needs a FluxVM that reports `support`; older ones behave as before.
+
 # Kairon v0.10.11 (2026-12-05)
 
 The first release after v0.10.6. Versions 0.10.7 to 0.10.10 are skipped because public images with the tags `v0.10.7` to `v0.10.10` had already been published to GHCR. v0.10.7 was prepared here but not released, and everything in that preparation is part of v0.10.11.
