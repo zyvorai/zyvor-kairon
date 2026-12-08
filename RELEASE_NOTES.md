@@ -1,7 +1,7 @@
 # Unreleased
 
-- **Diagnose no longer calls a powered-off Machine stuck.** A Machine that is Stopped, Halted or Hibernated because
-  its spec asks for that is now reported as off as requested. One asked to run but still off is still a cause.
+- **Diagnose no longer calls a stopped or paused Machine stuck.** A Machine that is Stopped, Halted, Hibernated or
+  Paused because its spec asks for that is reported as not running, as requested. One asked to run is still a cause.
 
 - **Remember me now keeps you signed in.** The sign-in was kept per tab, so a new or reopened tab started signed
   out. With **Remember me on this device** ticked it is shared by all tabs of the browser and survives closing them,
