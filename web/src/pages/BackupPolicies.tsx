@@ -9,6 +9,7 @@ import { useToast } from '../components/Toast';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
 import { useLoadError } from '../lib/loadErrors';
+import { useConfirm } from '../components/Confirm';
 
 interface PolicyMachine {
   machineName: string;
@@ -48,10 +49,10 @@ const note = (m: PolicyMachine) =>
 // Policies are created with kaironctl backuppolicy create or YAML.
 export default function BackupPolicies() {
   const toast = useToast();
+  const ask = useConfirm();
   const [policies, setPolicies] = useState<BackupPolicy[]>([]);
   const [msg, setMsg] = useState('');
   const poll = useLoadError();
-  const [armed, setArmed] = useState('');
   const load = () => {
     api<BackupPolicy[]>('/api/v1/machinebackuppolicies').then((r) => (setPolicies(r ?? []), poll.ok())).catch((e) => poll.fail(e));
   };
@@ -74,11 +75,13 @@ export default function BackupPolicies() {
     }
   }
   async function remove(p: BackupPolicy) {
-    if (armed !== p.metadata.name) {
-      setArmed(p.metadata.name);
-      return;
-    }
-    setArmed('');
+    const ok = await ask({
+      title: `Delete backup policy "${p.metadata.name}"?`,
+      body: 'Its scheduled backups stop. Existing backups are kept, and no retention prunes them any more.',
+      confirmLabel: 'Delete policy',
+    });
+    if (!ok) return;
+    setMsg('');
     try {
       await api(path(p), { method: 'DELETE' });
       toast(`Policy ${p.metadata.name} deleted; its backups stay`);
@@ -117,7 +120,7 @@ export default function BackupPolicies() {
               render: (p) => (
                 <span className="rowactions">
                   <button onClick={() => suspend(p, !p.spec.suspend)}>{p.spec.suspend ? 'Resume' : 'Suspend'}</button>
-                  <button className="danger" onClick={() => remove(p)}>{armed === p.metadata.name ? 'Confirm delete' : 'Delete'}</button>
+                  <button className="danger" onClick={() => remove(p)}>Delete</button>
                 </span>
               ),
             },

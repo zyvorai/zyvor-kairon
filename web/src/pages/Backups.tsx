@@ -14,6 +14,7 @@ import { useConfirm } from '../components/Confirm';
 import type { Machine } from '../types';
 import { Checkpoint } from '../lib/checkpoint';
 import { absoluteTime } from '../lib/time';
+import { deleteBackupBody } from '../lib/dataLoss';
 import { awaitsDisks, Backup, BackupRestore, backupKind, consistency, NODE_LOCAL_WARNING, offerHalt, onNodeOnly, restoreNote, restoreTarget, restoreWarning, storedIn } from '../lib/backup';
 
 const machinePath = (ns: string, name: string) => `/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`;
@@ -37,6 +38,7 @@ interface Chain {
 }
 const when = (t?: string) => <Time ts={t} />;
 const mib = (n?: number) => (n === undefined ? '-' : `${(n / 1048576).toFixed(1)} MiB`);
+const shownPhase = (b: Backup) => (b.metadata.deletionTimestamp ? 'Deleting' : b.status?.phase || 'Pending');
 const MARK: Record<string, string> = { full: '●', incremental: '└', 'synthetic-full': '≡' };
 
 // Backups lists MachineBackups and MachineBackupRestores, on-node and S3, and
@@ -51,7 +53,6 @@ export default function Backups() {
   const [restores, setRestores] = useState<BackupRestore[]>([]);
   const [msg, setMsg] = useState('');
   const poll = useLoadError();
-  const [armed, setArmed] = useState('');
   const [chainMachine, setChainMachine] = useState('');
   const [chains, setChains] = useState<Chain[]>([]);
   const load = () => {
@@ -151,15 +152,13 @@ export default function Backups() {
       </button>
     );
   async function remove(b: Backup) {
-    if (armed !== b.metadata.name) {
-      setArmed(b.metadata.name);
-      return;
-    }
-    setArmed('');
+    const name = b.metadata.name;
+    if (!(await ask({ title: `Delete backup "${name}"?`, body: deleteBackupBody(b), confirmLabel: 'Delete backup', typeName: name }))) return;
     setMsg('');
     try {
       await api(`/api/v1/machinebackups/${encodeURIComponent(nsOf(b))}/${encodeURIComponent(b.metadata.name)}`, { method: 'DELETE' });
-      toast(`Backup ${b.metadata.name} deleted`);
+      // A finalizer holds it until the stored copy is gone.
+      toast(`Deletion of backup ${name} requested`);
       load();
     } catch (e) {
       setMsg(apiErrorText(e));
@@ -188,20 +187,20 @@ export default function Backups() {
           columns={[
             { header: 'Name', render: (b) => b.metadata.name },
             { header: 'Machine', render: (b) => b.spec.machineName },
-            { header: 'Phase', render: (b) => <span className={badgeClass(b.status?.phase || 'Pending')}>{b.status?.phase || 'Pending'}</span> },
+            { header: 'Phase', render: (b) => <span className={badgeClass(shownPhase(b))}>{shownPhase(b)}</span> },
             { header: 'Kind', render: (b) => backupKind(b) },
             { header: 'Stored in', render: (b) => storedIn(b) },
             { header: 'Changed', render: (b) => (b.spec.target?.s3 && b.status?.phase === 'Succeeded' ? mib(b.status.changedBytes) : '-') },
             { header: 'Consistency', render: (b) => consistency(b) },
             { header: 'Node', render: (b) => b.status?.nodeName || '-' },
             { header: 'Completed', render: (b) => when(b.status?.completionTime) },
-            { header: 'Message', render: (b) => b.status?.message || '' },
+            { header: 'Message', render: (b) => (b.metadata.deletionTimestamp && b.status?.disk?.message) || b.status?.message || '' },
             {
               header: '',
               render: (b) => (
                 <span className="rowactions">
-                  <button disabled={b.status?.phase !== 'Succeeded'} title="Restore into the backed-up Machine (it must be halted)" onClick={() => restore(nsOf(b), b.metadata.name, b)}>Restore</button>
-                  <button className="danger" onClick={() => remove(b)}>{armed === b.metadata.name ? 'Confirm delete' : 'Delete'}</button>
+                  <button disabled={shownPhase(b) !== 'Succeeded'} title="Restore into the backed-up Machine (it must be halted)" onClick={() => restore(nsOf(b), b.metadata.name, b)}>Restore</button>
+                  <button className="danger" disabled={!!b.metadata.deletionTimestamp} onClick={() => remove(b)}>Delete</button>
                 </span>
               ),
             },

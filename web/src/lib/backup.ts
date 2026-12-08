@@ -10,6 +10,7 @@ export interface BackupMeta {
   name: string;
   namespace?: string;
   creationTimestamp?: string;
+  deletionTimestamp?: string;
 }
 interface DiskHalf {
   phase?: string;

@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import { getAgentFile, putAgentFile, toBase64, fromBase64 } from '../api';
 import { friendlyError } from '../lib/errors';
+import { useConfirm } from '../components/Confirm';
+import { parseFileMode } from '../lib/fileMode';
 
 // AgentFiles is a one-shot "read/write a guest file" panel -- kairon-ui
 // -> kairon-node -> FluxVM's own bespoke vsock guest agent
@@ -20,19 +22,30 @@ export default function AgentFiles({ namespace, name, onClose }: { namespace: st
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  // What the last successful read returned, so a failed one shows nothing.
+  const [shown, setShown] = useState('');
+  const ask = useConfirm();
 
   async function run(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
     setErr('');
     setMsg('');
+    setShown('');
+    const modeNum = mode === 'put' ? parseFileMode(fileMode) : undefined;
+    if (modeNum === null) {
+      setErr('Mode must be three or four octal digits, e.g. 644.');
+      return;
+    }
+    if (mode === 'put' && !(await ask({ title: `Write ${path}?`, body: `A file already at this path on ${name} is replaced.`, confirmLabel: 'Write file' }))) return;
+    setBusy(true);
     try {
       if (mode === 'get') {
         const out = await getAgentFile(namespace, name, path);
-        setContent(out.contentBase64 ? fromBase64(out.contentBase64) : '');
+        const text = out.contentBase64 ? fromBase64(out.contentBase64) : '';
+        setContent(text);
+        setShown(text);
         setMsg(`Read ${path}${out.mode !== undefined ? ` (mode ${out.mode.toString(8)})` : ''}.`);
       } else {
-        const modeNum = fileMode.trim() ? parseInt(fileMode.trim(), 8) : undefined;
         await putAgentFile(namespace, name, path, toBase64(content), modeNum);
         setMsg(`Wrote ${path}.`);
       }
@@ -80,10 +93,10 @@ export default function AgentFiles({ namespace, name, onClose }: { namespace: st
         )}
         {err && <div className="execError">{err}</div>}
         {msg && <div className="execExitCode">{msg}</div>}
-        {mode === 'get' && content && (
+        {mode === 'get' && shown && (
           <>
             <div className="execStreamLabel">content</div>
-            <pre className="execStream">{content}</pre>
+            <pre className="execStream">{shown}</pre>
           </>
         )}
       </div>

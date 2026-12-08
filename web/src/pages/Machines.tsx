@@ -15,6 +15,7 @@ import { machineHash, machineRoute, MACHINE_TABS, MachineRoute } from '../lib/ma
 import { FullPageLink, MachineMissing, MachinePage } from '../components/MachineViews';
 import { useLiveChanges } from '../lib/live';
 import { PowerAction, undoFor, losesDisk, stopBody } from '../lib/undo';
+import { deleteMachineBody } from '../lib/dataLoss';
 import { Plus } from 'lucide-react';
 import ResourceTable, { Column } from '../components/ResourceTable';
 import Inspector, { KV } from '../components/Inspector';
@@ -470,7 +471,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
 
   async function remove(ref: string) {
     const { ns, name } = splitRef(ref);
-    if (!(await ask({ title: `Delete machine "${name}"?`, body: 'This deletes the underlying VM runtime and its disk. It cannot be undone.', confirmLabel: 'Delete machine', typeName: name }))) return;
+    if (!(await ask({ title: `Delete machine "${name}"?`, body: deleteMachineBody(items.find((x) => refOf(x) === ref) ?? (outside?.ref === ref ? outside.machine : undefined)), confirmLabel: 'Delete machine', typeName: name }))) return;
     setMsg('');
     try {
       await api(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`, { method: 'DELETE' });
@@ -737,7 +738,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                       <DangerPower m={m} pending={pending[refOf(m)]} onPower={(action) => power(refOf(m), action)} />
                     </div>
                   </Section>
-                  <Section title="Delete this Machine" help="Deletes the VM runtime and its disk. This cannot be undone; you will be asked to type the name.">
+                  <Section title="Delete this Machine" help={`${deleteMachineBody(m)} You will be asked to type the name.`}>
                     <div className="rowactions left">
                       <button className="danger" onClick={() => remove(refOf(m))}>Delete machine</button>
                     </div>
