@@ -1,0 +1,44 @@
+{
+  "compile-policy": {
+    "name": "web",
+    "allowFqdns": [
+      "example.com"
+    ]
+  },
+  "explain-drops": {
+    "machine": "web-1",
+    "drops": []
+  },
+  "anomalies": {
+    "machine": "web-1",
+    "flows": [],
+    "drops": []
+  },
+  "cpu-label": {},
+  "confidential": {
+    "requested": "sev-snp",
+    "node": {}
+  },
+  "gateway": {
+    "name": "gw",
+    "forwards": [
+      {
+        "protocol": "tcp",
+        "hostPort": 8080,
+        "guestPort": 80
+      }
+    ]
+  },
+  "claims/step": {
+    "claim": {
+      "metadata": {
+        "name": "job-7",
+        "namespace": "default"
+      },
+      "spec": {
+        "poolName": "warm"
+      }
+    },
+    "warm": []
+  }
+}

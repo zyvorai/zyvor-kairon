@@ -251,6 +251,39 @@ func TestEnsureHaltedStopsARunningMachine(t *testing.T) {
 	}
 }
 
+// A control error seen while the VM ran must not outlive it once halted.
+func TestEnsureHaltedClearsRuntimeControlError(t *testing.T) {
+	m := pausedMachine("Halted")
+	m.Status.Conditions = []model.Condition{{
+		Type: model.ConditionRuntimeControllable, Status: "False", Reason: model.ReasonControlSocketMissing,
+		Message: model.ControlSocketMissingPrefix + ": /run/x was deleted",
+	}}
+	var gotStatus model.MachineStatus
+	ks := fakeKubeForMachine(t, &m, &gotStatus)
+	defer ks.Close()
+	fs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/vms/vm-1" {
+			_ = json.NewEncoder(w).Encode(fluxvm.Record{UUID: "vm-1", Status: "Stopped", Error: m.Status.Conditions[0].Message})
+			return
+		}
+		http.Error(w, "unexpected "+r.Method+" "+r.URL.Path, http.StatusNotFound)
+	}))
+	defer fs.Close()
+
+	kc, _ := kube.New(ks.URL, "", "", false)
+	kc.HTTP = ks.Client()
+	fc := fluxvm.New(fs.URL, "")
+	fc.HTTP = fs.Client()
+	a := &Agent{NodeName: "worker-1", Kube: kc, Flux: fc, DefaultBackend: "qemu", Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	if err := a.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	c, ok := model.FindCondition(gotStatus.Conditions, model.ConditionRuntimeControllable)
+	if gotStatus.Phase != "Halted" || !ok || c.Status != "True" || c.Message != "" {
+		t.Fatalf("unexpected status: %+v", gotStatus)
+	}
+}
+
 func TestEnsureHaltedIsANoOpWhenAlreadyStopped(t *testing.T) {
 	m := pausedMachine("Halted")
 	var gotStatus model.MachineStatus
