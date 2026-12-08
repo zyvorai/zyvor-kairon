@@ -1,4 +1,4 @@
-# User guide: MachineBackup and MachineBackupRestore
+# MachineBackup and MachineBackupRestore
 
 A `MachineBackup` copies a Machine's disks somewhere that outlives the VM;
 a `MachineBackupRestore` puts them back. Unlike `MachineSnapshot`, which

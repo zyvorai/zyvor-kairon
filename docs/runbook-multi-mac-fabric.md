@@ -2,9 +2,9 @@
 
 Proves the four `not run` rows in [`COMPATIBILITY.md`](COMPATIBILITY.md#mac-fabric)
 (discovery, vz boots, MacNetwork over Thunderbolt, Rosetta/nested) with
-[`scripts/lab-mac-fabric-hw.sh`](../scripts/lab-mac-fabric-hw.sh). So far
+[`scripts/lab-mac-fabric-hw.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-mac-fabric-hw.sh). So far
 Mac Fabric has only run against simulated Mac Nodes
-([`scripts/lab-mac-fabric.sh`](../scripts/lab-mac-fabric.sh)).
+([`scripts/lab-mac-fabric.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-mac-fabric.sh)).
 
 ## Known limits
 
@@ -54,7 +54,7 @@ The Steps section below gives the full setup.
    workstation with `kubectl`, `ssh` and `python3`, and
    `ssh -o BatchMode=yes USER@MAC true` must work for every Mac. Put a raw
    arm64 cloud-init image at the **same path on every Mac** (the
-   [`macos-e2e.sh`](../scripts/macos-e2e.sh) one works). For Thunderbolt,
+   [`macos-e2e.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/macos-e2e.sh) one works). For Thunderbolt,
    cable the Macs together and check that `ipconfig getifaddr bridge0`
    prints an IPv4 address on each one.
 2. **On each Mac** ([`runbook-macos-node.md`](runbook-macos-node.md),

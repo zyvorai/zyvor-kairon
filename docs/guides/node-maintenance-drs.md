@@ -1,4 +1,4 @@
-# User guide: node maintenance mode and DRS rebalancing
+# Node maintenance mode and DRS rebalancing
 
 Two kairon-controller features keep Machines where they should be:
 

@@ -1,4 +1,4 @@
-# User guide: container sandboxes (`spec.sandbox.oci`)
+# Container sandboxes (`spec.sandbox.oci`)
 
 Run an OCI container image as a Machine, in its own lightweight VM on a
 FluxVM node, with a docker-like CLI. There is no Docker daemon and no Podman: FluxVM mounts the image's root filesystem with its own

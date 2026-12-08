@@ -1,4 +1,4 @@
-# User guide: installing from an ISO (`spec.cdroms`, `spec.image.blank`)
+# Installing from an ISO (`spec.cdroms`, `spec.image.blank`)
 
 Boot a Machine from installer media onto an empty disk: Windows Setup, a
 Linux installer, or any appliance ISO. No KubeVirt, no CDI, no PVC upload.

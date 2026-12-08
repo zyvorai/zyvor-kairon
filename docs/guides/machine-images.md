@@ -1,4 +1,4 @@
-# User guide: the image catalog (`MachineImage`)
+# The image catalog (`MachineImage`)
 
 A `MachineImage` is a cluster-scoped, named and versioned image: a boot disk
 (`kind: disk`) or install media (`kind: iso`). Machines reference it by

@@ -1,4 +1,4 @@
-# User guide: guest agent (real guest IP reporting)
+# Guest agent (real guest IP reporting)
 
 How to opt a Machine into FluxVM's real `qemu-guest-agent` channel, and why
 you'd want to.

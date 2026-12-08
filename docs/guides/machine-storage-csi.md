@@ -1,4 +1,4 @@
-# User guide: CSI (network-block) Machine storage
+# CSI (network-block) Machine storage
 
 `csiNode.enabled` (Helm chart, off by default) deploys Kairon's own
 first-cut CSI node plugin, so a Machine's `spec.volumes[0]` can boot from

@@ -1,4 +1,4 @@
-# User guide: kaironctl bulk scale by label selector
+# Kaironctl bulk scale by label selector
 
 `kaironctl scale machineset NAME --replicas N` (see
 [`machine-sets.md`](machine-sets.md)) always addressed exactly one named

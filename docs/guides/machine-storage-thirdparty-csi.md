@@ -1,4 +1,4 @@
-# User guide: third-party CSI Machine storage
+# Third-party CSI Machine storage
 
 `kairon-node` can act as the CSI client for an allowlisted third-party
 driver, so a Machine boots from any `PersistentVolume` that driver serves:

@@ -1,4 +1,4 @@
-# User guide: NUMA topology, CPU set, and hugepages
+# NUMA topology, CPU set, and hugepages
 
 Three opt-in `spec.resources` fields, each a direct passthrough to a real,
 already-existing FluxVM (QEMU backend only) capability -- not something

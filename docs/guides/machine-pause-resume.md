@@ -1,4 +1,4 @@
-# User guide: pause and resume (`spec.powerState: Paused`)
+# Pause and resume (`spec.powerState: Paused`)
 
 Suspend a running Machine's guest CPUs without tearing anything down --
 Kairon's equivalent of `virtctl pause`/`unpause`. Distinct from `Stopped`

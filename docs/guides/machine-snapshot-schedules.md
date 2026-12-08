@@ -1,4 +1,4 @@
-# User guide: MachineSnapshotSchedule
+# MachineSnapshotSchedule
 
 Periodically creates a `MachineSnapshot` for every `Machine` matching a
 label selector -- Kairon's first-cut backup-automation primitive, roughly

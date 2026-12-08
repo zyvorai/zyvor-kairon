@@ -1,4 +1,4 @@
-# User guide: cross-cluster disaster recovery (experimental)
+# Cross-cluster disaster recovery (experimental)
 
 A `MachineProtectionPlan` protects a group of Machines across two Kairon
 clusters. One site runs the Machines and replicates them to S3; the other
@@ -152,7 +152,7 @@ For a step-by-step bring-up of a second cluster, see
    on `machinebackuppolicies` and `machinebackuprestores`, and `get` on
    Secrets in its own namespace, and get, create, patch and delete on
    external-dns `dnsendpoints` for `network.dns`.
-2. On each cluster, apply [`deploy/dr-peer-rbac.yaml`](../../deploy/dr-peer-rbac.yaml),
+2. On each cluster, apply [`deploy/dr-peer-rbac.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/deploy/dr-peer-rbac.yaml),
    bind `kairon-dr-peer` in the plan's namespace and create a token for the
    ServiceAccount. The peer can read the plan, patch it (the handoff
    annotation), read the protected Machines and list MachineBackups.
@@ -164,7 +164,7 @@ For a step-by-step bring-up of a second cluster, see
    Secret (labelled `kairon.zyvor.dev/backup-credentials=true`) and, if the
    backups are encrypted, the same key Secret.
 5. Apply the plan on both sites, see
-   [`examples/machineprotectionplan.yaml`](../../examples/machineprotectionplan.yaml).
+   [`examples/machineprotectionplan.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/examples/machineprotectionplan.yaml).
 
 ```yaml
 apiVersion: kairon.zyvor.dev/v1

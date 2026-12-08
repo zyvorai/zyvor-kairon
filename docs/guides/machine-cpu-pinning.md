@@ -1,4 +1,4 @@
-# User guide: real CPU pinning (`spec.resources.cpuPinning`)
+# Real CPU pinning (`spec.resources.cpuPinning`)
 
 Real, exclusive host-core allocation -- a Machine actually owns specific
 physical CPUs, with Kairon's own scheduler tracking and enforcing

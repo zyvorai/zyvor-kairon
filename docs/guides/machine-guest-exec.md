@@ -1,4 +1,4 @@
-# User guide: guest exec (run a command inside a Machine)
+# Guest exec (run a command inside a Machine)
 
 How to run a one-shot command inside a Machine's guest -- no SSH key, no
 console, no network path into the guest required -- and what it can't do.

@@ -51,14 +51,14 @@ Label every VM host, then install the published chart with the dashboard on and 
 
 ```bash
 kubectl label node <vm-host> kairon.zyvor.dev/capable=true
-helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.6 \
+helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.11 \
   -n kairon-system --create-namespace \
   --set node.imageCacheDir=/var/lib/kairon-node/image-cache \
   --set ui.enabled=true --set ui.auth.wellKnownDefault=false
 ```
 
-Keep `ui.auth.wellKnownDefault=false` with chart `0.10.6`; without it the password is a well-known one.
-[Kairon quickstart](../../README.md#quickstart) covers the CLI, the self-test and the production profile.
+The dashboard password is random from chart `0.10.11`; `ui.auth.wellKnownDefault=false` only matters for older charts.
+The [Kairon README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) and [Install](../getting-started.md) cover the CLI, the self-test and the production profile.
 
 ## 3. Veyron (optional)
 

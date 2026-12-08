@@ -1,4 +1,4 @@
-# User guide: OIDC/SSO for kairon-ui
+# OIDC/SSO for kairon-ui
 
 `ui.oidc.enabled` (Helm chart, off by default) adds "Sign in with SSO" to
 the dashboard's login screen -- an Authorization Code + PKCE flow against

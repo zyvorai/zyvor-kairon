@@ -1,4 +1,4 @@
-# User guide: incremental S3 backups (experimental)
+# Incremental S3 backups (experimental)
 
 A `MachineBackup` with `spec.target.s3` goes straight from FluxVM to an
 S3-compatible bucket (AWS S3, MinIO, Ceph RGW, Atlas S3) and can be
@@ -115,7 +115,7 @@ spec:
   retention: {hourly: 24, daily: 7, monthly: 3}
 ```
 
-See [`examples/machinebackuppolicy.yaml`](../../examples/machinebackuppolicy.yaml)
+See [`examples/machinebackuppolicy.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/examples/machinebackuppolicy.yaml)
 for encryption and Object Lock. From the CLI:
 
 ```bash

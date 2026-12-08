@@ -1,4 +1,4 @@
-# User guide: NVMe-oF Machine storage
+# NVMe-oF Machine storage
 
 Kairon's own CSI driver (`csi.kairon.zyvor.dev`, see
 [machine-storage-csi.md](machine-storage-csi.md)) can serve volumes over
@@ -136,7 +136,7 @@ set that port's ANA state on the target yourself.
 
 ## Lab results
 
-[`scripts/lab-nvmeof.sh`](../../scripts/lab-nvmeof.sh) runs the whole
+[`scripts/lab-nvmeof.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-nvmeof.sh) runs the whole
 path on one node, which acts as both storage node and Machine host. It
 uses two tcp portals on a dummy interface and an rdma portal over
 soft-RoCE (`rdma_rxe`). See the NVMe-oF rows in

@@ -1,4 +1,4 @@
-# User guide: hibernate (`spec.powerState: Hibernated`)
+# Hibernate (`spec.powerState: Hibernated`)
 
 Save a running Machine's RAM, vCPU and device state to disk, stop its VMM and
 give the node's CPU and memory back. Setting `powerState: Running` again loads

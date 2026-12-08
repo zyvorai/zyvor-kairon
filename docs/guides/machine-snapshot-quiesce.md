@@ -1,4 +1,4 @@
-# User guide: guest quiesce for MachineSnapshot
+# Guest quiesce for MachineSnapshot
 
 How `MachineSnapshot` gets an application-consistent snapshot instead of
 a merely crash-consistent one, for a Machine with `spec.guestAgent.enabled`

@@ -1,4 +1,4 @@
-# User guide: halt (`spec.powerState: Halted`)
+# Halt (`spec.powerState: Halted`)
 
 Power a Machine's VMM process off while keeping FluxVM's own VM record
 (and disk) intact -- distinct from both `Stopped` (full teardown, rebuilt

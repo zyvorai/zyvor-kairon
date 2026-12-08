@@ -24,6 +24,7 @@ import {
   TextLink,
 } from '@site/src/components/zv';
 
+const CURRENT_NOTES = 'https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md';
 const RELEASE_NOTES = 'https://github.com/zyvorai/zyvor-kairon/blob/v0.10.0/RELEASE_NOTES.md';
 
 const SUB_LINKS = [
@@ -40,7 +41,7 @@ function Hero() {
   return (
     <Band tone="black" glow center>
       <p>
-        <TextLink to="#new">v0.10.0 is out: agent sessions, cross-cluster DR, Mac Fabric and GPU profiles</TextLink>
+        <TextLink to={CURRENT_NOTES}>v0.10.11 is the current release: read what changed</TextLink>
       </p>
       <Headline
         size="display"
@@ -56,6 +57,9 @@ function Hero() {
       />
       <Actions>
         <Btn to="/deploy">Deploy in one command</Btn>
+        <Btn to="/docs/getting-started" variant="ghost">
+          Read the docs
+        </Btn>
         <Btn to="#capabilities" variant="ghost">
           See how it works
         </Btn>
@@ -285,7 +289,7 @@ function Deploy() {
         steps={[
           {title: 'Label a node', body: 'kubectl label node worker-1 kairon.zyvor.dev/capable=true'},
           {title: 'Deploy', body: 'deploy-remote.sh user@host --remote-build --with-ui, or one Helm command from GHCR.'},
-          {title: 'Prove it', body: 'kaironctl selftest boots CirrOS and checks power, network, hotplug and snapshots.'},
+          {title: 'Prove it', body: 'kaironctl selftest boots CirrOS and checks power, pause and resume, and vCPU hotplug.'},
           {title: 'Open the dashboard', body: 'HTTPS out of the box, with a Self-test page and live updates.'},
         ]}
       />

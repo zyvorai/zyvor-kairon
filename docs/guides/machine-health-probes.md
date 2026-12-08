@@ -1,4 +1,4 @@
-# User guide: machine health probes and auto-restart
+# Machine health probes and auto-restart
 
 `spec.healthCheck` gives a Machine readiness and liveness probes, a `Ready`
 condition that reflects them, and an opt-in policy that restarts a hung

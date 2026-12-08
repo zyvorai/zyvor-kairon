@@ -146,8 +146,9 @@ Common results:
   does not implement it).
 
 - `no image cache configured`: kairon-node needs a directory to download the
-  image into. Helm: `--set node.imageCacheDir=/var/lib/fluxvm/images/cache`.
-  systemd hosts: `deploy-remote.sh HOST USER --image-cache-dir=/var/lib/kairon-node/image-cache`.
+  image into. Helm: `--set node.imageCacheDir=/var/lib/kairon-node/image-cache`,
+  with that directory owned by UID 65532 on each node.
+  systemd hosts: `deploy-remote.sh user@host --image-cache-dir=/var/lib/kairon-node/image-cache`.
   Or skip the download with `--image PATH` for a file already on the node.
 
 - `no node carries kairon.zyvor.dev/capable=true`: label a node
@@ -174,7 +175,7 @@ source tarball of about 1 MB is copied; Go and, for the dashboard, Node are cach
 under `~/.cache/kairon-build` on the host and checksum-verified), which keeps the
 machine you deploy from free of a Go toolchain, build cache and `node_modules`.
 
-`scripts/deploy-remote.sh HOST USER --with-ui --self-test[=quick|standard|full]`
+`scripts/deploy-remote.sh user@host --with-ui --self-test[=quick|standard|full]`
 runs the self-test on the host over an SSH terminal after the deploy, using the
 host's admin kubeconfig (k3s) or the node's own connection, and the dashboard
 when it was deployed, over HTTPS when the dashboard uses it. The result becomes

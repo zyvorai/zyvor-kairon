@@ -45,11 +45,11 @@ for t in controller node ui csi-node csi-controller mcp; do
 done
 ```
 
-The 12 assets are `kaironctl-linux-{amd64,arm64}`, `kubectl-kairon-linux-{amd64,arm64}`, `kairon_{darwin,linux}_{amd64,arm64}.tar.gz`, `kairon.yaml` (the Krew manifest), `kairon-X.Y.Z.tgz` (the chart), `kairon-manifests-vX.Y.Z.tgz` and `SHA256SUMS`. Signatures and SBOM attestations are checked with the `cosign verify` commands in [`SECURITY.md`](../SECURITY.md#images).
+The 12 assets are `kaironctl-linux-{amd64,arm64}`, `kubectl-kairon-linux-{amd64,arm64}`, `kairon_{darwin,linux}_{amd64,arm64}.tar.gz`, `kairon.yaml` (the Krew manifest), `kairon-X.Y.Z.tgz` (the chart), `kairon-manifests-vX.Y.Z.tgz` and `SHA256SUMS`. Signatures and SBOM attestations are checked with the `cosign verify` commands in [`SECURITY.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/SECURITY.md#images).
 
 ## When the workflow does not finish
 
-Images, the chart and the MCP Registry entry are published by earlier jobs; `release-assets` creates the GitHub Release as its last step, and `promote-latest` needs all three jobs, so a failure in any of them leaves `latest` on the previous release. If you create the GitHub Release by hand (for example because runners were unavailable), attach the same 12 assets; the workflow's `Create GitHub Release` step will then fail because the release exists, and `promote-latest` is skipped, so `latest` has to be moved separately (`crane tag REPO@DIGEST latest` for each of the six images, using the digest of the version tag, then check `crane digest REPO:latest`). Say in the release description what has and has not been published, and update it when the rest lands: the description is not regenerated. This is what happened for `v0.10.4` ([`TEST_REPORT.md`](../TEST_REPORT.md)).
+Images, the chart and the MCP Registry entry are published by earlier jobs; `release-assets` creates the GitHub Release as its last step, and `promote-latest` needs all three jobs, so a failure in any of them leaves `latest` on the previous release. If you create the GitHub Release by hand (for example because runners were unavailable), attach the same 12 assets; the workflow's `Create GitHub Release` step will then fail because the release exists, and `promote-latest` is skipped, so `latest` has to be moved separately (`crane tag REPO@DIGEST latest` for each of the six images, using the digest of the version tag, then check `crane digest REPO:latest`). Say in the release description what has and has not been published, and update it when the rest lands: the description is not regenerated. This is what happened for `v0.10.4` ([`TEST_REPORT.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/TEST_REPORT.md)).
 
 ## Custom Krew index
 
@@ -82,7 +82,7 @@ When the licence and a published release with `kairon_{darwin,linux}_{amd64,arm6
 2. Take the filled release asset `kairon.yaml` (not the placeholder template in `deploy/krew/`). Confirm `version`, `uri` and `sha256` match the tag and `SHA256SUMS`.
 3. Test locally: `kubectl krew install --manifest=kairon.yaml --archive=kairon_<os>_<arch>.tar.gz` and `kubectl kairon version`.
 4. Open a pull request to `kubernetes-sigs/krew-index` that adds `plugins/kairon.yaml`. The first version must be submitted by hand; later version bumps that only change `version`, `uri` and `sha256` can be automated.
-5. After that PR is merged, users can run `kubectl krew install kairon`. Optionally add a step to `.github/workflows/release.yml` after the assets are published, using [`krew-release-bot`](https://github.com/rajatjindal/krew-release-bot) and the template at [`deploy/krew/kairon.krew.yaml`](../deploy/krew/kairon.krew.yaml):
+5. After that PR is merged, users can run `kubectl krew install kairon`. Optionally add a step to `.github/workflows/release.yml` after the assets are published, using [`krew-release-bot`](https://github.com/rajatjindal/krew-release-bot) and the template at [`deploy/krew/kairon.krew.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/deploy/krew/kairon.krew.yaml):
 
 ```yaml
 - name: Update new version in krew-index

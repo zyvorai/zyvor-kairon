@@ -1,4 +1,4 @@
-# User guide: guest file access (read/write a file inside a running guest)
+# Guest file access (read/write a file inside a running guest)
 
 A real, runtime, bidirectional file copy into or out of a `Running`
 guest -- no SSH key, no shared volume, no reboot. Complements

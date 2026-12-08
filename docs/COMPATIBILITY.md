@@ -20,17 +20,17 @@ below is green from an automated nightly run.**
 Automation entry points:
 
 - Runbook: [`docs/runbook-multi-host-migration-test.md`](runbook-multi-host-migration-test.md)
-- Entry point: [`scripts/migration-matrix.sh`](../scripts/migration-matrix.sh) (`env`, `preflight`, `run --profile=core|full`, `audit-ci`; [runbook](runbook-migration-matrix.md))
-- Matrix driver: [`scripts/hardware-migration-matrix.sh`](../scripts/hardware-migration-matrix.sh)
-- Workflow: [`.github/workflows/hardware-migration.yml`](../.github/workflows/hardware-migration.yml) (`workflow_dispatch` + nightly)
+- Entry point: [`scripts/migration-matrix.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/migration-matrix.sh) (`env`, `preflight`, `run --profile=core|full`, `audit-ci`; [runbook](runbook-migration-matrix.md))
+- Matrix driver: [`scripts/hardware-migration-matrix.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/hardware-migration-matrix.sh)
+- Workflow: [`.github/workflows/hardware-migration.yml`](https://github.com/zyvorai/zyvor-kairon/blob/main/.github/workflows/hardware-migration.yml) (`workflow_dispatch` + nightly)
 - Failure drills the matrix runs (each also works standalone):
-  [`scripts/recovery-drill.sh`](../scripts/recovery-drill.sh) (firewalls the
+  [`scripts/recovery-drill.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/recovery-drill.sh) (firewalls the
   destination's control port mid-migration, then runs `kaironctl recover`),
-  [`scripts/lab-inject-source-failure.sh`](../scripts/lab-inject-source-failure.sh)
+  [`scripts/lab-inject-source-failure.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-inject-source-failure.sh)
   (stops `kairon-node` on the source during transfer),
-  [`scripts/lab-inject-controller-failover.sh`](../scripts/lab-inject-controller-failover.sh)
+  [`scripts/lab-inject-controller-failover.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-inject-controller-failover.sh)
   (restarts the controller mid-migration), and
-  [`scripts/lab-inject-postcopy-source-failure.sh`](../scripts/lab-inject-postcopy-source-failure.sh)
+  [`scripts/lab-inject-postcopy-source-failure.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-inject-postcopy-source-failure.sh)
   (kills the source QEMU after the post-copy switch; destroys the guest)
 
 **Lab enablement:** the `matrix` job runs only on
@@ -69,7 +69,7 @@ the multi-host matrix above.
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
-| Deploy node+controller+ui (`v0.6.0-24-g0020758`) | pass | 2026-09-22 | Host `192.0.2.10` / `nldw4-4-16-36` (k3s). Health: node `:8081`, controller `:8083` (host `:8080` occupied by `krytond`), ui `:8082` |
+| Deploy node+controller+ui (`v0.6.0-24-g0020758`) | pass | 2026-09-22 | Host `192.0.2.10` / `lab-host-a` (k3s). Health: node `:8081`, controller `:8083` (host `:8080` occupied by `krytond`), ui `:8082` |
 | CRD server-side apply | pass | 2026-09-22 | `deploy/crd.yaml` |
 | Machine create / Running | pass | 2026-09-22 | `v07-smoke` then deleted |
 | Machine stop → start | pass | 2026-09-22 | `deploy-smoke` |
@@ -88,7 +88,7 @@ the multi-host matrix above.
 | Published `v0.10.3-rc2`: fresh `kaironctl install --chart oci://...` with default image tags, then `selftest --profile standard` (FluxVM `0.4.18`) | pass | 2026-11-11 | Host `192.0.2.10` (k3s, KVM). `kaironctl-linux-amd64` from the pre-release (SHA256SUMS verified), no image-tag overrides: controller and node pulled `v0.10.3-rc2` and were Ready; `doctor` 7 OK; self-test 6 passed (control-plane, boot, power, pause-resume, hotplug-cpu, observability; console-log and network skipped). `kaironctl upgrade` against the published chart OK. The production profile without webhook values fails with a clear message and creates nothing. `latest` stayed on v0.10.2 for the pre-release. |
 | Fresh Helm install + `selftest --profile standard` (chart `0.10.2`, FluxVM `0.4.18`) | pass | 2026-11-10 | Host `192.0.2.10` (k3s, KVM, 12 vCPU). `kaironctl install` with image tags pinned to `v0.10.2` and `node.imageCacheDir` (host dir owned by UID 65532). 6 passed: control-plane, boot, power, pause-resume, hotplug-cpu, observability. Skipped: console-log (needs the dashboard) and network (forwarded port not reachable from outside the host). The default chart tag `0.10.2` does not exist (images are `v0.10.2`): fixed in #202. |
 | Redeploy node+controller keeps ports (`v0.6.0-116-g1b928b9`) | pass | 2026-10-06 | Host `192.0.2.10`. Health: node `:32302`, controller `:32301`, ui `:8082`, console `:8090`; nothing on `:8080` (`krytond`). Needed `kubectl apply -f deploy/rbac.yaml` first: the cluster's ClusterRoles predated `machinebackups` |
-| Deploy node+controller+ui with `--apply-crds --apply-rbac` (`v0.7.2-17-g81911e3`) | pass | 2026-10-11 | Host `192.0.2.10` / `nldw4-4-16-36` (k3s). CRDs now `v1` (storage) + `v1beta1`/`v1alpha1` served, deprecated (the `v1alpha1` read prints the deprecation warning). RBAC regenerated from the chart; `kairon-ui` has the Pools/Claims/Backups grants. UI auto-picked `:27231` because `:18082` is held by `zyvor-fabric-agent` (pinned with `--ui-port=27231`) |
+| Deploy node+controller+ui with `--apply-crds --apply-rbac` (`v0.7.2-17-g81911e3`) | pass | 2026-10-11 | Host `192.0.2.10` / `lab-host-a` (k3s). CRDs now `v1` (storage) + `v1beta1`/`v1alpha1` served, deprecated (the `v1alpha1` read prints the deprecation warning). RBAC regenerated from the chart; `kairon-ui` has the Pools/Claims/Backups grants. UI auto-picked `:27231` because `:18082` is held by `zyvor-fabric-agent` (pinned with `--ui-port=27231`) |
 | Dashboard API sweep on `v1` | pass | 2026-10-11 | 26 list/diagnostic routes 200 (quotas, budgets, sets, instance types, policies, pools, claims, backups, restores, fleet, usage.csv, node capabilities/catalog/pools/templates/sandboxes); wrong password and unauthenticated calls 401; Images and `/atlas/*` 501 (unconfigured, by design) |
 | Machine create + delete through the UI API on `v1` | pass | 2026-10-11 | Created `v1-smoke` (apiVersion `kairon.zyvor.dev/v1`, Pending: node lacks the capability label), delete returned 204 and the object was gone |
 | Tenant fence | pass | 2026-10-06 | Two fenced tenants in one namespace: labels projected, `tenant-fence-<tenant>` groups `Applied` by kairon-node, each denying only the other tenant's IPs (`/32`, `/128`); opt-out deleted the group. Guest IPs were patched into status (no booted guests). Admission checks not run: no webhook on this host |
@@ -107,19 +107,19 @@ the multi-host matrix above.
 | Case | Last result | Date | Notes |
 |---|---|---|---|
 | Create / restart / delete smoke (≤100 VMs scaled down in CI) | pass | 2026-10-14 | One VM, not 100: create → healthy → stop → start → delete from a shared-storage image on the two-host lab; the 100-VM scale-down is still not run |
-| Cold migration | pass | 2026-10-14 | Two hosts on the same QEMU 10.2.1 (`nldw4-4-04-32` runs a source build under `/opt` with the packaged `efi-virtio.rom`; `nldw4-4-16-36` Ubuntu 26.04 package), NFS shared root disk, mTLS adapter (FluxVM 0.4.8 on both hosts; an earlier run the same day also moved `hw-cold-labm1` both ways): `hwm-live` moved `nldw4-4-04-32` → `nldw4-4-16-36`, healthy with a guest IP on the target |
+| Cold migration | pass | 2026-10-14 | Two hosts on the same QEMU 10.2.1 (`lab-host-c` runs a source build under `/opt` with the packaged `efi-virtio.rom`; `lab-host-a` Ubuntu 26.04 package), NFS shared root disk, mTLS adapter (FluxVM 0.4.8 on both hosts; an earlier run the same day also moved `hw-cold-labm1` both ways): `hwm-live` moved `lab-host-c` → `lab-host-a`, healthy with a guest IP on the target |
 | Live pre-copy under load | fail | 2026-10-14 | Two runs, both directions of QEMU pairing: plain pre-copy with the guest rewriting 256 MiB ran the full 600 s without converging (throughput about 930 Mbps against a dirty rate of about 930 Mbps, expected downtime 2.4 s). The adaptive rows below are the same lab with a heavier load and pass |
 | Guest agent exec after migration | pass | 2026-10-14 | Same lab: `echo` through kairon-ui (admin session) → kairon-node → qemu-guest-agent in the migrated Machine, exit 0 |
 | Live + eBPF dataplane | not run | — | Machine with `spec.network.dataplaneMode=ebpf`; set `KAIRON_HW_EBPF_MACHINE`. Needs two hosts; also exercises the VM-edge conntrack export/restore |
-| Source failure during transfer | pass | 2026-10-14 | Two hosts on the same QEMU 10.2.1 (`nldw4-4-04-32` runs a source build under `/opt` with the packaged `efi-virtio.rom`; `nldw4-4-16-36` Ubuntu 26.04 package), NFS shared root disk, mTLS adapter: kairon-node stopped on the source mid-transfer and restarted; the migration still reached Succeeded without operator action |
-| Ambiguous commit → `NeedsRecovery` | pass | 2026-10-14 | Same matched-QEMU lab, `nldw4-4-04-32` → `nldw4-4-16-36`, firewalling the control-plane port during Running, then `ConfirmDestinationNotCommitted`: passed 5 of 6 runs on a freshly created Machine, plus 3 of 3 after the destination-health guard below (cutover completed, Machine Running on the target, recorded diagnosis `destinationSessionPhase: Prepared`, `destinationRuntimeStatus: creating`). The one failing run came right after a cascade of timed-out migrations that left stale FluxVM runtimes behind: its diagnosis showed `destinationRuntimeStatus: failed`, and after the action the migration sat in `Adopting` with the Machine `Unknown`. Not reproduced on a clean lab and not explained. `ConfirmDestinationCommitted` and `ConfirmDestinationNotCommitted` now refuse while the destination runtime is failed/stopped (and `NotCommitted` re-checks after its retried commit) instead of deleting the source: with the destination QEMU killed during `NeedsRecovery`, the action stayed `NeedsRecovery` with `recovery refused`, was not recorded as applied, and the source runtime stayed running; `ForceAbort` then ended it Failed |
-| Controller failover mid-migration | pass | 2026-10-14 | Two hosts on the same QEMU 10.2.1 (`nldw4-4-04-32` runs a source build under `/opt` with the packaged `efi-virtio.rom`; `nldw4-4-16-36` Ubuntu 26.04 package), NFS shared root disk, mTLS adapter: kairon-controller restarted mid-migration; the migration still reached Succeeded |
+| Source failure during transfer | pass | 2026-10-14 | Two hosts on the same QEMU 10.2.1 (`lab-host-c` runs a source build under `/opt` with the packaged `efi-virtio.rom`; `lab-host-a` Ubuntu 26.04 package), NFS shared root disk, mTLS adapter: kairon-node stopped on the source mid-transfer and restarted; the migration still reached Succeeded without operator action |
+| Ambiguous commit → `NeedsRecovery` | pass | 2026-10-14 | Same matched-QEMU lab, `lab-host-c` → `lab-host-a`, firewalling the control-plane port during Running, then `ConfirmDestinationNotCommitted`: passed 5 of 6 runs on a freshly created Machine, plus 3 of 3 after the destination-health guard below (cutover completed, Machine Running on the target, recorded diagnosis `destinationSessionPhase: Prepared`, `destinationRuntimeStatus: creating`). The one failing run came right after a cascade of timed-out migrations that left stale FluxVM runtimes behind: its diagnosis showed `destinationRuntimeStatus: failed`, and after the action the migration sat in `Adopting` with the Machine `Unknown`. Not reproduced on a clean lab and not explained. `ConfirmDestinationCommitted` and `ConfirmDestinationNotCommitted` now refuse while the destination runtime is failed/stopped (and `NotCommitted` re-checks after its retried commit) instead of deleting the source: with the destination QEMU killed during `NeedsRecovery`, the action stayed `NeedsRecovery` with `recovery refused`, was not recorded as applied, and the source runtime stayed running; `ForceAbort` then ended it Failed |
+| Controller failover mid-migration | pass | 2026-10-14 | Two hosts on the same QEMU 10.2.1 (`lab-host-c` runs a source build under `/opt` with the packaged `efi-virtio.rom`; `lab-host-a` Ubuntu 26.04 package), NFS shared root disk, mTLS adapter: kairon-controller restarted mid-migration; the migration still reached Succeeded |
 | Adaptive: auto-converge under load | pass | 2026-10-14 | Same lab, guest dirtying 1024 MiB behind a 200 Mbps link: converged, downtime 47 ms, total 158 s (the 8.2.2 → 10.2.1 run: 61 ms, 427 s) |
-| Adaptive: post-copy switch under load | pass | 2026-10-14 | Same lab, same load, `nldw4-4-16-36` → `nldw4-4-04-32`: switched to post-copy, downtime 9 ms, total 25 s |
+| Adaptive: post-copy switch under load | pass | 2026-10-14 | Same lab, same load, `lab-host-a` → `lab-host-c`: switched to post-copy, downtime 9 ms, total 25 s |
 | Adaptive: zstd multifd compression | pass | 2026-10-14 | Same lab, idle guest: downtime 33 ms, total 5.2 s, compression ratio 142% |
 | Source failure after post-copy → `NeedsRecovery` | pass | 2026-10-14 | Same lab: source QEMU killed after the post-copy switch; `NeedsRecovery` with post-copy latched, source not resumed, destination not aborted, then `ForceAbort` recovered it |
 
-**Direction and QEMU versions.** Run 1 (2026-10-14) was `nldw4-4-04-32` on QEMU 8.2.2 to `nldw4-4-16-36` on 10.2.1, one way only: FluxVM refuses the reverse ("this host's QEMU cannot boot the source's machine type pc-q35-10.2"). Run 2 had both hosts on QEMU 10.2.1 and migrated in both directions (a manual round trip: 151 ms and 125 ms downtime, about 4.5 s total). Matching versions was not enough on its own: a source-built QEMU's `efi-virtio.rom` (160 KB) differs from the packaged one (512 KB), and the receiver then fails with `Size mismatch: virtio-net-pci.rom`; both hosts must ship the same option ROM. Live + eBPF dataplane was not run (no eBPF Machine in the lab).
+**Direction and QEMU versions.** Run 1 (2026-10-14) was `lab-host-c` on QEMU 8.2.2 to `lab-host-a` on 10.2.1, one way only: FluxVM refuses the reverse ("this host's QEMU cannot boot the source's machine type pc-q35-10.2"). Run 2 had both hosts on QEMU 10.2.1 and migrated in both directions (a manual round trip: 151 ms and 125 ms downtime, about 4.5 s total). Matching versions was not enough on its own: a source-built QEMU's `efi-virtio.rom` (160 KB) differs from the packaged one (512 KB), and the receiver then fails with `Size mismatch: virtio-net-pci.rom`; both hosts must ship the same option ROM. Live + eBPF dataplane was not run (no eBPF Machine in the lab).
 
 `hardware-migration-matrix.sh --write-compat` rewrites these rows from a
 run (the workflow uploads the result as the `compatibility-md` artifact);
@@ -145,7 +145,7 @@ four pass on the nightly workflow alongside the base live rows.
 ## Incremental S3 backups
 
 Single node plus MinIO, driven by
-[`scripts/lab-cbt-backup.sh`](../scripts/lab-cbt-backup.sh) against a
+[`scripts/lab-cbt-backup.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-cbt-backup.sh) against a
 disposable image-booted Machine with `spec.guestAgent.enabled` on a node
 labelled `kairon.zyvor.dev/cbt=true` (FluxVM with QEMU 5.1+). `--minio-ssh`
 starts MinIO with an Object Lock bucket and creates the labelled Secret; the
@@ -156,15 +156,15 @@ a stopped VM only, through qemu-storage-daemon, without Kairon.
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
-| CBT: changed-bytes | pass | 2026-11-30 | Node nldw4-4-16-36, dirtied 64MiB, incremental changedBytes 66MiB; full stored 922MiB |
-| CBT: restore | pass | 2026-11-30 | Node nldw4-4-16-36, corrupted /var/tmp/kairon-cbt.bin, restored cbt-lab-incr-1130085717 (full + incremental), sha256 matched |
-| CBT: synthesize | fail | 2026-11-30 | Node nldw4-4-16-36, restore of cbt-lab-incr-1130085717 after pruning cbt-lab-full-1130085717 did not match. Checked by hand: after the full is pruned, the synthetic full and an incremental taken after its point restore with matching data; restoring the consolidated incremental itself fails (S3 404 on the pruned full's manifest) |
-| CBT: forced-full | pass | 2026-11-30 | Node nldw4-4-16-36, after SIGKILL the incremental failed with fullRequired; the next full succeeded |
+| CBT: changed-bytes | pass | 2026-11-30 | Node lab-host-a, dirtied 64MiB, incremental changedBytes 66MiB; full stored 922MiB |
+| CBT: restore | pass | 2026-11-30 | Node lab-host-a, corrupted /var/tmp/kairon-cbt.bin, restored cbt-lab-incr-1130085717 (full + incremental), sha256 matched |
+| CBT: synthesize | fail | 2026-11-30 | Node lab-host-a, restore of cbt-lab-incr-1130085717 after pruning cbt-lab-full-1130085717 did not match. Checked by hand: after the full is pruned, the synthetic full and an incremental taken after its point restore with matching data; restoring the consolidated incremental itself fails (S3 404 on the pruned full's manifest) |
+| CBT: forced-full | pass | 2026-11-30 | Node lab-host-a, after SIGKILL the incremental failed with fullRequired; the next full succeeded |
 
 ## Topology-aware placement
 
 Phase 1 of the [telecom qualification plan](telecom-qualification.md), driven
-by [`scripts/lab-topology.sh`](../scripts/lab-topology.sh) against one
+by [`scripts/lab-topology.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-topology.sh) against one
 node with the `kairon.zyvor.dev/pinnable-cpus` label and a FluxVM that
 reports `host.topology`; the script prints these rows and reports a case
 "not run" when the node's hardware cannot exercise it. Topology-aware
@@ -184,14 +184,14 @@ ever been "not run". The telecom sections that follow are in phase order
 | Topology: multi-numa | not run | 2026-10-11 | Lab host has one NUMA node |
 | Topology: gpu-nic | not run | 2026-10-11 | No allowlisted GPU and NIC under one PCIe root in the lab |
 | Topology: sriov | not run | 2026-10-11 | No SR-IOV VF in the lab |
-| Topology: nic-same-numa | not run | 2026-12-02 | Node nldw4-4-16-36 (one NUMA node): no allocatable SR-IOV VF with a known NUMA node. Case added to `lab-topology.sh` |
+| Topology: nic-same-numa | not run | 2026-12-02 | Node lab-host-a (one NUMA node): no allocatable SR-IOV VF with a known NUMA node. Case added to `lab-topology.sh` |
 | Topology: cross-numa-refused | not run | 2026-12-02 | Same node: one NUMA node. Needs two NUMA nodes and an allocatable VF |
 | Topology: hugepage-1g | not run | 2026-12-02 | Same node: no 1Gi hugepages reserved. Needs at least 2 free 1Gi pages on a NUMA node |
 | Topology: no-double-allocation | not run | 2026-12-02 | Same node: no allocatable SR-IOV VF |
 
 ## Telecom baseline and host readiness
 
-Driven by [`scripts/lab-telecom-baseline.sh`](../scripts/lab-telecom-baseline.sh),
+Driven by [`scripts/lab-telecom-baseline.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-baseline.sh),
 phase 0 of the [telecom qualification plan](telecom-qualification.md). It
 reads the host over ssh (`--ssh`, or `local`), runs `kaironctl doctor --telecom`
 and `kaironctl selftest --profile full`, and reports a case "not run" when the
@@ -202,19 +202,19 @@ performance governor. The two bare-metal numbers are not automated.
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
-| Baseline: host-description | pass | 2026-12-02 | Node nldw4-4-16-36 (Dell PowerEdge R250, BIOS 1.6.3, Xeon E-2336, 1 socket, 12 threads, 31 GiB, Ubuntu 26.04, kernel 7.0.0-44-generic, no RT kernel, PTP devices present, 2 tg3 NICs): read and recorded. Shared demo host, not a telecom host |
-| Baseline: host-tuning | not run | 2026-12-02 | Not yet run on a telecom host. The shared demo host (nldw4-4-16-36) was read and would fail: no isolated CPUs, no 1Gi hugepages, powersave governor |
-| Baseline: two-socket | not run | 2026-12-02 | Node nldw4-4-16-36 has 1 socket and 1 NUMA node; needs a two-socket host |
-| Baseline: sriov-nic | not run | 2026-12-02 | Node nldw4-4-16-36 has only tg3 NICs, none with SR-IOV VFs; needs an SR-IOV capable NIC |
+| Baseline: host-description | pass | 2026-12-02 | Node lab-host-a (Dell PowerEdge R250, BIOS 1.6.3, Xeon E-2336, 1 socket, 12 threads, 31 GiB, Ubuntu 26.04, kernel 7.0.0-44-generic, no RT kernel, PTP devices present, 2 tg3 NICs): read and recorded. Shared demo host, not a telecom host |
+| Baseline: host-tuning | not run | 2026-12-02 | Not yet run on a telecom host. The shared demo host (lab-host-a) was read and would fail: no isolated CPUs, no 1Gi hugepages, powersave governor |
+| Baseline: two-socket | not run | 2026-12-02 | Node lab-host-a has 1 socket and 1 NUMA node; needs a two-socket host |
+| Baseline: sriov-nic | not run | 2026-12-02 | Node lab-host-a has only tg3 NICs, none with SR-IOV VFs; needs an SR-IOV capable NIC |
 | Baseline: second-host | not run | 2026-12-02 | Not yet run: needs a second node |
-| Baseline: doctor | pass | 2026-12-02 | Node nldw4-4-16-36: 9 ok, 3 warn, 0 fail, 1 skip. Warnings: no pinnable-cpus label, no 1Gi hugepages, no allocatable devices. First real-cluster run of doctor --telecom; it only reads the API |
-| Baseline: selftest-full | not run | 2026-12-02 | Node nldw4-4-16-36: 6 pass, 0 fail, 7 skip (console-log, network, nic-hotplug, disk-hotplug, snapshot-restore, fork, cold-migration); needs --image and --bridge so every scenario runs |
+| Baseline: doctor | pass | 2026-12-02 | Node lab-host-a: 9 ok, 3 warn, 0 fail, 1 skip. Warnings: no pinnable-cpus label, no 1Gi hugepages, no allocatable devices. First real-cluster run of doctor --telecom; it only reads the API |
+| Baseline: selftest-full | not run | 2026-12-02 | Node lab-host-a: 6 pass, 0 fail, 7 skip (console-log, network, nic-hotplug, disk-hotplug, snapshot-restore, fork, cold-migration); needs --image and --bridge so every scenario runs |
 | Baseline: throughput-zero-loss | not run | 2026-12-02 | Needs a traffic generator and a DPDK application; not automated |
 | Baseline: latency | not run | 2026-12-02 | Needs a traffic generator and a DPDK application; not automated |
 
 ## Telecom SR-IOV and DPDK data plane
 
-Driven by [`scripts/lab-telecom-dataplane.sh`](../scripts/lab-telecom-dataplane.sh),
+Driven by [`scripts/lab-telecom-dataplane.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-dataplane.sh),
 phase 2 of the [telecom qualification plan](telecom-qualification.md). The
 script cannot generate traffic: the measuring cases call a `--traffic-cmd`
 you supply (TRex or pktgen on the generator host) and take its exit status
@@ -233,7 +233,7 @@ inputs cannot exercise is reported "not run" with the reason, never `pass`.
 
 ## Telecom virtual NIC options
 
-Driven by [`scripts/lab-telecom-nic.sh`](../scripts/lab-telecom-nic.sh),
+Driven by [`scripts/lab-telecom-nic.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-nic.sh),
 phase 3 of the [telecom qualification plan](telecom-qualification.md). It
 creates nothing: it reads the Machine CRD to see whether a `vhost-user-net`
 NIC exists. The throughput rows need the phase 2 DPDK guest image and a
@@ -242,25 +242,25 @@ traffic generator host, so they stay "not run" until those exist.
 | Case | Last result | Date | Notes |
 |---|---|---|---|
 | Dataplane: virtio-net-floor | not run | 2026-12-02 | Needs a DPDK guest image with testpmd and a traffic generator host; none wired into the lab |
-| Dataplane: vhost-user-net-support | not run | 2026-12-02 | Gap: the Machine CRD has no `vhost-user-net` NIC (only `vhost-user-blk` disks); read from the CRD on node nldw4-4-16-36. Needs a decision with the FluxVM owner |
+| Dataplane: vhost-user-net-support | not run | 2026-12-02 | Gap: the Machine CRD has no `vhost-user-net` NIC (only `vhost-user-blk` disks); read from the CRD on node lab-host-a. Needs a decision with the FluxVM owner |
 | Dataplane: vhost-user-net | not run | 2026-12-02 | Blocked: no `vhost-user-net` option exists |
 
 ## Telecom device and pinned-CPU lifecycle
 
-Driven by [`scripts/lab-telecom-devices.sh`](../scripts/lab-telecom-devices.sh),
+Driven by [`scripts/lab-telecom-devices.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-devices.sh),
 phase 4 of the [telecom qualification plan](telecom-qualification.md). The
 script reports a case "not run" when the node's hardware cannot exercise it.
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
-| Devices: pinned-cpu-exhaustion | pass | 2026-12-02 | Node nldw4-4-16-36 (single node, k3s, QEMU backend), pinnable-cpus set to 10-11 for the run: one Machine took both CPUs, a second stayed Pending (`cpuPinning requests 1 vCPU(s), only 0 free`) and ran once the first was deleted. Guest IP not required (user-mode networking) |
+| Devices: pinned-cpu-exhaustion | pass | 2026-12-02 | Node lab-host-a (single node, k3s, QEMU backend), pinnable-cpus set to 10-11 for the run: one Machine took both CPUs, a second stayed Pending (`cpuPinning requests 1 vCPU(s), only 0 free`) and ran once the first was deleted. Guest IP not required (user-mode networking) |
 | Devices: live-migration-with-vf | not run | 2026-12-02 | Not yet run: needs two nodes and an allocatable SR-IOV VF |
 | Devices: cold-migration-with-vf | not run | 2026-12-02 | Not yet run: needs two nodes and an allocatable SR-IOV VF on each |
 | Devices: hotplug-nic | not run | 2026-12-02 | Not yet run: needs a host bridge on the node |
 
 ## Telecom upgrade and rollback
 
-Driven by [`scripts/lab-telecom-upgrade.sh`](../scripts/lab-telecom-upgrade.sh),
+Driven by [`scripts/lab-telecom-upgrade.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-upgrade.sh),
 phase 5 of the [telecom qualification plan](telecom-qualification.md). It
 upgrades the Kairon release and rolls it back, so it is opt-in
 (`lab-run.sh telecom-upgrade`) and never part of the nightly run. It records
@@ -273,7 +273,7 @@ control-plane downtime and Machine behaviour as numbers.
 
 ## Telecom timing and real-time
 
-Driven by [`scripts/lab-telecom-realtime.sh`](../scripts/lab-telecom-realtime.sh),
+Driven by [`scripts/lab-telecom-realtime.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-realtime.sh),
 phase 6 of the [telecom qualification plan](telecom-qualification.md), the
 profile C gap assessment. It is opt-in (`lab-run.sh telecom-realtime`, one
 hour of cyclictest) and never part of the nightly run. A failing row is a
@@ -283,13 +283,13 @@ beforehand. A `cyclictest` run shorter than 3600 seconds is also "not run".
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
-| Realtime: cyclictest | not run | 2026-12-02 | Node nldw4-4-16-36: no guest ran. Needs KAIRON_UI_URL and KAIRON_UI_TOKEN, 2 pinnable CPUs and an image with qemu-guest-agent and cyclictest |
-| Realtime: host-isolation | fail | 2026-12-02 | Node nldw4-4-16-36 (read over ssh): no `pinnable-cpus` label; `isolcpus`, `nohz_full` and `rcu_nocbs` not set; IOMMU groups present (11); no real-time kernel. The host is not tuned for profile C |
-| Timing: ptp | not run | 2026-12-02 | Node nldw4-4-16-36: PTP hardware clocks present (`/dev/ptp0`, `/dev/ptp1`) but `ptp4l` is not running, so there is no grandmaster to measure against |
+| Realtime: cyclictest | not run | 2026-12-02 | Node lab-host-a: no guest ran. Needs KAIRON_UI_URL and KAIRON_UI_TOKEN, 2 pinnable CPUs and an image with qemu-guest-agent and cyclictest |
+| Realtime: host-isolation | fail | 2026-12-02 | Node lab-host-a (read over ssh): no `pinnable-cpus` label; `isolcpus`, `nohz_full` and `rcu_nocbs` not set; IOMMU groups present (11); no real-time kernel. The host is not tuned for profile C |
+| Timing: ptp | not run | 2026-12-02 | Node lab-host-a: PTP hardware clocks present (`/dev/ptp0`, `/dev/ptp1`) but `ptp4l` is not running, so there is no grandmaster to measure against |
 
 ## Telecom network behaviour
 
-Driven by [`scripts/lab-telecom-network.sh`](../scripts/lab-telecom-network.sh),
+Driven by [`scripts/lab-telecom-network.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-network.sh),
 phase 7 of the [telecom qualification plan](telecom-qualification.md). The
 script reports a case "not run" when it has no way into the guests, a guest
 tool is missing, or the host has no usable bridge.
@@ -307,7 +307,7 @@ tool is missing, or the host has no usable bridge.
 
 ## Elastic memory
 
-Driven by [`scripts/lab-elastic-memory.sh`](../scripts/lab-elastic-memory.sh)
+Driven by [`scripts/lab-elastic-memory.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-elastic-memory.sh)
 against one node with a FluxVM that reports `host.balloon`. Pressure is
 forced by setting `KAIRON_MEMORY_LOW_WATERMARK_MIB` above the host's
 MemAvailable and restarting kairon-node; relief removes it. Elastic memory
@@ -317,15 +317,15 @@ covered here.
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
-| Elastic memory: balloon-device | pass | 2026-11-30 | Node nldw4-4-16-36, status.memory target 0MiB actual 0MiB min 1024MiB reason None; qemu virtio-balloon-pci,id=balloon0,bus=pcie.0,deflate-on-oom=on,free-page-reporting=on |
-| Elastic memory: inflate | pass | 2026-11-30 | Node nldw4-4-16-36, target 256MiB actual 1MiB min 1024MiB reason HostPressure |
-| Elastic memory: exhausted | pass | 2026-11-30 | Node nldw4-4-16-36, target 1024MiB actual 1024MiB min 1024MiB reason HostPressure; KaironMemoryPressure True; new Machine unscheduled: no Ready Kairon-capable nodes match placement constraints: 1 node(s): node reports KaironMemoryPressure |
-| Elastic memory: relief | pass | 2026-11-30 | Node nldw4-4-16-36, target 0MiB actual 255MiB min 1024MiB reason Relief; KaironMemoryPressure False |
-| Elastic memory: overcommit | pass | 2026-11-30 | Node nldw4-4-16-36, 2x 18853Mi (min 512Mi) on 31423Mi allocatable: second unscheduled (no Ready Kairon-capable nodes match placement constraints: 1 node(s): insufficient memory: need 18853Mi, allocatable 31424Mi with 18853Mi already assigned), scheduled with ratio 1.5 |
+| Elastic memory: balloon-device | pass | 2026-11-30 | Node lab-host-a, status.memory target 0MiB actual 0MiB min 1024MiB reason None; qemu virtio-balloon-pci,id=balloon0,bus=pcie.0,deflate-on-oom=on,free-page-reporting=on |
+| Elastic memory: inflate | pass | 2026-11-30 | Node lab-host-a, target 256MiB actual 1MiB min 1024MiB reason HostPressure |
+| Elastic memory: exhausted | pass | 2026-11-30 | Node lab-host-a, target 1024MiB actual 1024MiB min 1024MiB reason HostPressure; KaironMemoryPressure True; new Machine unscheduled: no Ready Kairon-capable nodes match placement constraints: 1 node(s): node reports KaironMemoryPressure |
+| Elastic memory: relief | pass | 2026-11-30 | Node lab-host-a, target 0MiB actual 255MiB min 1024MiB reason Relief; KaironMemoryPressure False |
+| Elastic memory: overcommit | pass | 2026-11-30 | Node lab-host-a, 2x 18853Mi (min 512Mi) on 31423Mi allocatable: second unscheduled (no Ready Kairon-capable nodes match placement constraints: 1 node(s): insufficient memory: need 18853Mi, allocatable 31424Mi with 18853Mi already assigned), scheduled with ratio 1.5 |
 
 ## Hibernate
 
-Driven by [`scripts/lab-hibernate.sh`](../scripts/lab-hibernate.sh) against one
+Driven by [`scripts/lab-hibernate.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-hibernate.sh) against one
 node with a FluxVM that reports `host.hibernate`. The guest runs a cloud-init
 probe that writes a random marker to `/dev/shm` and prints a tick counter, its
 boot id and the marker to the serial console, so the image needs no guest
@@ -334,31 +334,31 @@ real hosts sharing the hibernation directory and an RBD root disk.
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
-| Hibernate: hibernate | pass | 2026-11-30 | Node nldw4-4-16-36, probe at tick 4; Hibernated in 9s, 458 MiB of state, QEMU 10.2.1/pc-q35-10.2; FluxVM record stopped, no pid |
-| Hibernate: capacity | pass | 2026-11-30 | Node nldw4-4-16-36, no QEMU process for 40b73000-9900-4fb6-bd31-817a03ed41cb; host MemAvailable 28594 -> 29200 MiB |
-| Hibernate: resume | pass | 2026-11-30 | Node nldw4-4-16-36, Running in 12s (resumeNode nldw4-4-16-36); tick 4 -> 5, same boot id and /dev/shm marker, status.hibernation cleared |
-| Hibernate: discard | pass | 2026-11-30 | Node nldw4-4-16-36, new boot id after discard; annotation removed, status.hibernation cleared |
+| Hibernate: hibernate | pass | 2026-11-30 | Node lab-host-a, probe at tick 4; Hibernated in 9s, 458 MiB of state, QEMU 10.2.1/pc-q35-10.2; FluxVM record stopped, no pid |
+| Hibernate: capacity | pass | 2026-11-30 | Node lab-host-a, no QEMU process for 40b73000-9900-4fb6-bd31-817a03ed41cb; host MemAvailable 28594 -> 29200 MiB |
+| Hibernate: resume | pass | 2026-11-30 | Node lab-host-a, Running in 12s (resumeNode lab-host-a); tick 4 -> 5, same boot id and /dev/shm marker, status.hibernation cleared |
+| Hibernate: discard | pass | 2026-11-30 | Node lab-host-a, new boot id after discard; annotation removed, status.hibernation cleared |
 | Hibernate: resume on another node | not run | 2026-10-12 | Needs two nodes sharing the hibernation directory and a shared root disk |
 
 ### Lab pair re-run (2026-10-15)
 
 Run after regenerating the migration CA and per-host certificates and
 giving each node its own `kairon-migration-adapter-fluxvm` over the shared
-`/srv/kairon-shared` NFS export. Cluster: k3s on `nldw3-4-32-26`
-(controller, UI, node) plus `nldw4-4-04-32` (a second `kairon-node-lab`
+`/srv/kairon-shared` NFS export. Cluster: k3s on `lab-host-b`
+(controller, UI, node) plus `lab-host-c` (a second `kairon-node-lab`
 unit and its own adapter). Machine: the lab's `hw-live` (2 vCPU, 2 GiB,
 idle guest). QEMU 10.2.1 is installed on both hosts (a source build at
-`/opt/qemu-10.2.1` on `nldw4-4-04-32`, the Ubuntu package on
-`nldw3-4-32-26`); which binary FluxVM launched on `nldw4-4-04-32` was not
+`/opt/qemu-10.2.1` on `lab-host-c`, the Ubuntu package on
+`lab-host-b`); which binary FluxVM launched on `lab-host-c` was not
 recorded. Driven from a workstation with `hardware-migration-matrix.sh`
 using a short-lived token for the `kairon-lab` service account.
 
 | Case | Result | Notes |
 |---|---|---|
 | Create / restart / delete smoke | pass (health only) | `KAIRON_HW_IMAGE` unset: checked `hw-live` Running/Ready, no create/delete |
-| Cold migration | pass | `nldw3-4-32-26` → `nldw4-4-04-32`, about 38 s |
-| Live migration, idle guest, `nldw4-4-04-32` → `nldw3-4-32-26` | pass | Four runs (two plain, one during the source-failure case, one during the NeedsRecovery drill): 4.1–4.4 s transfer, 148–242 ms downtime, `dataPlaneEncrypted: true` |
-| Live migration, idle guest, `nldw3-4-32-26` → `nldw4-4-04-32` | pass | Two runs (one plain, one during the controller-failover case): 4.2–4.6 s transfer, 64–262 ms downtime, `dataPlaneEncrypted: true` |
+| Cold migration | pass | `lab-host-b` → `lab-host-c`, about 38 s |
+| Live migration, idle guest, `lab-host-c` → `lab-host-b` | pass | Four runs (two plain, one during the source-failure case, one during the NeedsRecovery drill): 4.1–4.4 s transfer, 148–242 ms downtime, `dataPlaneEncrypted: true` |
+| Live migration, idle guest, `lab-host-b` → `lab-host-c` | pass | Two runs (one plain, one during the controller-failover case): 4.2–4.6 s transfer, 64–262 ms downtime, `dataPlaneEncrypted: true` |
 | Source failure during transfer | pass | `kairon-node-lab` stopped on the source for 20 s mid-transfer, then restarted; migration `Succeeded`, Machine healthy on the target |
 | Controller failover mid-migration | pass | `kairon-controller` restarted mid-migration; migration `Succeeded` |
 | Ambiguous commit → `NeedsRecovery` | pass | DROP on the destination's tcp/9445 until `NeedsRecovery`, then `ConfirmDestinationNotCommitted` completed the cutover; diagnosis showed destination session `Prepared`, runtime `creating`; no rule left behind |
@@ -412,14 +412,14 @@ of 2026-10-11 (older than the host's FluxVM; they worked).
 
 ## Agent sandboxes
 
-Driven by [`scripts/bench-sandbox.sh`](../scripts/bench-sandbox.sh) on one
+Driven by [`scripts/bench-sandbox.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/bench-sandbox.sh) on one
 node with an image that runs qemu-guest-agent (see
 [agent-sandboxes.md](guides/agent-sandboxes.md)). It needs kairon-ui with the
 console relay configured (exec, wake on connect, `vnc screenshot` and
 `guestfs` go through it), kairon-node `--image-cache-dir` (clone and cdrom)
 and libguestfs-tools on the node for `guestfs`.
 
-Run on 2026-10-14 against `nldw4-4-16-36` (k3s 1.36, kairon-hw Ubuntu guest,
+Run on 2026-10-14 against `lab-host-a` (k3s 1.36, kairon-hw Ubuntu guest,
 1 vCPU / 1Gi, image on NFS). That node's FluxVM build has no hibernate or fork
 endpoint and its kairon-node had no libguestfs or image cache during the run,
 so those rows are environment failures, not Kairon results. The existing
@@ -476,7 +476,7 @@ hardware. Unit tests cover the same paths against a fake FluxVM (see
 
 ## Incident bundles
 
-Driven by [`scripts/lab-incident-bundle.sh`](../scripts/lab-incident-bundle.sh)
+Driven by [`scripts/lab-incident-bundle.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-incident-bundle.sh)
 against one node, through kairon-ui and the node console relay. The guest gets
 two planted secrets through cloud-init (an `api_key=` file and a `password=`
 runcmd) and a probe printing a tick counter and its boot id to the serial
@@ -484,20 +484,20 @@ console.
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
-| Incident bundle: auth | pass | 2026-11-30 | Node nldw4-4-16-36, POST diagnostics without a token: HTTP 401 |
-| Incident bundle: bundle | pass | 2026-11-30 | Node nldw4-4-16-36, kaironctl --deep --memory-dump --pcap 5s in 8s: 40763 bytes, 59 files; node sections 51/52 ok (failed: qmp/query-balloon.json) |
-| Incident bundle: redact | pass | 2026-11-30 | Node nldw4-4-16-36, neither planted secret (write_files api_key, runcmd password) in 59 files; 3 sha256 fingerprints |
-| Incident bundle: memory dump | pass | 2026-11-30 | Node nldw4-4-16-36, 1040 MiB ELF core, guest paused 838ms; downloaded through kairon-ui, sha256 matches, holds the guest kernel banner |
-| Incident bundle: continuity | pass | 2026-11-30 | Node nldw4-4-16-36, tick 2 -> 10 in the same boot after a 838ms dump pause |
-| Incident bundle: busy | pass | 2026-11-30 | Node nldw4-4-16-36, second start while one runs: HTTP 409 (a diagnostics bundle is already being collected for this VM) |
-| Incident bundle: admin session | pass | 2026-11-30 | Node nldw4-4-16-36, admin login session reads the job (state done) |
-| Incident bundle: cleanup | pass | 2026-11-30 | Node nldw4-4-16-36, deleting the Machine removed /var/lib/fluxvm/diagnostics/c9f0bb13-e95a-4348-b1a1-368276516576 |
-| Incident bundle: packet capture | pass | 2026-11-30 | Node nldw4-4-16-36, 372 bytes captured over 5s |
+| Incident bundle: auth | pass | 2026-11-30 | Node lab-host-a, POST diagnostics without a token: HTTP 401 |
+| Incident bundle: bundle | pass | 2026-11-30 | Node lab-host-a, kaironctl --deep --memory-dump --pcap 5s in 8s: 40763 bytes, 59 files; node sections 51/52 ok (failed: qmp/query-balloon.json) |
+| Incident bundle: redact | pass | 2026-11-30 | Node lab-host-a, neither planted secret (write_files api_key, runcmd password) in 59 files; 3 sha256 fingerprints |
+| Incident bundle: memory dump | pass | 2026-11-30 | Node lab-host-a, 1040 MiB ELF core, guest paused 838ms; downloaded through kairon-ui, sha256 matches, holds the guest kernel banner |
+| Incident bundle: continuity | pass | 2026-11-30 | Node lab-host-a, tick 2 -> 10 in the same boot after a 838ms dump pause |
+| Incident bundle: busy | pass | 2026-11-30 | Node lab-host-a, second start while one runs: HTTP 409 (a diagnostics bundle is already being collected for this VM) |
+| Incident bundle: admin session | pass | 2026-11-30 | Node lab-host-a, admin login session reads the job (state done) |
+| Incident bundle: cleanup | pass | 2026-11-30 | Node lab-host-a, deleting the Machine removed /var/lib/fluxvm/diagnostics/c9f0bb13-e95a-4348-b1a1-368276516576 |
+| Incident bundle: packet capture | pass | 2026-11-30 | Node lab-host-a, 372 bytes captured over 5s |
 | Incident bundle: non-admin account refused | pass | 2026-10-14 | Two-node k3s (80, kairon-ui self-signed TLS): non-admin `viewer` (`KAIRON_UI_USERS_JSON`, `admin:false`) `POST …/diagnostics` → `403 incident bundles require an admin account`, `GET …/diagnostics/<token>` → 403, plain machine read still 200; the admin account's same POST → 202 |
 
 ## Virtual networks
 
-Driven by [`scripts/lab-virtual-network.sh`](../scripts/lab-virtual-network.sh)
+Driven by [`scripts/lab-virtual-network.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-virtual-network.sh)
 on one node with a FluxVM that reports `host.vnet` and kairon-node started
 with `--vnet-uplink`. It creates two `VirtualNetwork`s with the same CIDR
 (one with egress SNAT) and three Machines. The guests run a cloud-init probe
@@ -511,20 +511,20 @@ until the cross-host, floating-IP and BGP rows run on real nodes.
 
 | Case | Last result | Date | Notes |
 |---|---|---|---|
-| Virtual network: ipam | pass | 2026-11-30 | Node nldw4-4-16-36, vnet-lab-a-1130080210 vni 4096 and vnet-lab-b-1130080210 vni 4097, both 10.88.0.0/24; a1 10.88.0.10, a2 10.88.0.11, b1 10.88.0.10 (overlapping); status.network.virtualNetwork set |
-| Virtual network: same-host | pass | 2026-11-30 | Node nldw4-4-16-36, a1 10.88.0.10 <-> a2 10.88.0.11 ping on nldw4-4-16-36 (vni 4096) |
-| Virtual network: gateway | pass | 2026-11-30 | Node nldw4-4-16-36, a1 pings gateway 10.88.0.1 |
-| Virtual network: isolation | pass | 2026-11-30 | Node nldw4-4-16-36, b1 (10.88.0.10 on vni 4097) failed all 6 pings to 10.88.0.11 while a1 reached it on vni 4096 |
+| Virtual network: ipam | pass | 2026-11-30 | Node lab-host-a, vnet-lab-a-1130080210 vni 4096 and vnet-lab-b-1130080210 vni 4097, both 10.88.0.0/24; a1 10.88.0.10, a2 10.88.0.11, b1 10.88.0.10 (overlapping); status.network.virtualNetwork set |
+| Virtual network: same-host | pass | 2026-11-30 | Node lab-host-a, a1 10.88.0.10 <-> a2 10.88.0.11 ping on lab-host-a (vni 4096) |
+| Virtual network: gateway | pass | 2026-11-30 | Node lab-host-a, a1 pings gateway 10.88.0.1 |
+| Virtual network: isolation | pass | 2026-11-30 | Node lab-host-a, b1 (10.88.0.10 on vni 4097) failed all 6 pings to 10.88.0.11 while a1 reached it on vni 4096 |
 | Virtual network: snat | pass | 2026-10-12 | Same node: a1 reached 1.1.1.1 by ping and HTTP, translated to the node's uplink address |
 | Virtual network: closed | pass | 2026-10-12 | Same node: b1 (no `egressSNAT`) failed all 6 pings to 1.1.1.1 |
-| Virtual network: cleanup | pass | 2026-11-30 | Node nldw4-4-16-36, after the Machines were deleted kairon-node removed vni 4096 and 4097 from FluxVM |
+| Virtual network: cleanup | pass | 2026-11-30 | Node lab-host-a, after the Machines were deleted kairon-node removed vni 4096 and 4097 from FluxVM |
 | Virtual network: cross-host | not run | — | Needs two nodes; Geneve between hosts has only run between netns-simulated hosts (FluxVM `vnet_netns`) |
 | Virtual network: floating-ip | not run | — | Needs a public address routed to the node; covered only by FluxVM `vnet_netns` |
 | Virtual network: bgp | not run | — | Needs a BGP router; the speaker is unit-tested against a fake peer |
 
 ## NVMe-oF storage
 
-Driven by [`scripts/lab-nvmeof.sh`](../scripts/lab-nvmeof.sh) on one node,
+Driven by [`scripts/lab-nvmeof.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-nvmeof.sh) on one node,
 which is both the storage node and the Machine host. A dummy interface
 carries two tcp portals, and soft-RoCE (`rdma_rxe`) on the same interface
 carries an rdma portal. The first four cases drive the CSI Controller and
@@ -552,7 +552,7 @@ agent.
 
 ## Disk QoS
 
-Driven by [`scripts/lab-qos.sh`](../scripts/lab-qos.sh) on one node with
+Driven by [`scripts/lab-qos.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-qos.sh) on one node with
 host-installed kairon-controller, kairon-node and FluxVM from this change.
 The Machine's data disk is a 1 GiB raw file behind a hostPath PV. The guest
 measures 4 KiB direct I/O on both disks for one second and prints the rates
@@ -577,7 +577,7 @@ next full run passed.
 
 ## Node maintenance and DRS
 
-Driven by [`scripts/lab-maintenance.sh`](../scripts/lab-maintenance.sh) on
+Driven by [`scripts/lab-maintenance.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-maintenance.sh) on
 one node, against a host-installed kairon-controller (run with
 `-drs-mode=recommend -drs-interval=10s` through a temporary systemd drop-in)
 and FluxVM. Enter and exit go through `kaironctl node maintenance`. One QEMU
@@ -593,12 +593,12 @@ cases exercise the cordon, the fallbacks and exit, not migration.
 | Node maintenance: exit | pass | 2026-10-12 | Same node: exit uncordoned the node and the Machine was Running again in 69s in a fresh boot; parked annotation removed, `MaintenanceExited` Event |
 | Node maintenance: hibernate | pass | 2026-10-12 | Same node: `--fallback hibernate` hibernated the Machine and reached `InMaintenance` in 27s; exit resumed it in the same boot (same boot id and `/dev/shm` marker, tick 4 -> 12) |
 | Node maintenance: cordon | pass | 2026-10-12 | Same node: on a node the operator had cordoned, maintenance reached `InMaintenance` without marking the cordon as its own, and the node stayed cordoned after exit |
-| Node maintenance: migrate Machines to another node | pass | 2026-10-14 | Two-host lab: `kaironctl node maintenance enter nldw4-4-04-32` live-migrated both Machines to `nldw4-4-16-36` (two `maintenance-*` MachineMigrations Succeeded), `InMaintenance` in 30 s; exit uncordoned the node |
+| Node maintenance: migrate Machines to another node | pass | 2026-10-14 | Two-host lab: `kaironctl node maintenance enter lab-host-c` live-migrated both Machines to `lab-host-a` (two `maintenance-*` MachineMigrations Succeeded), `InMaintenance` in 30 s; exit uncordoned the node |
 | DRS: recommend or automatic moves | not run | 2026-10-12 | Needs two nodes |
 | Node maintenance and DRS: in-cluster chart RBAC | pass | 2026-10-14 | Chart rendered (`helm template`) and applied under a throwaway ServiceAccount: controller role can get/list/watch/patch nodes (PATCH of a node annotation with its own token → 200) and not update nodes, delete namespaces, create clusterrolebindings or list secrets/pods cluster-wide; node role can get/list/patch, not watch. Objects removed afterwards. Controller binary itself still ran with `deploy/rbac.yaml`, not the chart |
 
 The pressure signal is driven by
-[`scripts/lab-drs-pressure.sh`](../scripts/lab-drs-pressure.sh) on the same
+[`scripts/lab-drs-pressure.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-drs-pressure.sh) on the same
 node, with host-installed FluxVM, kairon-node and kairon-controller from
 this change. Two Machines run on the node: one burns both vCPUs, one idles.
 Their QEMU threads are pinned to host CPUs 10 and 11, which two host busy
@@ -617,13 +617,13 @@ other workloads.
 | DRS pressure: publish | pass | 2026-10-13 | Single node (kernel 7.0.0-34, QEMU 10.2.1, k3s 1.35): a 5 s old Node annotation had cpu 52.0, memory 0.1, io 18.7; `/proc/pressure` avg60 read right after was 52.58, 0.13, 19.26 |
 | DRS pressure: machine-stall | pass | 2026-10-13 | Same node, CPUs 10–11 contended: the burning Machine's cgroup CPU PSI was 5.4% against 2.3% for the idle one. Without contention both read about 0.2% |
 | DRS pressure: plan | pass | 2026-10-13 | Same node: `kaironctl drs plan --signal pressure` planned the burning Machine from the real node (cpu 52.0%, threshold 25%) to the synthetic node (0.0%), "this Machine stalls 5.4%" |
-| DRS pressure: controller-recommend | pass | 2026-10-13 | Same node: kairon-controller recorded a `DRSRecommendation` Event on the burning Machine: "cpu pressure on nldw3-4-32-26 is 51.1% (threshold 25%); … this Machine stalls 4.1%" |
+| DRS pressure: controller-recommend | pass | 2026-10-13 | Same node: kairon-controller recorded a `DRSRecommendation` Event on the burning Machine: "cpu pressure on lab-host-b is 51.1% (threshold 25%); … this Machine stalls 4.1%" |
 | DRS pressure: stale | pass | 2026-10-13 | Same node: with the synthetic node's sample backdated 10 minutes, the plan left it out ("no fresh sample") and planned no moves |
 | DRS pressure: automatic move between two real nodes | not run | 2026-10-13 | One lab node; the synthetic node only receives recommendations |
 
 ## GPU and vGPU
 
-Driven by [`scripts/lab-vgpu.sh`](../scripts/lab-vgpu.sh) on one node with
+Driven by [`scripts/lab-vgpu.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-vgpu.sh) on one node with
 the kernel's `mbochs` sample mdev driver standing in for a vGPU host driver:
 a virtual parent with three display profiles (4, 16 and 64 MiB) sharing a
 256 MiB pool. Host-installed kairon-controller, kairon-node and FluxVM. The
@@ -647,7 +647,7 @@ virt-handler removed instances it had not created, so the run had its
 
 ## Accelerator profiles
 
-Driven by [`scripts/lab-accel.sh`](../scripts/lab-accel.sh) on the same
+Driven by [`scripts/lab-accel.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-accel.sh) on the same
 node and `mbochs` driver as the GPU and vGPU rows: four 64 MiB
 `mbochs-large` instances fit in its 256 MiB pool. Host-installed
 kairon-controller from this change, kairon-node and FluxVM. KubeVirt's
@@ -674,7 +674,7 @@ the profile reported capacity 0 instead of 1.
 
 ## Cross-cluster DR
 
-Driven by [`scripts/lab-dr.sh`](../scripts/lab-dr.sh) on one node against a
+Driven by [`scripts/lab-dr.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-dr.sh) on one node against a
 host-installed kairon-controller (with `--dr-secret-namespace` and
 `--dr-test-bridges=drtest0`), kairon-node and FluxVM. The two sites are two
 namespaces, `dr-a` and `dr-b`, on the same k3s cluster: each one's peer is
@@ -710,9 +710,9 @@ The steps for the `not run` rows on two real clusters are in
 
 ## Mac Fabric
 
-Driven by [`scripts/lab-mac-fabric.sh`](../scripts/lab-mac-fabric.sh) on the one-node Linux lab cluster with a
+Driven by [`scripts/lab-mac-fabric.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-mac-fabric.sh) on the one-node Linux lab cluster with a
 host-installed kairon-controller. The lab has no Macs. The four `not run` rows below are written by
-[`scripts/lab-mac-fabric-hw.sh`](../scripts/lab-mac-fabric-hw.sh) on real Macs
+[`scripts/lab-mac-fabric-hw.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-mac-fabric-hw.sh) on real Macs
 ([runbook](runbook-multi-mac-fabric.md)). The script creates three Mac Nodes through the API, with the
 labels, annotations, vm-only taint and Ready heartbeat kairon-node publishes:
 
@@ -741,7 +741,7 @@ Mac, once for each simulated Mac, writing into temporary directories.
 ## Single-node re-run (2026-11-30)
 
 The rows dated 2026-11-30 above come from the drill scripts on one node,
-`nldw4-4-16-36`: Ubuntu 26.04, kernel 7.0, QEMU 10.2.1, k3s 1.36, Ubuntu
+`lab-host-a`: Ubuntu 26.04, kernel 7.0, QEMU 10.2.1, k3s 1.36, Ubuntu
 24.04 server guests, FluxVM `v0.4.25` with its `fluxvm-tcx` helper, and
 Kairon built from commit `98e4a6a`. Notes:
 

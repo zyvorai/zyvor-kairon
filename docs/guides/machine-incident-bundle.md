@@ -104,7 +104,7 @@ A `done` job can still have section errors. Some are normal on a given host
 (`qmp` for a guest without a balloon device, `pcap` without the eBPF
 dataplane), so only `memory-dump` is alerted on.
 
-[`charts/kairon/alerts.yaml`](../../charts/kairon/alerts.yaml)'s
+[`charts/kairon/alerts.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/charts/kairon/alerts.yaml)'s
 `kairon-incident-bundles` group, rendered by
 `metrics.prometheusRule.enabled=true`, has the alerts to set:
 

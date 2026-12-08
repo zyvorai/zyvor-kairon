@@ -1,4 +1,4 @@
-# User guide: topology-aware placement (`spec.topology`, `spec.devices`)
+# Topology-aware placement (`spec.topology`, `spec.devices`)
 
 Places a Machine's vCPUs, memory and PCI devices by host locality: NUMA
 node, PCIe root and SR-IOV parent. The scheduler picks the node and the

@@ -52,7 +52,7 @@ const FeatureList: FeatureItem[] = [
   {
     title: 'Self-test, HTTPS by default',
     description:
-      'kaironctl selftest and a dashboard page boot a tiny VM and check power, network, hotplug and snapshots. TLS is on for the dashboard and console.',
+      'kaironctl selftest and a dashboard page boot a tiny VM and check power, pause and resume, and vCPU hotplug. TLS is on for the dashboard and console.',
     to: '/docs/guides/selftest',
   },
   {

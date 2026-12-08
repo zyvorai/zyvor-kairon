@@ -1,4 +1,4 @@
-# User guide: migration TLS -- control plane vs. data plane
+# Migration TLS -- control plane vs. data plane
 
 Live migration has **two separate TLS hops**, verified differently, and
 this page is about the difference -- read it before assuming "TLS is on"

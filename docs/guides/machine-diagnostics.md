@@ -1,4 +1,4 @@
-# User guide: runtime diagnostics (capabilities, pressure, cpuset, freeze/thaw)
+# Runtime diagnostics (capabilities, pressure, cpuset, freeze/thaw)
 
 Four small FluxVM diagnostics, API-only, no dashboard yet: a node's real
 capability manifest, a Machine's PSI pressure stats, its effective host

@@ -1,4 +1,4 @@
-# User guide: running more than one kairon-controller replica
+# Running more than one kairon-controller replica
 
 `controller.replicaCount` (Helm chart, default `1`) can be raised for HA --
 today, `kairon-controller` is the one component this project's own

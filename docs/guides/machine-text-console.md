@@ -1,4 +1,4 @@
-# User guide: interactive text console (`spec.guestAgent.console`)
+# Interactive text console (`spec.guestAgent.console`)
 
 A real interactive shell inside the guest, rendered in-browser -- Kairon's
 equivalent of `virtctl console`. Distinct from the graphical
