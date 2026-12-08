@@ -17,6 +17,7 @@ import { useLiveChanges } from '../lib/live';
 import { PowerAction, undoFor, losesDisk, stopBody } from '../lib/undo';
 import { deleteMachineBody } from '../lib/dataLoss';
 import { forkBlock } from '../lib/fork';
+import { PRIORITY_MAX, PRIORITY_MIN, priorityError } from '../lib/priority';
 import ActionError from '../components/ActionError';
 import { Plus } from 'lucide-react';
 import ResourceTable, { Column } from '../components/ResourceTable';
@@ -595,11 +596,8 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   async function setPriority(ref: string) {
     const { ns, name } = splitRef(ref);
     const raw = priorityEdits[ref];
+    if (raw === undefined || priorityError(raw)) return;
     const priority = Number(raw);
-    if (raw === undefined || raw.trim() === '' || !Number.isInteger(priority)) {
-      setMsg('Priority must be a whole number');
-      return;
-    }
     setMsg('');
     try {
       await apiJSON(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}/priority`, 'POST', { priority });
@@ -941,15 +939,21 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                       <input
                         type="number"
                         step={1}
+                        min={PRIORITY_MIN}
+                        max={PRIORITY_MAX}
                         aria-label="Scheduling priority"
+                        aria-invalid={priorityEdits[refOf(m)] !== undefined && !!priorityError(priorityEdits[refOf(m)])}
                         className="priorityInput"
                         value={priorityEdits[refOf(m)] ?? String(m.spec.priority ?? 0)}
                         onChange={(e) => setPriorityEdits((prev) => ({ ...prev, [refOf(m)]: e.target.value }))}
                       />
                       {priorityEdits[refOf(m)] !== undefined && priorityEdits[refOf(m)] !== String(m.spec.priority ?? 0) && (
-                        <button className="sm" onClick={() => setPriority(refOf(m))}>Save</button>
+                        <button className="sm" disabled={!!priorityError(priorityEdits[refOf(m)])} onClick={() => setPriority(refOf(m))}>Save</button>
                       )}
                     </div>
+                    {priorityEdits[refOf(m)] !== undefined && priorityError(priorityEdits[refOf(m)]) && (
+                      <span role="alert" className="msg error">{priorityError(priorityEdits[refOf(m)])}</span>
+                    )}
                   </Section>
                   {consoleEnabled && hasBeenPlaced(m) && <MachineOps namespace={nsOf(m)} name={m.metadata.name} part="health" />}
                   <MachineActions key={`fork ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} forkBlocked={controlBlock(m) || forkBlock(m)} onChanged={refresh} part="fork" />

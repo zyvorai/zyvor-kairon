@@ -237,7 +237,7 @@ table.datatable .rowactions { display: flex; gap: 6px; justify-content: flex-end
 .msg.error, .error { color: var(--danger); }
 .hint { font-size: 12px; color: var(--text-3); margin-top: 14px; }
 .usageHint { font-size: 12px; color: var(--text-2); }
-.priorityInput { width: 72px; min-height: 28px; padding: 3px 8px; }
+.priorityInput { width: 128px; min-height: 28px; padding: 3px 8px; }
 .spin { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
