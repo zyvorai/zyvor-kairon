@@ -38,6 +38,8 @@ import { HOST_MEMORY_NOTE } from '../lib/hostMemory';
 import { unplacedReason } from '../lib/placement';
 import MachinePlacement from '../components/MachinePlacement';
 import Sheet from '../components/Sheet';
+import { ImageField, ImageSelection, useImageChoices } from '../components/ImagePicker';
+import { imageBody, PATH_CHOICE } from '../lib/imageChoices';
 import { EmptyState, Status } from '../components/ui';
 import { useToast } from '../components/Toast';
 import Exec from './Exec';
@@ -103,7 +105,6 @@ function ToolRow({ name, desc, reason, onOpen }: { name: string; desc: string; r
 
 interface CreateForm {
   name: string;
-  image: string;
   cpu: string;
   memory: string;
   backend: string;
@@ -114,9 +115,10 @@ interface CreateForm {
   forward: string;
 }
 
+const EMPTY_IMAGE: ImageSelection = { choice: '', path: '' };
+
 const EMPTY_FORM: CreateForm = {
   name: '',
-  image: '',
   cpu: '2',
   memory: '2Gi',
   backend: 'qemu',
@@ -175,6 +177,10 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   // own doc comment.
   const [consoleEnabled, setConsoleEnabled] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [image, setImage] = useState<ImageSelection>(EMPTY_IMAGE);
+  const images = useImageChoices(creating);
+  // With nothing to pick from, the path field is the form.
+  const imageValue = !images.loading && images.choices.length === 0 ? { ...image, choice: PATH_CHOICE } : image;
   // The Machine whose drawer is open, and the one whose full page is shown.
   const [selected, setSelected] = useState<string | null>(null);
   const [route, setRoute] = useState<MachineRoute | null>(readRoute);
@@ -338,7 +344,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     setMsg('');
     try {
       const { hostname, sshAuthorizedKey, forward, ...base } = form;
-      const body: Record<string, unknown> = { ...base, ...telecomBody(telecom) };
+      const body: Record<string, unknown> = { ...base, ...imageBody(imageValue.choice, imageValue.path, images.choices), ...telecomBody(telecom) };
       if (hostname) body.hostname = hostname;
       if (sshAuthorizedKey) body.sshAuthorizedKeys = [sshAuthorizedKey];
       if (forward) {
@@ -348,6 +354,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       }
       await apiJSON('/api/v1/machines', 'POST', body);
       setForm(EMPTY_FORM);
+      setImage(EMPTY_IMAGE);
       setTelecom(EMPTY_TELECOM);
       setCreating(false);
       toast(`Machine ${form.name} created`);
@@ -771,7 +778,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       {msg && <p className="msg error">{msg}</p>}
       {loaded && items.length === 0 && !msg && !load.error ? (
         <div className="card">
-          <EmptyState title="No machines yet">Create one to get started — pick an image path on the node and a size.</EmptyState>
+          <EmptyState title="No machines yet">Create one to get started — pick an image and a size.</EmptyState>
         </div>
       ) : (
         <ResourceTable
@@ -798,10 +805,16 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                 <input required autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-invalid={!!machineNameError(form.name)} aria-describedby={machineNameError(form.name) ? 'machine-name-err' : undefined} />
                 {machineNameError(form.name) && <span id="machine-name-err" role="alert" className="msg error">{machineNameError(form.name)}</span>}
               </label>
-              <label>
-                Image path
-                <input required value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="/var/lib/fluxvm/images/db.qcow2" />
-              </label>
+              <ImageField
+                {...images}
+                value={imageValue}
+                onChange={(next, picked) => {
+                  setImage(next);
+                  // An image's own sizing replaces what is in the fields, which stay editable.
+                  const d = picked?.defaults;
+                  if (d?.cpu || d?.memory) setForm((f) => ({ ...f, cpu: d.cpu || f.cpu, memory: d.memory || f.memory }));
+                }}
+              />
               <label>
                 CPU
                 <input value={form.cpu} onChange={(e) => setForm({ ...form, cpu: e.target.value })} />

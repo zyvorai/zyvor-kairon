@@ -493,7 +493,13 @@ func newTestServer(t *testing.T, fk *fakeKube, token string) *Server {
 	t.Helper()
 	srv := httptest.NewServer(fk.handler())
 	t.Cleanup(srv.Close)
-	kc, err := kube.New(srv.URL, "", "", false)
+	return newTestServerFor(t, srv.URL, token)
+}
+
+// newTestServerFor points a Server at any stand-in API server.
+func newTestServerFor(t *testing.T, apiURL, token string) *Server {
+	t.Helper()
+	kc, err := kube.New(apiURL, "", "", false)
 	if err != nil {
 		t.Fatalf("kube.New: %v", err)
 	}

@@ -1,6 +1,7 @@
 # Unreleased
 
 - **Dashboard:** each Machine has its own page (`#/machines/<namespace>/<name>`, optionally with a tab); the side drawer is now a summary with the main actions and a link to it, and packet capture has its own tab. Pages other than the Overview have a compact heading, and the Migrations page lists migrations first and opens its form from a button.
+- **Dashboard, New machine:** pick a `MachineImage`, an uploaded image or a node catalog entry instead of typing a path (still available as an advanced choice). New `GET /api/v1/machine-images`; `POST /api/v1/machines` also accepts `imageRef`, `catalogName` or `uploadedImage` in place of `image`.
 - **Packet capture:** the dashboard disables **Start capture** (and the filter field) when FluxVM reports it would be refused, with its reason; shows how each session was captured and any note; and marks expired captures. Needs a FluxVM that reports `support`; older ones behave as before.
 
 # Kairon v0.10.11 (2026-12-05)

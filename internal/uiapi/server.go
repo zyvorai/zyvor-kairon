@@ -419,6 +419,7 @@ func (s *Server) Handler() http.Handler {
 	// Neither of these two is namespace-scoped: {username} is not
 	// {namespace}, and a password is a per-account credential, not a
 	// per-namespace one.
+	api.HandleFunc("GET /api/v1/machine-images", s.handleListMachineImages)
 	api.HandleFunc("GET /api/v1/images", s.handleListImages)
 	api.HandleFunc("PUT /api/v1/images/{name}", s.handleUploadImage)
 	api.HandleFunc("DELETE /api/v1/images/{name}", s.handleDeleteImage)

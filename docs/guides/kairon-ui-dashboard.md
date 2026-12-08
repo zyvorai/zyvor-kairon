@@ -257,6 +257,12 @@ with an older one the refusal is shown after trying. Sessions also show how they
 were captured and any note, and an `expired` one has no file left to download. The memory figures labelled "host" are the VM's host
 footprint, page cache included, not usage inside the guest.
 
+**New machine** offers the images the cluster lists: `MachineImage`s of kind
+`disk` (deprecated ones hidden), the uploaded images, and node catalog entries.
+A catalog entry can be picked only when every Ready, schedulable node has it,
+because the scheduler does not look at catalogs. **Advanced: path on the node**
+takes a path as before.
+
 **Disks** and **Network** list every requested `spec.disks` entry and extra
 interface as `attaching`, `attached`, `failed` (with the node's reason),
 `detaching`, `detach failed` or `not running`, each with its own Detach or
