@@ -102,14 +102,18 @@ func (c *Controller) reconcileMachineBackup(ctx context.Context, b model.Machine
 			c.stepAtlasBackup(ctx, b, &volumes[i], states[volumes[i].VolumeName].VolumeID, bucket)
 		}
 	}
-	phase, message := model.BackupHalvesDone(b.Status.Disk, volumes)
+	disk, expired := expireDiskBackup(b, time.Now())
+	phase, message := model.BackupHalvesDone(disk, volumes)
 	if message == "" {
-		message = backupProgress(phase, b.Status.Disk, volumes)
+		message = backupProgress(phase, disk, volumes)
 	}
-	if phase == b.Status.Phase && message == b.Status.Message && reflect.DeepEqual(volumes, b.Status.Volumes) {
+	if !expired && phase == b.Status.Phase && message == b.Status.Message && reflect.DeepEqual(volumes, b.Status.Volumes) {
 		return nil
 	}
 	status := map[string]any{"phase": phase, "message": message, "volumes": volumes}
+	if expired {
+		status["disk"] = disk
+	}
 	if phase != model.BackupRunning {
 		status["completionTime"] = time.Now().UTC()
 	}
@@ -120,6 +124,27 @@ func (c *Controller) reconcileMachineBackup(ctx context.Context, b model.Machine
 		c.Metrics.ObserveCBTBackup(b, phase)
 	}
 	return c.Kube.PatchMachineBackupStatus(ctx, b.Namespace(), b.Metadata.Name, status)
+}
+
+// diskBackupDeadline is the backstop for a disk half kairon-node never
+// finishes, e.g. because the node is gone. It is past the 2 hours kairon-node
+// itself allows a copy.
+const diskBackupDeadline = 3 * time.Hour
+
+// expireDiskBackup returns the disk half, marked Failed (and true) once it has
+// been unfinished for longer than diskBackupDeadline. CBT backups are jobs
+// FluxVM tracks, which may rightly run longer.
+func expireDiskBackup(b model.MachineBackup, now time.Time) (*model.DiskBackupStatus, bool) {
+	d := b.Status.Disk
+	created := b.Metadata.CreationTimestamp
+	if d == nil || b.IsCBT() || created.IsZero() || now.Sub(created) < diskBackupDeadline ||
+		(d.Phase != model.BackupPending && d.Phase != model.BackupRunning) {
+		return d, false
+	}
+	failed := *d
+	failed.Phase = model.BackupFailed
+	failed.Message = fmt.Sprintf("kairon-node on %s reported no result within %s; check that node, then create a new MachineBackup", b.Status.NodeName, diskBackupDeadline)
+	return &failed, true
 }
 
 func (c *Controller) backupBucket(b model.MachineBackup) string {

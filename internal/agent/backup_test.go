@@ -26,9 +26,15 @@ type fakeBackupFlux struct {
 	stored   []map[string]any
 	calls    []string
 	bodies   []map[string]any
+	// hang, when set, keeps the backup request unanswered until it closes.
+	hang chan struct{}
 }
 
 func (f *fakeBackupFlux) handler(w http.ResponseWriter, r *http.Request) {
+	if f.hang != nil && r.URL.Path == "/v1/vms/vm-1/backup" {
+		<-f.hang
+		return
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var body map[string]any
@@ -120,6 +126,51 @@ func backupTestMachine(power string) map[string]model.Machine {
 	m.Spec.PowerState = power
 	m.Status.RuntimeID = "vm-1"
 	return map[string]model.Machine{"prod/web": m}
+}
+
+func hungBackup(t *testing.T) (*Agent, *fakeBackupKube, model.MachineBackup) {
+	t.Helper()
+	ff := &fakeBackupFlux{vmStatus: "running", hang: make(chan struct{})}
+	fk := &fakeBackupKube{}
+	a := newBackupAgent(t, ff, fk)
+	// Registered after the server's Close, so it runs first and frees the handler.
+	t.Cleanup(func() { close(ff.hang) })
+	b := model.MachineBackup{
+		Metadata: model.ObjectMeta{Name: "b1", Namespace: "prod", UID: "0123456789"},
+		Spec:     model.MachineBackupSpec{MachineName: "web"},
+		Status:   model.MachineBackupStatus{NodeName: "n1", Disk: &model.DiskBackupStatus{Phase: model.BackupPending}},
+	}
+	return a, fk, b
+}
+
+func TestDiskBackupWithNoProgressFails(t *testing.T) {
+	a, fk, b := hungBackup(t)
+	a.backupProgressEvery, a.backupStallTimeout = 5*time.Millisecond, 30*time.Millisecond
+	if err := a.reconcileDiskBackup(context.Background(), b, backupTestMachine("")); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, a, "backup/prod/b1")
+	got := fk.lastDisk()
+	if got.Phase != model.BackupFailed || !strings.Contains(got.Message, "wrote no backup data") {
+		t.Fatalf("status = %+v", got)
+	}
+}
+
+func TestDeletingAMachineBackupStopsItsHungCopy(t *testing.T) {
+	a, fk, b := hungBackup(t)
+	ctx := context.Background()
+	if err := a.reconcileDiskBackup(ctx, b, backupTestMachine("")); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	b.Metadata.DeletionTimestamp = &now
+	if err := a.reconcileDiskBackup(ctx, b, backupTestMachine("")); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, a, "backup/prod/b1")
+	if got := fk.lastDisk(); got.Phase != model.BackupFailed || got.Message != errBackupDeleted.Error() {
+		t.Fatalf("status = %+v", got)
+	}
 }
 
 func TestDiskBackupRunsInBackgroundWithDeterministicName(t *testing.T) {

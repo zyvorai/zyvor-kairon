@@ -4,7 +4,9 @@
 package agent
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -20,20 +22,29 @@ import (
 // done; Reconcile only skips objects that are still in flight.
 type backupJobs struct {
 	mu      sync.Mutex
-	running map[string]bool
+	running map[string]context.CancelCauseFunc
 }
 
-func (j *backupJobs) start(key string) bool {
+func (j *backupJobs) start(key string, stop context.CancelCauseFunc) bool {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.running[key] {
+	if _, ok := j.running[key]; ok {
 		return false
 	}
 	if j.running == nil {
-		j.running = map[string]bool{}
+		j.running = map[string]context.CancelCauseFunc{}
 	}
-	j.running[key] = true
+	j.running[key] = stop
 	return true
+}
+
+// cancel stops waiting for an in-flight job; the job reports why.
+func (j *backupJobs) cancel(key string, why error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if stop := j.running[key]; stop != nil {
+		stop(why)
+	}
 }
 
 func (j *backupJobs) done(key string) {
@@ -45,11 +56,50 @@ func (j *backupJobs) done(key string) {
 func (j *backupJobs) busy(key string) bool {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return j.running[key]
+	_, ok := j.running[key]
+	return ok
 }
 
 // backupJobTimeout bounds one background disk copy.
 const backupJobTimeout = 2 * time.Hour
+
+// backupStallTimeout fails a disk backup FluxVM has written nothing more of.
+// It is generous because some steps write no backup data: FluxVM releases up to
+// 0.4.31 first save the running guest's memory, which can take many minutes.
+const (
+	backupStallTimeout  = 30 * time.Minute
+	backupProgressEvery = time.Minute
+)
+
+var errBackupDeleted = errors.New("the MachineBackup was deleted while its disks were being copied")
+
+// watchBackup cancels a copy FluxVM stopped making progress on.
+func (a *Agent) watchBackup(ctx context.Context, stop context.CancelCauseFunc, name string, every, stall time.Duration) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	var size int64
+	last := time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		// An unreachable FluxVM counts as no progress.
+		list, err := a.Flux.ListBackups(ctx)
+		if err == nil {
+			for _, item := range list {
+				if item.Name == name && item.SizeBytes > size {
+					size, last = item.SizeBytes, time.Now()
+				}
+			}
+		}
+		if time.Since(last) >= stall {
+			stop(fmt.Errorf("FluxVM wrote no backup data for %s, so Kairon stopped waiting; check the VM and FluxVM's log on this node, then create a new MachineBackup", stall))
+			return
+		}
+	}
+}
 
 // statusPatchTimeout bounds writing a backup/restore result back to the API,
 // independent of the (possibly expired) job context.
@@ -103,6 +153,10 @@ func (a *Agent) reconcileDiskBackup(ctx context.Context, b model.MachineBackup, 
 	}
 	key := "backup/" + b.Namespace() + "/" + b.Metadata.Name
 	if a.backups.busy(key) {
+		// The finalizer waits for the copy, so don't wait out a stuck one.
+		if b.Metadata.DeletionTimestamp != nil {
+			a.backups.cancel(key, errBackupDeleted)
+		}
 		return nil
 	}
 	disk := *b.Status.Disk
@@ -148,16 +202,24 @@ func (a *Agent) reconcileDiskBackup(ctx context.Context, b model.MachineBackup, 
 	if err := a.patchDiskBackup(ctx, b, disk); err != nil {
 		return err
 	}
-	if !a.backups.start(key) {
+	stopCtx, stop := context.WithCancelCause(context.WithoutCancel(ctx))
+	if !a.backups.start(key, stop) {
+		stop(nil)
 		return nil
 	}
 	id := rec.ID()
+	every, stall := cmp.Or(a.backupProgressEvery, backupProgressEvery), cmp.Or(a.backupStallTimeout, backupStallTimeout)
 	go func() {
 		defer a.backups.done(key)
-		jobCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), backupJobTimeout)
+		defer stop(nil)
+		jobCtx, cancel := context.WithTimeout(stopCtx, backupJobTimeout)
 		defer cancel()
+		go a.watchBackup(jobCtx, stop, disk.Name, every, stall)
 		out, err := a.Flux.BackupVM(jobCtx, id, disk.Name, quiesce)
 		if err != nil {
+			if cause := context.Cause(stopCtx); cause != nil {
+				err = cause
+			}
 			disk.Phase, disk.Message = model.BackupFailed, err.Error()
 		} else {
 			fillDiskBackup(&disk, out)
@@ -253,7 +315,8 @@ func (a *Agent) reconcileDiskRestore(ctx context.Context, r model.MachineBackupR
 	if err := a.patchDiskRestore(ctx, r, disk); err != nil {
 		return err
 	}
-	if !a.backups.start(key) {
+	// A restore overwrites disks, so nothing cancels it early.
+	if !a.backups.start(key, nil) {
 		return nil
 	}
 	id := rec.ID()
