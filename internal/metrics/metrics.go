@@ -107,6 +107,8 @@ type Recorder struct {
 	reconcileDuration   prometheus.Histogram
 	reconcileErrors     prometheus.Counter
 	reconcileItemErrors *prometheus.CounterVec
+	// reconcilePhase is only registered by NewNodeRecorder.
+	reconcilePhase *prometheus.HistogramVec
 
 	// Admission-webhook decision metrics -- only registered by
 	// NewRecorder (kairon-node/kairon-ui don't serve the webhook), see
@@ -308,6 +310,12 @@ func NewNodeRecorder() *Recorder {
 		machineResourceUsage: machineResourceUsage,
 	}
 	reg.MustRegister(r.reconcileDuration, r.reconcileErrors, r.reconcileItemErrors, r.apiRequestDuration, r.machineResourceUsage)
+	r.reconcilePhase = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "kairon_reconcile_phase_duration_seconds",
+		Help:    "Duration of each phase of one kairon-node reconcile pass.",
+		Buckets: []float64{.01, .05, .1, .5, 1, 2, 5, 10, 20, 40, 60},
+	}, []string{"phase"})
+	reg.MustRegister(r.reconcilePhase)
 	r.machineUsageTimestamp = prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "kairon_machine_usage_sample_timestamp_seconds", Help: "Time of the last successful live FluxVM usage sample."}, []string{"namespace", "machine"})
 	reg.MustRegister(r.machineUsageTimestamp)
 	r.edge = NewEdgeRecorder(reg)
@@ -602,6 +610,14 @@ func (r *Recorder) ObserveReconcile(d time.Duration, err error) {
 	r.reconcileDuration.Observe(d.Seconds())
 	if err != nil {
 		r.reconcileErrors.Inc()
+	}
+}
+
+// ObserveReconcilePhase records how long one phase of a pass took. phase is
+// one of a small fixed set.
+func (r *Recorder) ObserveReconcilePhase(phase string, d time.Duration) {
+	if r.reconcilePhase != nil {
+		r.reconcilePhase.WithLabelValues(phase).Observe(d.Seconds())
 	}
 }
 
