@@ -89,10 +89,10 @@ func Diagnose(f DiagnoseFacts) Diagnosis {
 	if p := strings.ToLower(f.Phase); p == "failed" || p == "error" || p == "blocked" || p == "needsrecovery" || p == "lost" {
 		ws = append(ws, weighted{w: weightPhase, c: Cause{Title: fmt.Sprintf("%s is %s", f.Kind, f.Phase), Evidence: f.Message, Propose: phaseProposals(f.Kind, f.Phase)}})
 	}
-	var offAsRequested bool
+	var idleAsRequested bool
 	for _, c := range f.Conditions {
-		if offOnPurpose(c, f.PowerState) {
-			offAsRequested = true
+		if idleOnPurpose(c, f.PowerState) {
+			idleAsRequested = true
 			continue
 		}
 		if !conditionBad(c) {
@@ -138,9 +138,9 @@ func Diagnose(f DiagnoseFacts) Diagnosis {
 		d.Causes = append(d.Causes, w.c)
 	}
 	switch {
-	case len(d.Causes) == 0 && offAsRequested:
+	case len(d.Causes) == 0 && idleAsRequested:
 		d.Healthy = true
-		d.Summary = fmt.Sprintf("%s is off as requested (powerState %s); set powerState Running to start it", subject, f.PowerState)
+		d.Summary = fmt.Sprintf("%s is not running, as requested (powerState %s); set powerState Running to run it", subject, f.PowerState)
 	case len(d.Causes) == 0:
 		d.Healthy = true
 		d.Summary = fmt.Sprintf("%s shows no failed phase, false condition, Warning event or drop", subject)
@@ -157,9 +157,9 @@ func evidenceSuffix(e string) string {
 	return " (" + e + ")"
 }
 
-// offOnPurpose reports a Ready=False that only records the power state the
-// spec asks for. A Machine asked to run but still off is not one.
-func offOnPurpose(c FactCondition, requested string) bool {
+// idleOnPurpose reports a Ready=False that only records the power state the
+// spec asks for. A Machine asked to run but still idle is not one.
+func idleOnPurpose(c FactCondition, requested string) bool {
 	if c.Type != "Ready" || !strings.EqualFold(c.Status, "False") {
 		return false
 	}
@@ -168,6 +168,8 @@ func offOnPurpose(c FactCondition, requested string) bool {
 		return requested == "Stopped"
 	case "Halted":
 		return requested == "Halted"
+	case "Paused":
+		return requested == "Paused"
 	case "Hibernated":
 		return requested == model.PowerStateHibernated
 	}
