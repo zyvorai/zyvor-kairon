@@ -5,7 +5,10 @@ package uiapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"github.com/zyvorai/kairon/internal/model"
 )
@@ -27,6 +30,34 @@ type firewallOpenRequest struct {
 type firewallCloseRequest struct {
 	Name           string  `json:"name"`
 	TimeoutSeconds *uint64 `json:"timeoutSeconds,omitempty"`
+}
+
+// firewallRuleNameRE bounds a rule name. FluxVM puts it inside a
+// single-quoted PowerShell string and PowerShell reads "*" as a wildcard, so
+// quotes and wildcards must not reach it. The dashboard applies the same rule
+// (web/src/lib/guestAgent.ts).
+var firewallRuleNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,63}$`)
+
+var errFirewallRuleName = errors.New("name: use 1-64 letters, digits, spaces or . _ - ( ), starting with a letter or digit")
+
+func (r firewallOpenRequest) validate() error {
+	if !firewallRuleNameRE.MatchString(r.Name) {
+		return errFirewallRuleName
+	}
+	if r.Port == 0 {
+		return errors.New("port must be 1-65535")
+	}
+	if p := strings.ToLower(r.Protocol); p != "" && p != "tcp" && p != "udp" {
+		return errors.New("protocol must be tcp or udp")
+	}
+	return nil
+}
+
+func (r firewallCloseRequest) validate() error {
+	if !firewallRuleNameRE.MatchString(r.Name) {
+		return errFirewallRuleName
+	}
+	return nil
 }
 
 type firewallResponse struct {
@@ -123,7 +154,7 @@ func (s *Server) handleQGAFirewallClose(w http.ResponseWriter, r *http.Request) 
 // the request body's concrete type (firewallOpenRequest/
 // firewallCloseRequest) and action is the "open"/"close" relay path
 // segment.
-func handleQGAFirewallToggle[Req any](s *Server, w http.ResponseWriter, r *http.Request, action string) {
+func handleQGAFirewallToggle[Req interface{ validate() error }](s *Server, w http.ResponseWriter, r *http.Request, action string) {
 	namespace, name := r.PathValue("namespace"), r.PathValue("name")
 	m, ok := s.requireQGAAccess(w, r, namespace, name)
 	if !ok {
@@ -132,6 +163,10 @@ func handleQGAFirewallToggle[Req any](s *Server, w http.ResponseWriter, r *http.
 	var req Req
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		return
+	}
+	if err := req.validate(); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	nodeAddr, err := s.nodeInternalIP(r.Context(), m.Status.NodeName)

@@ -108,6 +108,7 @@ input[type="checkbox"]:indeterminate {
 }
 input[type="checkbox"]:disabled { opacity: 0.5; cursor: not-allowed; }
 .snapshot-note { margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--text-faint); max-width: 48ch; }
+.snapshot-note.warn { color: var(--warn); }
 textarea { resize: vertical; }
 
 /* ── page frame ───────────────────────────────────────────────────────── */
@@ -342,7 +343,8 @@ main.stage:focus { outline: none; }
 
 /* Inspector tabs, sections and helper text */
 .itabs { display: flex; flex-direction: column; min-width: 0; }
-.itablist { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--hairline); margin: 4px 0 0; scrollbar-width: none; position: sticky; top: 0; background: var(--bg-elevated); z-index: 1; }
+/* Opaque and flush with the top of the scroll area: content passes under it. */
+.itablist { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--hairline); margin: 0; padding-top: 4px; scrollbar-width: none; position: sticky; top: 0; background: var(--bg-elevated); z-index: 2; }
 .itablist::-webkit-scrollbar { display: none; }
 .tab { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 10px 12px; font-size: 13px; color: var(--text-2); white-space: nowrap; min-height: 40px; box-shadow: none; }
 .tab:hover { color: var(--text); }
@@ -362,6 +364,10 @@ main.stage:focus { outline: none; }
 .toolrow:last-child { border-bottom: 0; }
 .toolrow b { display: block; font-size: 14px; font-weight: 600; }
 .toolrow span { display: block; color: var(--text-2); font-size: 12px; margin-top: 2px; line-height: 1.45; }
+.devlist { list-style: none; margin: 0; padding: 0; }
+.devlist li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--hairline); }
+.devlist li > div { min-width: 0; overflow-wrap: anywhere; }
+.devlist p { margin: 2px 0 0; }
 
 /* ── Apple-lite refinement ────────────────────────────────────────────── */
 body { line-height: 1.47; letter-spacing: -0.012em; }
@@ -392,7 +398,6 @@ table.datatable tbody tr:hover { background: var(--fill); }
 
 /* focus: a clear ring that also works on glass */
 button:focus-visible, .buttonlike:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: var(--focus-ring); }
-.itablist { background: transparent; }
 
 /* motion is opt-in: honour the OS setting everywhere, including smooth scroll */
 @media (prefers-reduced-motion: reduce) {

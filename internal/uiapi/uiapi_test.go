@@ -49,6 +49,10 @@ type fakeKube struct {
 	backupRestores    []model.MachineBackupRestore
 	backupPolicies    map[string]model.MachineBackupPolicy
 	exports           map[string]model.MachineExport
+	// claims are default-namespace PVCs by name; claimStatus, when set,
+	// fails every claim read with that code.
+	claims      map[string]model.PersistentVolumeClaim
+	claimStatus int
 	// patches records every raw merge-patch body, keyed by object path.
 	patches  map[string][]string
 	podsJSON []map[string]any
@@ -171,6 +175,16 @@ func (f *fakeKube) handler() http.Handler {
 			_ = json.NewDecoder(r.Body).Decode(&br)
 			f.backupRestores = append(f.backupRestores, br)
 			_ = json.NewEncoder(w).Encode(br)
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/namespaces/default/persistentvolumeclaims/"):
+			c, ok := f.claims[strings.TrimPrefix(r.URL.Path, "/api/v1/namespaces/default/persistentvolumeclaims/")]
+			switch {
+			case f.claimStatus != 0:
+				http.Error(w, `{"kind":"Status","message":"claim read refused"}`, f.claimStatus)
+			case !ok:
+				http.Error(w, `{"kind":"Status","code":404}`, http.StatusNotFound)
+			default:
+				_ = json.NewEncoder(w).Encode(c)
+			}
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/pods":
 			_ = json.NewEncoder(w).Encode(map[string]any{"items": f.podsJSON})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/namespaces/default/events":

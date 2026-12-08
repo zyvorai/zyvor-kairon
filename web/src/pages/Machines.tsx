@@ -21,6 +21,9 @@ import MigrateButton from '../components/MigrateButton';
 import MachineTimeline from '../components/MachineTimeline';
 import MachineMetrics from '../components/MachineMetrics';
 import MachineActions from '../components/MachineActions';
+import DeviceList from '../components/DeviceList';
+import { agentExecBlock, qgaBlock } from '../lib/guestAgent';
+import { diskRows, nicRows, runtimeConfigError } from '../lib/hotplug';
 import MachineCheckpoints from '../components/MachineCheckpoints';
 import { isDeleting, machinePhase, rowPowerAction, snapshotBlock } from '../lib/machineState';
 import { doneVerb, expire, FAST_POLL_MS, isBusy, latestOnly, Pendings, settle, shownPhase, slowNote } from '../lib/powerPending';
@@ -444,6 +447,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
         <>
           <Status phase={shownPhase(m, pending[refOf(m)])} />
           {!isDeleting(m) && slowNote(pending[refOf(m)]) && <div className="snapshot-note" role="status">{slowNote(pending[refOf(m)])}</div>}
+          {runtimeConfigError(m) && <div className="snapshot-note warn" title={runtimeConfigError(m)}>Change not applied</div>}
         </>
       ),
       sortValue: (m) => shownPhase(m, pending[refOf(m)]),
@@ -788,15 +792,16 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                     />
                   </ul>
                 </Section>
-                {consoleEnabled && m.status?.phase && m.status.phase !== 'Pending' && <MachineOps namespace={nsOf(m)} name={m.metadata.name} part="agent" />}
+                {consoleEnabled && m.status?.phase && m.status.phase !== 'Pending' && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="agent" agentExec={agentExecBlock(m)} />}
               </>
             )}
 
             {tab === 'disks' && (
               <>
                 <KV rows={(m.spec.volumes ?? []).map((v) => [v.name, v.claimName ? `PVC ${v.claimName}` : 'volume'] as [string, string])} />
-                {!(m.spec.volumes ?? []).length && <p className="help">Boot disk: {m.spec.image?.path || 'n/a'}. No extra volumes attached.</p>}
-                <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="disks" />
+                {!(m.spec.volumes ?? []).length && <p className="help">Boot disk: {m.spec.image?.path || 'n/a'}.{diskRows(m).length === 0 && ' No extra volumes attached.'}</p>}
+                <DeviceList key={`disks ${refOf(m)}`} kind="disks" namespace={nsOf(m)} name={m.metadata.name} rows={diskRows(m)} onChanged={refresh} />
+                <MachineActions key={`attach ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="disks" />
               </>
             )}
 
@@ -816,8 +821,9 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                     </div>
                   )}
                 </Section>
-                <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="nics" />
-                {consoleEnabled && m.status?.phase && m.status.phase !== 'Pending' && <MachineOps namespace={nsOf(m)} name={m.metadata.name} part="network" />}
+                <DeviceList key={`nics ${refOf(m)}`} kind="nics" namespace={nsOf(m)} name={m.metadata.name} rows={nicRows(m)} onChanged={refresh} />
+                <MachineActions key={`add ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="nics" />
+                {consoleEnabled && m.status?.phase && m.status.phase !== 'Pending' && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="network" qga={qgaBlock(m)} />}
               </>
             )}
 
@@ -831,7 +837,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                 </Section>
                 <MachineCheckpoints key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} phase={machinePhase(m)} consoleEnabled={consoleEnabled} hasRuntime={!!m.status?.runtimeID} />
                 <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="backup" />
-                {consoleEnabled && m.status?.phase && m.status.phase !== 'Pending' && <MachineOps namespace={nsOf(m)} name={m.metadata.name} part="consistency" />}
+                {consoleEnabled && m.status?.phase && m.status.phase !== 'Pending' && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="consistency" qga={qgaBlock(m)} />}
               </>
             )}
 

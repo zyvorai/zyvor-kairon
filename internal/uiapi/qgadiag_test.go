@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/zyvorai/kairon/internal/consoleproxy"
@@ -182,5 +183,24 @@ func TestHandleQGAPropagatesNodeRelayFailure(t *testing.T) {
 	rr := doJSON(t, h, http.MethodGet, "/api/v1/machines/default/vm1/qga/fsfreeze-status", token, nil)
 	if rr.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502 when the node relay/FluxVM rejects the request, got %d: %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestFirewallRequestValidation(t *testing.T) {
+	for _, name := range []string{"ssh", "web 8080", "Remote Desktop (TCP-In)", "a.b_c-d", strings.Repeat("a", 64)} {
+		if err := (firewallOpenRequest{Name: name, Port: 65535, Protocol: "UDP"}).validate(); err != nil {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+	for _, name := range []string{"", " ssh", "a'; Stop-Computer; '", "a\u2019b", "*", "a\nb", strings.Repeat("a", 65)} {
+		if (firewallOpenRequest{Name: name, Port: 22}).validate() == nil || (firewallCloseRequest{Name: name}).validate() == nil {
+			t.Errorf("%q accepted", name)
+		}
+	}
+	if (firewallOpenRequest{Name: "ssh"}).validate() == nil {
+		t.Error("port 0 accepted")
+	}
+	if (firewallOpenRequest{Name: "ssh", Port: 22, Protocol: "icmp"}).validate() == nil {
+		t.Error("protocol icmp accepted")
 	}
 }

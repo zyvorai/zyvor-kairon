@@ -4,13 +4,16 @@
 package uiapi
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"time"
 
+	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
 )
 
@@ -139,6 +142,10 @@ func (s *Server) handleHotplugDisk(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		if status, msg := s.checkDiskClaim(r.Context(), ns, req.Claim); status != 0 {
+			writeError(w, status, msg)
+			return
+		}
 	case i < 0:
 		writeError(w, http.StatusConflict, fmt.Sprintf("disk %q is not in spec.disks", req.Name))
 		return
@@ -154,6 +161,35 @@ func (s *Server) handleHotplugDisk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// claimNameRE is a Kubernetes object name (DNS subdomain). It also keeps a
+// value such as ".." out of the API path the claim lookup builds.
+var claimNameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$`)
+
+// checkDiskClaim refuses a claim kairon-node could never attach, so the
+// caller hears about it now instead of from a status condition later. It
+// returns status 0 to accept. A Pending claim is accepted: kairon-node
+// retries until it is Bound. A claim that cannot be read (no RBAC, API
+// server trouble) is accepted too; the attach itself then reports.
+func (s *Server) checkDiskClaim(ctx context.Context, ns, claim string) (int, string) {
+	if !claimNameRE.MatchString(claim) {
+		return http.StatusBadRequest, fmt.Sprintf("%q is not a PersistentVolumeClaim name", claim)
+	}
+	pvc, err := s.Kube.GetPersistentVolumeClaim(ctx, ns, claim)
+	switch {
+	case kube.IsNotFound(err):
+		return http.StatusUnprocessableEntity, fmt.Sprintf("PersistentVolumeClaim %q does not exist in namespace %q; nothing was changed", claim, ns)
+	case err != nil:
+		if s.Log != nil {
+			s.Log.Warn("uiapi disk attach: claim not checked", "namespace", ns, "claim", claim, "error", err)
+		}
+	case pvc.Metadata.DeletionTimestamp != nil:
+		return http.StatusUnprocessableEntity, fmt.Sprintf("PersistentVolumeClaim %q is being deleted; nothing was changed", claim)
+	case pvc.Status.Phase == "Lost":
+		return http.StatusUnprocessableEntity, fmt.Sprintf("PersistentVolumeClaim %q is Lost (its volume is gone); nothing was changed", claim)
+	}
+	return 0, ""
 }
 
 // handleHotplugNIC serves POST /api/v1/machines/{ns}/{name}/nics.

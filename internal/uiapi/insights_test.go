@@ -136,3 +136,24 @@ func TestComputeInsightsMigrationOfDeletedMachine(t *testing.T) {
 		}
 	}
 }
+
+func TestComputeInsightsRuntimeConfig(t *testing.T) {
+	machine := func(name, phase, status string) model.Machine {
+		return model.Machine{
+			Metadata: model.ObjectMeta{Name: name, Namespace: "prod"},
+			Status: model.MachineStatus{Phase: phase, Conditions: []model.Condition{
+				{Type: model.ConditionRuntimeConfigReady, Status: status, Reason: "ReconcileFailed", Message: `attach disk "d": not found`},
+			}},
+		}
+	}
+	got := computeInsights(insightInput{Machines: []model.Machine{
+		machine("bad", "Running", "False"), machine("fine", "Running", "True"), machine("off", "Stopped", "False"),
+	}}, time.Now())
+	in, ok := findInsight(got, "runtime-config/prod/bad")
+	if !ok || len(got) != 1 {
+		t.Fatalf("got %+v", got)
+	}
+	if in.Detail != `attach disk "d": not found` || in.Page != "machines" || in.Target != "prod/bad" {
+		t.Errorf("insight %+v", in)
+	}
+}

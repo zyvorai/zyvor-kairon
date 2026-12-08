@@ -450,6 +450,8 @@
 .inspector-head { padding: 28px 28px 18px; }
 .inspector-head h2 { font-size: 28px; font-weight: var(--weight-light); letter-spacing: -0.04em; }
 .inspector-body { padding: 8px 28px 32px; }
+/* A sticky tab bar must reach the top edge, or content shows above it. */
+.inspector-body:has(.itablist) { padding-top: 0; }
 .inspector-actions { padding: 16px 28px; }
 .inspector h4 { letter-spacing: 0.08em; font-weight: 500; }
 .kv { padding: 12px 0; }
