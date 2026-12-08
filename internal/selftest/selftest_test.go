@@ -206,6 +206,37 @@ func TestStandardProfileAllPassAndCleansUp(t *testing.T) {
 	}
 }
 
+func TestObservabilityWaitsForTheDashboardSample(t *testing.T) {
+	for name, tc := range map[string]struct {
+		emptyReads int
+		want       string
+	}{
+		"arrives late":  {emptyReads: 3, want: "ok: dashboard metrics: 1 sample(s)"},
+		"never arrives": {emptyReads: 1 << 30, want: "warn: dashboard has no usage samples"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := baseEnv(newFakeKube())
+			env.StepTimeout = 100 * time.Millisecond
+			reads := 0
+			env.Metrics = func(context.Context, string, string) (int, error) {
+				if reads++; reads <= tc.emptyReads {
+					return 0, nil
+				}
+				return 1, nil
+			}
+			rec := &recorder{}
+			Run(context.Background(), env, rec, Options{Profile: ProfileStandard})
+
+			if got := rec.status("observability"); got != Pass {
+				t.Errorf("observability = %q, want pass", got)
+			}
+			if logs := strings.Join(rec.logs, "\n"); !strings.Contains(logs, tc.want) {
+				t.Errorf("logs lack %q:\n%s", tc.want, logs)
+			}
+		})
+	}
+}
+
 func TestBootFailureSkipsDependentsAndCleansUp(t *testing.T) {
 	f := newFakeKube()
 	f.failBoot = true
