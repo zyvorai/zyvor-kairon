@@ -120,6 +120,12 @@ kubectl patch machinebackup nightly --type=merge -p '{"metadata":{"finalizers":n
 Deleting a MachineBackup that is still copying makes kairon-node stop waiting
 for FluxVM first.
 
+While a MachineBackupRestore of it has not finished, the FluxVM copy is kept
+and the deletion waits; the backup's `status.disk.message` names the restore.
+A restore that is waiting for its Machine to be halted counts as unfinished,
+so delete the restore if you no longer want it. A new restore of a backup
+that is being deleted fails.
+
 Kairon never deletes Atlas backups. Set `spec.atlas.keep` or
 `maxAgeSeconds` so Atlas prunes them.
 

@@ -65,6 +65,7 @@ type fakeBackupKube struct {
 	mu         sync.Mutex
 	disk       []model.DiskBackupStatus
 	finalizers [][]string
+	restores   []model.MachineBackupRestore
 }
 
 func (f *fakeBackupKube) lastDisk() model.DiskBackupStatus {
@@ -93,6 +94,9 @@ func newBackupAgent(t *testing.T, ff *fakeBackupFlux, fk *fakeBackupKube) *Agent
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		switch {
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/machinebackuprestores"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"items": fk.restores})
+			return
 		case r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/status"):
 			fk.disk = append(fk.disk, body.Status.Disk)
 		case r.Method == http.MethodPatch:
@@ -241,6 +245,39 @@ func TestDeletingBackupDeletesFluxVMCopyAndReleasesFinalizer(t *testing.T) {
 	}
 	if len(fk.finalizers) != 1 || strings.Join(fk.finalizers[0], ",") != "other" {
 		t.Fatalf("finalizer patches = %v", fk.finalizers)
+	}
+}
+
+func TestDeletingBackupWaitsForAnUnfinishedRestore(t *testing.T) {
+	ff := &fakeBackupFlux{}
+	restore := model.MachineBackupRestore{
+		Metadata: model.ObjectMeta{Name: "r1", Namespace: "prod"},
+		Spec:     model.MachineBackupRestoreSpec{BackupName: "b1"},
+		Status:   model.MachineBackupRestoreStatus{Phase: model.BackupRunning, Disk: &model.DiskBackupStatus{Phase: model.BackupPending}},
+	}
+	fk := &fakeBackupKube{restores: []model.MachineBackupRestore{restore}}
+	a := newBackupAgent(t, ff, fk)
+	now := time.Now()
+	b := model.MachineBackup{
+		Metadata: model.ObjectMeta{Name: "b1", Namespace: "prod", DeletionTimestamp: &now, Finalizers: []string{model.FinalizerFluxVMBackup}},
+		Status:   model.MachineBackupStatus{NodeName: "n1", Disk: &model.DiskBackupStatus{Phase: model.BackupSucceeded, Name: "kairon-prod-b1"}},
+	}
+	if err := a.reconcileDiskBackup(context.Background(), b, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(ff.calls) != 0 || len(fk.finalizers) != 0 {
+		t.Fatalf("deleted a backup a restore needs: flux=%v finalizers=%v", ff.calls, fk.finalizers)
+	}
+	if got := fk.lastDisk(); !strings.Contains(got.Message, "r1") {
+		t.Fatalf("waiting patch = %+v", got)
+	}
+
+	fk.restores[0].Status.Disk.Phase = model.BackupSucceeded
+	if err := a.reconcileDiskBackup(context.Background(), b, nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(ff.calls, ";") != "delete kairon-prod-b1" {
+		t.Fatalf("flux calls = %v", ff.calls)
 	}
 }
 
