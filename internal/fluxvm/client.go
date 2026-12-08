@@ -636,10 +636,15 @@ func buildCreateRequest(m model.Machine, defaultBackend string, vfioDevices []st
 	}
 	image := m.Spec.Image.Path
 	if m.Spec.Image.CatalogName != "" {
+		// Checked here because every create passes through, including a
+		// Machine that no admission webhook saw.
+		if err := model.ValidateCatalogName(m.Spec.Image.CatalogName); err != nil {
+			return CreateRequest{}, err
+		}
 		// FluxVM's own CreateVmRequest.image field already accepts a
 		// catalog alias interchangeably with a raw path -- passed through
-		// as-is, never fenced against --image-root (it was never a
-		// filesystem path Kairon itself resolved).
+		// as-is and not fenced against --image-root, which is why it must
+		// be a plain name.
 		image = m.Spec.Image.CatalogName
 	}
 	payload := CreateRequest{

@@ -4,12 +4,16 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/zyvorai/kairon/internal/fluxvm"
@@ -78,5 +82,52 @@ func TestReconcileCreatesFromCatalogNameSkipsBootDiskResolution(t *testing.T) {
 	}
 	if status.RuntimeID != "vm-123" || status.Phase != "Running" {
 		t.Fatalf("unexpected status: %+v", status)
+	}
+}
+
+// A Machine written straight to the API, with no admission webhook in front,
+// must not reach FluxVM with a path in catalogName: FluxVM would open it, and
+// --image-root is not applied to that field.
+func TestReconcileRefusesPathInCatalogName(t *testing.T) {
+	for _, sandbox := range []*model.SandboxSpec{nil, {}} {
+		machine := model.Machine{
+			Metadata: model.ObjectMeta{Name: "db", Namespace: "prod", Finalizers: []string{model.Finalizer}},
+			Spec: model.MachineSpec{
+				NodeName:   "worker-1",
+				Image:      model.ImageSpec{CatalogName: "/srv/outside-image-root/disk.img"},
+				Resources:  model.ResourceSpec{CPU: "2", Memory: "2Gi"},
+				PowerState: "Running",
+				Sandbox:    sandbox,
+			},
+		}
+		ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/machines" {
+				_ = json.NewEncoder(w).Encode(model.MachineList{Items: []model.Machine{machine}})
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+		}))
+		var created atomic.Bool
+		fs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost {
+				created.Store(true)
+			}
+			_ = json.NewEncoder(w).Encode([]fluxvm.Record{})
+		}))
+		kc, _ := kube.New(ks.URL, "", "", false)
+		kc.HTTP = ks.Client()
+		fc := fluxvm.New(fs.URL, "")
+		fc.HTTP = fs.Client()
+		var logs bytes.Buffer
+		a := &Agent{NodeName: "worker-1", Kube: kc, Flux: fc, ImageRoot: "/var/lib/fluxvm/images", DefaultBackend: "qemu", Log: slog.New(slog.NewTextHandler(&logs, nil))}
+		err := a.Reconcile(context.Background())
+		ks.Close()
+		fs.Close()
+		if created.Load() {
+			t.Fatalf("sandbox=%v: FluxVM was asked to create the Machine", sandbox != nil)
+		}
+		if got := fmt.Sprint(err) + logs.String(); !strings.Contains(got, "spec.image.catalogName") {
+			t.Fatalf("sandbox=%v: want a catalogName error, got %s", sandbox != nil, got)
+		}
 	}
 }

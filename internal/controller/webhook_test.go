@@ -989,3 +989,27 @@ func TestValidateMachineUpdateWarnsOnCreateOnlyFields(t *testing.T) {
 		t.Fatalf("expected no warnings for an unrelated edit, got %v", d.Warnings)
 	}
 }
+
+func TestValidateMachineCatalogNameMustBeAName(t *testing.T) {
+	ctl := newWebhookTestController(t, "prod", nil, nil, nil, nil)
+	named := model.Machine{
+		Metadata: model.ObjectMeta{Namespace: "prod", Name: "vm-1"},
+		Spec:     model.MachineSpec{Image: model.ImageSpec{CatalogName: "ubuntu-24.04"}},
+	}
+	pathed := named
+	pathed.Spec.Image.CatalogName = "/srv/outside-image-root/disk.img"
+
+	r, req := admissionReq(t, "machines", "prod", admission.OperationCreate, pathed)
+	if d := ctl.validateMachine(r, req); d.Allowed || !strings.Contains(d.Reason, "catalogName") {
+		t.Fatalf("create with a path should be denied, got %+v", d)
+	}
+	r, req = admissionReqWithOld(t, "machines", "prod", admission.OperationUpdate, pathed, named)
+	if d := ctl.validateMachine(r, req); d.Allowed || !strings.Contains(d.Reason, "catalogName") {
+		t.Fatalf("changing to a path should be denied, got %+v", d)
+	}
+	// An object stored before the check still takes unrelated updates.
+	r, req = admissionReqWithOld(t, "machines", "prod", admission.OperationUpdate, pathed, pathed)
+	if d := ctl.validateMachine(r, req); !d.Allowed {
+		t.Fatalf("unchanged catalogName should be allowed, got %s", d.Reason)
+	}
+}

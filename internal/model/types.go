@@ -432,7 +432,8 @@ type ImageSpec struct {
 	// is checked first at reconcile time wins); exempt from --image-root
 	// path fencing since it was never a filesystem path to begin with --
 	// FluxVM's own catalog integrity checks (mandatory SHA-256, optional
-	// Ed25519 signature) are the trust boundary here instead.
+	// Ed25519 signature) are the trust boundary here instead. It must
+	// therefore be an entry name, never a path (see ValidateCatalogName).
 	CatalogName string `json:"catalogName,omitempty"`
 	// ImageRef names a cluster-scoped MachineImage of kind disk.
 	// kairon-controller copies its source and digest into this spec once,
@@ -966,10 +967,26 @@ func ValidateCdromsUpdate(old, updated []MachineCdrom) error {
 	return nil
 }
 
+// catalogNameRE has no path separator and no leading dot.
+var catalogNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
+// ValidateCatalogName rejects a spec.image.catalogName that is not a plain
+// entry name. FluxVM takes a path in the same field as a name, and
+// catalogName is not checked against --image-root. Empty means unset.
+func ValidateCatalogName(name string) error {
+	if name != "" && !catalogNameRE.MatchString(name) {
+		return fmt.Errorf("spec.image.catalogName %q must be a catalog entry name, not a path or URL (letters, digits, '.', '_' and '-', starting with a letter or digit, at most 128)", name)
+	}
+	return nil
+}
+
 // ValidateRootImage checks the spec.image fields added for catalog images
 // and blank installs: Blank excludes every other boot source and needs a
 // DiskSize, and DiskSize must parse.
 func ValidateRootImage(img ImageSpec) error {
+	if err := ValidateCatalogName(img.CatalogName); err != nil {
+		return err
+	}
 	if img.DiskSize != "" {
 		if _, err := ParseDiskSizeGiB(img.DiskSize); err != nil {
 			return fmt.Errorf("spec.image.diskSize: %w", err)
