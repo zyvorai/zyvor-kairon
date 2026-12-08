@@ -125,9 +125,13 @@ func (s *Server) handleCreateMigration(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ns := namespaceParam(r)
-	// The controller would only create this to mark it Blocked. A failed
-	// lookup is left to the controller, as before.
-	if m, err := s.Kube.GetMachine(r.Context(), ns, req.Machine); err == nil && m.Spec.NodeName == "" {
+	// The controller would only create these to mark them Failed or Blocked.
+	// Any other lookup failure is left to the controller, as before.
+	m, err := s.Kube.GetMachine(r.Context(), ns, req.Machine)
+	if writeMissingMachine(w, ns, req.Machine, err) {
+		return
+	}
+	if err == nil && m.Spec.NodeName == "" {
 		writeError(w, http.StatusConflict, "machine "+req.Machine+" has not been placed on a node yet, so there is nothing to migrate")
 		return
 	}

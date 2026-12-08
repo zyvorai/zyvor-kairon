@@ -50,6 +50,14 @@ func (s *Server) handleCreateRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ns := namespaceParam(r)
+	// The controller refuses to take over an existing Machine, but only after
+	// the restore has been created.
+	if req.Machine != nil && req.Machine.Name != "" {
+		if _, err := s.Kube.GetMachine(r.Context(), ns, req.Machine.Name); err == nil {
+			writeError(w, http.StatusConflict, "machine "+req.Machine.Name+" already exists in namespace "+ns+"; choose a new name, nothing was created")
+			return
+		}
+	}
 	if req.Name == "" {
 		req.Name = resourceName(req.SnapshotName + "-restore-" + time.Now().UTC().Format("20060102-150405"))
 	}

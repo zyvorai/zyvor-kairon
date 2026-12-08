@@ -231,7 +231,10 @@ actions disabled. Snapshots are blocked, with the reason, for a Machine without
 PVC-backed `spec.volumes`; the Snapshots page can delete a `MachineSnapshot`,
 which [releases its data](machine-snapshot-restore.md#deleting-a-snapshot).
 Migrate and Snapshot are disabled until a Machine is placed on a node, and
-`POST /api/v1/migrations` refuses such a Machine with `409`.
+`POST /api/v1/migrations` refuses such a Machine with `409`. Creating a
+migration, snapshot or export for a Machine that does not exist answers `404`,
+and a snapshot restore naming a new Machine that already exists answers `409`;
+nothing is created.
 
 **Packet capture** (Network tab) takes 1 to 30 seconds and an optional filter,
 counts down while FluxVM captures, then lists each session with its packet count

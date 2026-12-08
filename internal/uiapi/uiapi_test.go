@@ -937,8 +937,14 @@ func TestDeleteMachine(t *testing.T) {
 	}
 }
 
+func fakeKubeWithPlacedDB() *fakeKube {
+	fk := newFakeKube()
+	fk.machines["db"] = model.Machine{Metadata: model.ObjectMeta{Name: "db", Namespace: "default"}, Spec: model.MachineSpec{NodeName: "worker-1"}}
+	return fk
+}
+
 func TestCreateMigrationDefaultsAndAutoName(t *testing.T) {
-	s := newTestServer(t, newFakeKube(), "")
+	s := newTestServer(t, fakeKubeWithPlacedDB(), "")
 	h := s.Handler()
 	rr := doJSON(t, h, http.MethodPost, "/api/v1/migrations", "", createMigrationRequest{Machine: "db", TargetNode: "worker-2"})
 	if rr.Code != http.StatusCreated {
@@ -957,7 +963,7 @@ func TestCreateMigrationDefaultsAndAutoName(t *testing.T) {
 }
 
 func TestCreateMigrationAdaptiveStrategy(t *testing.T) {
-	s := newTestServer(t, newFakeKube(), "")
+	s := newTestServer(t, fakeKubeWithPlacedDB(), "")
 	h := s.Handler()
 	req := createMigrationRequest{Machine: "db", Strategy: "adaptive", Adaptive: &model.MachineMigrationAdaptiveSpec{Compression: &model.MigrationCompression{Algorithm: "zstd", Level: 3}}}
 	rr := doJSON(t, h, http.MethodPost, "/api/v1/migrations", "", req)
