@@ -57,6 +57,27 @@ func TestDiagnoseFailedMigrationAndHealthy(t *testing.T) {
 	}
 }
 
+func TestDiagnoseOffAsRequested(t *testing.T) {
+	for _, tc := range []struct{ requested, reason string }{{"Stopped", "PoweredOff"}, {"Halted", "Halted"}, {"Hibernated", "Hibernated"}} {
+		f := DiagnoseFacts{Kind: "Machine", Name: "off", Phase: tc.requested, PowerState: tc.requested,
+			Conditions: []FactCondition{{Type: "Ready", Status: "False", Reason: tc.reason}}}
+		if d := Diagnose(f); !d.Healthy || len(d.Causes) != 0 || !strings.Contains(d.Summary, "off as requested") {
+			t.Fatalf("%s: %+v", tc.requested, d)
+		}
+		// Asked to run but still off is a cause.
+		f.PowerState = "Running"
+		if d := Diagnose(f); d.Healthy || len(d.Causes) != 1 {
+			t.Fatalf("%s while Running requested: %+v", tc.reason, d)
+		}
+		// Another problem is still reported.
+		f.PowerState = tc.requested
+		f.Events = []FactEvent{{Type: "Warning", Reason: "StopFailed", Message: "boom"}}
+		if d := Diagnose(f); d.Healthy || len(d.Causes) != 1 {
+			t.Fatalf("%s with a warning: %+v", tc.requested, d)
+		}
+	}
+}
+
 func TestSummarizeKeepsDeterministicCauses(t *testing.T) {
 	d := Diagnose(DiagnoseFacts{Kind: "Machine", Name: "x", Phase: "Failed", Message: "image digest mismatch"})
 	chat := &scriptedChat{answers: []string{`{"summary":"The Machine failed because its image digest does not match."}`}}
