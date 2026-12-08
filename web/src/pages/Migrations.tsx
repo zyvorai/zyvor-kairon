@@ -7,10 +7,13 @@ import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
 import NameSuggestions, { MACHINE_LIST, NODE_LIST } from '../components/NameSuggestions';
 import { KaironNode, Machine, MachineMigration } from '../types';
-import { migrateBlock, singleNodeNote } from '../lib/migrate';
+import { migrateBlock, migrationUnavailable, singleNodeNote } from '../lib/migrate';
 import { useLiveChanges } from '../lib/live';
 import { badgeClass, formatBytes, formatDuration, transferProgress } from '../lib/phase';
 import TerminalFrame from '../components/TerminalFrame';
+import Sheet from '../components/Sheet';
+import { MigrateFormActions, MigrationToolbar } from '../components/MigrationControls';
+import { useToast } from '../components/Toast';
 import { allNamespaces, currentNamespace } from '../lib/namespace';
 import { useLoadError } from '../lib/loadErrors';
 
@@ -53,19 +56,31 @@ function adaptiveBody(form: CreateForm): Record<string, unknown> {
   return a;
 }
 
-export default function Migrations({ prefillMachine }: { prefillMachine: string }) {
+export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillMachine: string; onPrefillUsed?: () => void }) {
   const ask = useConfirm();
+  const toast = useToast();
   const [items, setItems] = useState<MachineMigration[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [form, setForm] = useState<CreateForm>({ ...EMPTY_FORM, machine: prefillMachine });
+  const [form, setForm] = useState<CreateForm>(EMPTY_FORM);
+  const [creating, setCreating] = useState(false);
+  const [evacuating, setEvacuating] = useState(false);
   const [evacuateNode, setEvacuateNode] = useState('');
-  const [msg, setMsg] = useState('');
+  // Each action reports next to its own button.
+  const [formError, setFormError] = useState('');
+  const [evacError, setEvacError] = useState('');
+  const [queued, setQueued] = useState('');
   const [loaded, setLoaded] = useState(false);
   const load = useLoadError();
   const [busy, setBusy] = useState(false);
 
+  // "Migrate" on a Machine lands here with the form open, once: coming back to
+  // this page later shows the list again.
   useEffect(() => {
-    if (prefillMachine) setForm((f) => ({ ...f, machine: prefillMachine }));
+    if (!prefillMachine) return;
+    setForm((f) => ({ ...f, machine: prefillMachine }));
+    setFormError('');
+    setCreating(true);
+    onPrefillUsed?.();
   }, [prefillMachine]);
 
   // Every migration entry point lands on this form, so it refuses here too.
@@ -82,6 +97,11 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
   }, []);
   const chosen = machines.find((m) => m.metadata.name === form.machine && (m.metadata.namespace || currentNamespace()) === currentNamespace());
   const block = chosen ? migrateBlock(chosen, nodes) : '';
+  const unavailable = migrationUnavailable(nodes);
+  const closeForm = () => {
+    setCreating(false);
+    setFormError('');
+  };
 
   const refresh = () =>
     api<MachineMigration[]>('/api/v1/migrations').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
@@ -106,7 +126,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
     e.preventDefault();
     if (block) return;
     setBusy(true);
-    setMsg('');
+    setFormError('');
     try {
       const body: Record<string, unknown> = { machine: form.machine, strategy: form.strategy, targetNode: form.targetNode, mode: form.mode, migrationNetwork: form.migrationNetwork };
       if (form.bandwidthMbps) body.bandwidthMbps = Number(form.bandwidthMbps);
@@ -115,9 +135,11 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
       if (form.strategy === 'adaptive') body.adaptive = adaptiveBody(form);
       await apiJSON('/api/v1/migrations', 'POST', body);
       setForm(EMPTY_FORM);
+      setCreating(false);
+      toast(`Migration of ${form.machine} requested`);
       await refresh();
     } catch (err) {
-      setMsg(friendlyError(err));
+      setFormError(friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -126,101 +148,42 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
   async function evacuate() {
     if (!evacuateNode) return;
     if (!(await ask({ title: `Evacuate node "${evacuateNode}"?`, body: 'This creates one cold migration per machine currently on the node.', confirmLabel: 'Evacuate', danger: false }))) return;
-    setMsg('');
+    setEvacError('');
+    setQueued('');
     try {
       const out = await apiJSON<{ created: string[] }>('/api/v1/migrations/evacuate', 'POST', { node: evacuateNode, strategy: 'cold' });
-      setMsg(`Queued ${out.created.length} migration(s) from ${evacuateNode}.`);
+      setQueued(`Queued ${out.created.length} migration(s) from ${evacuateNode}.`);
       await refresh();
     } catch (err) {
-      setMsg(friendlyError(err));
+      setEvacError(friendlyError(err));
     }
   }
 
   return (
     <div className="grid">
       <NameSuggestions machines nodes />
-      <div className="card span4">
-        <span className="eyebrow">NEW MIGRATION</span>
-        <h3>Migrate a machine</h3>
-        {singleNodeNote(nodes) && <p className="help" role="status">{singleNodeNote(nodes)}</p>}
-        <form onSubmit={create}>
-          <div className="formgrid">
-            <label>
-              Machine
-              <input required list={MACHINE_LIST} aria-autocomplete="list" value={form.machine} onChange={(e) => setForm({ ...form, machine: e.target.value })} />
-            </label>
-            <label>
-              Strategy
-              <select value={form.strategy} onChange={(e) => setForm({ ...form, strategy: e.target.value })}>
-                <option value="auto">auto</option>
-                <option value="live">live</option>
-                <option value="cold">cold</option>
-                <option value="adaptive">adaptive (experimental)</option>
-              </select>
-            </label>
-            <label>
-              Target node
-              <input list={NODE_LIST} aria-autocomplete="list" value={form.targetNode} onChange={(e) => setForm({ ...form, targetNode: e.target.value })} placeholder="empty lets the scheduler choose" />
-            </label>
-            <label>
-              Mode
-              <select value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })}>
-                <option value="pre-copy">pre-copy</option>
-                <option value="post-copy">post-copy</option>
-              </select>
-            </label>
-            <label>
-              Bandwidth (Mbps)
-              <input value={form.bandwidthMbps} onChange={(e) => setForm({ ...form, bandwidthMbps: e.target.value })} placeholder="0 = unlimited" />
-            </label>
-            <label>
-              Max downtime (ms)
-              <input value={form.maxDowntimeMs} onChange={(e) => setForm({ ...form, maxDowntimeMs: e.target.value })} />
-            </label>
-            <label>
-              Migration network
-              <input value={form.migrationNetwork} onChange={(e) => setForm({ ...form, migrationNetwork: e.target.value })} placeholder="empty uses the adapter default" />
-            </label>
-            {form.strategy === 'adaptive' && (
-              <>
-                <label>
-                  Progress timeout
-                  <input value={form.progressTimeout} onChange={(e) => setForm({ ...form, progressTimeout: e.target.value })} placeholder="policy or 30s" />
-                </label>
-                <label>
-                  Compression
-                  <select value={form.compression} onChange={(e) => setForm({ ...form, compression: e.target.value })}>
-                    <option value="">policy default</option>
-                    <option value="none">none</option>
-                    <option value="zstd">zstd</option>
-                    <option value="zlib">zlib</option>
-                  </select>
-                </label>
-                <label>
-                  <input type="checkbox" checked={form.autoConverge} onChange={(e) => setForm({ ...form, autoConverge: e.target.checked })} /> Auto-converge when stalled
-                </label>
-                <label title="After the switch the guest runs on the target; a failure then needs operator recovery instead of resuming the source.">
-                  <input type="checkbox" checked={form.postCopy} onChange={(e) => setForm({ ...form, postCopy: e.target.checked })} /> Allow post-copy switch
-                </label>
-              </>
-            )}
-          </div>
-          <div className="formactions">
-            <button className="primary" type="submit" disabled={busy || !!block}>
-              {busy ? 'Submitting...' : 'Start migration'}
-            </button>
-            {block && <span className="help" role="status">{chosen?.metadata.name} cannot be migrated now. {block}</span>}
-          </div>
-        </form>
-
-        <h3 style={{ marginTop: 28 }}>Evacuate a node</h3>
-        <div className="toolbar">
-          <input list={NODE_LIST} aria-autocomplete="list" value={evacuateNode} onChange={(e) => setEvacuateNode(e.target.value)} placeholder="node name" />
-          <button onClick={evacuate}>Evacuate (cold)</button>
-        </div>
+      <div className="span4">
+        <MigrationToolbar
+          count={loaded ? items.length : undefined}
+          unavailable={unavailable}
+          evacuating={evacuating}
+          onMigrate={() => setCreating(true)}
+          onEvacuate={() => setEvacuating((v) => !v)}
+        />
         {load.error && <p role="alert" className="msg error">{load.error}</p>}
-        {msg && <p className={msg.startsWith('Queued ') ? 'msg' : 'msg error'}>{msg}</p>}
+        {queued && <p className="msg" role="status">{queued}</p>}
       </div>
+      {evacuating && (
+        <div className="card span4">
+          <h3>Evacuate a node</h3>
+          <p className="help">Creates one cold migration for each Machine on the node.{singleNodeNote(nodes) && ` ${singleNodeNote(nodes)}`}</p>
+          <div className="toolbar" style={{ marginBottom: 0 }}>
+            <input aria-label="Node to evacuate" list={NODE_LIST} aria-autocomplete="list" value={evacuateNode} onChange={(e) => setEvacuateNode(e.target.value)} placeholder="node name" />
+            <button onClick={evacuate}>Evacuate (cold)</button>
+            {evacError && <span role="alert" className="msg error">{evacError}</span>}
+          </div>
+        </div>
+      )}
 
       <div className="card span4">
         <span className="eyebrow">MIGRATIONS</span>
@@ -262,6 +225,87 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
       </div>
 
       {current && <MigrationDetail migration={current} onChanged={refresh} />}
+
+      {creating && (
+        <Sheet title="Migrate a machine" onClose={closeForm}>
+          {unavailable ? (
+            <p className="help" role="status">Migration is unavailable. {unavailable}</p>
+          ) : (
+            <>
+              {singleNodeNote(nodes) && <p className="help" role="status">{singleNodeNote(nodes)}</p>}
+              <form onSubmit={create}>
+                <div className="formgrid">
+                  <label>
+                    Machine
+                    <input required list={MACHINE_LIST} aria-autocomplete="list" value={form.machine} onChange={(e) => setForm({ ...form, machine: e.target.value })} />
+                  </label>
+                  <label>
+                    Strategy
+                    <select value={form.strategy} onChange={(e) => setForm({ ...form, strategy: e.target.value })}>
+                      <option value="auto">auto</option>
+                      <option value="live">live</option>
+                      <option value="cold">cold</option>
+                      <option value="adaptive">adaptive (experimental)</option>
+                    </select>
+                  </label>
+                  <label>
+                    Target node
+                    <input list={NODE_LIST} aria-autocomplete="list" value={form.targetNode} onChange={(e) => setForm({ ...form, targetNode: e.target.value })} placeholder="empty lets the scheduler choose" />
+                  </label>
+                  <label>
+                    Mode
+                    <select value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })}>
+                      <option value="pre-copy">pre-copy</option>
+                      <option value="post-copy">post-copy</option>
+                    </select>
+                  </label>
+                  <label>
+                    Bandwidth (Mbps)
+                    <input value={form.bandwidthMbps} onChange={(e) => setForm({ ...form, bandwidthMbps: e.target.value })} placeholder="0 = unlimited" />
+                  </label>
+                  <label>
+                    Max downtime (ms)
+                    <input value={form.maxDowntimeMs} onChange={(e) => setForm({ ...form, maxDowntimeMs: e.target.value })} />
+                  </label>
+                  <label>
+                    Migration network
+                    <input value={form.migrationNetwork} onChange={(e) => setForm({ ...form, migrationNetwork: e.target.value })} placeholder="empty uses the adapter default" />
+                  </label>
+                  {form.strategy === 'adaptive' && (
+                    <>
+                      <label>
+                        Progress timeout
+                        <input value={form.progressTimeout} onChange={(e) => setForm({ ...form, progressTimeout: e.target.value })} placeholder="policy or 30s" />
+                      </label>
+                      <label>
+                        Compression
+                        <select value={form.compression} onChange={(e) => setForm({ ...form, compression: e.target.value })}>
+                          <option value="">policy default</option>
+                          <option value="none">none</option>
+                          <option value="zstd">zstd</option>
+                          <option value="zlib">zlib</option>
+                        </select>
+                      </label>
+                      <label>
+                        <input type="checkbox" checked={form.autoConverge} onChange={(e) => setForm({ ...form, autoConverge: e.target.checked })} /> Auto-converge when stalled
+                      </label>
+                      <label title="After the switch the guest runs on the target; a failure then needs operator recovery instead of resuming the source.">
+                        <input type="checkbox" checked={form.postCopy} onChange={(e) => setForm({ ...form, postCopy: e.target.checked })} /> Allow post-copy switch
+                      </label>
+                    </>
+                  )}
+                </div>
+                <MigrateFormActions
+                  busy={busy}
+                  block={block ? `${chosen?.metadata.name} cannot be migrated now. ${block}` : ''}
+                  error={formError}
+                  onCancel={closeForm}
+                />
+              </form>
+            </>
+          )}
+        </Sheet>
+      )}
     </div>
   );
 }
