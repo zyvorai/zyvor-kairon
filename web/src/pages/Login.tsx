@@ -5,7 +5,7 @@ import Logo from '../components/Logo';
 import { loginFailure, peekSessionExpired, clearSessionExpired } from '../lib/session';
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
-import { AuthConfig, getAuthConfig, loginOrToken } from '../api';
+import { AuthConfig, getAuthConfig, loginOrToken, SSO_REMEMBER_KEY } from '../api';
 import { BENCHMARKS, BENCHMARK_NOTE } from '../lib/brag';
 import { CountValue } from '../components/ui';
 import PasswordHelp from '../components/PasswordHelp';
@@ -175,7 +175,7 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
     setBusy(true);
     setMsg('');
     try {
-      const how = await loginOrToken(u, p, config);
+      const how = await loginOrToken(u, p, config, rememberMe);
       remember(rememberMe && how === 'password' ? u : null);
       onSignedIn();
     } catch (err) {
@@ -197,7 +197,11 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
 
   const sso = config.ssoEnabled && config.ssoLoginURL && (
     <div className="loginstep">
-      <button type="button" className="primary wide" onClick={() => (window.location.href = config.ssoLoginURL!)}>
+      <button type="button" className="primary wide" onClick={() => {
+          if (rememberMe) sessionStorage.setItem(SSO_REMEMBER_KEY, '1');
+          else sessionStorage.removeItem(SSO_REMEMBER_KEY);
+          window.location.href = config.ssoLoginURL!;
+        }}>
         Sign in with SSO
       </button>
     </div>

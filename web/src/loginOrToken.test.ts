@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loginOrToken, token } from './api';
+import { isAdmin, loginOrToken, setSession, token } from './api';
 
-function stubStorage() {
+function stubStore(name: string) {
   const m = new Map<string, string>();
-  vi.stubGlobal('localStorage', {
+  vi.stubGlobal(name, {
     getItem: (k: string) => m.get(k) ?? null,
     setItem: (k: string, v: string) => void m.set(k, v),
     removeItem: (k: string) => void m.delete(k),
@@ -16,6 +16,35 @@ function stubStorage() {
 function respond(status: number, body: unknown = {}) {
   return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
 }
+
+function stubStorage() {
+  stubStore('localStorage');
+  stubStore('sessionStorage');
+}
+
+describe('remember me', () => {
+  beforeEach(stubStorage);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps the sign-in in this tab unless it is ticked', () => {
+    setSession('tab', 'admin', true);
+    expect(token()).toBe('tab');
+    expect(localStorage.getItem('kairon-token')).toBeNull();
+    setSession('kept', 'admin', true, '', true);
+    expect(localStorage.getItem('kairon-token')).toBe('kept');
+    expect(sessionStorage.getItem('kairon-token')).toBeNull();
+    expect(isAdmin()).toBe(true);
+  });
+
+  it('leaves no sign-in behind after signing out', () => {
+    setSession('kept', 'admin', true, '', true);
+    setSession('', '');
+    expect(token()).toBe('');
+    setSession('tab', 'admin');
+    setSession('', '');
+    expect(token()).toBe('');
+  });
+});
 
 describe('loginOrToken', () => {
   beforeEach(stubStorage);

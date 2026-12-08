@@ -48,7 +48,7 @@ configured; see [OIDC](kairon-ui-oidc.md).
   red banner on every page except Account until the password is changed or the
   session ends (the login response carries `defaultPassword: true`; the server
   only reports it while `KAIRON_UI_DEFAULT_ADMIN_PASSWORD` is that exact value
-  and the submitted password matches; the flag lives in `localStorage`). It is
+  and the submitted password matches; the flag is stored with the session). It is
   a nudge, not a gate: nothing is blocked.
 
 ## Namespaces
