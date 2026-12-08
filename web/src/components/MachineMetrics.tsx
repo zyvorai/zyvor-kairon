@@ -16,8 +16,8 @@ interface Sample {
   diskWriteBytes: number;
 }
 
-function Spark({ label, value, points, tone }: { label: string; value: string; points: Point[]; tone: string }) {
-  const d = linePath(points, 280, 44);
+function Spark({ label, value, points, tone, range }: { label: string; value: string; points: Point[]; tone: string; range?: [number, number] }) {
+  const d = linePath(points, 280, 44, range);
   return (
     <figure className="metric">
       <figcaption>
@@ -67,7 +67,7 @@ export default function MachineMetrics({ namespace, name }: { namespace: string;
       {last && <p className="help">{current ? sampledAt(last.time) : `No current sample; the last one was at ${new Date(last.time).toLocaleTimeString()}.`} {HOST_MEMORY_NOTE}</p>}
       {last && (
         <div className="metrics">
-          <Spark label="CPU" value={now(`${last.cpuPercent.toFixed(0)}%`)} points={series((s) => s.cpuPercent)} tone="var(--tone-sky)" />
+          <Spark label="CPU" value={now(`${last.cpuPercent.toFixed(0)}%`)} points={series((s) => s.cpuPercent)} tone="var(--tone-sky)" range={[0, 100]} />
           <Spark label="Host memory" value={now(formatBytes(last.memoryBytes))} points={series((s) => s.memoryBytes)} tone="var(--tone-violet)" />
           <Spark label="Disk read" value={now(formatBytes(last.diskReadBytes))} points={series((s) => s.diskReadBytes)} tone="var(--tone-emerald)" />
           <Spark label="Disk write" value={now(formatBytes(last.diskWriteBytes))} points={series((s) => s.diskWriteBytes)} tone="var(--tone-amber)" />

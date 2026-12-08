@@ -1,5 +1,8 @@
 # Unreleased
 
+- **The CPU chart no longer shows an idle Machine as climbing.** The line was scaled from its own lowest to highest
+  reading, so changes of a few hundredths of a percent filled the chart next to a figure of 0%. CPU is now drawn on
+  a scale of at least 0 to 100% of one core.
 - **Remember me now keeps you signed in.** The sign-in was kept per tab, so a new or reopened tab started signed
   out. With **Remember me on this device** ticked it is shared by all tabs of the browser and survives closing them,
   until you sign out or it expires (12 hours). Unticked, it stays in that one tab, as before. The box used to save
