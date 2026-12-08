@@ -4,13 +4,15 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { ApiError, friendlyError } from '../lib/errors';
-import { GROUPS, ImageChoice, imageChoices, ImageSources, MachineImageSummary, PATH_CHOICE } from '../lib/imageChoices';
+import { GROUPS, ImageChoice, imageChoices, ImageSources, MachineImageSummary, OCI_CHOICE, PATH_CHOICE } from '../lib/imageChoices';
 import { KaironNode } from '../types';
 
 export interface ImageSelection {
   /** A choice key, PATH_CHOICE, or "" while nothing is picked. */
   choice: string;
   path: string;
+  oci?: string;
+  digest?: string;
 }
 
 // A source that is switched off (501), absent (404) or not this account's to
@@ -49,17 +51,20 @@ export function ImageField({
   notes,
   value,
   onChange,
+  oci,
 }: {
   loading: boolean;
   choices: ImageChoice[];
   notes: string[];
   value: ImageSelection;
   onChange: (next: ImageSelection, picked?: ImageChoice) => void;
+  /** Offer a registry image, which the API takes from administrators only. */
+  oci?: boolean;
 }) {
   const none = !loading && choices.length === 0;
   return (
     <div className="full imagefield">
-      {!none && (
+      {(!none || oci) && (
         <label>
           Image
           <select required value={value.choice} onChange={(e) => onChange({ ...value, choice: e.target.value }, choices.find((c) => c.key === e.target.value))}>
@@ -76,11 +81,25 @@ export function ImageField({
                 )
               );
             })}
+            {oci && <option value={OCI_CHOICE}>OCI image from a registry…</option>}
             <option value={PATH_CHOICE}>Advanced: path on the node…</option>
           </select>
         </label>
       )}
-      {none && <p className="help">The cluster lists no images (no MachineImage, uploaded image or catalog entry). Give the path of one on the node.</p>}
+      {none && <p className="help">The cluster lists no images (no MachineImage, uploaded image or catalog entry). Give the path of one on the node{oci ? ', or a registry image' : ''}.</p>}
+      {value.choice === OCI_CHOICE && (
+        <>
+          <label>
+            OCI image
+            <input required value={value.oci ?? ''} onChange={(e) => onChange({ ...value, oci: e.target.value })} placeholder="quay.io/containerdisks/ubuntu:24.04" />
+          </label>
+          <label>
+            Digest
+            <input required={!value.oci?.includes('@')} value={value.digest ?? ''} onChange={(e) => onChange({ ...value, digest: e.target.value })} placeholder="sha256:… (may be left empty if the reference ends in @sha256:…)" />
+          </label>
+          <p className="help">The node pulls this containerDisk anonymously and checks it against the digest. Private registries are not supported.</p>
+        </>
+      )}
       {value.choice === PATH_CHOICE && (
         <label>
           Image path

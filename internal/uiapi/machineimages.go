@@ -46,18 +46,27 @@ func (s *Server) handleListMachineImages(w http.ResponseWriter, r *http.Request)
 var machineImageRefRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$`)
 
 // createImageSpec turns a create request's choice of boot disk into
-// spec.image. Exactly one of the four ways must be given.
+// spec.image. Exactly one of the five ways must be given.
 func (s *Server) createImageSpec(req createMachineRequest) (model.ImageSpec, int, error) {
 	given := 0
-	for _, v := range []string{req.Image, req.ImageRef, req.CatalogName, req.UploadedImage} {
+	for _, v := range []string{req.Image, req.ImageRef, req.CatalogName, req.UploadedImage, req.OCIImage} {
 		if v != "" {
 			given++
 		}
 	}
 	if given != 1 {
-		return model.ImageSpec{}, http.StatusBadRequest, fmt.Errorf("give exactly one of image, imageRef, catalogName or uploadedImage")
+		return model.ImageSpec{}, http.StatusBadRequest, fmt.Errorf("give exactly one of image, imageRef, catalogName, uploadedImage or ociImage")
+	}
+	if req.Digest != "" && req.OCIImage == "" {
+		return model.ImageSpec{}, http.StatusBadRequest, fmt.Errorf("digest is only used with ociImage")
 	}
 	switch {
+	case req.OCIImage != "":
+		spec := model.ImageSpec{Digest: req.Digest, Source: &model.ImageSource{OCI: req.OCIImage}}
+		if err := model.ValidateImageSource(spec); err != nil {
+			return model.ImageSpec{}, http.StatusBadRequest, err
+		}
+		return spec, 0, nil
 	case req.ImageRef != "":
 		if !machineImageRefRE.MatchString(req.ImageRef) {
 			return model.ImageSpec{}, http.StatusBadRequest, fmt.Errorf("imageRef %q is not a MachineImage name", req.ImageRef)

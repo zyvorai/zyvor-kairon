@@ -6,7 +6,7 @@
 // these say when that loses nothing on disk and what the form cannot carry.
 
 import type { Machine } from '../types';
-import { PATH_CHOICE } from './imageChoices';
+import { OCI_CHOICE, PATH_CHOICE } from './imageChoices';
 import { DEVICE_CLASSES, EMPTY_TELECOM, HUGEPAGE_SIZES, TOPOLOGY_POLICIES, TelecomForm } from './machineTelecom';
 import { isDeleting } from './machineState';
 
@@ -38,7 +38,7 @@ export function recreateBlock(m: Machine): string {
 
 export interface RecreatePlan {
   form: { name: string; cpu: string; memory: string; backend: string; network: string; netns: boolean; hostname: string; sshAuthorizedKey: string; forward: string };
-  image: { choice: string; path: string };
+  image: { choice: string; path: string; oci?: string; digest?: string };
   telecom: TelecomForm;
   /** Settings of the old Machine the new one will not have. */
   lost: string[];
@@ -51,7 +51,9 @@ const isEmpty = (v: unknown): boolean =>
 const extra = (path: string, obj: object | undefined, kept: string[]): string[] =>
   Object.entries(obj ?? {}).filter(([k, v]) => !kept.includes(k) && !isEmpty(v)).map(([k]) => `${path}.${k}`);
 
-export function recreatePlan(m: Machine): RecreatePlan {
+// oci says whether this account may create from a registry image; carrying one
+// over otherwise would delete the old Machine and then be refused.
+export function recreatePlan(m: Machine, oci = false): RecreatePlan {
   const spec = m.spec as Record<string, any>;
   const image = spec.image ?? {};
   const resources = spec.resources ?? {};
@@ -63,7 +65,7 @@ export function recreatePlan(m: Machine): RecreatePlan {
   // nodeName and topologyAllocation are the scheduler's; it picks again.
   lost.push(...extra('spec', spec, ['nodeName', 'topologyAllocation', 'image', 'resources', 'runtime', 'network', 'cloudInit', 'topology', 'devices', 'powerState']));
 
-  const picked = { choice: '', path: '' };
+  const picked: RecreatePlan['image'] = { choice: '', path: '' };
   if (image.imageRef) {
     picked.choice = `cluster:${image.imageRef}`;
     // The controller copies source and digest from the MachineImage.
@@ -75,6 +77,12 @@ export function recreatePlan(m: Machine): RecreatePlan {
     picked.choice = PATH_CHOICE;
     picked.path = image.path;
     lost.push(...extra('spec.image', image, ['path']));
+  } else if (oci && image.source?.oci && image.digest) {
+    picked.choice = OCI_CHOICE;
+    picked.oci = image.source.oci;
+    picked.digest = image.digest;
+    // path is the node's own record of its cached copy.
+    lost.push(...extra('spec.image', image, ['source', 'digest', 'path']), ...extra('spec.image.source', image.source, ['oci']));
   } else {
     lost.push(...extra('spec.image', image, []));
   }
