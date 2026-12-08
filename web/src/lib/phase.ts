@@ -23,6 +23,7 @@ export function badgeClass(phase: string): string {
     case 'Adopting':
     case 'Stopping':
     case 'Restarting':
+    case 'Restoring':
     case 'Pending':
       return 'badge badge-progress';
     case 'NeedsRecovery':

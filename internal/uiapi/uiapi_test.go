@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -229,12 +230,29 @@ func (f *fakeKube) handler() http.Handler {
 				return
 			}
 			var patch struct {
+				Metadata struct {
+					Annotations map[string]*string `json:"annotations"`
+				} `json:"metadata"`
 				Spec struct {
 					PowerState string `json:"powerState"`
 					Priority   *int32 `json:"priority"`
 				} `json:"spec"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&patch)
+			if len(patch.Metadata.Annotations) > 0 {
+				annotations := maps.Clone(m.Metadata.Annotations)
+				if annotations == nil {
+					annotations = map[string]string{}
+				}
+				for k, v := range patch.Metadata.Annotations {
+					if v == nil {
+						delete(annotations, k)
+					} else {
+						annotations[k] = *v
+					}
+				}
+				m.Metadata.Annotations = annotations
+			}
 			if patch.Spec.PowerState != "" {
 				m.Spec.PowerState = patch.Spec.PowerState
 			}

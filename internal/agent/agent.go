@@ -325,7 +325,25 @@ func (a *Agent) Reconcile(ctx context.Context) error {
 	return nil
 }
 
+// reconcileMachine converges one Machine, staying out of the way of an
+// operation that is stopping and starting its runtime on purpose.
 func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
+	if id := m.Status.RuntimeID; id != "" {
+		release, ok := a.Flux.TryLockRuntime(id, "reconcile")
+		if !ok {
+			return a.reportHeld(ctx, m, heldRestoring, "a checkpoint restore is in progress")
+		}
+		defer release()
+	}
+	if m.Metadata.DeletionTimestamp == nil {
+		if hold, ok := model.ActiveRuntimeHold(m.Metadata, time.Now()); ok {
+			return a.reportRuntimeHold(ctx, m, hold)
+		}
+	}
+	return a.convergeMachine(ctx, m)
+}
+
+func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 	if m.Metadata.DeletionTimestamp != nil {
 		inFlight, err := a.migrationInFlightFor(ctx, m)
 		if err != nil {
@@ -603,14 +621,18 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 		//  2. A self-healing safety net: fluxvm.Client.RestoreSnapshot's
 		//     own internal stop-then-start-from-snapshot orchestration
 		//     also leaves a runtime FluxVM-stopped-with-record-kept if it
-		//     crashes between the two steps -- recovering here restarts
+		//     dies between the two steps -- recovering here restarts
 		//     from the VM's last-known-good disk state, not the snapshot
 		//     itself (RestoreSnapshot isn't retried automatically). A
 		//     real external VMM crash, if FluxVM ever reports that the
 		//     same way, would end up here too.
 		// Both cases call the exact same FluxVM route (plain Start,
 		// reusing FluxVM's own kept config) -- there is no way, or need,
-		// to distinguish which of the three actually happened.
+		// to distinguish which of the three actually happened. A restore
+		// still in progress is not one of them: see mayStart.
+		if ok, err := a.mayStart(ctx, m, rec); !ok || err != nil {
+			return err
+		}
 		rec, err = a.Flux.Start(ctx, rec.ID())
 		if err != nil {
 			return err
@@ -631,6 +653,9 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 		// Report the last failure until a retry is due instead of starting
 		// the runtime again on every resync.
 		if err := a.recentFailure("start/"+failedID, startRetryDelay); err != nil {
+			return err
+		}
+		if ok, err := a.mayStart(ctx, m, rec); !ok || err != nil {
 			return err
 		}
 		a.Log.Warn("restarting failed runtime", "machine", m.Metadata.Name, "runtimeID", failedID, "error", rec.Error)
@@ -917,7 +942,7 @@ func (a *Agent) ensurePaused(ctx context.Context, m model.Machine) error {
 		// the normal Running path, then pause it in this same pass.
 		boot := m
 		boot.Spec.PowerState = "Running"
-		if err := a.reconcileMachine(ctx, boot); err != nil {
+		if err := a.convergeMachine(ctx, boot); err != nil {
 			return err
 		}
 		if rec, err = a.current(ctx, m); err != nil {

@@ -21,6 +21,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -416,6 +417,9 @@ func (s *Server) handleVMSnapshot(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "tag is required", http.StatusBadRequest)
 		return
 	}
+	if s.refuseWhileRestoring(w, r.PathValue("runtimeID")) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayTimeout)
 	defer cancel()
 	if err := s.Flux.Snapshot(ctx, r.PathValue("runtimeID"), req.Tag); err != nil {
@@ -445,11 +449,21 @@ func (s *Server) handleVMRestoreSnapshot(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "tag is required", http.StatusBadRequest)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), execRelayTimeout)
+	// A caller that goes away must not abandon a VM between stop and start.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), fluxvm.RestoreTimeout)
 	defer cancel()
 	rec, err := s.Flux.RestoreSnapshot(ctx, r.PathValue("runtimeID"), req.Tag)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("vm restore snapshot: %v", err), http.StatusBadGateway)
+		status := http.StatusBadGateway
+		var netErr net.Error
+		switch {
+		case errors.Is(err, fluxvm.ErrRestoreInProgress):
+			status = http.StatusConflict
+		case errors.As(err, &netErr) && netErr.Timeout(), errors.Is(err, context.DeadlineExceeded):
+			// FluxVM may still be working: kairon-ui keeps its hold.
+			status = http.StatusGatewayTimeout
+		}
+		http.Error(w, fmt.Sprintf("vm restore snapshot: %v", err), status)
 		return
 	}
 	_ = json.NewEncoder(w).Encode(vmSnapshotResponse{Status: rec.Status})
@@ -475,6 +489,9 @@ func (s *Server) handleVMDeleteSnapshot(w http.ResponseWriter, r *http.Request) 
 	if !s.checkToken(w, r) {
 		return
 	}
+	if s.refuseWhileRestoring(w, r.PathValue("runtimeID")) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayTimeout)
 	defer cancel()
 	if err := s.Flux.DeleteSnapshot(ctx, r.PathValue("runtimeID"), r.PathValue("tag")); err != nil {
@@ -482,6 +499,15 @@ func (s *Server) handleVMDeleteSnapshot(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	_ = json.NewEncoder(w).Encode(vmSnapshotResponse{Status: "ok"})
+}
+
+// refuseWhileRestoring answers 409 while the VM is being restored.
+func (s *Server) refuseWhileRestoring(w http.ResponseWriter, runtimeID string) bool {
+	if s.Flux.RuntimeLockOwner(runtimeID) != fluxvm.RestoreInProgress {
+		return false
+	}
+	http.Error(w, fluxvm.ErrRestoreInProgress.Error(), http.StatusConflict)
+	return true
 }
 
 // execRelayTimeout bounds how long this node waits on FluxVM's own

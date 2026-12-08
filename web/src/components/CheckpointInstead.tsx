@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import { apiErrorText, apiJSON, isAdmin, isViewer } from '../api';
-import { checkpointBlock } from '../lib/checkpoint';
+import { RESTORING_NOTE, checkpointBlock, restoreInProgress } from '../lib/checkpoint';
 import { machineHash } from '../lib/machineRoute';
 import { controlSocketMissing } from '../lib/problems';
 import type { Machine } from '../types';
@@ -15,6 +15,7 @@ export function checkpointUnavailable(m: Machine, o: { consoleEnabled: boolean; 
   if (o.viewer) return 'Your account is read-only.';
   const block = checkpointBlock({ consoleEnabled: o.consoleEnabled, admin: o.admin, hasRuntime: !!m.status?.runtimeID && !!m.spec.nodeName });
   if (block) return block;
+  if (restoreInProgress(m)) return RESTORING_NOTE;
   if (m.status?.phase !== 'Running' && m.status?.phase !== 'Paused') return 'Saving a checkpoint needs a Running or Paused Machine.';
   if (controlSocketMissing(m)) return 'This VM must be power-cycled before a checkpoint can be saved.';
   return '';

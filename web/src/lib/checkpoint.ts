@@ -20,3 +20,16 @@ export function checkpointBlock(o: { consoleEnabled: boolean; admin: boolean; ha
   if (!o.hasRuntime) return 'This Machine has no runtime yet.';
   return '';
 }
+
+// restoreInProgress mirrors model.ActiveRuntimeHold for a checkpoint restore:
+// kairon-ui marks the Machine while it stops and restarts it.
+export function restoreInProgress(m: { metadata: { annotations?: Record<string, string> } }, now = Date.now()): boolean {
+  try {
+    const hold = JSON.parse(m.metadata.annotations?.['kairon.zyvor.dev/runtime-hold'] ?? '') as { operation?: string; expiresAt?: string };
+    return hold.operation === 'restore' && Date.parse(hold.expiresAt ?? '') > now;
+  } catch {
+    return false;
+  }
+}
+
+export const RESTORING_NOTE = 'Restoring a checkpoint: the VM is stopped and started again. Checkpoints are available once it finishes.';

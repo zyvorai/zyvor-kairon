@@ -104,6 +104,15 @@ func (s *Server) requireGuestFileAccess(w http.ResponseWriter, r *http.Request, 
 	return m, username, true
 }
 
+// relayStatusError is a node relay that answered with a failure, as opposed to
+// one that never answered.
+type relayStatusError struct {
+	status  int
+	message string
+}
+
+func (e *relayStatusError) Error() string { return e.message }
+
 // relayToNode POSTs body as JSON to kairon-node's own relay at nodePath
 // (e.g. "agent-file/put/<runtimeID>") and decodes a JSON response into
 // out. Shares handleExec's own scheme/transport/error-shape conventions
@@ -134,7 +143,7 @@ func (s *Server) relayToNode(ctx context.Context, nodeAddr, nodePath string, bod
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s", relayErrorMessage(resp, "node relay"))
+		return &relayStatusError{status: resp.StatusCode, message: relayErrorMessage(resp, "node relay")}
 	}
 	if out == nil {
 		return nil
