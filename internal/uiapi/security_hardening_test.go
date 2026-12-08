@@ -55,6 +55,14 @@ func TestViewerCannotTunnelOrDownloadDisks(t *testing.T) {
 		"/api/v1/machines/ns/vm/logs":        http.StatusOK,
 		"/api/v1/machines/ns/vm/portforward": http.StatusForbidden,
 		"/api/v1/exports/ns/vm/download":     http.StatusForbidden,
+		"/api/v1/machines/portforward/vm":    http.StatusOK,
+
+		"/api/v1/machines/ns/vm/network-capture":        http.StatusOK,
+		"/api/v1/machines/ns/vm/network-capture/abc123": http.StatusForbidden,
+		"/api/v1/machines/ns/vm/sandbox-http/80/":       http.StatusForbidden,
+		"/api/v1/agentsessions/ns/s":                    http.StatusOK,
+		"/api/v1/agentsessions/ns/s/trajectory":         http.StatusOK,
+		"/api/v1/agentsessions/ns/s/screenshot":         http.StatusForbidden,
 	} {
 		user := "v"
 		req := httptest.NewRequest(http.MethodGet, path, nil)

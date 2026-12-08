@@ -70,10 +70,23 @@ func (s *Server) handleNamespaces(w http.ResponseWriter, r *http.Request) {
 
 // viewerForbiddenRead reports GET routes a read-only "viewer" must not use even
 // though they do not change cluster state: a raw TCP tunnel into a guest (it
-// also wakes hibernated VMs) and a full disk-image download expose far more than
-// status and listings.
+// also wakes hibernated VMs), a full disk-image download, a captured packet
+// file, and reaching into a sandbox guest (its HTTP server, or an agent
+// session's screen and files) expose far more than status and listings.
 func viewerForbiddenRead(r *http.Request) bool {
-	p := r.URL.Path
-	return strings.HasSuffix(p, "/portforward") ||
-		(strings.HasPrefix(p, "/api/v1/exports/") && strings.HasSuffix(p, "/download"))
+	// "", "api", "v1", collection, namespace, name, verb, ...
+	seg := strings.Split(r.URL.Path, "/")
+	if len(seg) < 7 {
+		return false
+	}
+	verb := seg[6]
+	switch seg[3] {
+	case "machines":
+		return verb == "portforward" || verb == "sandbox-http" || (verb == "network-capture" && len(seg) > 7)
+	case "exports":
+		return verb == "download"
+	case "agentsessions":
+		return verb != "trajectory"
+	}
+	return false
 }

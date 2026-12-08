@@ -376,7 +376,7 @@ func (s *Server) selftestSerialLog(ctx context.Context, ns, name string) (string
 		return "", err
 	}
 	req.Header.Set("Authorization", "Bearer "+s.ConsoleToken)
-	resp, err := (&http.Client{Transport: transport}).Do(req)
+	resp, err := nodeClient(transport).Do(req)
 	if err != nil {
 		return "", err
 	}

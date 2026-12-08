@@ -1357,6 +1357,14 @@ func TestScaleMachineSet(t *testing.T) {
 		t.Fatalf("expected ms1.spec.replicas to be 0 in the fake store, got %d", fk.machineSets["ms1"].Spec.Replicas)
 	}
 
+	for _, body := range []map[string]any{{}, {"replicas": nil}} {
+		fk.machineSets["ms1"] = func() model.MachineSet { ms := fk.machineSets["ms1"]; ms.Spec.Replicas = 3; return ms }()
+		rr = doJSON(t, h, http.MethodPatch, "/api/v1/machinesets/default/ms1/scale", "", body)
+		if rr.Code != http.StatusBadRequest || fk.machineSets["ms1"].Spec.Replicas != 3 {
+			t.Fatalf("scale %v: got %d, replicas %d; want 400 and unchanged", body, rr.Code, fk.machineSets["ms1"].Spec.Replicas)
+		}
+	}
+
 	rr = doJSON(t, h, http.MethodPatch, "/api/v1/machinesets/default/ms1/scale", "", map[string]any{"replicas": -1})
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("negative replicas: expected 400, got %d: %s", rr.Code, rr.Body.String())

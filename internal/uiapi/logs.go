@@ -75,7 +75,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	if s.Log != nil {
 		s.Log.Info("uiapi logs requested", "username", username, "namespace", namespace, "name", name)
 	}
-	resp, err := (&http.Client{Transport: transport}).Do(upstreamReq)
+	resp, err := nodeClient(transport).Do(upstreamReq)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "connect to node logs relay: "+err.Error())
 		return

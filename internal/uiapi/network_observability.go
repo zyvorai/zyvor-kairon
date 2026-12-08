@@ -46,7 +46,7 @@ func (s *Server) relayRawGET(w http.ResponseWriter, ctx context.Context, nodeAdd
 		return
 	}
 	upstreamReq.Header.Set("Authorization", "Bearer "+s.ConsoleToken)
-	resp, err := (&http.Client{Transport: transport}).Do(upstreamReq)
+	resp, err := nodeClient(transport).Do(upstreamReq)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "connect to node relay: "+err.Error())
 		return
@@ -200,7 +200,7 @@ func (s *Server) handleNetworkCaptureFile(w http.ResponseWriter, r *http.Request
 		return
 	}
 	upstreamReq.Header.Set("Authorization", "Bearer "+s.ConsoleToken)
-	resp, err := (&http.Client{Transport: transport}).Do(upstreamReq)
+	resp, err := nodeClient(transport).Do(upstreamReq)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "connect to node relay: "+err.Error())
 		return
@@ -231,7 +231,7 @@ func (s *Server) relayRawPOST(w http.ResponseWriter, ctx context.Context, nodeAd
 	}
 	upstreamReq.Header.Set("Authorization", "Bearer "+s.ConsoleToken)
 	upstreamReq.Header.Set("Content-Type", "application/json")
-	resp, err := (&http.Client{Transport: transport}).Do(upstreamReq)
+	resp, err := nodeClient(transport).Do(upstreamReq)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "connect to node relay: "+err.Error())
 		return

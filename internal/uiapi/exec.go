@@ -187,7 +187,7 @@ func (s *Server) relayExec(ctx context.Context, nodeAddr, runtimeID string, req 
 	}
 	upstreamReq.Header.Set("Authorization", "Bearer "+s.ConsoleToken)
 	upstreamReq.Header.Set("Content-Type", "application/json")
-	resp, err := (&http.Client{Transport: transport}).Do(upstreamReq)
+	resp, err := nodeClient(transport).Do(upstreamReq)
 	if err != nil {
 		return out, fmt.Errorf("connect to node exec relay: %w", err)
 	}
