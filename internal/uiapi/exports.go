@@ -140,7 +140,7 @@ func (s *Server) streamExport(w http.ResponseWriter, r *http.Request, namespace,
 		writeUpstreamError(w, err)
 		return
 	}
-	scheme, hc := "http", &http.Client{}
+	scheme, hc := "http", nodeClient(nil)
 	if s.ConsoleTLS != nil {
 		scheme = "https"
 		hc.Transport = s.nodeTransport()

@@ -128,7 +128,7 @@ func (s *Server) relayToNode(ctx context.Context, nodeAddr, nodePath string, bod
 	}
 	upstreamReq.Header.Set("Authorization", "Bearer "+s.ConsoleToken)
 	upstreamReq.Header.Set("Content-Type", "application/json")
-	resp, err := (&http.Client{Transport: transport}).Do(upstreamReq)
+	resp, err := nodeClient(transport).Do(upstreamReq)
 	if err != nil {
 		return fmt.Errorf("connect to node relay: %w", err)
 	}
@@ -165,7 +165,7 @@ func (s *Server) relayToNodeNoBody(ctx context.Context, method, nodeAddr, nodePa
 		return err
 	}
 	upstreamReq.Header.Set("Authorization", "Bearer "+s.ConsoleToken)
-	resp, err := (&http.Client{Transport: transport}).Do(upstreamReq)
+	resp, err := nodeClient(transport).Do(upstreamReq)
 	if err != nil {
 		return fmt.Errorf("connect to node relay: %w", err)
 	}

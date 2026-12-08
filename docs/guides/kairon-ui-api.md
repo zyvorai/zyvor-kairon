@@ -28,7 +28,7 @@ omit the scheme and host for that reason.
 | session | Needs a valid session token (`Authorization: Bearer ...`). |
 | namespace | Needs a session and passes the namespace check below. |
 
-- **Roles.** An account whose role is `viewer` is limited to `GET`/`HEAD` (plus the auth routes). Other roles are `operator` and the administrator identity.
+- **Roles.** An account whose role is `viewer` is limited to `GET`/`HEAD` (plus the auth routes), and refused the reads that reach into a guest or hand out its data: port forwarding, export download, packet capture files, `sandbox-http`, and agent session verbs other than `trajectory`. Other roles are `operator` and the administrator identity.
 - **Namespace scoping** is opt-in. When it is on, a session without a user name is refused, `namespace` routes only see the namespaces granted to the user (`ui.auth.users[].namespaces`, or OIDC group mappings), and `/api/v1/nodes*` needs administrator access. `GET /api/v1/namespaces` returns the namespaces the caller may use.
 - **Image blobs are unauthenticated by design.** `GET /images/sha256/{digest}` is how `kairon-node` downloads an uploaded image: it has no UI credentials and verifies the bytes against `spec.image.digest`. Anyone who can reach `kairon-ui` and knows a digest can download that image. Image upload and delete (`PUT`/`DELETE /api/v1/images/{name}`) need an administrator session; listing (`GET /api/v1/images`) needs only a session. See [machine-image-import.md](machine-image-import.md).
 - Non-`GET` calls to `/api/v1/*` are logged by the server (method, path, remote address, status and, for session tokens, the user) when a logger is configured. This is request logging, not the hash-chained MCP audit log.

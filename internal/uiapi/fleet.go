@@ -18,7 +18,9 @@ type suspendScheduleRequest struct {
 // N`'s own one-field patch shape rather than accepting an arbitrary spec
 // patch from the dashboard.
 type scaleMachineSetRequest struct {
-	Replicas int `json:"replicas"`
+	// A pointer: scaling to zero deletes every Machine of the set, so a body
+	// without the field must not mean zero.
+	Replicas *int `json:"replicas"`
 }
 
 // This file wraps five CRDs that kaironctl already has full get/describe/
@@ -111,12 +113,12 @@ func (s *Server) handleScaleMachineSet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
 		return
 	}
-	if req.Replicas < 0 {
-		writeError(w, http.StatusBadRequest, "replicas must be >= 0")
+	if req.Replicas == nil || *req.Replicas < 0 {
+		writeError(w, http.StatusBadRequest, "replicas is required and must be >= 0")
 		return
 	}
 	namespace, name := r.PathValue("namespace"), r.PathValue("name")
-	patch := map[string]any{"spec": map[string]any{"replicas": req.Replicas}}
+	patch := map[string]any{"spec": map[string]any{"replicas": *req.Replicas}}
 	if err := s.Kube.PatchMachineSet(r.Context(), namespace, name, patch); err != nil {
 		writeUpstreamError(w, err)
 		return

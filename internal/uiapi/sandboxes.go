@@ -222,7 +222,7 @@ func (s *Server) handleSandboxHTTPProxy(w http.ResponseWriter, r *http.Request) 
 	if s.Log != nil {
 		s.Log.Info("uiapi sandbox-http requested", "username", username, "namespace", namespace, "name", name, "port", port)
 	}
-	resp, err := (&http.Client{Transport: transport}).Do(upstreamReq)
+	resp, err := nodeClient(transport).Do(upstreamReq)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "connect to node sandbox proxy: "+err.Error())
 		return

@@ -138,7 +138,7 @@ func (s *Server) relayToNodeDelete(ctx context.Context, nodeAddr, nodePath strin
 		return err
 	}
 	upstreamReq.Header.Set("Authorization", "Bearer "+s.ConsoleToken)
-	resp, err := (&http.Client{Transport: transport}).Do(upstreamReq)
+	resp, err := nodeClient(transport).Do(upstreamReq)
 	if err != nil {
 		return fmt.Errorf("connect to node relay: %w", err)
 	}

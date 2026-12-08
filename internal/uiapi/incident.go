@@ -166,7 +166,7 @@ func (s *Server) relayDiagnostics(w http.ResponseWriter, ctx context.Context, me
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := (&http.Client{Transport: transport}).Do(req)
+	resp, err := nodeClient(transport).Do(req)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "connect to node relay: "+err.Error())
 		return
