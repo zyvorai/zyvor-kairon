@@ -5,10 +5,10 @@ package uiapi
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -196,16 +196,24 @@ func (s *Server) handleSandboxHTTPProxy(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	if !guestTarget(port, rest) {
+		writeError(w, http.StatusBadRequest, "port must be 1-65535 and the path must not contain . or .. segments")
+		return
+	}
 	scheme := "http"
 	transport := http.DefaultTransport
 	if s.ConsoleTLS != nil {
 		scheme = "https"
 		transport = s.nodeTransport()
 	}
-	upstreamURL := fmt.Sprintf("%s://%s/sandbox-proxy/%s/%s/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), runtimeID, port, rest)
-	if q := r.URL.RawQuery; q != "" {
-		upstreamURL += "?" + q
-	}
+	// rest is decoded; url.URL escapes it again, so none of it turns into a
+	// query, a fragment or an escape the relay would decode.
+	upstreamURL := (&url.URL{
+		Scheme:   scheme,
+		Host:     net.JoinHostPort(nodeAddr, s.ConsolePort),
+		Path:     "/sandbox-proxy/" + runtimeID + "/" + port + "/" + rest,
+		RawQuery: r.URL.RawQuery,
+	}).String()
 	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
 	defer cancel()
 	upstreamReq, err := http.NewRequestWithContext(ctx, r.Method, upstreamURL, r.Body)

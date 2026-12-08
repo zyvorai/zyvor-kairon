@@ -72,7 +72,9 @@ supports (the vsock agent) or don't need QEMU specifically.
 **`ANY /api/v1/machines/{ns}/{name}/sandbox-http/{port}/{path...}`** relays
 an arbitrary HTTP request straight through to a sandbox's own guest HTTP
 server on `port` -- method, headers, body, and the guest's response
-status/headers/body all pass through. Useful for a webhook receiver or dev
+status/headers/body all pass through (a redirect is returned to you, never
+followed). `port` must be 1-65535 and the path may not contain `.` or `..`
+segments. Useful for a webhook receiver or dev
 server the sandboxed workload starts on its own. Admin-only: this is a
 materially broader capability than guest exec or file access -- whatever
 the guest's own web server does with an arbitrary request is between the

@@ -357,10 +357,9 @@ func (s *Server) handleConsole(w http.ResponseWriter, r *http.Request) {
 	}
 
 	scheme := "ws"
-	dialOpts := &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + s.ConsoleToken}}}
+	dialOpts := s.nodeDialOptions()
 	if s.ConsoleTLS != nil {
 		scheme = "wss"
-		dialOpts.HTTPClient = &http.Client{Transport: s.nodeTransport()}
 	}
 	upstreamURL := fmt.Sprintf("%s://%s/%s/%s", scheme, net.JoinHostPort(nodeAddr, s.ConsolePort), nodePath, m.Status.RuntimeID)
 	if kind == "text" || guestfs {

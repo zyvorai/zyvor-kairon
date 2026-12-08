@@ -5,8 +5,12 @@ package uiapi
 
 import (
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/coder/websocket"
 )
 
 // nodeClient is the client for every request to kairon-node's relay. The
@@ -17,6 +21,21 @@ func nodeClient(transport http.RoundTripper) *http.Client {
 		Transport:     transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
+}
+
+// nodeDialOptions is nodeClient for the relay's websocket routes.
+func (s *Server) nodeDialOptions() *websocket.DialOptions {
+	return &websocket.DialOptions{
+		HTTPClient: nodeClient(s.nodeTransport()),
+		HTTPHeader: http.Header{"Authorization": {"Bearer " + s.ConsoleToken}},
+	}
+}
+
+// guestTarget reports whether port and rest, taken from the request URL, name a
+// guest port and a path under it: no dot segment can climb out of the sandbox.
+func guestTarget(port, rest string) bool {
+	n, err := strconv.ParseUint(port, 10, 16)
+	return err == nil && n > 0 && !slices.ContainsFunc(strings.Split(rest, "/"), func(s string) bool { return s == "." || s == ".." })
 }
 
 // relaySegment reports whether s, taken from the request URL, is safe as one
