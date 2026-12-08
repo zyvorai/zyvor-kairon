@@ -10,27 +10,14 @@ import { badgeClass } from '../lib/phase';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
 import { useLoadError } from '../lib/loadErrors';
+import { useConfirm } from '../components/Confirm';
+import type { Machine } from '../types';
+import { Checkpoint } from '../lib/checkpoint';
+import { absoluteTime } from '../lib/time';
+import { awaitsDisks, Backup, BackupRestore, backupKind, consistency, NODE_LOCAL_WARNING, offerHalt, onNodeOnly, restoreNote, restoreTarget, restoreWarning, storedIn } from '../lib/backup';
 
-interface Meta {
-  name: string;
-  namespace?: string;
-  creationTimestamp?: string;
-}
-interface Backup {
-  metadata: Meta;
-  spec: { machineName: string; quiesce?: string; mode?: string; target?: { s3?: { bucket: string } } };
-  status?: {
-    phase?: string;
-    message?: string;
-    nodeName?: string;
-    completionTime?: string;
-    volumes?: unknown[];
-    kind?: string;
-    storedBytes?: number;
-    changedBytes?: number;
-    chain?: { id: string; sequence: number };
-  };
-}
+const machinePath = (ns: string, name: string) => `/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`;
+
 interface ChainPoint {
   name: string;
   kind: string;
@@ -48,22 +35,18 @@ interface Chain {
   storedBytes: number;
   points: ChainPoint[];
 }
-interface BackupRestore {
-  metadata: Meta;
-  spec: { backupName: string; machineName?: string };
-  status?: { phase?: string; message?: string; machineName?: string; completionTime?: string };
-}
-
 const when = (t?: string) => <Time ts={t} />;
 const mib = (n?: number) => (n === undefined ? '-' : `${(n / 1048576).toFixed(1)} MiB`);
-const kindOf = (b: Backup) => (b.spec.target?.s3 ? b.status?.kind || b.spec.mode || 'full' : 'local');
 const MARK: Record<string, string> = { full: '●', incremental: '└', 'synthetic-full': '≡' };
 
-// Backups lists MachineBackups and MachineBackupRestores (off-cluster backups
-// through Atlas/S3) and restores or deletes a backup. A restore writes into
-// the backed-up Machine, which must be halted; its disk half waits until it is.
+// Backups lists MachineBackups and MachineBackupRestores, on-node and S3, and
+// restores or deletes a backup. A restore writes into the backed-up Machine,
+// which must be halted; its disk half waits until it is, so Halt is offered here.
 export default function Backups() {
   const toast = useToast();
+  const ask = useConfirm();
+  // The Machines that unfinished restores write into, by namespace/name.
+  const [targets, setTargets] = useState<Record<string, Machine>>({});
   const [backups, setBackups] = useState<Backup[]>([]);
   const [restores, setRestores] = useState<BackupRestore[]>([]);
   const [msg, setMsg] = useState('');
@@ -73,7 +56,20 @@ export default function Backups() {
   const [chains, setChains] = useState<Chain[]>([]);
   const load = () => {
     api<Backup[]>('/api/v1/machinebackups').then((r) => (setBackups(r ?? []), poll.ok('backups'))).catch((e) => poll.fail(e, 'backups'));
-    api<BackupRestore[]>('/api/v1/machinebackuprestores').then((r) => (setRestores(r ?? []), poll.ok('restores'))).catch((e) => poll.fail(e, 'restores'));
+    api<BackupRestore[]>('/api/v1/machinebackuprestores')
+      .then((r) => (setRestores(r ?? []), poll.ok('restores'), loadTargets(r ?? [])))
+      .catch((e) => poll.fail(e, 'restores'));
+  };
+  const targetKey = (r: BackupRestore) => `${r.metadata.namespace || currentNamespace()}/${restoreTarget(r)}`;
+  const loadTargets = async (list: BackupRestore[]) => {
+    const found: Record<string, Machine> = {};
+    await Promise.all(
+      list.filter(awaitsDisks).map(async (r) => {
+        const m = await api<Machine>(machinePath(r.metadata.namespace || currentNamespace(), restoreTarget(r))).catch(() => undefined);
+        if (m) found[targetKey(r)] = m;
+      }),
+    );
+    setTargets(found);
   };
 
   useEffect(() => {
@@ -99,17 +95,61 @@ export default function Backups() {
 
   const nsOf = (b: Backup) => b.metadata.namespace || currentNamespace();
   const s3Machines = [...new Set(backups.filter((b) => b.spec.target?.s3).map((b) => b.spec.machineName))].sort();
-  async function restorePoint(ns: string, name: string, machine: string) {
+  async function restore(ns: string, name: string, b: Backup | undefined) {
     setMsg('');
+    if (!b) {
+      setMsg(`Backup ${name} is not in the list yet. Try again in a moment.`);
+      return;
+    }
+    const machine = b.spec.machineName;
+    const [m, checkpoints] = await Promise.all([
+      api<Machine>(machinePath(ns, machine)).catch(() => undefined),
+      // Needs the console relay and an administrator; the warning stands without it.
+      api<{ snapshots: Checkpoint[] }>(`${machinePath(ns, machine)}/vm-snapshots`)
+        .then((r) => (r.snapshots ?? []).map((c) => c.tag))
+        .catch(() => undefined),
+    ]);
+    const taken = b.status?.pointInTime || b.status?.completionTime;
+    const { overwrites, lines } = restoreWarning(b, m, checkpoints, taken ? absoluteTime(taken) : '');
+    const ok = await ask({
+      title: `Restore "${name}" ${overwrites ? `over ${machine}` : 'into new volumes'}?`,
+      body: lines.map((l) => <p key={l}>{l}</p>),
+      confirmLabel: overwrites ? 'Overwrite disks' : 'Restore',
+      danger: overwrites,
+    });
+    if (!ok) return;
     try {
       await apiJSON(`/api/v1/machinebackups/${encodeURIComponent(ns)}/${encodeURIComponent(name)}/restore`, 'POST', {});
-      toast(`Restore of ${name} requested. Halt ${machine} so the disks can be written.`);
+      toast(overwrites ? `Restore of ${name} requested. The disks are written once ${machine} is Halted.` : `Restore of ${name} requested.`);
       load();
     } catch (e) {
       setMsg(apiErrorText(e));
     }
   }
-  const restore = (b: Backup) => restorePoint(nsOf(b), b.metadata.name, b.spec.machineName);
+  async function halt(r: BackupRestore) {
+    const name = restoreTarget(r);
+    const ns = r.metadata.namespace || currentNamespace();
+    const ok = await ask({
+      title: `Halt machine "${name}"?`,
+      body: `The guest is powered off without a clean shutdown. Restore ${r.metadata.name} then overwrites its disks right away.`,
+      confirmLabel: 'Halt and restore',
+    });
+    if (!ok) return;
+    setMsg('');
+    try {
+      await api(`${machinePath(ns, name)}/halt`, { method: 'POST' });
+      toast(`Halting ${name}. Resume it after the restore succeeds.`);
+      load();
+    } catch (e) {
+      setMsg(apiErrorText(e));
+    }
+  }
+  const haltButton = (r: BackupRestore) =>
+    offerHalt(r, targets[targetKey(r)]) && (
+      <button className="sm" onClick={() => halt(r)}>
+        Halt {restoreTarget(r)}
+      </button>
+    );
   async function remove(b: Backup) {
     if (armed !== b.metadata.name) {
       setArmed(b.metadata.name);
@@ -132,18 +172,27 @@ export default function Backups() {
         <span className="eyebrow">MACHINE BACKUPS</span>
         {poll.error && <p role="alert" className="msg error">{poll.error}</p>}
         {msg && <p className="msg error">{msg}</p>}
+        {restores
+          .filter((r) => offerHalt(r, targets[targetKey(r)]))
+          .map((r) => (
+            <p key={r.metadata.name} className="msg" role="status">
+              Restore {r.metadata.name}: {restoreNote(r, targets[targetKey(r)])} {haltButton(r)}
+            </p>
+          ))}
+        {backups.some(onNodeOnly) && <p className="help">{NODE_LOCAL_WARNING}</p>}
         <ResourceTable
           items={backups}
           keyFn={(b) => b.metadata.name}
           failed={poll.failed('backups')}
-          emptyText={<EmptyHint what="MachineBackups" hint="Off-cluster backups; see docs/guides/machine-backup.md." />}
+          emptyText={<EmptyHint what="MachineBackups" hint="Stored on the node unless they have an S3 target; see docs/guides/machine-backup.md." />}
           columns={[
             { header: 'Name', render: (b) => b.metadata.name },
             { header: 'Machine', render: (b) => b.spec.machineName },
             { header: 'Phase', render: (b) => <span className={badgeClass(b.status?.phase || 'Pending')}>{b.status?.phase || 'Pending'}</span> },
-            { header: 'Kind', render: (b) => kindOf(b) },
+            { header: 'Kind', render: (b) => backupKind(b) },
+            { header: 'Stored in', render: (b) => storedIn(b) },
             { header: 'Changed', render: (b) => (b.spec.target?.s3 && b.status?.phase === 'Succeeded' ? mib(b.status.changedBytes) : '-') },
-            { header: 'Quiesce', render: (b) => b.spec.quiesce || '-' },
+            { header: 'Consistency', render: (b) => consistency(b) },
             { header: 'Node', render: (b) => b.status?.nodeName || '-' },
             { header: 'Completed', render: (b) => when(b.status?.completionTime) },
             { header: 'Message', render: (b) => b.status?.message || '' },
@@ -151,7 +200,7 @@ export default function Backups() {
               header: '',
               render: (b) => (
                 <span className="rowactions">
-                  <button disabled={b.status?.phase !== 'Succeeded'} title="Restore into the backed-up Machine (it must be halted)" onClick={() => restore(b)}>Restore</button>
+                  <button disabled={b.status?.phase !== 'Succeeded'} title="Restore into the backed-up Machine (it must be halted)" onClick={() => restore(nsOf(b), b.metadata.name, b)}>Restore</button>
                   <button className="danger" onClick={() => remove(b)}>{armed === b.metadata.name ? 'Confirm delete' : 'Delete'}</button>
                 </span>
               ),
@@ -192,7 +241,7 @@ export default function Backups() {
                 {
                   header: '',
                   render: (p) => (
-                    <button disabled={p.phase !== 'Succeeded' || p.deleting} title="Restore this point (the Machine must be halted)" onClick={() => restorePoint(currentNamespace(), p.name, chainMachine)}>
+                    <button disabled={p.phase !== 'Succeeded' || p.deleting} title="Restore this point (the Machine must be halted)" onClick={() => restore(currentNamespace(), p.name, backups.find((b) => b.metadata.name === p.name && nsOf(b) === currentNamespace()))}>
                       Restore
                     </button>
                   ),
@@ -215,7 +264,8 @@ export default function Backups() {
             { header: 'Machine', render: (r) => r.status?.machineName || r.spec.machineName || '-' },
             { header: 'Phase', render: (r) => <span className={badgeClass(r.status?.phase || 'Pending')}>{r.status?.phase || 'Pending'}</span> },
             { header: 'Completed', render: (r) => when(r.status?.completionTime) },
-            { header: 'Message', render: (r) => r.status?.message || '' },
+            { header: 'Message', render: (r) => restoreNote(r, targets[targetKey(r)]) },
+            { header: '', render: (r) => haltButton(r) },
           ]}
         />
       </div>

@@ -6,6 +6,7 @@ import { apiErrorText, apiJSON } from '../api';
 import { useToast } from './Toast';
 import { Field } from './JsonTerminal';
 import { Section } from './Tabs';
+import { backupNowHelp, backupStartedNote } from '../lib/backup';
 
 // Fork, backup, disk and NIC hotplug from the machine inspector. Each button maps
 // onto POST /api/v1/machines/{ns}/{name}/{fork,disks,nics}; the server
@@ -17,6 +18,8 @@ export default function MachineActions({
   running,
   onChanged,
   part,
+  node,
+  backupBlock = '',
 }: {
   namespace: string;
   name: string;
@@ -24,6 +27,9 @@ export default function MachineActions({
   onChanged?: () => void;
   /** Which block to render: each lives in a different inspector tab. */
   part: 'fork' | 'backup' | 'disks' | 'nics';
+  /** For part 'backup': where the backup lands, and why it cannot be taken. */
+  node?: string;
+  backupBlock?: string;
 }) {
   const base = `/api/v1/machines/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
   const toast = useToast();
@@ -96,7 +102,7 @@ export default function MachineActions({
 
   if (part === 'backup')
     return (
-      <Section title="Back up now" help="Copy this Machine's disk to the off-cluster backup target. Freezing the guest filesystem first gives a consistent image.">
+      <Section title="Back up now" help={`${backupNowHelp(node)} Freezing the guest filesystem first gives a consistent image.`}>
         <div className="opform">
           <Field label="Filesystem freeze">
             <select value={quiesce} onChange={(e) => setQuiesce(e.target.value)}>
@@ -105,8 +111,10 @@ export default function MachineActions({
               <option value="never">No freeze (crash-consistent)</option>
             </select>
           </Field>
-          <button disabled={busy} onClick={() => act(`Backup of ${name} started`, () => apiJSON(`${base}/backups`, 'POST', { quiesce }))}>Back up now</button>
+          <button disabled={busy || !!backupBlock} onClick={() => act(`Backup of ${name} requested`, () => apiJSON(`${base}/backups`, 'POST', { quiesce }), backupStartedNote(node))}>Back up now</button>
         </div>
+        {backupBlock && <p className="help">{backupBlock}</p>}
+        {status}
         {error}
       </Section>
     );

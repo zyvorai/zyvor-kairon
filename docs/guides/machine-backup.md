@@ -13,6 +13,11 @@ Which disks get copied depends on how the Machine boots:
 | `spec.image` with `spec.target.s3` | the same disks, full or only the blocks changed since the parent | an S3 bucket, restorable on any node ([incremental S3 backups](machine-backup-incremental.md), experimental) |
 | `spec.volumes[].atlas` (with `spec.atlas` set) | each Atlas volume, through an Atlas backup job | the Atlas S3 bucket |
 
+A restore replaces the disk files, so a QEMU Machine's VM-state checkpoints
+([vm-state snapshots](machine-vm-state-snapshot.md)), which live inside the
+root disk, are deleted with it. The dashboard's **Back up now** takes an
+on-node backup.
+
 On-node backups are lost with the node. For off-node, incremental and
 scheduled backups with GFS retention and Object Lock, see
 [machine-backup-incremental.md](machine-backup-incremental.md).
