@@ -125,8 +125,18 @@ helm-check:
 	@helm template kairon charts/kairon --namespace kairon-system --set node.imageMaxDownloadBytes=107374182400 \
 		| grep -q -- '"--image-max-download-bytes=107374182400"'
 	@# node.diskDirs: nothing mounted by default; a directory shared with console.vmSocketDir is mounted once.
-	@if helm template kairon charts/kairon --namespace kairon-system | grep -q -e 'vm-disks-' -e 'export-scratch'; then \
+	@if helm template kairon charts/kairon --namespace kairon-system | grep -q -e 'vm-disks-'; then \
 		echo "helm-check: node.diskDirs mounts rendered with default values" >&2; exit 1; fi
+	@# The MachineExport scratch volume is writable with any values: the root filesystem is read-only.
+	@for set in node.diskDirs=null console.enabled=true console.vmSocketDir=/var/lib/fluxvm/instances 'node.diskDirs={/srv/disks}' node.exportScratch=null; do \
+		out="$$(helm template kairon charts/kairon --namespace kairon-system --set "$$set")" || exit 1; \
+		test "$$(printf '%s\n' "$$out" | grep -c -- '- {name: export-scratch, mountPath: /var/lib/kairon-node/exports}$$')" = 1 && \
+		test "$$(printf '%s\n' "$$out" | grep -A1 -- '- name: export-scratch$$' | grep -c 'emptyDir: {}')" = 1 || \
+		{ echo "helm-check: export-scratch wrong with $$set" >&2; exit 1; }; done
+	@helm template kairon charts/kairon --namespace kairon-system --set node.exportScratch.sizeLimit=50Gi \
+		| grep -q 'emptyDir: {sizeLimit: "50Gi"}'
+	@helm template kairon charts/kairon --namespace kairon-system --set node.exportScratch.hostPath=/srv/kairon-exports \
+		--set node.exportScratch.sizeLimit=50Gi | grep -A3 -- '- name: export-scratch$$' | grep -q 'path: "/srv/kairon-exports"'
 	@test "$$(helm template kairon charts/kairon --namespace kairon-system --set ui.enabled=true --set ui.token=ci --set console.enabled=true \
 		--set console.vmSocketDir=/var/lib/fluxvm/instances --set 'node.diskDirs={/var/lib/fluxvm/instances,/var/lib/fluxvm/images}' \
 		| grep -c 'mountPath: "/var/lib/fluxvm/instances"')" = 1

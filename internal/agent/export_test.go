@@ -227,3 +227,43 @@ func TestExportUnreadableDiskNamesTheChartValue(t *testing.T) {
 		t.Fatal("unrelated errors must pass through unchanged")
 	}
 }
+
+func TestReconcileExportsSweepsOrphanedCopies(t *testing.T) {
+	f := newExportFixture(t, t.TempDir(), newExport(""))
+	f.export.Metadata.CreationTimestamp = time.Now().Add(-3 * time.Hour)
+	// What an earlier kairon-node process left behind, and a file it never made.
+	orphans := []string{"prod_disk.kairon-export.qcow2", "prod_gone.kairon-export.raw.part"}
+	for _, name := range append([]string{"my_image.qcow2"}, orphans...) {
+		if err := os.WriteFile(filepath.Join(f.agent.ExportDir, name), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if st := f.reconcile(t, "Stopped"); st.Phase != "Expired" {
+		t.Fatalf("status %+v", st)
+	}
+	for _, name := range orphans {
+		if _, err := os.Stat(filepath.Join(f.agent.ExportDir, name)); !os.IsNotExist(err) {
+			t.Fatalf("%s not removed: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(f.agent.ExportDir, "my_image.qcow2")); err != nil {
+		t.Fatalf("unrelated file removed: %v", err)
+	}
+}
+
+func TestExportCopyHintSaysWhatToConfigure(t *testing.T) {
+	for msg, want := range map[string]string{
+		"export dir: mkdir /x: read-only file system":                                              "node.exportScratch.hostPath",
+		"qemu-img convert to qcow2: exit status 1: No space left on device":                        "node.exportScratch.hostPath",
+		"qemu-img convert to qcow2: exit status 1: Could not open '/i': No such file or directory": "node.diskDirs",
+		"qemu-img convert to qcow2: exit status 1: Could not open '/i': Permission denied":         "node.diskDirs",
+	} {
+		if got := exportCopyHint(errors.New(msg)).Error(); !strings.Contains(got, want) {
+			t.Errorf("%q: got %q, want %q", msg, got, want)
+		}
+	}
+	other := errors.New("qemu-img convert to qcow2: exit status 1: image is corrupt")
+	if exportCopyHint(other) != other {
+		t.Error("unrelated error was rewritten")
+	}
+}

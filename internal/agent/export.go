@@ -68,7 +68,35 @@ func (a *Agent) reconcileExports(ctx context.Context, machines map[string]model.
 		}
 		return true
 	})
+	a.sweepExportCopies()
 	return nil
+}
+
+// exportCopyMarker names the files in the export dir that kairon-node owns, so
+// the sweep never touches anything else an operator keeps there.
+const exportCopyMarker = ".kairon-export."
+
+// sweepExportCopies removes copies that no job owns. They are left behind when
+// kairon-node restarts and the export then expires or is deleted. Call it only
+// after the exports have been reconciled, which restarts the jobs still wanted.
+func (a *Agent) sweepExportCopies() {
+	entries, err := os.ReadDir(a.exportDir())
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		name, _, ok := strings.Cut(e.Name(), exportCopyMarker)
+		if !ok || e.IsDir() {
+			continue
+		}
+		ns, export, ok := strings.Cut(name, "_")
+		if !ok {
+			continue
+		}
+		if _, owned := a.exportJobs.Load(diskexport.Key(ns, export)); !owned {
+			_ = os.Remove(filepath.Join(a.exportDir(), e.Name()))
+		}
+	}
 }
 
 func (a *Agent) reconcileExport(ctx context.Context, e model.MachineExport, m model.Machine) error {
@@ -132,7 +160,7 @@ func (a *Agent) reconcileExport(ctx context.Context, e model.MachineExport, m mo
 			return a.patchExport(ctx, e, status)
 		}
 		if job.err != nil {
-			return fail(job.err.Error())
+			return fail(exportCopyHint(job.err).Error())
 		}
 		path, temp = job.dst, true
 	}
@@ -191,7 +219,7 @@ const convertDiskTimeout = 6 * time.Hour
 
 // exportJob returns the conversion job for key, starting it if needed.
 func (a *Agent) exportJob(key, src, format string) (*exportJob, bool) {
-	dst := filepath.Join(a.exportDir(), strings.ReplaceAll(key, "/", "_")+"."+format)
+	dst := filepath.Join(a.exportDir(), strings.ReplaceAll(key, "/", "_")+exportCopyMarker+format)
 	job := &exportJob{done: make(chan struct{}), dst: dst}
 	if v, loaded := a.exportJobs.LoadOrStore(key, job); loaded {
 		return v.(*exportJob), false
@@ -253,6 +281,24 @@ func diskAccessHint(err error) error {
 	return fmt.Errorf("%w (kairon-node must be able to read the disk; on a Helm install list its directory in node.diskDirs, see docs/runbook-vm-export.md)", err)
 }
 
+// exportCopyHint adds what to configure when writing an export's copy fails.
+func exportCopyHint(err error) error {
+	msg := strings.ToLower(err.Error())
+	var hint string
+	switch {
+	case strings.Contains(msg, "no space left on device"):
+		hint = "free space on the node, or on a Helm install point node.exportScratch.hostPath at a larger disk"
+	case strings.HasPrefix(msg, "export dir:"):
+		hint = "kairon-node needs a writable --export-dir; on a Helm install a node.exportScratch.hostPath must be writable by UID 65532"
+	case strings.HasPrefix(msg, "qemu-img convert") && (strings.Contains(msg, "no such file or directory") || strings.Contains(msg, "permission denied")):
+		hint = "kairon-node must be able to read the disk and its backing image; on a Helm install list their directories in node.diskDirs, " +
+			"usually /var/lib/fluxvm/instances and /var/lib/fluxvm/images, readable by UID 65532"
+	default:
+		return err
+	}
+	return fmt.Errorf("%w (%s, see docs/runbook-vm-export.md)", err, hint)
+}
+
 // diskFormat sniffs path's format and, for qcow2, whether the header names a
 // backing file (bytes 8-15, big-endian backing_file_offset).
 func diskFormat(path string) (format string, backed bool, err error) {
@@ -289,6 +335,14 @@ func convertDisk(ctx context.Context, src, dst, format string) error {
 		return fmt.Errorf("export dir: %w", err)
 	}
 	tmp := dst + ".part"
+	_ = os.Remove(tmp)
+	// Fail on an unwritable directory here, where it can't be mistaken for an
+	// unreadable source in qemu-img's output.
+	probe, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return fmt.Errorf("export dir: %w", err)
+	}
+	_ = probe.Close()
 	_ = os.Remove(tmp)
 	args := []string{"convert", "-O", format}
 	if format == "qcow2" {
