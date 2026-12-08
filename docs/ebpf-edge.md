@@ -281,7 +281,9 @@ tcpdump -nr dns.pcap
 
 `capture` builds a session (1-30 seconds, random token) and posts it
 through kairon-ui and the node to FluxVM, which runs `tcpdump` on the
-Machine's dataplane interface inside its network namespace. With
+Machine's dataplane interface inside its network namespace. A newer FluxVM also
+captures QEMU Machines with user-mode (NAT) networking, using QEMU
+`filter-dump`. With
 `--output`, kaironctl waits `seconds`, then polls the download (FluxVM
 answers 409 while the capture runs) and writes the pcap. Without
 `KAIRON_UI_URL` the session is only printed.
@@ -292,7 +294,14 @@ captures kept. A bad filter fails the request with tcpdump's message.
 FluxVM's refusals reach the caller with its reason and status (400, 404,
 409 and the like; anything else is 502).
 `captures` lists each session's `state` (`running`, `done`, `failed`,
-`interrupted`) and packet count. The node host needs `tcpdump`.
+`interrupted`, `expired`) and packet count. The node host needs `tcpdump`; for a
+user-mode Machine only a filtered capture does.
+
+A newer FluxVM adds `method` and `note` to sessions, deletes pcaps after at most
+15 minutes (`expired`), and answers the list with
+`support: {supported, method, filter, maxSeconds, reason}`, which the dashboard
+uses to disable a capture that would be refused. Older versions send none of
+these.
 
 | kairon-ui route | Node relay | FluxVM |
 | --- | --- | --- |

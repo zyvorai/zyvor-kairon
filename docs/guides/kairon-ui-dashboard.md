@@ -242,8 +242,11 @@ nothing is created.
 
 **Packet capture** (Network tab) takes 1 to 30 seconds and an optional filter,
 counts down while FluxVM captures, then lists each session with its packet count
-or error. Whether a Machine can be captured is FluxVM's decision; its refusal is
-shown as the reason. The memory figures labelled "host" are the VM's host
+or error. Whether a Machine can be captured is FluxVM's decision. A FluxVM that
+reports `support` with the capture list has **Start capture** disabled with its
+reason when it would refuse, and the filter field disabled when it cannot filter;
+with an older one the refusal is shown after trying. Sessions also show how they
+were captured and any note, and an `expired` one has no file left to download. The memory figures labelled "host" are the VM's host
 footprint, page cache included, not usage inside the guest.
 
 **Disks** and **Network** list every requested `spec.disks` entry and extra

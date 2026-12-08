@@ -4,7 +4,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CaptureList } from '../components/PacketCapture';
-import { Capture, captureList, captureOutcome, captureSummary, captureToken, filterError, followCapture, secondsError } from './capture';
+import { Capture, captureList, captureOutcome, captureSummary, captureSupport, captureToken, filterError, followCapture, secondsError } from './capture';
 
 describe('capture form', () => {
   it('accepts 1 to 30 whole seconds', () => {
@@ -40,6 +40,26 @@ describe('capture sessions', () => {
     expect(captureOutcome(undefined).failed).toBe(true);
     expect(captureOutcome({ ...done, state: 'interrupted' }).failed).toBe(true);
     expect(captureOutcome({ ...done, packets: 7 }).text).toContain('7 packets');
+  });
+});
+
+describe('capture support', () => {
+  it('reads FluxVM\'s report and treats its absence as unknown', () => {
+    const support = { supported: false, filter: false, reason: 'VM is Stopped' };
+    expect(captureSupport({ items: [], support })).toEqual(support);
+    for (const answer of [undefined, [], { items: [] }, { support: {} }]) expect(captureSupport(answer)).toBeUndefined();
+  });
+  it('describes method, note and the newer states', () => {
+    const c: Capture = { token: 'c', seconds: 5, state: 'interrupted', method: 'qemu-filter-dump', note: 'FluxVM restarted during the capture' };
+    expect(captureSummary(c)).toBe('5s, no filter: interrupted, via qemu-filter-dump. Note: FluxVM restarted during the capture');
+    expect(captureOutcome(c)).toEqual({ text: 'Capture was interrupted. Note: FluxVM restarted during the capture', failed: true });
+    expect(captureOutcome({ ...c, state: 'done', packets: 2, note: 'cut at 20000 packets' }).text).toContain('cut at 20000');
+    expect(captureOutcome({ ...c, state: 'expired' }).text).toContain('expired');
+  });
+  it('offers no download of an expired capture', () => {
+    const html = renderToStaticMarkup(<CaptureList captures={[{ token: 'eeeeeeeeee', state: 'expired' }]} onDownload={() => {}} />);
+    expect(html).toContain('disabled=""');
+    expect(html).toContain('FluxVM deleted the file');
   });
 });
 

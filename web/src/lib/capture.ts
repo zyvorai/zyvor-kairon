@@ -11,11 +11,37 @@ export interface Capture {
   token: string;
   seconds?: number;
   filter?: string;
-  /** running, done, failed or interrupted. */
+  /** running, done, failed, interrupted or expired. */
   state?: string;
   startedUnix?: number;
   packets?: number;
   error?: string;
+  /** tcpdump or qemu-filter-dump; newer FluxVM only. */
+  method?: string;
+  /** Something to know about the pcap, such as an early stop. */
+  note?: string;
+}
+
+// Whether FluxVM would accept a capture now, from the list answer.
+export interface CaptureSupport {
+  supported: boolean;
+  method?: string;
+  filter?: boolean;
+  reason?: string;
+}
+
+// captureSupport is undefined for a FluxVM that does not report it: unknown,
+// so a start is still offered and its refusal shown.
+export function captureSupport(answer: unknown): CaptureSupport | undefined {
+  const support = (answer as { support?: CaptureSupport } | undefined)?.support;
+  return typeof support?.supported === 'boolean' ? support : undefined;
+}
+
+// There is nothing to download while a capture runs or once its file is gone.
+export function downloadBlocked(c: Capture): string | undefined {
+  if (c.state === 'running') return 'Still capturing';
+  if (c.state === 'expired') return 'FluxVM deleted the file';
+  return undefined;
 }
 
 export function secondsError(value: string, min = 1): string {
@@ -46,17 +72,21 @@ export function captureSummary(c: Capture): string {
   const length = c.seconds ? `${c.seconds}s, ` : '';
   // FluxVM omits a zero packet count.
   const result = c.state === 'done' ? `done, ${c.packets ?? 0} packets` : c.state || 'state unknown';
-  return `${length}${what}: ${result}${c.error ? ` (${c.error})` : ''}`;
+  const method = c.method ? `, via ${c.method}` : '';
+  return `${length}${what}: ${result}${c.error ? ` (${c.error})` : ''}${method}${c.note ? `. Note: ${c.note}` : ''}`;
 }
 
 export function captureOutcome(c: Capture | undefined): { text: string; failed: boolean } {
+  const note = c?.note ? ` Note: ${c.note}` : '';
   switch (c?.state) {
     case 'done':
-      return { text: `Capture finished with ${c.packets ?? 0} packets.`, failed: false };
+      return { text: `Capture finished with ${c.packets ?? 0} packets.${note}`, failed: false };
     case 'failed':
       return { text: `Capture failed: ${c.error || 'FluxVM gave no reason'}`, failed: true };
     case 'interrupted':
-      return { text: 'Capture was interrupted before FluxVM recorded a result.', failed: true };
+      return { text: c.note ? `Capture was interrupted.${note}` : 'Capture was interrupted before FluxVM recorded a result.', failed: true };
+    case 'expired':
+      return { text: 'The capture has expired and FluxVM deleted its file.', failed: true };
     case 'running':
       return { text: 'The capture is still reported as running. Refresh the list later.', failed: false };
     case undefined:
