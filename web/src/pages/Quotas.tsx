@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import NotInDashboard from '../components/NotInDashboard';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -31,7 +32,7 @@ export default function Quotas() {
           failed={!!msg}
           items={items}
           keyFn={(q) => q.metadata.name}
-          emptyText={<EmptyHint what="MachineQuotas" hint="Quotas cap CPU, memory and Machine count per namespace; see docs/guides/machine-quotas.md." command="kaironctl create quota NAME …" />}
+          emptyText={<EmptyHint what="MachineQuotas" hint="Quotas cap CPU, memory and Machine count per namespace; see docs/guides/machine-quotas.md." />}
           columns={[
             { header: 'Name', render: (q) => q.metadata.name },
             { header: 'Max machines', render: (q) => q.spec.maxMachines ?? '-' },
@@ -42,6 +43,7 @@ export default function Quotas() {
             { header: 'Used memory (MiB)', render: (q) => q.status?.usedTotalMemoryMiB ?? 0 },
           ]}
         />
+        <NotInDashboard what="Quotas" why="A quota limits what users of a namespace may run, so the dashboard is deliberately not allowed to write it: otherwise an operator could raise their own limit." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachineQuota\nmetadata:\n  name: team-limit\n  namespace: default\nspec:\n  maxMachines: 10\n  maxTotalCpu: "32"\n  maxTotalMemory: 64Gi'} />
       </div>
     </div>
   );

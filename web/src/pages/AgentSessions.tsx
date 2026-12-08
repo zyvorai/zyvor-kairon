@@ -193,7 +193,7 @@ export default function AgentSessions() {
           items={items}
           keyFn={(s) => s.metadata.name}
           failed={poll.failed()}
-          emptyText={<EmptyHint what="agent sessions" hint="Create one above, or: kaironctl session run NAME --agent codex." />}
+          emptyText={<EmptyHint what="agent sessions" hint="Create one above." />}
           columns={[
             { header: 'Name', render: (s) => s.metadata.name },
             { header: 'Phase', render: (s) => <span className={badgeClass(s.status?.phase || 'Pending')}>{s.status?.phase || 'Pending'}</span> },

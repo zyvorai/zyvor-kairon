@@ -47,6 +47,7 @@ import Images from './pages/Images';
 import Backups from './pages/Backups';
 import BackupPolicies from './pages/BackupPolicies';
 import { PageHero } from './components/ui';
+import PageNotFound from './components/PageNotFound';
 import { groupOf, NAV, NavItem } from './lib/nav';
 
 export default function App() {
@@ -55,6 +56,7 @@ export default function App() {
   // The Machine whose full page is open, "" elsewhere; it has its own heading.
   const machineOf = () => machineRoute(window.location.hash, currentNamespace())?.ref ?? '';
   const [openMachineRef, setOpenMachineRef] = useState(machineOf);
+  const [unknown, setUnknown] = useState(initial.unknown);
   const [signedIn, setSignedIn] = useState(!!token());
   const [weakPassword, setWeakPassword] = useState(usingDefaultPassword());
   useEffect(() => {
@@ -97,11 +99,14 @@ export default function App() {
     const h = formatHash({ page: p });
     if (window.location.hash !== h) window.location.hash = h;
     setOpenMachineRef('');
+    setUnknown(undefined);
     window.scrollTo({ top: 0 });
   }, []);
   useEffect(() => {
     const onHash = () => {
-      setPageState(parseHash(window.location.hash).page);
+      const route = parseHash(window.location.hash);
+      setPageState(route.page);
+      setUnknown(route.unknown);
       setOpenMachineRef(machineOf());
     };
     window.addEventListener('hashchange', onHash);
@@ -294,7 +299,8 @@ export default function App() {
       </a>
       <GlobalNav page={page} go={setPage} username={username()} health={health} onSearch={() => setPalette(true)} onSignOut={signOut} />
       <main className="stage" id="main" tabIndex={-1} key={ns}>
-        {!openMachineRef && (
+        {unknown !== undefined && <PageNotFound path={unknown} />}
+        {unknown === undefined && !openMachineRef && (
           <PageHero
             kicker={page === 'overview' ? 'VM orchestration on FluxVM' : group?.group ?? 'Account'}
             title={page === 'overview' ? 'Run VMs on FluxVM from Kubernetes.' : title}
@@ -303,7 +309,7 @@ export default function App() {
             tone={group?.tone}
           />
         )}
-        {body}
+        {unknown === undefined && body}
       </main>
       {palette && <CommandPalette entries={entries} onClose={() => setPalette(false)} />}
      </ConfirmProvider>

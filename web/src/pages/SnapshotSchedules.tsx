@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import NotInDashboard from '../components/NotInDashboard';
 import Time from '../components/Time';
 import ActionError from '../components/ActionError';
 import { useEffect, useState } from 'react';
@@ -81,7 +82,7 @@ export default function SnapshotSchedules() {
           failed={!!load.error}
           items={items}
           keyFn={(s) => s.metadata.name}
-          emptyText={<EmptyHint what="snapshot schedules" command="kaironctl create snapshotschedule NAME --selector k=v --daily-at 02:30" />}
+          emptyText={<EmptyHint what="snapshot schedules" hint="Run now and Suspend are here once one exists." />}
           columns={[
             { header: 'Name', render: (s) => s.metadata.name },
             { header: 'Selector', render: (s) => formatSelector(s.spec.selector) },
@@ -98,7 +99,20 @@ export default function SnapshotSchedules() {
             { header: 'Last run', render: (s) => <Time ts={s.status?.lastRunTime} empty="never" /> },
             { header: 'Last count', render: (s) => s.status?.lastRunSnapshotCount ?? 0 },
             { header: 'Next run', render: (s) => formatNextRun(s) },
-            { header: 'Last error', render: (s) => s.status?.lastRunError || '-' },
+            {
+              header: 'Last error',
+              render: (s) => {
+                const skipped = s.status?.conditions?.find((c) => c.type === 'MachinesSkipped' && c.status === 'True');
+                if (!s.status?.lastRunError && !skipped) return '-';
+                return (
+                  <>
+                    {s.status?.lastRunError}
+                    {skipped && <div className="snapshot-note warn">{skipped.message} Only Machines with PersistentVolumeClaim volumes can be snapshotted.</div>}
+                    {s.status?.lastRunError && <div className="snapshot-note">Fix what it names, then press Run now.</div>}
+                  </>
+                );
+              },
+            },
             {
               header: '',
               render: (s) => (
@@ -110,6 +124,7 @@ export default function SnapshotSchedules() {
             },
           ]}
         />
+        <NotInDashboard what="Snapshot schedules" verbs="created or deleted" why="The dashboard may run and suspend them but not create or delete them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachineSnapshotSchedule\nmetadata:\n  name: web-daily\n  namespace: default\nspec:\n  selector:\n    tier: web\n  dailyAt: "02:30"\n  keepLast: 14'} />
       </div>
     </div>
   );

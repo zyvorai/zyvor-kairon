@@ -44,6 +44,9 @@ export interface Machine {
     guestIPs?: string[];
     network?: MachineNetworkStatus;
     memory?: MachineMemoryStatus;
+    // Set while saved memory waits to be resumed.
+    hibernation?: unknown;
+    container?: { initError?: string };
   };
 }
 
@@ -247,7 +250,7 @@ export interface MachineDisruptionBudget {
 
 export interface MachineSet {
   metadata: ObjectMeta;
-  spec: { replicas: number; strategy?: string; maxUnavailable?: string };
+  spec: { replicas: number; strategy?: string; maxUnavailable?: string; paused?: boolean };
   status?: { replicas?: number; readyReplicas?: number; updatedReplicas?: number; message?: string };
 }
 
@@ -301,7 +304,7 @@ export interface MachineSnapshotSchedule {
     suspend?: boolean;
     keepLast?: number;
   };
-  status?: { lastRunTime?: string; lastRunSnapshotCount?: number; lastRunError?: string; nextRunTime?: string };
+  status?: { lastRunTime?: string; lastRunSnapshotCount?: number; lastRunError?: string; nextRunTime?: string; conditions?: { type: string; status: string; message?: string }[] };
 }
 
 // VmNetworkPolicy mirrors internal/model/network.go's struct of the same

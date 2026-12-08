@@ -75,7 +75,25 @@ func computeInsights(in insightInput, now time.Time) []insight {
 				Page: "machines", Target: ref,
 			})
 		}
+		live := (m.Status.Phase == "Running" || m.Status.Phase == "Paused") && m.Metadata.DeletionTimestamp == nil
 		for _, c := range m.Status.Conditions {
+			if c.Type == model.ConditionRuntimeControllable && c.Status == "False" && live {
+				title := fmt.Sprintf("%s reports a runtime error", m.Metadata.Name)
+				if c.Reason == model.ReasonControlSocketMissing {
+					title = fmt.Sprintf("%s cannot be controlled until it is power-cycled", m.Metadata.Name)
+				}
+				out = append(out, insight{
+					ID: "runtime-control/" + ref, Severity: sevCritical,
+					Title: title, Detail: c.Message, Page: "machines", Target: ref,
+				})
+			}
+			if c.Type == model.ConditionNodeUnreachable && c.Status == "True" && live {
+				out = append(out, insight{
+					ID: "node-unreachable/" + ref, Severity: sevCritical,
+					Title:  fmt.Sprintf("%s is on an unreachable node; its phase is the last one reported", m.Metadata.Name),
+					Detail: c.Message, Page: "machines", Target: ref,
+				})
+			}
 			// kairon-node only keeps this condition current while the VM
 			// runs, so a stopped or deleting Machine is not flagged.
 			if c.Type == model.ConditionRuntimeConfigReady && c.Status == "False" && m.Status.Phase == "Running" && m.Metadata.DeletionTimestamp == nil {

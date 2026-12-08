@@ -3,9 +3,11 @@
 
 import { useEffect, useState } from 'react';
 import ActionError from '../components/ActionError';
-import { api, apiJSON } from '../api';
+import { api, apiJSON, getConfig, isViewer } from '../api';
+import CheckpointInstead from '../components/CheckpointInstead';
+import SetupSteps from '../components/SetupSteps';
+import { CSI_SNAPSHOT_SETUP } from '../lib/setup';
 import { friendlyError } from '../lib/errors';
-import NameSuggestions, { MACHINE_LIST } from '../components/NameSuggestions';
 import { Machine, MachineSnapshot } from '../types';
 import { useConfirm } from '../components/Confirm';
 import { useToast } from '../components/Toast';
@@ -34,6 +36,29 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
   const [machines, setMachines] = useState<Machine[]>([]);
   const target = machines.find((m) => m.metadata.name === machine && (m.metadata.namespace || here) === here);
   const blocked = target ? snapshotBlock(target) : '';
+  const local = machines.filter((m) => (m.metadata.namespace || here) === here && !isDeleting(m));
+  const noneEligible = local.length > 0 && local.every((m) => !!snapshotBlock(m));
+  const [consoleEnabled, setConsoleEnabled] = useState(false);
+  useEffect(() => {
+    getConfig().then((c) => setConsoleEnabled(c.consoleEnabled)).catch(() => undefined);
+  }, []);
+  const machineOf = (s: MachineSnapshot) => machines.find((m) => m.metadata.name === s.spec.machineName && (m.metadata.namespace || here) === (s.metadata.namespace || here));
+
+  // Retry asks for a new snapshot; the failed record stays until deleted.
+  async function retry(s: MachineSnapshot) {
+    setRowError('');
+    if ((s.metadata.namespace || here) !== here) {
+      setRowError(`Switch to namespace ${s.metadata.namespace} to retry this snapshot.`);
+      return;
+    }
+    try {
+      await apiJSON('/api/v1/snapshots', 'POST', { machine: s.spec.machineName, class: s.spec.volumeSnapshotClassName ?? '' });
+      toast(`New snapshot of ${s.spec.machineName} requested`);
+      await refresh();
+    } catch (err) {
+      setRowError(friendlyError(err));
+    }
+  }
 
   useEffect(() => setMachine(prefillMachine), [prefillMachine]);
 
@@ -81,7 +106,6 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
 
   return (
     <div className="grid">
-      <NameSuggestions machines />
       <div className="card span4">
         <span className="eyebrow">CREATE SNAPSHOT</span>
         <h3>Snapshot a machine</h3>
@@ -89,7 +113,16 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
           <div className="formgrid">
             <label>
               Machine
-              <input required list={MACHINE_LIST} aria-autocomplete="list" value={machine} onChange={(e) => setMachine(e.target.value)} />
+              <select required value={machine} onChange={(e) => setMachine(e.target.value)}>
+                <option value="">{local.length ? 'Choose a machine' : `No machines in ${here}`}</option>
+                {machine && !target && <option value={machine}>{machine}</option>}
+                {local.map((m) => (
+                  <option key={m.metadata.name} value={m.metadata.name}>
+                    {m.metadata.name}
+                    {snapshotBlock(m) ? ' (cannot be disk-snapshotted)' : ''}
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
               VolumeSnapshotClass
@@ -99,11 +132,13 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
           {blocked && (
             <p className="msg error" role="alert">
               {blocked}
-              {target && !unplacedReason(target) && <> Use a VM-state checkpoint instead, under <a href={machineHash(`${here}/${machine}`, 'backup')}>the Machine</a>, Backups tab.</>}
             </p>
           )}
+          {noneEligible && !target && <p className="help" role="status">No Machine in {here} can be disk-snapshotted: none is placed on a node with PersistentVolumeClaim volumes. Choose one to save a VM-state checkpoint instead.</p>}
+          {target && blocked && !unplacedReason(target) && <CheckpointInstead key={machine} machine={target} consoleEnabled={consoleEnabled} />}
+          {(noneEligible || blocked) && <SetupSteps setup={CSI_SNAPSHOT_SETUP} />}
           <div className="formactions">
-            <button className="primary" type="submit" disabled={busy || !!blocked}>
+            <button className="primary" type="submit" disabled={busy || !machine || !!blocked || isViewer()}>
               {busy ? 'Creating...' : 'Create snapshot'}
             </button>
             {load.error && <span role="alert" className="msg error">{load.error}</span>}
@@ -142,12 +177,18 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
                       {note.hint && <div>{note.hint}</div>}
                     </div>
                   )}
+                  {s.status?.phase === 'Failed' && !isDeleting(s) && (() => {
+                    const m = machineOf(s);
+                    if (!m) return <p className="help">Machine {s.spec.machineName} is not in this view; this record can only be deleted.</p>;
+                    return snapshotBlock(m) ? <CheckpointInstead machine={m} consoleEnabled={consoleEnabled} /> : null;
+                  })()}
                 </td>
                 <td>{s.status?.readyToUse ? <span className="badge badge-ok">Yes</span> : <span className="badge badge-idle">No</span>}</td>
                 <td>
                   <span className="rowactions">
                     {s.status?.readyToUse && !isDeleting(s) && (!s.metadata.namespace || s.metadata.namespace === here) && <button onClick={() => onRestore(s.metadata.name)}>Restore</button>}
-                    <button className="danger" disabled={isDeleting(s)} onClick={() => remove(s)}>Delete</button>
+                    {s.status?.phase === 'Failed' && !isDeleting(s) && !isViewer() && machineOf(s) && !snapshotBlock(machineOf(s)!) && <button onClick={() => retry(s)}>Retry</button>}
+                    <button className="danger" disabled={isDeleting(s) || isViewer()} onClick={() => remove(s)}>Delete</button>
                   </span>
                 </td>
               </tr>

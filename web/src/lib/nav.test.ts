@@ -31,7 +31,9 @@ describe('route', () => {
   });
   it('falls back to overview', () => {
     expect(parseHash('')).toEqual({ page: 'overview' });
-    expect(parseHash('#/bogus/x')).toEqual({ page: 'overview' });
+    // An unknown page says so (App shows Page not found); anchors do not.
+    expect(parseHash('#/bogus/x')).toEqual({ page: 'overview', unknown: 'bogus/x' });
+    expect(parseHash('#main')).toEqual({ page: 'overview' });
   });
   it('round-trips', () => {
     const r = { page: 'machines' as const, target: 'default/web 01' };

@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import NotInDashboard from '../components/NotInDashboard';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -32,7 +33,7 @@ export default function SecurityGroups() {
           failed={!!msg}
           items={items}
           keyFn={(g) => g.metadata.name}
-          emptyText={<EmptyHint what="security groups" command="kaironctl create securitygroup NAME …" />}
+          emptyText={<EmptyHint what="security groups" />}
           columns={[
             { header: 'Name', render: (g) => g.metadata.name },
             { header: 'Group name', render: (g) => g.spec.groupName || g.metadata.name },
@@ -42,6 +43,7 @@ export default function SecurityGroups() {
             { header: 'Applied on', render: (g) => g.status?.appliedOn ?? '-' },
           ]}
         />
+        <NotInDashboard what="Security groups" why="They decide what traffic VMs may send, so the dashboard may only read them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: NetworkSecurityGroup\nmetadata:\n  name: frontend\n  namespace: default\nspec:\n  groupName: frontend\n  labels: [tier=frontend]\n  policy:\n    defaultAllow: false\n    allowPorts: [tcp/443, udp/53]'} />
       </div>
     </div>
   );

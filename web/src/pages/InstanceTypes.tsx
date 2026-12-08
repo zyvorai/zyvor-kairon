@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import NotInDashboard from '../components/NotInDashboard';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -52,7 +53,7 @@ export default function InstanceTypes() {
           failed={!!msg}
           items={items}
           keyFn={(t) => t.scope + '/' + t.metadata.name}
-          emptyText={<EmptyHint what="instance types" command="kaironctl create instancetype NAME --cpu 2 --memory 4Gi" />}
+          emptyText={<EmptyHint what="instance types" />}
           columns={[
             { header: 'Name', render: (t) => t.metadata.name },
             { header: 'Scope', render: (t) => t.scope },
@@ -64,6 +65,7 @@ export default function InstanceTypes() {
             { header: 'CPU pinning', render: (t) => yes(t.spec.resources.cpuPinning) },
           ]}
         />
+        <NotInDashboard what="Instance types" why="The dashboard may only read them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachineInstanceType\nmetadata:\n  name: standard-2x4\n  namespace: default\nspec:\n  resources:\n    cpu: "2"\n    memory: 4Gi'} />
       </div>
       <div className="card span4">
         <span className="eyebrow">MACHINE PREFERENCES</span>
@@ -71,7 +73,7 @@ export default function InstanceTypes() {
           failed={!!msg}
           items={prefs}
           keyFn={(p) => p.scope + '/' + p.metadata.name}
-          emptyText={<EmptyHint what="preferences" command="kubectl apply -f preference.yaml" />}
+          emptyText={<EmptyHint what="preferences" />}
           columns={[
             { header: 'Name', render: (p) => p.metadata.name },
             { header: 'Scope', render: (p) => p.scope },
@@ -83,6 +85,7 @@ export default function InstanceTypes() {
             { header: 'Guest agent', render: (p) => yes(p.spec.guestAgent) },
           ]}
         />
+        <NotInDashboard what="Preferences" why="The dashboard may only read them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachinePreference\nmetadata:\n  name: linux-uefi\n  namespace: default\nspec:\n  backend: qemu\n  guestOS: linux\n  guestAgent: true'} />
       </div>
     </div>
   );

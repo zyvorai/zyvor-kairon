@@ -18,6 +18,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/zyvorai/kairon/internal/llm"
 	"github.com/zyvorai/kairon/internal/model"
 )
 
@@ -263,6 +264,8 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 	resp := map[string]any{
 		"consoleEnabled": s.ConsoleToken != "" && s.ConsolePort != "",
 		"atlasEnabled":   s.atlasEnabled(),
+		// Whether the Assistant's Ask can work at all (KAIRON_LLM_*).
+		"assistantConfigured": llm.FromEnv() != nil,
 
 		"agentSessionPreviews": s.AgentSessionPreviews,
 	}

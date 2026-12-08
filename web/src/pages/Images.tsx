@@ -12,6 +12,8 @@ import { EmptyState } from '../components/ui';
 import { Field } from '../components/JsonTerminal';
 import EmptyHint from '../components/EmptyHint';
 import { useLoadError } from '../lib/loadErrors';
+import SetupSteps from '../components/SetupSteps';
+import { IMAGE_STORE_SETUP } from '../lib/setup';
 
 interface UploadedImage {
   name: string;
@@ -97,9 +99,12 @@ export default function Images() {
 
   if (disabled) {
     return (
-      <EmptyState title="The image store is not enabled">
-        Enable it with <code>ui.imageStore.enabled=true</code> (Helm) or <code>--image-store-dir</code> on kairon-ui to upload and serve VM images.
-      </EmptyState>
+      <>
+        <EmptyState title="The image store is not enabled">
+          Enable it with <code>ui.imageStore.enabled=true</code> (Helm) or <code>--image-store-dir</code> on kairon-ui to upload and serve VM images.
+        </EmptyState>
+        <SetupSteps setup={IMAGE_STORE_SETUP} open />
+      </>
     );
   }
 
@@ -137,7 +142,7 @@ export default function Images() {
           items={items}
           failed={poll.failed()}
           keyFn={(i) => i.name}
-          emptyText={<EmptyHint what="uploaded images" namespaced={false} command="kaironctl image upload FILE --name NAME" />}
+          emptyText={<EmptyHint what="uploaded images" namespaced={false} hint="Upload one with the form above." />}
           columns={[
             { header: 'Name', render: (i) => i.name },
             { header: 'Format', render: (i) => i.format || '-' },

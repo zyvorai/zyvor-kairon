@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import NotInDashboard from '../components/NotInDashboard';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -49,6 +50,7 @@ export default function DisruptionBudgets() {
             { header: 'Disruptions allowed', render: (b) => b.status?.disruptionsAllowed ?? 0 },
           ]}
         />
+        <NotInDashboard what="Disruption budgets" why="A budget protects Machines from operator actions, so the dashboard may only read it." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachineDisruptionBudget\nmetadata:\n  name: web-min\n  namespace: default\nspec:\n  selector:\n    app: web\n  minAvailable: "2"'} />
       </div>
     </div>
   );

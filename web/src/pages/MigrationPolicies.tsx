@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import NotInDashboard from '../components/NotInDashboard';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -47,7 +48,7 @@ export default function MigrationPolicies() {
           failed={!!msg}
           items={items}
           keyFn={(p) => p.metadata.name}
-          emptyText={<EmptyHint what="migration policies" hint="See docs/guides/migration-policies.md." command="kaironctl create migrationpolicy NAME …" />}
+          emptyText={<EmptyHint what="migration policies" hint="See docs/guides/migration-policies.md." />}
           columns={[
             { header: 'Name', render: (p) => p.metadata.name },
             { header: 'Selector', render: (p) => formatSelector(p.spec.selector) },
@@ -59,6 +60,7 @@ export default function MigrationPolicies() {
             { header: 'Active migrations', render: (p) => p.status?.activeMigrations ?? 0 },
           ]}
         />
+        <NotInDashboard what="Migration policies" why="The dashboard may only read them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MigrationPolicy\nmetadata:\n  name: web-tier\n  namespace: default\nspec:\n  selector:\n    tier: web\n  bandwidthMbps: 500\n  maxConcurrent: 2'} />
       </div>
     </div>
   );

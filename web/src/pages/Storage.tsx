@@ -6,6 +6,8 @@ import { api, apiErrorText, getConfig } from '../api';
 import { columnsOf, formatCell, Row, rowsOf } from '../lib/atlas';
 import { EmptyState } from '../components/ui';
 import JsonTerminal from '../components/JsonTerminal';
+import SetupSteps from '../components/SetupSteps';
+import { ATLAS_SETUP } from '../lib/setup';
 import ResourceTable from '../components/ResourceTable';
 import Inspector, { KV } from '../components/Inspector';
 
@@ -54,10 +56,13 @@ export default function Storage() {
 
   if (notConfigured) {
     return (
-      <EmptyState title="Atlas is not connected">
-        Set <code>KAIRON_UI_ATLAS_URL</code> (and <code>KAIRON_UI_ATLAS_TOKEN</code> or <code>KAIRON_UI_ATLAS_TOKEN_FILE</code>) on kairon-ui, or
-        <code> ui.atlas.url</code> in the Helm chart, to see volumes, pools, alerts and backups here.
-      </EmptyState>
+      <>
+        <EmptyState title="Atlas is not connected">
+          Set <code>KAIRON_UI_ATLAS_URL</code> (and <code>KAIRON_UI_ATLAS_TOKEN</code> or <code>KAIRON_UI_ATLAS_TOKEN_FILE</code>) on kairon-ui, or
+          <code> ui.atlas.url</code> in the Helm chart, to see volumes, pools, alerts and backups here.
+        </EmptyState>
+        <SetupSteps setup={ATLAS_SETUP} open />
+      </>
     );
   }
 

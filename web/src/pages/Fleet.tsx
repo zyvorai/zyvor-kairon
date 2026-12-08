@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useEffect, useState } from 'react';
-import { api, apiErrorText, apiJSON, isAdmin } from '../api';
+import { api, apiErrorText, apiJSON, isAdmin, isViewer } from '../api';
+import { useConfirm } from '../components/Confirm';
+import SetupSteps from '../components/SetupSteps';
+import { FLEET_SETUP } from '../lib/setup';
 import { EmptyState } from '../components/ui';
 import EmptyHint from '../components/EmptyHint';
 import { currentNamespace } from '../lib/namespace';
@@ -47,12 +50,27 @@ export default function Fleet() {
     try { await apiJSON(`/api/v1/fleet/${resource}?namespace=${encodeURIComponent(namespace)}`, 'POST', JSON.parse(request)); setRequest(''); setRevision(r => r + 1); }
     catch (e) { setError(e instanceof SyntaxError ? 'The resource must be valid JSON.' : apiErrorText(e)); } finally { setBusy(false); }
   }
+  const ask = useConfirm();
+  async function remove(o: FleetObject) {
+    const name = o.metadata.name;
+    if (!(await ask({ title: `Delete ${o.kind || label} "${name}"?`, body: 'The controller stops acting on it. What it owns may be deleted with it: check its documentation first.', confirmLabel: 'Delete', typeName: name }))) return;
+    setError('');
+    try {
+      await api(`/api/v1/fleet/${resource}/${encodeURIComponent(o.metadata.namespace)}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      setRevision(r => r + 1);
+    } catch (e) {
+      setError(apiErrorText(e));
+    }
+  }
   if (notEnabled) {
     return (
-      <EmptyState title="Fleet operations are not enabled">
-        Set <code>fleet.enabled=true</code> in the Helm chart (it also needs the validating webhook) to use autoscaling, balancing, backup groups,
-        recovery plans and VM templates.
-      </EmptyState>
+      <>
+        <EmptyState title="Fleet operations are not enabled">
+          Set <code>fleet.enabled=true</code> in the Helm chart (it also needs the validating webhook) to use autoscaling, balancing, backup groups,
+          recovery plans and VM templates.
+        </EmptyState>
+        <SetupSteps setup={FLEET_SETUP} open />
+      </>
     );
   }
   return (
@@ -75,6 +93,7 @@ export default function Fleet() {
             {o.status?.message && <p className="fleetmsg">{o.status.message}</p>}
             {isStale(o.status) && <p className="msg error">Telemetry is stale; decisions may be on old data.</p>}
             {facts.length > 0 && <dl className="fleetfacts">{facts.map(f => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
+            {isAdmin() && !isViewer() && <button className="sm danger" onClick={() => remove(o)}>Delete</button>}
           </article>;
         })}</div>
         {!items.length && !error && <p className="msg"><EmptyHint what={`resources of type ${label}`} /></p>}

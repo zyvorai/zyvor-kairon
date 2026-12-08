@@ -11,6 +11,8 @@ export interface Route {
   page: Page;
   // Optional "namespace/name" the page should open.
   target?: string;
+  // The address named a page that does not exist (page is then overview).
+  unknown?: string;
 }
 
 // A malformed escape (a bare '%') must not throw during render.
@@ -28,6 +30,8 @@ export function parseHash(hash: string): Route {
   if (head && isPage(head)) {
     return { page: head, target: rest.length ? rest.map(safeDecode).join('/') : undefined };
   }
+  // "#main" and the like are in-page anchors, not routes.
+  if (head && hash.startsWith('#/')) return { page: 'overview', unknown: raw };
   return { page: 'overview' };
 }
 

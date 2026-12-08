@@ -753,6 +753,7 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 		status.Message = limitsErr.Error()
 	}
 	a.recordRuntimeConfigCondition(ctx, m, &status, errors.Join(hotplugErr, devErr, throttleErr, limitsErr))
+	a.recordRuntimeControlCondition(ctx, m, &status, rec)
 	// Best-effort, purely observational -- a stats read failing (e.g. a
 	// FluxVM predating this endpoint) never blocks the rest of
 	// reconcile; live usage is published to Prometheus when available.
@@ -930,6 +931,7 @@ func (a *Agent) ensurePaused(ctx context.Context, m model.Machine) error {
 	status.RuntimeID = rec.ID()
 	status.GuestIP = rec.GuestIP
 	status.Message = ""
+	a.recordRuntimeControlCondition(ctx, m, &status, rec)
 	status.Conditions = model.SetCondition(status.Conditions, model.Condition{
 		Type: "Ready", Status: "False", Reason: "Paused",
 	})
@@ -2192,6 +2194,29 @@ func (a *Agent) recordRuntimeConfigCondition(ctx context.Context, m model.Machin
 		if prev, ok := model.FindCondition(m.Status.Conditions, cond.Type); !ok || prev.Status != "False" || prev.Message != cond.Message {
 			a.recordEvent(ctx, m, "RuntimeConfigFailed", cond.Message, "Warning")
 		}
+	}
+	status.Conditions = model.SetCondition(status.Conditions, cond)
+}
+
+// recordRuntimeControlCondition passes on the error FluxVM keeps on a VM that
+// is still running or paused, such as a deleted QEMU control socket. Without
+// it such a Machine reads as plain Running. It also fills an otherwise empty
+// status.message.
+func (a *Agent) recordRuntimeControlCondition(ctx context.Context, m model.Machine, status *model.MachineStatus, rec *fluxvm.Record) {
+	cond := model.Condition{Type: model.ConditionRuntimeControllable, Status: "True", Reason: model.ReasonRuntimeControllable}
+	if rec.Error != "" && (status.Phase == "Running" || status.Phase == "Paused") {
+		cond.Status, cond.Reason, cond.Message = "False", model.ReasonRuntimeError, rec.Error
+		if strings.HasPrefix(rec.Error, model.ControlSocketMissingPrefix) {
+			cond.Reason = model.ReasonControlSocketMissing
+		}
+		if status.Message == "" {
+			status.Message = rec.Error
+		}
+		if prev, ok := model.FindCondition(m.Status.Conditions, cond.Type); !ok || prev.Status != "False" || prev.Message != cond.Message {
+			a.recordEvent(ctx, m, cond.Reason, cond.Message, "Warning")
+		}
+	} else if _, ok := model.FindCondition(m.Status.Conditions, cond.Type); !ok {
+		return
 	}
 	status.Conditions = model.SetCondition(status.Conditions, cond)
 }
