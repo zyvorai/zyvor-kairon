@@ -4,17 +4,18 @@
 import { useState } from 'react';
 import { apiErrorText, apiJSON } from '../api';
 import JsonTerminal from './JsonTerminal';
+import samples from '../lib/agentSamples.json';
 
 // The deterministic agent-plane routes (internal/agentplane): pure functions
 // over the JSON you post, no cluster writes and no model in the loop.
 const TOOLS: { id: string; label: string; hint: string; sample: unknown }[] = [
-  { id: 'compile-policy', label: 'Compile network policy', hint: 'Intent → MachineNetworkPolicy (never applied)', sample: { name: 'web', allowDNS: ['example.com'] } },
-  { id: 'explain-drops', label: 'Explain drops', hint: 'Ranked hypotheses for eBPF edge drops', sample: { machine: 'web-1', drops: [] } },
-  { id: 'anomalies', label: 'Flow anomalies', hint: 'Findings over flows + drops', sample: { machine: 'web-1', flows: [], drops: [] } },
-  { id: 'cpu-label', label: 'CPU label', hint: 'Node CPU report → label update', sample: {} },
-  { id: 'confidential', label: 'Confidential projection', hint: 'Requested class vs node attestation', sample: { requested: 'sev-snp', node: {} } },
-  { id: 'gateway', label: 'Gateway binding', hint: 'Port forwards → binding', sample: { name: 'gw', forwards: [] } },
-  { id: 'claims/step', label: 'Claim step', hint: 'One MachineClaim decision', sample: { claim: {}, warm: [] } },
+  { id: 'compile-policy', label: 'Compile network policy', hint: 'Intent → MachineNetworkPolicy (never applied)', sample: samples['compile-policy'] },
+  { id: 'explain-drops', label: 'Explain drops', hint: 'Ranked hypotheses for eBPF edge drops', sample: samples['explain-drops'] },
+  { id: 'anomalies', label: 'Flow anomalies', hint: 'Findings over flows + drops', sample: samples['anomalies'] },
+  { id: 'cpu-label', label: 'CPU label', hint: 'Node CPU report → label update', sample: samples['cpu-label'] },
+  { id: 'confidential', label: 'Confidential projection', hint: 'Requested class vs node attestation', sample: samples['confidential'] },
+  { id: 'gateway', label: 'Gateway binding', hint: 'Port forwards → binding', sample: samples['gateway'] },
+  { id: 'claims/step', label: 'Claim step', hint: 'One MachineClaim decision', sample: samples['claims/step'] },
 ];
 
 export default function AgentTools() {

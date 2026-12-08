@@ -1083,6 +1083,8 @@ func (a *Agent) ensureHalted(ctx context.Context, m model.Machine) error {
 	status.Conditions = model.SetCondition(status.Conditions, model.Condition{
 		Type: "Ready", Status: "False", Reason: "Halted",
 	})
+	// A powered-off VM has nothing left to control: clear an error reported while it ran.
+	a.recordRuntimeControlCondition(ctx, m, &status, rec)
 	carryHibernateFailure(m, &status)
 	return a.patchMachineStatusIfChanged(ctx, m, status)
 }
