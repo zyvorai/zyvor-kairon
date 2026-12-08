@@ -5,11 +5,13 @@ import { useState } from 'react';
 import { api, apiErrorText, isViewer } from '../api';
 import { machineHash } from '../lib/machineRoute';
 import { FixId, machineProblems, Problem } from '../lib/problems';
+import { isDeleting } from '../lib/machineState';
 import { markRestartSent, restartState } from '../lib/restartPending';
 import type { Machine } from '../types';
 import ActionError from './ActionError';
 import { useConfirm } from './Confirm';
 import SetupSteps from './SetupSteps';
+import Time from './Time';
 import { useToast } from './Toast';
 
 interface Diagnosis {
@@ -25,6 +27,8 @@ const LABEL: Record<FixId, string> = {
   'rearm-health': 'Allow automatic restarts again',
   'cancel-hibernate': 'Cancel hibernation',
   'cancel-power-cycle': 'Cancel hibernation and power-cycle',
+  recreate: 'Delete and recreate…',
+  delete: 'Delete…',
 };
 
 // Routes a fix posts, in order.
@@ -37,6 +41,9 @@ const ROUTE: Record<FixId, string[]> = {
   'cancel-hibernate': ['start'],
   // A restart is only accepted for a Machine that is meant to run.
   'cancel-power-cycle': ['start', 'restart'],
+  // Handled by the page: onRecreate and onDelete.
+  recreate: [],
+  delete: [],
 };
 
 const DONE: Record<FixId, string> = {
@@ -47,6 +54,8 @@ const DONE: Record<FixId, string> = {
   'rearm-health': 'Automatic restarts allowed again',
   'cancel-hibernate': 'Hibernation cancelled',
   'cancel-power-cycle': 'Hibernation cancelled, power-cycle requested',
+  recreate: '',
+  delete: '',
 };
 
 // fixConfirm is the question asked before a fix that interrupts or loses
@@ -81,15 +90,37 @@ export function fixConfirm(fix: FixId, name: string) {
   }
 }
 
+// DeletingNotice replaces the problems of a Machine being deleted.
+function DeletingNotice({ machine }: { machine: Machine }) {
+  const message = machine.status?.message;
+  return (
+    <div className="problems">
+      <section className="problem sev-info" aria-label="Deleting" role="status">
+        <h4>Deleting…</h4>
+        <p>
+          Delete requested <Time ts={machine.metadata.deletionTimestamp} />. Kairon is removing the VM; this can take a few minutes. Other actions are disabled, and there is nothing else to press.
+        </p>
+        {message && (
+          <>
+            <p>Last message from the node (it may be from before the delete):</p>
+            <p className="problemdetail">{message}</p>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
 // MachineProblems explains what is wrong with a Machine and offers the fixes.
 // Nothing here runs on its own.
-export default function MachineProblems({ machine, onChanged }: { machine: Machine; onChanged: () => void }) {
+export default function MachineProblems({ machine, onChanged, onRecreate, onDelete }: { machine: Machine; onChanged: () => void; onRecreate?: () => void; onDelete?: () => void }) {
   const ask = useConfirm();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(null);
   const problems = machineProblems(machine);
+  if (isDeleting(machine)) return <DeletingNotice machine={machine} />;
   if (!problems.length) return null;
   const ns = machine.metadata.namespace || 'default';
   const name = machine.metadata.name;
@@ -97,6 +128,8 @@ export default function MachineProblems({ machine, onChanged }: { machine: Machi
   const viewer = isViewer();
 
   async function run(fix: FixId) {
+    if (fix === 'recreate') return onRecreate?.();
+    if (fix === 'delete') return onDelete?.();
     const question = fixConfirm(fix, name);
     if (question && !(await ask(question))) return;
     setBusy(true);
@@ -132,7 +165,7 @@ export default function MachineProblems({ machine, onChanged }: { machine: Machi
       {viewer && p.fixes.length > 0 && <p className="help">Your account is read-only; ask an operator to fix this.</p>}
       <div className="rowactions left">
         {!viewer && p.fixes.map((f) => (
-          <button key={f} className={f === 'resume' || f === 'rearm-health' || f === 'cancel-hibernate' ? 'primary' : 'danger'} disabled={busy || (f === 'power-cycle' && restartState(machine) === 'pending')} onClick={() => run(f)}>
+          <button key={f} className={f === 'resume' || f === 'rearm-health' || f === 'cancel-hibernate' || f === 'recreate' ? 'primary' : 'danger'} disabled={busy || (f === 'power-cycle' && restartState(machine) === 'pending')} onClick={() => run(f)}>
             {f === 'power-cycle' && restartState(machine) === 'pending' ? 'Power-cycle requested…' : LABEL[f]}
           </button>
         ))}

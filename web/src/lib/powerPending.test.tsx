@@ -70,7 +70,7 @@ describe('power transitions', () => {
     expect(l.accept(l.next())).toBe(true);
   });
   it('lets Deleting win over a transition', () => {
-    expect(shownPhase(vm('Running', 'Paused', true), pause)).toBe('Deleting');
+    expect(shownPhase(vm('Running', 'Paused', true), pause)).toBe('Deleting…');
   });
 });
 

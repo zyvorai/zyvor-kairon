@@ -54,6 +54,9 @@ import { HOST_MEMORY_NOTE } from '../lib/hostMemory';
 import { unplacedReason } from '../lib/placement';
 import MachinePlacement from '../components/MachinePlacement';
 import Sheet from '../components/Sheet';
+import { DoomedMap, markDoomed, recentlyDeleted, sameObject } from '../lib/deletion';
+import { BACKENDS, NETWORKS, neverGotRuntime, recreateBlock, recreatePlan } from '../lib/recreate';
+import { formatHash } from '../lib/route';
 import { ImageField, ImageSelection, useImageChoices } from '../components/ImagePicker';
 import { imageBody, PATH_CHOICE } from '../lib/imageChoices';
 import { EmptyState, Status } from '../components/ui';
@@ -160,6 +163,20 @@ const readRoute = () => machineRoute(window.location.hash, currentNamespace());
 // requests those actions are compared against.
 let pendingStore: Pendings = {};
 const lists = latestOnly();
+// Deletes this tab is waiting to see finished.
+let doomedStore: DoomedMap = {};
+
+const RECREATE_WAIT_MS = 10 * 60_000;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The Machine being replaced through the New machine form.
+interface Recreate {
+  ref: string;
+  created?: string;
+  lost: string[];
+  /** Set once the old one is gone: submitting then only creates. */
+  deleted?: boolean;
+}
 
 export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machine: string) => void; onSnapshot: (machine: string) => void }) {
   const ask = useConfirm();
@@ -199,6 +216,16 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   const imageValue = !images.loading && images.choices.length === 0 ? { ...image, choice: PATH_CHOICE } : image;
   // The Machine whose drawer is open, and the one whose full page is shown.
   const [selected, setSelected] = useState<string | null>(null);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const [recreate, setRecreateState] = useState<Recreate | null>(null);
+  const recreateRef = useRef(recreate);
+  const setRecreate = (next: Recreate | null) => {
+    recreateRef.current = next;
+    setRecreateState(next);
+  };
+  // Waiting for the old Machine to go before creating its replacement.
+  const [replacing, setReplacing] = useState(false);
   const [route, setRoute] = useState<MachineRoute | null>(readRoute);
   const routeRef = useRef(route);
   routeRef.current = route;
@@ -246,7 +273,8 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     try {
       return { ref, machine: await api<Machine>(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`) };
     } catch (e) {
-      return { ref, error: e instanceof ApiError && e.status === 404 ? 'It was not found. It may have been deleted.' : friendlyError(e) };
+      const gone = e instanceof ApiError && e.status === 404;
+      return { ref, gone, error: gone ? 'It was not found. It may have been deleted.' : friendlyError(e) };
     }
   };
 
@@ -254,11 +282,16 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     const request = lists.next();
     return api<Machine[]>('/api/v1/machines')
       .then(async (r) => {
-        const machines = r ?? [];
+        const listed = r ?? [];
         const want = routeRef.current?.ref;
-        let extra: { ref: string; machine?: Machine; error?: string } | undefined;
-        if (want && !machines.some((x) => refOf(x) === want)) extra = await fetchOne(want);
+        const missing = [...new Set([want, ...Object.keys(doomedStore)])].filter((ref): ref is string => !!ref && !listed.some((x) => refOf(x) === ref));
+        const fetched = await Promise.all(missing.map(fetchOne));
         if (!lists.accept(request)) return;
+        const answers = new Map(fetched.map((x) => [x.ref, x]));
+        reportDeleted(listed, answers);
+        const machines = markDoomed(listed, doomedStore, refOf);
+        let extra = want ? answers.get(want) : undefined;
+        if (extra?.machine) extra = { ...extra, machine: markDoomed([extra.machine], doomedStore, refOf)[0] };
         setOutside(extra);
         setItems(machines);
         setLoaded(true);
@@ -278,6 +311,29 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
         setLoaded(true);
       });
   };
+
+  // reportDeleted says when a Machine being deleted is gone, and leaves its
+  // page or drawer. It also starts watching one on screen that someone else
+  // is deleting.
+  function reportDeleted(listed: Machine[], answers: Map<string, { machine?: Machine; gone?: boolean }>) {
+    const find = (ref: string) => listed.find((x) => refOf(x) === ref) ?? answers.get(ref)?.machine;
+    for (const ref of [routeRef.current?.ref, selectedRef.current]) {
+      const x = ref ? find(ref) : undefined;
+      if (ref && x && isDeleting(x)) doomedStore = { ...doomedStore, [ref]: { created: x.metadata.creationTimestamp, since: x.metadata.deletionTimestamp! } };
+    }
+    for (const [ref, d] of Object.entries(doomedStore)) {
+      const x = find(ref);
+      // Anything but a 404 or a newer object of that name proves nothing.
+      if (x ? sameObject(d, x) : !answers.get(ref)?.gone) continue;
+      const { [ref]: _, ...rest } = doomedStore;
+      doomedStore = rest;
+      // A replacement reports for itself and keeps the page.
+      if (recreateRef.current?.ref === ref) continue;
+      toast(`Deleted ${splitRef(ref).name}`);
+      if (selectedRef.current === ref) setSelected(null);
+      if (routeRef.current?.ref === ref && !x) window.location.replace(formatHash({ page: 'machines' }));
+    }
+  }
 
   // Opening a page starts at its top, without the previous page's messages.
   const first = useRef(true);
@@ -309,7 +365,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
 
   // Poll faster while an action is in progress, and give up waiting on time
   // even if the lists keep failing.
-  const waiting = Object.values(pending).some(isBusy);
+  const waiting = Object.values(pending).some(isBusy) || items.some((x) => recentlyDeleted(x)) || (!!outside?.machine && recentlyDeleted(outside.machine));
   useEffect(() => {
     if (!waiting) return;
     const t = setInterval(() => {
@@ -346,6 +402,62 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     };
   }, []);
 
+  function closeForm() {
+    // A replacement under way finishes by itself; closing would hide that.
+    if (replacing) return;
+    if (recreateRef.current) resetForm();
+    setCreating(false);
+  }
+
+  function resetForm() {
+    setForm(EMPTY_FORM);
+    setImage(EMPTY_IMAGE);
+    setTelecom(EMPTY_TELECOM);
+    setRecreate(null);
+  }
+
+  function openRecreate(old: Machine) {
+    const plan = recreatePlan(old);
+    setForm(plan.form);
+    setImage(plan.image);
+    setTelecom(plan.telecom);
+    setRecreate({ ref: refOf(old), created: old.metadata.creationTimestamp, lost: plan.lost });
+    setMsg('');
+    setSelected(null);
+    setCreating(true);
+  }
+
+  // replaceOld deletes the failed Machine once its replacement's form is
+  // complete and confirmed, and waits for it to be gone. False: stop here.
+  async function replaceOld(old: Recreate): Promise<boolean> {
+    const { ns, name } = splitRef(old.ref);
+    const now = await fetchOne(old.ref);
+    if (!now.machine && !now.gone) throw new Error(now.error);
+    const m = now.machine;
+    if (m) {
+      if (!sameObject({ created: old.created, since: '' }, m)) throw new Error(`Another Machine named ${name} exists now. Nothing was deleted.`);
+      if (!isDeleting(m) && (!neverGotRuntime(m) || recreateBlock(m))) throw new Error(`${name} is no longer a failed Machine without a VM. Nothing was deleted.`);
+      if (!isDeleting(m)) {
+        const lost = old.lost.length ? ` Not carried over: ${old.lost.join('; ')}.` : '';
+        if (!(await ask({ title: `Delete and recreate "${name}"?`, body: `The failed Machine is deleted, then created again from this form. It never got a VM, so no disk of its own is lost.${lost}`, confirmLabel: 'Delete and recreate', typeName: name }))) return false;
+      }
+      setReplacing(true);
+      if (!isDeleting(m)) await api(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      doomedStore = { ...doomedStore, [old.ref]: { created: m.metadata.creationTimestamp, since: m.metadata.deletionTimestamp ?? new Date().toISOString() } };
+      void refresh();
+      const deadline = Date.now() + RECREATE_WAIT_MS;
+      for (;;) {
+        // A failed read is not proof of anything: ask again.
+        const r = await fetchOne(old.ref);
+        if (r.gone) break;
+        if (Date.now() > deadline) throw new Error(`${name} is still being deleted. Keep this form and press the button again later.`);
+        await sleep(FAST_POLL_MS);
+      }
+    }
+    setRecreate({ ...old, deleted: true });
+    return true;
+  }
+
   async function create(e: React.FormEvent) {
     e.preventDefault();
     if (machineNameError(form.name)) {
@@ -358,6 +470,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     }
     setBusy(true);
     setMsg('');
+    const old = recreateRef.current;
     try {
       const { hostname, sshAuthorizedKey, forward, ...base } = form;
       const body: Record<string, unknown> = { ...base, ...imageBody(imageValue.choice, imageValue.path, images.choices), ...telecomBody(telecom) };
@@ -368,17 +481,20 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
         if (!hostPort || !guestPort) throw new Error('Port forward must be hostPort:guestPort, e.g. 2222:22');
         body.forwards = [{ hostPort, guestPort }];
       }
-      await apiJSON('/api/v1/machines', 'POST', body);
-      setForm(EMPTY_FORM);
-      setImage(EMPTY_IMAGE);
-      setTelecom(EMPTY_TELECOM);
+      if (old && !old.deleted && !(await replaceOld(old))) return;
+      // A replacement goes back to the namespace of the Machine it replaces.
+      await apiJSON(old ? `/api/v1/machines?namespace=${encodeURIComponent(splitRef(old.ref).ns)}` : '/api/v1/machines', 'POST', body);
+      resetForm();
       setCreating(false);
-      toast(`Machine ${form.name} created`);
+      toast(old ? `Machine ${form.name} deleted and created again` : `Machine ${form.name} created`);
       await refresh();
     } catch (err) {
-      setMsg(friendlyError(err));
+      const gone = recreateRef.current?.deleted ? 'The old Machine is deleted, but the new one was not created. ' : '';
+      setMsg(gone + friendlyError(err));
+      if (gone) toast(`${form.name} was deleted but not created again: ${friendlyError(err)}`, 'err');
     } finally {
       setBusy(false);
+      setReplacing(false);
     }
   }
 
@@ -487,7 +603,12 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     if (!(await ask({ title: `Delete machine "${name}"?`, body: deleteMachineBody(items.find((x) => refOf(x) === ref) ?? (outside?.ref === ref ? outside.machine : undefined)), confirmLabel: 'Delete machine', typeName: name }))) return;
     setMsg('');
     try {
+      const old = itemsRef.current.find((x) => refOf(x) === ref) ?? (outside?.ref === ref ? outside.machine : undefined);
       await api(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      doomedStore = { ...doomedStore, [ref]: { created: old?.metadata.creationTimestamp, since: new Date().toISOString() } };
+      // Say so now, without waiting for the next list.
+      setItems((list) => markDoomed(list, doomedStore, refOf));
+      setOutside((o) => o?.machine && { ...o, machine: markDoomed([o.machine], doomedStore, refOf)[0] });
       toast(`Deleting ${name}…`);
       await refresh();
     } catch (err) {
@@ -560,7 +681,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   // The main actions, shared by the drawer and the full page.
   const actionsFor = (m: Machine) => (
     isDeleting(m) ? (
-      <span className="help" role="status">Deleting… cleanup can take a few minutes. Actions are disabled.</span>
+      <button disabled>Deleting…</button>
     ) : (
     <>
       <HeaderPower m={m} pending={pending[refOf(m)]} onPower={(action) => power(refOf(m), action)} />
@@ -573,9 +694,170 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     )
   );
 
-  // Full-screen tools, opened from either view.
+  // Full-screen tools and the New machine form, opened from either view.
   const overlays = (
     <>
+      {creating && (
+        <Sheet title={recreate ? `Recreate machine ${splitRef(recreate.ref).name}` : 'New machine'} onClose={closeForm}>
+          <form onSubmit={create}>
+            {recreate && (
+              <div className="problem sev-warn" role="note">
+                <p>
+                  {recreate.deleted
+                    ? 'The old Machine is deleted. Creating uses what is in this form.'
+                    : `Filled in from ${recreate.ref}. Correct what failed. Nothing is deleted until you press the button below and confirm.`}
+                </p>
+                {recreate.lost.length > 0 && (
+                  <>
+                    <p>This form cannot carry these over, so the new Machine will not have them. If you need them, cancel and use kubectl.</p>
+                    <ul>{recreate.lost.map((x) => <li key={x}>{x}</li>)}</ul>
+                  </>
+                )}
+              </div>
+            )}
+            <div className="formgrid">
+              <label>
+                Name
+                <input required autoFocus readOnly={!!recreate} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-invalid={!!machineNameError(form.name)} aria-describedby={machineNameError(form.name) ? 'machine-name-err' : undefined} />
+                {machineNameError(form.name) && <span id="machine-name-err" role="alert" className="msg error">{machineNameError(form.name)}</span>}
+              </label>
+              <ImageField
+                {...images}
+                value={imageValue}
+                onChange={(next, picked) => {
+                  setImage(next);
+                  // An image's own sizing replaces what is in the fields, which stay editable.
+                  const d = picked?.defaults;
+                  if (d?.cpu || d?.memory) setForm((f) => ({ ...f, cpu: d.cpu || f.cpu, memory: d.memory || f.memory }));
+                }}
+              />
+              <label>
+                CPU
+                <input value={form.cpu} onChange={(e) => setForm({ ...form, cpu: e.target.value })} />
+              </label>
+              <label>
+                Memory
+                <input value={form.memory} onChange={(e) => setForm({ ...form, memory: e.target.value })} />
+              </label>
+              <label>
+                Backend
+                <select value={form.backend} onChange={(e) => setForm({ ...form, backend: e.target.value })}>
+                  {BACKENDS.map((b) => <option key={b} value={b}>{b}</option>)}
+                </select>
+              </label>
+              <label>
+                Network
+                <select value={form.network} onChange={(e) => setForm({ ...form, network: e.target.value })}>
+                  {NETWORKS.map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+              <div className="check">
+                <input type="checkbox" id="netns" checked={form.netns} onChange={(e) => setForm({ ...form, netns: e.target.checked })} />
+                <label htmlFor="netns">Per-VM network namespace</label>
+              </div>
+              <label>
+                Port forward (host:guest)
+                <input value={form.forward} onChange={(e) => setForm({ ...form, forward: e.target.value })} placeholder="2222:22 (network=user only)" />
+              </label>
+              <label>
+                Hostname
+                <input value={form.hostname} onChange={(e) => setForm({ ...form, hostname: e.target.value })} placeholder="set via cloud-init" />
+              </label>
+              <label className="full">
+                SSH public key
+                <input value={form.sshAuthorizedKey} onChange={(e) => setForm({ ...form, sshAuthorizedKey: e.target.value })} placeholder='ssh-ed25519 AAAA... (log in as user "cloud")' />
+              </label>
+            </div>
+            <details className="advanced">
+              <summary>Advanced / telecom</summary>
+              <div className="formgrid">
+                <label>
+                  Topology policy
+                  <select value={telecom.policy} onChange={(e) => setTelecom({ ...telecom, policy: e.target.value })} aria-invalid={!!telecomErrors.policy} aria-describedby={telecomErrors.policy ? 'tp-policy-err' : undefined}>
+                    <option value="">(unset)</option>
+                    {TOPOLOGY_POLICIES.map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                  {telecomErrors.policy && <span id="tp-policy-err" role="alert" className="msg error">{telecomErrors.policy}</span>}
+                </label>
+                <div className="check">
+                  <input type="checkbox" id="tp-pin" checked={telecom.cpuPinning} onChange={(e) => setTelecom({ ...telecom, cpuPinning: e.target.checked })} aria-invalid={!!telecomErrors.cpuPinning} aria-describedby={telecomErrors.cpuPinning ? 'tp-pin-err' : undefined} />
+                  <label htmlFor="tp-pin">CPU pinning</label>
+                </div>
+                {telecomErrors.cpuPinning && <span id="tp-pin-err" role="alert" className="msg error full">{telecomErrors.cpuPinning}</span>}
+                <div className="check">
+                  <input type="checkbox" id="tp-huge" checked={telecom.hugepages} onChange={(e) => setTelecom({ ...telecom, hugepages: e.target.checked })} />
+                  <label htmlFor="tp-huge">Hugepages</label>
+                </div>
+                <label>
+                  Hugepage size
+                  <select value={telecom.hugepageSize} onChange={(e) => setTelecom({ ...telecom, hugepageSize: e.target.value })} aria-invalid={!!telecomErrors.hugepageSize} aria-describedby={telecomErrors.hugepageSize ? 'tp-hp-err' : undefined}>
+                    <option value="">(node default)</option>
+                    {HUGEPAGE_SIZES.map((z) => <option key={z} value={z}>{z}</option>)}
+                  </select>
+                  {telecomErrors.hugepageSize && <span id="tp-hp-err" role="alert" className="msg error">{telecomErrors.hugepageSize}</span>}
+                </label>
+              </div>
+              <fieldset className="devicerows">
+                <legend>Devices</legend>
+                {telecomErrors.backend && <span role="alert" className="msg error">{telecomErrors.backend}</span>}
+                {telecom.devices.map((d, i) => {
+                  const err = telecomErrors.devices[i] ?? {};
+                  const id = `tp-dev-${i}`;
+                  return (
+                    <div key={i} className="formgrid" role="group" aria-label={`Device ${i + 1}`}>
+                      <label>
+                        Class
+                        <select value={d.class} onChange={(e) => setDevice(i, { class: e.target.value })} aria-invalid={!!err.class}>
+                          {DEVICE_CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                      </label>
+                      <label>
+                        Count
+                        <input inputMode="numeric" value={d.count} onChange={(e) => setDevice(i, { count: e.target.value })} aria-invalid={!!err.count} aria-describedby={err.count ? `${id}-count` : undefined} />
+                        {err.count && <span id={`${id}-count`} role="alert" className="msg error">{err.count}</span>}
+                      </label>
+                      <label>
+                        Vendor
+                        <input value={d.vendor} onChange={(e) => setDevice(i, { vendor: e.target.value.trim().toLowerCase() })} placeholder="nvidia, mellanox or 15b3" aria-invalid={!!err.vendor} aria-describedby={err.vendor ? `${id}-vendor` : undefined} />
+                        {err.vendor && <span id={`${id}-vendor`} role="alert" className="msg error">{err.vendor}</span>}
+                      </label>
+                      <label>
+                        Model (PCI device ID)
+                        <input value={d.model} onChange={(e) => setDevice(i, { model: e.target.value.trim().toLowerCase() })} placeholder="101d" aria-invalid={!!err.model} aria-describedby={err.model ? `${id}-model` : undefined} />
+                        {err.model && <span id={`${id}-model`} role="alert" className="msg error">{err.model}</span>}
+                      </label>
+                      <div className="check">
+                        <input type="checkbox" id={`${id}-vf`} checked={d.virtualFunction} onChange={(e) => setDevice(i, { virtualFunction: e.target.checked })} />
+                        <label htmlFor={`${id}-vf`}>Virtual function</label>
+                      </div>
+                      <div className="check">
+                        <input type="checkbox" id={`${id}-numa`} checked={d.sameNuma} onChange={(e) => setDevice(i, { sameNuma: e.target.checked })} />
+                        <label htmlFor={`${id}-numa`}>Same NUMA</label>
+                      </div>
+                      <div className="check">
+                        <input type="checkbox" id={`${id}-root`} checked={d.samePcieRoot} onChange={(e) => setDevice(i, { samePcieRoot: e.target.checked })} />
+                        <label htmlFor={`${id}-root`}>Same PCIe root</label>
+                      </div>
+                      <div className="check">
+                        <button type="button" onClick={() => setTelecom({ ...telecom, devices: telecom.devices.filter((_, j) => j !== i) })} aria-label={`Remove device ${i + 1}`}>Remove</button>
+                      </div>
+                    </div>
+                  );
+                })}
+                <button type="button" onClick={() => setTelecom({ ...telecom, devices: [...telecom.devices, emptyDevice()] })}>Add device</button>
+              </fieldset>
+            </details>
+            <div className="formactions">
+              <button className="primary" type="submit" disabled={busy}>
+                {replacing ? 'Deleting the old one…' : busy ? 'Creating...' : recreate && !recreate.deleted ? 'Delete and recreate…' : 'Create machine'}
+              </button>
+              <button type="button" disabled={replacing} onClick={closeForm}>Cancel</button>
+              {replacing && <span role="status" className="help">The new Machine is created when the old one is gone, which can take a few minutes. Keep this tab open.</span>}
+              {msg && <span role="alert" className="msg error">{msg}</span>}
+            </div>
+          </form>
+        </Sheet>
+      )}
       {consoleFor && (
         <Suspense fallback={<div className="consoleOverlay" />}>
           <Console namespace={splitRef(consoleFor).ns} name={splitRef(consoleFor).name} onClose={() => setConsoleFor(null)} />
@@ -606,7 +888,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
           >
             <ActionError error={msg} />
             <SuspendedBanner key={`suspended ${refOf(m)}`} machine={m} consoleEnabled={consoleEnabled} />
-            <MachineProblems key={`problems ${refOf(m)}`} machine={m} onChanged={refresh} />
+            <MachineProblems key={`problems ${refOf(m)}`} machine={m} onChanged={refresh} onRecreate={() => openRecreate(m)} onDelete={() => remove(refOf(m))} />
             <Tabs
               label={`${m.metadata.name} sections`}
               value={route.tab}
@@ -768,7 +1050,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                   <SuspendProcess key={`suspend ${refOf(m)}`} machine={m} consoleEnabled={consoleEnabled} />
                   <Section title="Delete this Machine" help={`${deleteMachineBody(m)} You will be asked to type the name.`}>
                     <div className="rowactions left">
-                      <button className="danger" onClick={() => remove(refOf(m))}>Delete machine</button>
+                      <button className="danger" onClick={() => remove(refOf(m))}>{isDeleting(m) ? 'Deleting…' : 'Delete machine'}</button>
                     </div>
                   </Section>
                 </>
@@ -822,158 +1104,6 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
         />
       )}
 
-      {creating && (
-        <Sheet title="New machine" onClose={() => setCreating(false)}>
-          <form onSubmit={create}>
-            <div className="formgrid">
-              <label>
-                Name
-                <input required autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-invalid={!!machineNameError(form.name)} aria-describedby={machineNameError(form.name) ? 'machine-name-err' : undefined} />
-                {machineNameError(form.name) && <span id="machine-name-err" role="alert" className="msg error">{machineNameError(form.name)}</span>}
-              </label>
-              <ImageField
-                {...images}
-                value={imageValue}
-                onChange={(next, picked) => {
-                  setImage(next);
-                  // An image's own sizing replaces what is in the fields, which stay editable.
-                  const d = picked?.defaults;
-                  if (d?.cpu || d?.memory) setForm((f) => ({ ...f, cpu: d.cpu || f.cpu, memory: d.memory || f.memory }));
-                }}
-              />
-              <label>
-                CPU
-                <input value={form.cpu} onChange={(e) => setForm({ ...form, cpu: e.target.value })} />
-              </label>
-              <label>
-                Memory
-                <input value={form.memory} onChange={(e) => setForm({ ...form, memory: e.target.value })} />
-              </label>
-              <label>
-                Backend
-                <select value={form.backend} onChange={(e) => setForm({ ...form, backend: e.target.value })}>
-                  <option value="qemu">qemu</option>
-                  <option value="cloud-hypervisor">cloud-hypervisor</option>
-                  <option value="firecracker">firecracker</option>
-                  <option value="flux-vm">flux-vm</option>
-                  <option value="auto">auto</option>
-                </select>
-              </label>
-              <label>
-                Network
-                <select value={form.network} onChange={(e) => setForm({ ...form, network: e.target.value })}>
-                  <option value="user">user</option>
-                  <option value="tap">tap</option>
-                  <option value="macvtap">macvtap</option>
-                </select>
-              </label>
-              <div className="check">
-                <input type="checkbox" id="netns" checked={form.netns} onChange={(e) => setForm({ ...form, netns: e.target.checked })} />
-                <label htmlFor="netns">Per-VM network namespace</label>
-              </div>
-              <label>
-                Port forward (host:guest)
-                <input value={form.forward} onChange={(e) => setForm({ ...form, forward: e.target.value })} placeholder="2222:22 (network=user only)" />
-              </label>
-              <label>
-                Hostname
-                <input value={form.hostname} onChange={(e) => setForm({ ...form, hostname: e.target.value })} placeholder="set via cloud-init" />
-              </label>
-              <label className="full">
-                SSH public key
-                <input value={form.sshAuthorizedKey} onChange={(e) => setForm({ ...form, sshAuthorizedKey: e.target.value })} placeholder='ssh-ed25519 AAAA... (log in as user "cloud")' />
-              </label>
-            </div>
-            <details className="advanced">
-              <summary>Advanced / telecom</summary>
-              <div className="formgrid">
-                <label>
-                  Topology policy
-                  <select value={telecom.policy} onChange={(e) => setTelecom({ ...telecom, policy: e.target.value })} aria-invalid={!!telecomErrors.policy} aria-describedby={telecomErrors.policy ? 'tp-policy-err' : undefined}>
-                    <option value="">(unset)</option>
-                    {TOPOLOGY_POLICIES.map((p) => <option key={p} value={p}>{p}</option>)}
-                  </select>
-                  {telecomErrors.policy && <span id="tp-policy-err" role="alert" className="msg error">{telecomErrors.policy}</span>}
-                </label>
-                <div className="check">
-                  <input type="checkbox" id="tp-pin" checked={telecom.cpuPinning} onChange={(e) => setTelecom({ ...telecom, cpuPinning: e.target.checked })} aria-invalid={!!telecomErrors.cpuPinning} aria-describedby={telecomErrors.cpuPinning ? 'tp-pin-err' : undefined} />
-                  <label htmlFor="tp-pin">CPU pinning</label>
-                </div>
-                {telecomErrors.cpuPinning && <span id="tp-pin-err" role="alert" className="msg error full">{telecomErrors.cpuPinning}</span>}
-                <div className="check">
-                  <input type="checkbox" id="tp-huge" checked={telecom.hugepages} onChange={(e) => setTelecom({ ...telecom, hugepages: e.target.checked })} />
-                  <label htmlFor="tp-huge">Hugepages</label>
-                </div>
-                <label>
-                  Hugepage size
-                  <select value={telecom.hugepageSize} onChange={(e) => setTelecom({ ...telecom, hugepageSize: e.target.value })} aria-invalid={!!telecomErrors.hugepageSize} aria-describedby={telecomErrors.hugepageSize ? 'tp-hp-err' : undefined}>
-                    <option value="">(node default)</option>
-                    {HUGEPAGE_SIZES.map((z) => <option key={z} value={z}>{z}</option>)}
-                  </select>
-                  {telecomErrors.hugepageSize && <span id="tp-hp-err" role="alert" className="msg error">{telecomErrors.hugepageSize}</span>}
-                </label>
-              </div>
-              <fieldset className="devicerows">
-                <legend>Devices</legend>
-                {telecomErrors.backend && <span role="alert" className="msg error">{telecomErrors.backend}</span>}
-                {telecom.devices.map((d, i) => {
-                  const err = telecomErrors.devices[i] ?? {};
-                  const id = `tp-dev-${i}`;
-                  return (
-                    <div key={i} className="formgrid" role="group" aria-label={`Device ${i + 1}`}>
-                      <label>
-                        Class
-                        <select value={d.class} onChange={(e) => setDevice(i, { class: e.target.value })} aria-invalid={!!err.class}>
-                          {DEVICE_CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
-                        </select>
-                      </label>
-                      <label>
-                        Count
-                        <input inputMode="numeric" value={d.count} onChange={(e) => setDevice(i, { count: e.target.value })} aria-invalid={!!err.count} aria-describedby={err.count ? `${id}-count` : undefined} />
-                        {err.count && <span id={`${id}-count`} role="alert" className="msg error">{err.count}</span>}
-                      </label>
-                      <label>
-                        Vendor
-                        <input value={d.vendor} onChange={(e) => setDevice(i, { vendor: e.target.value.trim().toLowerCase() })} placeholder="nvidia, mellanox or 15b3" aria-invalid={!!err.vendor} aria-describedby={err.vendor ? `${id}-vendor` : undefined} />
-                        {err.vendor && <span id={`${id}-vendor`} role="alert" className="msg error">{err.vendor}</span>}
-                      </label>
-                      <label>
-                        Model (PCI device ID)
-                        <input value={d.model} onChange={(e) => setDevice(i, { model: e.target.value.trim().toLowerCase() })} placeholder="101d" aria-invalid={!!err.model} aria-describedby={err.model ? `${id}-model` : undefined} />
-                        {err.model && <span id={`${id}-model`} role="alert" className="msg error">{err.model}</span>}
-                      </label>
-                      <div className="check">
-                        <input type="checkbox" id={`${id}-vf`} checked={d.virtualFunction} onChange={(e) => setDevice(i, { virtualFunction: e.target.checked })} />
-                        <label htmlFor={`${id}-vf`}>Virtual function</label>
-                      </div>
-                      <div className="check">
-                        <input type="checkbox" id={`${id}-numa`} checked={d.sameNuma} onChange={(e) => setDevice(i, { sameNuma: e.target.checked })} />
-                        <label htmlFor={`${id}-numa`}>Same NUMA</label>
-                      </div>
-                      <div className="check">
-                        <input type="checkbox" id={`${id}-root`} checked={d.samePcieRoot} onChange={(e) => setDevice(i, { samePcieRoot: e.target.checked })} />
-                        <label htmlFor={`${id}-root`}>Same PCIe root</label>
-                      </div>
-                      <div className="check">
-                        <button type="button" onClick={() => setTelecom({ ...telecom, devices: telecom.devices.filter((_, j) => j !== i) })} aria-label={`Remove device ${i + 1}`}>Remove</button>
-                      </div>
-                    </div>
-                  );
-                })}
-                <button type="button" onClick={() => setTelecom({ ...telecom, devices: [...telecom.devices, emptyDevice()] })}>Add device</button>
-              </fieldset>
-            </details>
-            <div className="formactions">
-              <button className="primary" type="submit" disabled={busy}>
-                {busy ? 'Creating...' : 'Create machine'}
-              </button>
-              <button type="button" onClick={() => setCreating(false)}>Cancel</button>
-              {msg && <span role="alert" className="msg error">{msg}</span>}
-            </div>
-          </form>
-        </Sheet>
-      )}
-
       {m && (
         <Inspector
           title={m.metadata.name}
@@ -985,7 +1115,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
           <FullPageLink machineRef={refOf(m)} />
           <ActionError error={msg} />
           <SuspendedBanner key={`suspended ${refOf(m)}`} machine={m} consoleEnabled={consoleEnabled} />
-          <MachineProblems key={`problems ${refOf(m)}`} machine={m} onChanged={refresh} />
+          <MachineProblems key={`problems ${refOf(m)}`} machine={m} onChanged={refresh} onRecreate={() => openRecreate(m)} onDelete={() => remove(refOf(m))} />
           <KV
             rows={[
               ['Phase', shownPhase(m, pending[refOf(m)])],
