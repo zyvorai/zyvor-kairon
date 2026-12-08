@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/zyvorai/kairon/internal/llm"
+	"github.com/zyvorai/kairon/internal/model"
 )
 
 // DiagnoseFacts is what the caller read from the cluster for one object.
@@ -19,6 +20,7 @@ type DiagnoseFacts struct {
 	Namespace  string          `json:"namespace,omitempty"`
 	Name       string          `json:"name"`
 	Phase      string          `json:"phase,omitempty"`
+	PowerState string          `json:"powerState,omitempty"` // requested, from a Machine's spec
 	Message    string          `json:"message,omitempty"`
 	Conditions []FactCondition `json:"conditions,omitempty"`
 	Events     []FactEvent     `json:"events,omitempty"`
@@ -87,7 +89,12 @@ func Diagnose(f DiagnoseFacts) Diagnosis {
 	if p := strings.ToLower(f.Phase); p == "failed" || p == "error" || p == "blocked" || p == "needsrecovery" || p == "lost" {
 		ws = append(ws, weighted{w: weightPhase, c: Cause{Title: fmt.Sprintf("%s is %s", f.Kind, f.Phase), Evidence: f.Message, Propose: phaseProposals(f.Kind, f.Phase)}})
 	}
+	var offAsRequested bool
 	for _, c := range f.Conditions {
+		if offOnPurpose(c, f.PowerState) {
+			offAsRequested = true
+			continue
+		}
 		if !conditionBad(c) {
 			continue
 		}
@@ -130,10 +137,14 @@ func Diagnose(f DiagnoseFacts) Diagnosis {
 		w.c.Rank = i + 1
 		d.Causes = append(d.Causes, w.c)
 	}
-	if len(d.Causes) == 0 {
+	switch {
+	case len(d.Causes) == 0 && offAsRequested:
+		d.Healthy = true
+		d.Summary = fmt.Sprintf("%s is off as requested (powerState %s); set powerState Running to start it", subject, f.PowerState)
+	case len(d.Causes) == 0:
 		d.Healthy = true
 		d.Summary = fmt.Sprintf("%s shows no failed phase, false condition, Warning event or drop", subject)
-	} else {
+	default:
 		d.Summary = fmt.Sprintf("%s: %d cause(s); most likely: %s", subject, len(d.Causes), d.Causes[0].Title)
 	}
 	return d
@@ -144,6 +155,23 @@ func evidenceSuffix(e string) string {
 		return ""
 	}
 	return " (" + e + ")"
+}
+
+// offOnPurpose reports a Ready=False that only records the power state the
+// spec asks for. A Machine asked to run but still off is not one.
+func offOnPurpose(c FactCondition, requested string) bool {
+	if c.Type != "Ready" || !strings.EqualFold(c.Status, "False") {
+		return false
+	}
+	switch c.Reason {
+	case "PoweredOff":
+		return requested == "Stopped"
+	case "Halted":
+		return requested == "Halted"
+	case "Hibernated":
+		return requested == model.PowerStateHibernated
+	}
+	return false
 }
 
 // conditionBad reads polarity from the type: Ready-style conditions are

@@ -41,6 +41,7 @@ func Gather(ctx context.Context, kc *kube.Client, kind, namespace, name string) 
 		}
 		f.Kind, eventKind = "Machine", "Machine"
 		f.Phase, f.Message = m.Status.Phase, m.Status.Message
+		f.PowerState = m.DesiredPowerState()
 		for _, c := range m.Status.Conditions {
 			f.Conditions = append(f.Conditions, agentplane.FactCondition{Type: c.Type, Status: c.Status, Reason: c.Reason, Message: c.Message})
 		}
