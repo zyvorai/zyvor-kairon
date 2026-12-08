@@ -13,7 +13,7 @@ type Profile = 'quick' | 'standard' | 'full';
 
 const PROFILE_BLURB: Record<Profile, string> = {
   quick: 'Control plane, boot, console log, power. About a minute.',
-  standard: 'Adds network, pause/resume, CPU hotplug and observability.',
+  standard: 'Adds pause/resume, CPU hotplug, observability and an opt-in network check.',
   full: 'Adds fork and cold migration, plus NIC/disk hotplug when configured.',
 };
 
@@ -24,6 +24,7 @@ export default function SelfTest() {
   const [catalogue, setCatalogue] = useState<Scenario[]>([]);
   const [profile, setProfile] = useState<Profile>('standard');
   const [noVm, setNoVm] = useState(false);
+  const [exposeNetwork, setExposeNetwork] = useState(false);
   const [run, setRun] = useState<Run | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [err, setErr] = useState('');
@@ -88,7 +89,9 @@ export default function SelfTest() {
     setBusy(true);
     setErr('');
     try {
-      const r = await apiJSON<{ id: string }>('/api/v1/selftest', 'POST', { profile, noVm });
+      const r = await apiJSON<{ id: string }>('/api/v1/selftest', 'POST', {
+        profile, noVm, exposeNetwork: exposeNetwork && hasNetwork,
+      });
       attach(r.id);
     } catch (e) {
       setErr(apiErrorText(e));
@@ -117,6 +120,7 @@ export default function SelfTest() {
   }
 
   const planned = scenariosFor(catalogue, profile, noVm);
+  const hasNetwork = planned.some((s) => s.id === 'network');
   const running = run?.state === 'running';
   const stepById = new Map((run?.steps ?? []).map((s) => [s.id, s]));
 
@@ -145,7 +149,13 @@ export default function SelfTest() {
           <input type="checkbox" checked={noVm} onChange={(e) => setNoVm(e.target.checked)} disabled={running} />
           Control plane only (no VM)
         </label>
-        {noticesFor(planned).map((n) => <p key={n} className="msg error" role="note">{n}</p>)}
+        {hasNetwork && (
+          <label className="st-check">
+            <input type="checkbox" checked={exposeNetwork} onChange={(e) => setExposeNetwork(e.target.checked)} disabled={running} />
+            Network check (opens a port on the node)
+          </label>
+        )}
+        {noticesFor(planned, exposeNetwork).map((n) => <p key={n} className="msg error" role="note">{n}</p>)}
         <div className="rowactions" style={{ justifyContent: 'flex-start', marginTop: 8 }}>
           {running ? (
             <button className="danger" onClick={cancel}>Cancel</button>

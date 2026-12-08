@@ -377,7 +377,7 @@ These routes relay FluxVM's diagnostics jobs through the node's console relay (s
 
 The dashboard's self-test is a job API over the same engine as `kaironctl selftest` (see [Self-test](selftest.md)). Starting, listing, polling and cancelling need a named **administrator** account, because a run creates and deletes real Machines; the scenario catalogue is readable by any session.
 
-- **`POST /api/v1/selftest`** with `{"profile": "quick|standard|full", "only": [...], "skip": [...], "noVm": false, "keep": false}` returns `202` and `{"id": "..."}`. Only one run executes at a time (`409` otherwise). A run is limited to 25 minutes.
+- **`POST /api/v1/selftest`** with `{"profile": "quick|standard|full", "only": [...], "skip": [...], "noVm": false, "keep": false, "exposeNetwork": false}` returns `202` and `{"id": "..."}`. `exposeNetwork` runs the network check, which opens a node port (see [Self-test](selftest.md#port-exposure)); without it that check is skipped. Only one run executes at a time (`409` otherwise). A run is limited to 25 minutes.
 - **`GET /api/v1/selftest/{id}?after=N`** returns `state` (`running`, `passed`, `failed`, `cancelled`), the `steps` with their status, reason and hint, the log `lines` from index `N`, `next` (use it as the next `after`) and, once finished, a `summary`.
 - **`DELETE /api/v1/selftest/{id}`** cancels a run; the engine still deletes the Machines it created.
 - **`GET /api/v1/selftest`** lists the last five runs without their lines.

@@ -25,9 +25,10 @@ describe('scenariosFor', () => {
 describe('noticesFor', () => {
   it('warns only when a check carrying a notice will run', () => {
     const catalogue = all.map((s) => (s.id === 'network' ? { ...s, notice: 'opens a node port' } : s));
-    expect(noticesFor(scenariosFor(catalogue, 'quick', false))).toEqual([]);
-    expect(noticesFor(scenariosFor(catalogue, 'standard', false))).toEqual(['opens a node port']);
-    expect(noticesFor(scenariosFor(catalogue, 'full', true))).toEqual([]);
+    expect(noticesFor(scenariosFor(catalogue, 'quick', false), true)).toEqual([]);
+    expect(noticesFor(scenariosFor(catalogue, 'standard', false), true)).toEqual(['opens a node port']);
+    expect(noticesFor(scenariosFor(catalogue, 'standard', false), false)).toEqual([]);
+    expect(noticesFor(scenariosFor(catalogue, 'full', true), true)).toEqual([]);
   });
 });
 

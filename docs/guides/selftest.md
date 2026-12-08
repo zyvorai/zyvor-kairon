@@ -6,13 +6,15 @@ title: Self-test
 
 `kaironctl selftest` answers the question every install ends with. It runs the
 control-plane checks of `kaironctl doctor`, boots a tiny **CirrOS** VM, and
-exercises power, pause/resume, networking, CPU hotplug and observability against
+exercises power, pause/resume, CPU hotplug, observability and (only when asked)
+networking against
 it, printing a timestamped, coloured log. Every Machine it creates is deleted
 afterwards, including when you press Ctrl-C.
 
 ```bash
 kaironctl selftest --profile quick      # about a minute
 kaironctl selftest                      # standard profile
+kaironctl selftest --expose-network     # also the network check (opens a node port)
 kaironctl selftest --list               # every check and what it needs
 ```
 
@@ -21,7 +23,7 @@ flowchart LR
   start(["kaironctl selftest<br/>or dashboard Self-test"]) --> cp["control-plane"]
   cp --> boot["boot<br/>pull + verify CirrOS, DHCP or login:"]
   boot --> q["quick: console-log, power"]
-  q --> s["standard: network, pause-resume,<br/>hotplug-cpu, observability"]
+  q --> s["standard: network (opt-in), pause-resume,<br/>hotplug-cpu, observability"]
   s --> f["full: nic-hotplug, disk-hotplug,<br/>snapshot-restore, fork, cold-migration"]
   f --> rep["PASS / FAIL / SKIP table<br/>skips say which flag enables them"]
   boot -. "fails" .-> ev["evidence: console, controller + node logs, events"]
@@ -33,7 +35,7 @@ flowchart LR
 | Profile | Adds | Typical time |
 |---|---|---|
 | `quick` | control plane, boot, serial console, stop/start | ~1 min |
-| `standard` (default) | forwarded-port network, pause/resume, vCPU hotplug, usage and conditions | ~3 min |
+| `standard` (default) | forwarded-port network (`--expose-network`), pause/resume, vCPU hotplug, usage and conditions | ~3 min |
 | `full` | NIC hotplug (`--bridge`), disk hotplug (`--pvc`), snapshot and restore, fork, cold migration | ~8 min |
 
 A check whose prerequisite is missing is **skipped with the reason and the flag
@@ -47,7 +49,7 @@ that enables it**, never dropped silently. `--strict` makes a skip a failure.
 | `boot` | the scheduler places the VM, the node pulls and verifies the image, and the guest boots far enough to lease an IP over DHCP or print `login:` | never |
 | `console-log` | the serial console relay works and the guest did not crash | no dashboard API (`--ui-url`, `--ui-token`) |
 | `power` | stop then start | after a failed `boot` |
-| `network` | the guest answers on a forwarded port (SSH banner); see [Port exposure](#port-exposure) | the forward cannot be added to the running VM, the node address is unreachable from where you run it, or the guest's SSH server is not up yet (CirrOS starts it only after cloud-init stops waiting for a metadata service) |
+| `network` | the guest answers on a forwarded port (SSH banner); see [Port exposure](#port-exposure) | `--expose-network` not given, the forward cannot be added to the running VM, the node address is unreachable from where you run it, or the guest's SSH server is not up yet (CirrOS starts it only after cloud-init stops waiting for a metadata service) |
 | `pause-resume` | `Paused` then `Running` | after a failed `boot` |
 | `hotplug-cpu` | a running VM gains a vCPU (`appliedVCPUs`) | after a failed `boot` |
 | `observability` | `status.resourceUsage`, the `Ready` condition, events, dashboard samples | after a failed `boot` |
@@ -65,14 +67,16 @@ identity you run as, never hides whether a VM really boots. A 403 is reported as
 
 CirrOS has a publicly known default login, so the test VM is created **without
 any port forward**. Only the `network` check (`standard` and `full` profiles)
-opens one: it adds a forward from a random node port to the guest's SSH to the
+opens one, and only when you ask for it with `--expose-network` (dashboard:
+**Network check**); otherwise it is skipped, which `--strict` counts as a
+failure. It adds a forward from a random node port to the guest's SSH to the
 running VM, connects, and removes it again.
 
 While that check runs, the port listens on **all interfaces (`0.0.0.0`) of the
 node**. Kairon has no bind-address setting for forwards, the checker connects
 from off the node, and the guest offers no other service to forward to. On a
-node reachable from untrusted networks without a firewall, use `--profile quick`
-or `--skip network`. `kaironctl` and the dashboard say this before the run.
+node reachable from untrusted networks without a firewall, do not enable it.
+`kaironctl` and the dashboard say this before a run that includes it.
 
 Changing forwards on a running VM needs FluxVM 0.4.29 or later. With an older
 one the `network` check is skipped with that reason.

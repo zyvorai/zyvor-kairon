@@ -47,9 +47,10 @@ export function scenariosFor(all: Scenario[], profile: 'quick' | 'standard' | 'f
   return all.filter((s) => RANK[s.profile] <= RANK[profile] && (!noVm || s.id === 'control-plane'));
 }
 
-// noticesFor lists the warnings of the checks about to run.
-export function noticesFor(planned: Scenario[]): string[] {
-  return planned.flatMap((s) => (s.notice ? [s.notice] : []));
+// noticesFor lists the warnings of the checks about to run. The network check
+// only runs when asked for.
+export function noticesFor(planned: Scenario[], exposeNetwork: boolean): string[] {
+  return planned.flatMap((s) => (s.notice && (s.id !== 'network' || exposeNetwork) ? [s.notice] : []));
 }
 
 // formatAt renders a line's offset as "+12.4s".

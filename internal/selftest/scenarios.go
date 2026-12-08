@@ -41,7 +41,13 @@ var scenarios = []Scenario{
 			return ""
 		}},
 	{ID: "power", Title: "Stop and start", Profile: ProfileQuick, DependsOn: "boot", Run: runPower},
-	{ID: "network", Title: "Guest network answers on a forwarded port", Profile: ProfileStandard, DependsOn: "boot", Run: runNetwork, Notice: networkNotice},
+	{ID: "network", Title: "Guest network answers on a forwarded port", Profile: ProfileStandard, DependsOn: "boot", Run: runNetwork, Notice: networkNotice,
+		Needs: func(s *session) string {
+			if !s.exposeNetwork {
+				return "off by default because it opens a node port on all interfaces to the guest's SSH; pass --expose-network (dashboard: tick the network check) to enable"
+			}
+			return ""
+		}},
 	{ID: "pause-resume", Title: "Pause and resume", Profile: ProfileStandard, DependsOn: "boot", Run: runPauseResume},
 	{ID: "hotplug-cpu", Title: "Hot-add a vCPU", Profile: ProfileStandard, DependsOn: "boot", Run: runHotplugCPU},
 	{ID: "observability", Title: "Usage, conditions and events are reported", Profile: ProfileStandard, DependsOn: "boot", Run: runObservability},
@@ -86,13 +92,14 @@ var scenarios = []Scenario{
 		}},
 }
 
-// networkNotice is shown before any run that includes the network check. The
-// exposure cannot be engineered away: Machine forwards have no bind address,
-// and SSH is the only service the CirrOS guest offers.
+// networkNotice is shown before any run that includes the network check, which
+// has to be asked for (Options.ExposeNetwork). The exposure cannot be
+// engineered away: Machine forwards have no bind address, the checker connects
+// from off the node, and SSH is the only service the CirrOS guest offers.
 const networkNotice = "The network check opens a random port on all interfaces (0.0.0.0) of the node running the test VM " +
 	"and forwards it to SSH in the CirrOS guest, which has a publicly known default login. " +
 	"The port is open only while that check runs, but anyone who can reach the node on it can try to sign in. " +
-	"On a node reachable from untrusted networks without a firewall, leave the check out (quick profile, or --skip network)."
+	"Do not enable it on a node reachable from untrusted networks without a firewall."
 
 func runControlPlane(ctx context.Context, s *session) error {
 	checks := s.env.ControlPlane(ctx)

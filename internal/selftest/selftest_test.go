@@ -188,7 +188,7 @@ func baseEnv(f *fakeKube) Env {
 func TestStandardProfileAllPassAndCleansUp(t *testing.T) {
 	f := newFakeKube()
 	rec := &recorder{}
-	res := Run(context.Background(), baseEnv(f), rec, Options{Profile: ProfileStandard})
+	res := Run(context.Background(), baseEnv(f), rec, Options{Profile: ProfileStandard, ExposeNetwork: true})
 
 	for _, id := range []string{"control-plane", "boot", "console-log", "power", "network", "pause-resume", "hotplug-cpu", "observability"} {
 		if got := rec.status(id); got != Pass {
@@ -270,7 +270,7 @@ func TestNetworkSkipsWhenUnreachable(t *testing.T) {
 	env := baseEnv(f)
 	env.Dial = func(context.Context, string) (string, error) { return "", errors.New("i/o timeout") }
 	rec := &recorder{}
-	Run(context.Background(), env, rec, Options{Profile: ProfileStandard, Only: []string{"control-plane", "boot", "network"}})
+	Run(context.Background(), env, rec, Options{Profile: ProfileStandard, Only: []string{"control-plane", "boot", "network"}, ExposeNetwork: true})
 	if rec.status("network") != Skip {
 		t.Fatalf("network = %q, want skip", rec.status("network"))
 	}
@@ -449,7 +449,7 @@ func TestNetworkExplainsAcceptedThenClosedConnection(t *testing.T) {
 	env := baseEnv(f)
 	env.Dial = func(context.Context, string) (string, error) { return "", io.EOF }
 	rec := &recorder{}
-	res := Run(context.Background(), env, rec, Options{Profile: ProfileStandard, Only: []string{"control-plane", "boot", "network"}})
+	res := Run(context.Background(), env, rec, Options{Profile: ProfileStandard, Only: []string{"control-plane", "boot", "network"}, ExposeNetwork: true})
 	var net Result
 	for _, r := range res {
 		if r.ID == "network" {
@@ -858,7 +858,7 @@ func TestNetworkCheckOpensTheForwardOnlyWhileItRuns(t *testing.T) {
 		return "SSH-2.0-dropbear", nil
 	}
 	rec := &recorder{}
-	Run(context.Background(), env, rec, Options{Profile: ProfileStandard, Only: []string{"boot", "network"}})
+	Run(context.Background(), env, rec, Options{Profile: ProfileStandard, Only: []string{"boot", "network"}, ExposeNetwork: true})
 	if rec.status("network") != Pass {
 		t.Fatalf("network = %q", rec.status("network"))
 	}
@@ -884,7 +884,7 @@ func TestNetworkForwardRemovedWhenCancelledOrNotApplied(t *testing.T) {
 		cancel()
 		return "", errors.New("interrupted")
 	}
-	Run(ctx, env, &recorder{}, Options{Profile: ProfileStandard, Only: []string{"boot", "network"}})
+	Run(ctx, env, &recorder{}, Options{Profile: ProfileStandard, Only: []string{"boot", "network"}, ExposeNetwork: true})
 	assertForwardOpenedThenRemoved(t, k)
 	if len(k.machines) != 0 {
 		t.Errorf("machines left after cancel: %d", len(k.machines))
@@ -899,7 +899,7 @@ func TestNetworkForwardRemovedWhenCancelledOrNotApplied(t *testing.T) {
 		return "", nil
 	}
 	rec := &recorder{}
-	Run(context.Background(), env, rec, Options{Profile: ProfileStandard, Only: []string{"boot", "network"}})
+	Run(context.Background(), env, rec, Options{Profile: ProfileStandard, Only: []string{"boot", "network"}, ExposeNetwork: true})
 	if rec.status("network") != Skip {
 		t.Errorf("network = %q, want skip", rec.status("network"))
 	}
@@ -933,8 +933,30 @@ func TestMachinesAreLifetimeBoundedUnlessKept(t *testing.T) {
 	}
 }
 
+func TestNetworkCheckIsOptIn(t *testing.T) {
+	for name, opt := range map[string]Options{
+		"standard":     {Profile: ProfileStandard},
+		"full":         {Profile: ProfileFull},
+		"only network": {Profile: ProfileStandard, Only: []string{"boot", "network"}},
+	} {
+		k := newFakeKube()
+		rec := &recorder{}
+		Run(context.Background(), baseEnv(k), rec, opt)
+		if rec.status("network") != Skip {
+			t.Errorf("%s: network = %q, want skip", name, rec.status("network"))
+		}
+		assertNoForwardAtCreate(t, k)
+		if len(k.forwardPatches) != 0 {
+			t.Errorf("%s: forward patches = %+v", name, k.forwardPatches)
+		}
+		if n := Notices(opt, false); len(n) != 0 {
+			t.Errorf("%s: notices = %v", name, n)
+		}
+	}
+}
+
 func TestNoticesFollowTheSelection(t *testing.T) {
-	for _, opt := range []Options{{}, {Profile: ProfileFull}, {Profile: ProfileStandard, Only: []string{"network"}}} {
+	for _, opt := range []Options{{ExposeNetwork: true}, {Profile: ProfileFull, ExposeNetwork: true}, {Profile: ProfileStandard, Only: []string{"network"}, ExposeNetwork: true}} {
 		if n := Notices(opt, false); len(n) != 1 || !strings.Contains(n[0], "0.0.0.0") {
 			t.Errorf("%+v: notices = %v", opt, n)
 		}

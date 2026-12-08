@@ -44,6 +44,7 @@ type selftestOpts struct {
 	PVC           string
 	Keep          bool
 	NoVM          bool
+	ExposeNetwork bool
 	Strict        bool
 	LogFile       string
 	Timeout       time.Duration
@@ -60,7 +61,7 @@ func newSelftestCmd(opts *Options) *cobra.Command {
 		Short: "Boot a small CirrOS VM and check that Kairon really works",
 		Long: `Run a short end-to-end check of a live install. Besides the control-plane checks of
 'kaironctl doctor', it creates a tiny CirrOS Machine, waits for the guest to boot, then
-exercises power, pause/resume, networking, CPU hotplug and observability, and (with
+exercises power, pause/resume, networking (opt-in), CPU hotplug and observability, and (with
 --profile full, when the cluster allows) fork and cold migration. Every step prints
 timestamped, coloured log lines; every Machine it creates is deleted afterwards, even on
 Ctrl-C.
@@ -69,10 +70,9 @@ Profiles: quick (control plane, boot, console log, power), standard (adds networ
 pause/resume, hotplug, observability), full (adds NIC/disk hotplug, fork, migration).
 A check whose prerequisite is missing is SKIPPED with the reason, never silently dropped.
 
-Port exposure: only the network check (standard and full) opens a node port. While it runs,
-a random port on all interfaces of the node forwards to SSH in the CirrOS guest, which has a
-publicly known default login. Use --profile quick or --skip network where that is not
-acceptable.
+Port exposure: only the network check (standard and full) opens a node port, and only with
+--expose-network; otherwise it is skipped. While it runs, a random port on all interfaces of
+the node forwards to SSH in the CirrOS guest, which has a publicly known default login.
 
 The CirrOS image is downloaded by kairon-node from download.cirros-cloud.net and
 verified against a pinned sha256. For an air-gapped cluster use --image PATH (a file
@@ -82,6 +82,7 @@ Reading the guest's serial console and the dashboard's usage history needs the d
 API: set --ui-url and --ui-token (or KAIRON_UI_URL / KAIRON_UI_TOKEN).`,
 		Example: `  $ kaironctl selftest                      # standard profile
   $ kaironctl selftest --profile quick      # about a minute
+  $ kaironctl selftest --expose-network     # also check networking (opens a node port)
   $ kaironctl selftest --no-vm              # control plane only, creates nothing
   $ kaironctl selftest --image /var/lib/fluxvm/images/cirros.qcow2
   $ kaironctl selftest --list
@@ -107,6 +108,7 @@ API: set --ui-url and --ui-token (or KAIRON_UI_URL / KAIRON_UI_TOKEN).`,
 	f.StringVar(&o.PVC, "pvc", "", "existing PVC to enable the disk hotplug check (full)")
 	f.BoolVar(&o.Keep, "keep", false, "do not delete the test Machines (debugging)")
 	f.BoolVar(&o.NoVM, "no-vm", false, "control-plane checks only; creates no Machine")
+	f.BoolVar(&o.ExposeNetwork, "expose-network", false, "run the network check, which opens a node port on all interfaces to the guest's SSH while it runs")
 	f.BoolVar(&o.Strict, "strict", false, "exit non-zero when a check is skipped")
 	f.StringVar(&o.LogFile, "log-file", "", "also write the run, without colour, to this file")
 	f.DurationVar(&o.Timeout, "timeout", o.Timeout, "overall time limit")
@@ -193,7 +195,7 @@ func runSelftest(cmd *cobra.Command, o *selftestOpts, version string) error {
 		reporters = append(reporters, quietReporter{})
 	}
 
-	options := selftest.Options{Profile: profile, Only: o.Only, Skip: o.Skip}
+	options := selftest.Options{Profile: profile, Only: o.Only, Skip: o.Skip, ExposeNetwork: o.ExposeNetwork}
 	for _, notice := range selftest.Notices(options, o.NoVM) {
 		reporters.Log(selftest.LevelWarn, notice)
 		if o.Output == "json" {
