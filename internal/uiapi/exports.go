@@ -47,6 +47,9 @@ func (s *Server) handleCreateExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ns := namespaceParam(r)
+	if _, err := s.Kube.GetMachine(r.Context(), ns, req.MachineName); writeMissingMachine(w, ns, req.MachineName, err) {
+		return
+	}
 	if req.Name == "" {
 		req.Name = resourceName(req.MachineName + "-export-" + time.Now().UTC().Format("20060102-150405"))
 	}

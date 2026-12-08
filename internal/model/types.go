@@ -738,10 +738,13 @@ type ResourceUsage struct {
 	// process's entire lifetime (not an instantaneous rate) -- can
 	// exceed 100 for a multi-vCPU Machine using more than one core's
 	// worth of time.
-	CPUPercent     float64 `json:"cpuPercent"`
-	MemoryBytes    uint64  `json:"memoryBytes"`
-	DiskReadBytes  uint64  `json:"diskReadBytes"`
-	DiskWriteBytes uint64  `json:"diskWriteBytes"`
+	CPUPercent float64 `json:"cpuPercent"`
+	// MemoryBytes is host memory: the VM cgroup's memory.current, so it
+	// includes hypervisor overhead and reclaimable page cache and can
+	// exceed the guest's size. It is not what the guest uses.
+	MemoryBytes    uint64 `json:"memoryBytes"`
+	DiskReadBytes  uint64 `json:"diskReadBytes"`
+	DiskWriteBytes uint64 `json:"diskWriteBytes"`
 }
 
 type RuntimeSpec struct {

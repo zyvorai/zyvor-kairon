@@ -4,6 +4,7 @@
 package consoleproxy
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -79,6 +80,45 @@ func TestHandleNetworkObservabilityRoutesRelayRequests(t *testing.T) {
 	for i, p := range expected {
 		if gotPaths[i] != p {
 			t.Fatalf("call %d: expected %q, got %q", i, p, gotPaths[i])
+		}
+	}
+}
+
+// FluxVM's reason and its verdict on the request reach the caller; a refusal of
+// kairon-node's own credential does not become the caller's 401.
+func TestNetworkCaptureRelaysFluxVMRefusal(t *testing.T) {
+	status := http.StatusBadRequest
+	fluxSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"error":"no interface to capture on","code":"BAD_REQUEST"}`))
+	}))
+	defer fluxSrv.Close()
+	s := &Server{Flux: fluxvm.New(fluxSrv.URL, ""), Token: "secret"}
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+
+	for upstream, want := range map[int]int{
+		http.StatusBadRequest: http.StatusBadRequest, http.StatusNotFound: http.StatusNotFound,
+		http.StatusConflict: http.StatusConflict, http.StatusUnauthorized: http.StatusBadGateway,
+		http.StatusForbidden: http.StatusBadGateway, http.StatusInternalServerError: http.StatusBadGateway,
+	} {
+		status = upstream
+		for _, call := range []struct{ method, path, body string }{
+			{http.MethodPost, "/network-capture/vm-1", `{"token":"t","seconds":5}`},
+			{http.MethodGet, "/network-capture/vm-1", ""},
+			{http.MethodGet, "/network-capture/vm-1/t", ""},
+		} {
+			r, _ := http.NewRequest(call.method, srv.URL+call.path, strings.NewReader(call.body))
+			r.Header.Set("Authorization", "Bearer secret")
+			resp, err := http.DefaultClient.Do(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode != want || !strings.Contains(string(body), "no interface to capture on") {
+				t.Errorf("%s %s with FluxVM %d: %d %s", call.method, call.path, upstream, resp.StatusCode, body)
+			}
 		}
 	}
 }

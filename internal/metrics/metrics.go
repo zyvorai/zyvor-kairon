@@ -296,6 +296,7 @@ func NewNodeRecorder() *Recorder {
 		Name: "kairon_machine_resource_usage",
 		Help: "Live Machine resource usage reported by FluxVM stats. " +
 			"resource is one of cpu_percent, memory_bytes, disk_read_bytes, disk_write_bytes. " +
+			"memory_bytes is host memory (the VM cgroup's memory.current, page cache included), not guest usage. " +
 			"Preferred over continuous MachineStatus.resourceUsage etcd writes.",
 	}, []string{"namespace", "machine", "resource"})
 	r := &Recorder{

@@ -250,6 +250,31 @@ func New(baseURL, token string) *Client {
 	return &Client{BaseURL: strings.TrimRight(baseURL, "/"), Token: token, HTTP: &http.Client{Timeout: 20 * time.Second}}
 }
 
+// StatusError is a FluxVM answer outside 2xx.
+type StatusError struct {
+	Method, Path string
+	StatusCode   int
+	Body         string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("fluxvm %s %s: HTTP %d: %s", e.Method, e.Path, e.StatusCode, e.Body)
+}
+
+// Reason is what FluxVM said: the "error" of its JSON body, else the body.
+func (e *StatusError) Reason() string {
+	var body struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal([]byte(e.Body), &body) == nil && body.Error != "" {
+		return body.Error
+	}
+	if e.Body != "" {
+		return e.Body
+	}
+	return fmt.Sprintf("HTTP %d", e.StatusCode)
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body any) ([]byte, error) {
 	return c.doWith(ctx, c.HTTP, method, path, body)
 }
@@ -280,7 +305,7 @@ func (c *Client) doWith(ctx context.Context, hc *http.Client, method, path strin
 	defer func() { _ = resp.Body.Close() }()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("fluxvm %s %s: HTTP %d: %s", method, path, resp.StatusCode, strings.TrimSpace(string(data)))
+		return nil, &StatusError{Method: method, Path: path, StatusCode: resp.StatusCode, Body: strings.TrimSpace(string(data))}
 	}
 	return data, nil
 }

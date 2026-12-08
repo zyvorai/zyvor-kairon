@@ -7,7 +7,7 @@ import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
 import NameSuggestions, { MACHINE_LIST, NODE_LIST } from '../components/NameSuggestions';
 import { KaironNode, Machine, MachineMigration } from '../types';
-import { migrateBlock } from '../lib/migrate';
+import { migrateBlock, singleNodeNote } from '../lib/migrate';
 import { useLiveChanges } from '../lib/live';
 import { badgeClass, formatBytes, formatDuration, transferProgress } from '../lib/phase';
 import TerminalFrame from '../components/TerminalFrame';
@@ -142,6 +142,7 @@ export default function Migrations({ prefillMachine }: { prefillMachine: string 
       <div className="card span4">
         <span className="eyebrow">NEW MIGRATION</span>
         <h3>Migrate a machine</h3>
+        {singleNodeNote(nodes) && <p className="help" role="status">{singleNodeNote(nodes)}</p>}
         <form onSubmit={create}>
           <div className="formgrid">
             <label>

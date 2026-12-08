@@ -17,7 +17,7 @@ export default function MigrateButton({ machine, onMigrate }: { machine: Machine
   return (
     <>
       <button disabled={!!block} title={block || undefined} onClick={() => onMigrate(machine.metadata.name)}>Migrate</button>
-      {block && <span className="help">{block}</span>}
+      {block && <span className="help actionnote">{block}</span>}
     </>
   );
 }

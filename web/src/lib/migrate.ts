@@ -3,14 +3,28 @@
 
 import { KaironNode, Machine } from '../types';
 import { nodeReadyStatus } from './phase';
+import { unplacedReason } from './placement';
 
-// migrateBlock says why a Machine has nowhere to migrate to, or '' when it
-// might. It only rules out what the scheduler always rejects (the source node,
-// not Ready, cordoned); labels, taints and capacity stay the controller's
-// call. An unknown node list or an unplaced Machine blocks nothing.
+// migrateBlock says why a Machine cannot be migrated, or '' when it might: it
+// has no node to leave, or nowhere to go. For targets it only rules out what the
+// scheduler always rejects (the source node, not Ready, cordoned); labels,
+// taints and capacity stay the controller's call. An unknown node list blocks
+// no placed Machine.
 export function migrateBlock(m: Machine, nodes: KaironNode[]): string {
   const source = m.spec.nodeName;
-  if (!source || nodes.length === 0) return '';
-  const target = nodes.some((n) => n.metadata.name !== source && !n.spec?.unschedulable && nodeReadyStatus(n) === 'True');
-  return target ? '' : 'Migration needs a second Ready, schedulable node.';
+  if (!source) return unplacedReason(m);
+  if (nodes.length === 0) return '';
+  const target = nodes.some((n) => n.metadata.name !== source && canReceive(n));
+  return target ? '' : NEEDS_SECOND_NODE;
+}
+
+const NEEDS_SECOND_NODE = 'Migration needs a second Ready, schedulable node.';
+const canReceive = (n: KaironNode) => !n.spec?.unschedulable && nodeReadyStatus(n) === 'True';
+
+// singleNodeNote warns before any Machine is chosen: with fewer than two usable
+// nodes no migration has anywhere to go. An unknown node list says nothing.
+export function singleNodeNote(nodes: KaironNode[]): string {
+  if (nodes.length === 0) return '';
+  if (nodes.length === 1) return `${NEEDS_SECOND_NODE} This cluster has one node.`;
+  return nodes.filter(canReceive).length < 2 ? NEEDS_SECOND_NODE : '';
 }

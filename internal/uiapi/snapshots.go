@@ -61,6 +61,9 @@ func (s *Server) handleCreateSnapshot(w http.ResponseWriter, r *http.Request) {
 	// A MachineSnapshot copies PVC-backed spec.volumes only; without any the
 	// controller can only mark it Failed, so refuse it with the reason.
 	machine, err := s.Kube.GetMachine(r.Context(), ns, req.Machine)
+	if writeMissingMachine(w, ns, req.Machine, err) {
+		return
+	}
 	if err != nil {
 		writeUpstreamError(w, err)
 		return

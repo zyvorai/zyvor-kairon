@@ -10,6 +10,7 @@ import { Kpi, KpiStrip, Meter, Reveal, useSeries } from '../components/ui';
 import { currentNamespace } from '../lib/namespace';
 import InsightsStrip from '../components/InsightsStrip';
 import EmptyHint from '../components/EmptyHint';
+import { HOST_MEMORY_NOTE } from '../lib/hostMemory';
 
 function phaseTone(phase: string): string {
   if (phase === 'Running' || phase === 'Succeeded') return 'ok';
@@ -68,7 +69,7 @@ export default function Overview() {
       <KpiStrip>
         <Kpi label="Machines" value={data.machines.total} sub={`${running} running`} series={machineSeries} />
         <Kpi label="Running" value={running} sub={data.machines.total ? `${Math.round((running / data.machines.total) * 100)}% of fleet` : 'none yet'} series={runningSeries} />
-        <Kpi label="Nodes" value={data.nodes} sub={`${memTotal ? formatBytes(memTotal) + ' in use' : 'no usage data'}`} />
+        <Kpi label="Nodes" value={data.nodes} sub={`${memTotal ? formatBytes(memTotal) + ' host memory for VMs' : 'no usage data'}`} />
         <Kpi
           label="Migrations"
           value={data.migrations.active}
@@ -119,7 +120,7 @@ export default function Overview() {
                   <span>
                     <Meter value={u.cpuPercent} label={`CPU usage on ${u.node}`} /> <span className="usageHint">{u.cpuPercent.toFixed(0)}%</span>
                   </span>
-                  <span className="usageHint">{formatBytes(u.memoryBytes)}</span>
+                  <span className="usageHint" title={HOST_MEMORY_NOTE}>host {formatBytes(u.memoryBytes)}</span>
                 </div>
               ))}
             </div>

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { api, apiErrorText } from '../api';
 import { linePath, Point } from '../lib/chart';
 import { formatBytes } from '../lib/phase';
+import { HOST_MEMORY_NOTE } from '../lib/hostMemory';
 
 interface Sample {
   time: string;
@@ -59,10 +60,11 @@ export default function MachineMetrics({ namespace, name }: { namespace: string;
       {!err && samples !== null && samples.length === 0 && (
         <p className="usageHint">No usage samples yet. History builds up while the dashboard server runs.</p>
       )}
+      {last && <p className="help">{HOST_MEMORY_NOTE}</p>}
       {last && (
         <div className="metrics">
           <Spark label="CPU" value={`${last.cpuPercent.toFixed(0)}%`} points={series((s) => s.cpuPercent)} tone="var(--tone-sky)" />
-          <Spark label="Memory" value={formatBytes(last.memoryBytes)} points={series((s) => s.memoryBytes)} tone="var(--tone-violet)" />
+          <Spark label="Host memory" value={formatBytes(last.memoryBytes)} points={series((s) => s.memoryBytes)} tone="var(--tone-violet)" />
           <Spark label="Disk read" value={formatBytes(last.diskReadBytes)} points={series((s) => s.diskReadBytes)} tone="var(--tone-emerald)" />
           <Spark label="Disk write" value={formatBytes(last.diskWriteBytes)} points={series((s) => s.diskWriteBytes)} tone="var(--tone-amber)" />
         </div>

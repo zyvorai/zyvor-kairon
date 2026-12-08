@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { describe, it, expect } from 'vitest';
-import { migrateBlock } from './migrate';
+import { migrateBlock, singleNodeNote } from './migrate';
 import type { KaironNode, Machine } from '../types';
 
 const node = (name: string, ready = 'True', unschedulable = false): KaironNode => ({
@@ -20,6 +20,19 @@ describe('migrateBlock', () => {
   it('allows when another node could take it, or when it cannot tell', () => {
     expect(migrateBlock(vm, [node('n1'), node('n2')])).toBe('');
     expect(migrateBlock(vm, [])).toBe('');
-    expect(migrateBlock({ ...vm, spec: { ...vm.spec, nodeName: undefined } }, [node('n1')])).toBe('');
+  });
+  it('blocks a Machine that has no node, whether or not the nodes are known', () => {
+    const unplaced = { ...vm, spec: { ...vm.spec, nodeName: undefined } };
+    expect(migrateBlock(unplaced, [node('n1'), node('n2')])).toMatch(/Not placed/);
+    expect(migrateBlock(unplaced, [])).toMatch(/Not placed/);
+  });
+});
+
+describe('singleNodeNote', () => {
+  it('speaks up before a Machine is chosen only when nothing could receive one', () => {
+    expect(singleNodeNote([node('n1')])).toMatch(/second Ready.*one node/);
+    expect(singleNodeNote([node('n1'), node('n2', 'False')])).toMatch(/second Ready/);
+    expect(singleNodeNote([node('n1'), node('n2')])).toBe('');
+    expect(singleNodeNote([])).toBe('');
   });
 });

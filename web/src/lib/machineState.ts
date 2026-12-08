@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { Machine } from '../types';
+import { unplacedReason } from './placement';
 import { PVC_HINT } from './snapshotNote';
 
 export const isDeleting = (m: { metadata: { deletionTimestamp?: string } }): boolean => !!m.metadata.deletionTimestamp;
@@ -51,8 +52,11 @@ export function rowPowerAction(m: Machine): 'start' | 'stop' | 'resume' | null {
   }
 }
 
-// snapshotBlock says why a MachineSnapshot of this Machine could only fail, or
-// returns '' when one can be taken. Only PVC-backed spec.volumes are copied.
+// snapshotBlock says why the dashboard offers no MachineSnapshot of this
+// Machine, or '' when it does. It needs a node, and only PVC-backed
+// spec.volumes are copied.
 export function snapshotBlock(m: Machine): string {
+  const unplaced = unplacedReason(m);
+  if (unplaced) return unplaced;
   return m.spec.volumes?.length ? '' : `${m.metadata.name} has no PVC-backed volumes, so a snapshot of it can only fail. ${PVC_HINT}`;
 }

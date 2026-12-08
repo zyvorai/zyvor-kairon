@@ -19,7 +19,7 @@ export interface Machine {
   metadata: ObjectMeta;
   spec: {
     nodeName?: string;
-    image: { path: string };
+    image: { path: string; digest?: string; source?: { oci?: string; httpURL?: string }; catalogName?: string; imageRef?: string; blank?: boolean; diskSize?: string };
     volumes?: { name: string; claimName?: string }[];
     resources: { cpu: string; memory: string; elasticMemory?: { min: string; freePageReporting?: boolean } };
     runtime?: { backend?: string };

@@ -31,6 +31,9 @@ import { DangerPower, HeaderPower, RowPower } from '../components/PowerControls'
 import { machineNameError } from '../lib/machineName';
 import Tabs, { Section } from '../components/Tabs';
 import { reach } from '../lib/reach';
+import { bootDisk } from '../lib/bootDisk';
+import { HOST_MEMORY_NOTE } from '../lib/hostMemory';
+import { unplacedReason } from '../lib/placement';
 import MachinePlacement from '../components/MachinePlacement';
 import Sheet from '../components/Sheet';
 import { EmptyState, Status } from '../components/ui';
@@ -467,7 +470,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       render: (m) => (
         <>
           {m.spec.resources.memory}
-          {m.status?.resourceUsage?.memoryBytes !== undefined && <span className="usageHint"> ({formatBytes(m.status.resourceUsage.memoryBytes)})</span>}
+          {m.status?.resourceUsage?.memoryBytes !== undefined && <span className="usageHint" title={HOST_MEMORY_NOTE}> (host {formatBytes(m.status.resourceUsage.memoryBytes)})</span>}
         </>
       ),
       csv: (m) => m.spec.resources.memory,
@@ -693,9 +696,11 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
               {nsOf(m) === currentNamespace() && <MigrateButton key={refOf(m)} machine={m} onMigrate={onMigrate} />}
               {nsOf(m) === currentNamespace() && (
                 // Without a PVC-backed volume, show why and the checkpoint instead.
-                <button title={snapshotBlock(m) || undefined} onClick={() => (snapshotBlock(m) ? setTab('backup') : onSnapshot(m.metadata.name))}>Snapshot</button>
+                // Without a node there is no checkpoint either: disabled, with
+                // the reason under Migrate.
+                <button disabled={!!unplacedReason(m)} title={snapshotBlock(m) || undefined} onClick={() => (snapshotBlock(m) ? setTab('backup') : onSnapshot(m.metadata.name))}>Snapshot</button>
               )}
-              {slowNote(pending[refOf(m)]) && <span className="help" role="status">{slowNote(pending[refOf(m)])}</span>}
+              {slowNote(pending[refOf(m)]) && <span className="help actionnote" role="status">{slowNote(pending[refOf(m)])}</span>}
             </>
             )
           }
@@ -724,7 +729,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                     ['CPU', m.spec.resources.cpu],
                     ['Memory', m.spec.resources.memory],
                     ['Elastic memory', m.spec.resources.elasticMemory ? (m.status?.memory ? `${formatBalloon(m.status.memory)}${m.status.memory.reason ? ` (${m.status.memory.reason})` : ''}` : `min ${m.spec.resources.elasticMemory.min}`) : undefined],
-                    ['Image', m.spec.image?.path],
+                    ['Image', bootDisk(m)],
                     ['Backend', m.spec.runtime?.backend],
                     ['Network mode', m.spec.network?.mode],
                     ['Created', <Time ts={m.metadata.creationTimestamp} />],
@@ -799,7 +804,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
             {tab === 'disks' && (
               <>
                 <KV rows={(m.spec.volumes ?? []).map((v) => [v.name, v.claimName ? `PVC ${v.claimName}` : 'volume'] as [string, string])} />
-                {!(m.spec.volumes ?? []).length && <p className="help">Boot disk: {m.spec.image?.path || 'n/a'}.{diskRows(m).length === 0 && ' No extra volumes attached.'}</p>}
+                {!(m.spec.volumes ?? []).length && <p className="help">Boot disk: {bootDisk(m) || 'n/a'}.{diskRows(m).length === 0 && ' No extra volumes attached.'}</p>}
                 <DeviceList key={`disks ${refOf(m)}`} kind="disks" namespace={nsOf(m)} name={m.metadata.name} rows={diskRows(m)} onChanged={refresh} />
                 <MachineActions key={`attach ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="disks" />
               </>
@@ -833,7 +838,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                   <div className="rowactions left">
                     {nsOf(m) === currentNamespace() && <button disabled={!!snapshotBlock(m)} onClick={() => onSnapshot(m.metadata.name)}>Create snapshot</button>}
                   </div>
-                  {snapshotBlock(m) && <p className="help">{snapshotBlock(m)} A VM-state checkpoint (below) works without one.</p>}
+                  {snapshotBlock(m) && <p className="help">{snapshotBlock(m)}{!unplacedReason(m) && ' A VM-state checkpoint (below) works without one.'}</p>}
                 </Section>
                 <MachineCheckpoints key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} phase={machinePhase(m)} consoleEnabled={consoleEnabled} hasRuntime={!!m.status?.runtimeID} />
                 <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="backup" />
