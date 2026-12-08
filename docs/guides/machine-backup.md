@@ -98,6 +98,14 @@ mid-copy, it checks FluxVM on startup:
 - If it didn't, the partial copy is deleted and the backup is marked
   `Failed`. Create a new MachineBackup.
 
+A backup does not stay `Running` indefinitely. It is marked `Failed`:
+
+- after 30 minutes in which FluxVM wrote no more backup data;
+- after 2 hours in all;
+- after 3 hours, by kairon-controller, if kairon-node never reported a result
+  (for example because the node is gone). This does not apply to incremental
+  (`spec.target`) backups.
+
 ### Deleting
 
 `kaironctl backup delete nightly` (or `kubectl delete machinebackup
@@ -108,6 +116,9 @@ gone for good, remove the finalizer by hand:
 ```bash
 kubectl patch machinebackup nightly --type=merge -p '{"metadata":{"finalizers":null}}'
 ```
+
+Deleting a MachineBackup that is still copying makes kairon-node stop waiting
+for FluxVM first.
 
 Kairon never deletes Atlas backups. Set `spec.atlas.keep` or
 `maxAgeSeconds` so Atlas prunes them.

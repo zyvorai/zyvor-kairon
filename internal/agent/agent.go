@@ -200,9 +200,12 @@ type Agent struct {
 	guestIPCheckedAt map[string]time.Time
 	// backups tracks MachineBackup/MachineBackupRestore disk copies
 	// running in their own goroutines (see backup.go).
-	backups  backupJobs
-	cbt      cbtState
-	topology topologyState
+	backups backupJobs
+	// Zero means the defaults in backup.go; tests shorten them.
+	backupProgressEvery time.Duration
+	backupStallTimeout  time.Duration
+	cbt                 cbtState
+	topology            topologyState
 	// MemoryReclaim tunes the elastic-memory reclaim loop (memory.go).
 	MemoryReclaim MemoryReclaimConfig
 	memory        memoryState

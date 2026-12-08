@@ -274,6 +274,24 @@ func TestMachineBackupDeletionWithoutNodeBackupDropsFinalizer(t *testing.T) {
 	}
 }
 
+func TestMachineBackupWithoutANodeResultFails(t *testing.T) {
+	fk := &backupKube{backups: map[string]*model.MachineBackup{
+		"b1": {
+			Metadata: model.ObjectMeta{Name: "b1", Namespace: "prod", CreationTimestamp: time.Now().Add(-diskBackupDeadline - time.Minute)},
+			Spec:     model.MachineBackupSpec{MachineName: "web"},
+			Status:   model.MachineBackupStatus{Phase: model.BackupRunning, NodeName: "n1", Disk: &model.DiskBackupStatus{Phase: model.BackupRunning, Name: "kairon-prod-b1"}},
+		},
+	}}
+	c := newBackupTestController(t, fk, nil)
+	if err := c.reconcileMachineBackups(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	s := fk.backups["b1"].Status
+	if s.Phase != model.BackupFailed || s.Disk.Phase != model.BackupFailed || s.Disk.Name != "kairon-prod-b1" || !strings.Contains(s.Disk.Message, "no result") {
+		t.Fatalf("status = %+v disk=%+v", s, s.Disk)
+	}
+}
+
 func TestMachineBackupRefusesWhenNothingApplies(t *testing.T) {
 	fk := &backupKube{backups: map[string]*model.MachineBackup{
 		"b1": {Metadata: model.ObjectMeta{Name: "b1", Namespace: "prod"}, Spec: model.MachineBackupSpec{MachineName: "web"}},
