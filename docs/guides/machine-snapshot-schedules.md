@@ -46,9 +46,9 @@ snapshotschedule/nightly updated
 ```
 
 Or from the dashboard: the **Snapshot schedules** page lists every schedule
-in the `default` namespace with its interval, retention, and last-run
-status, and a **Suspend**/**Resume** button toggles `spec.suspend` without
-needing `kaironctl`/`kubectl` for that one action.
+in the selected namespace with its interval, retention, and last-run
+status, and has **Run now** and **Suspend**/**Resume** buttons. It does not
+create, edit or delete schedules.
 
 `--selector` is repeatable for a multi-label selector (`--selector tier=web
 --selector env=prod`), same as `create migrationpolicy`. `edit` only patches
@@ -264,8 +264,8 @@ Matching machines (2) -- manual run requested (kaironctl trigger snapshotschedul
   web-2
 ```
 
-There's no dashboard or `kubectl`-only equivalent yet -- requesting a
-manual run is `kaironctl`-only for now (though `kubectl annotate --overwrite
+In the dashboard, **Run now** on the **Snapshot schedules** page does the
+same. With only `kubectl`, `kubectl annotate --overwrite
 machinesnapshotschedule nightly kairon.zyvor.dev/trigger-now="$(date
 --rfc-3339=seconds)"` works exactly as well; the annotation's value is
 never parsed as a real timestamp by `kairon-controller`, only compared for
@@ -426,18 +426,13 @@ Each reconcile tick:
 - **Namespace-scoped only** -- a `MachineSnapshotSchedule` only ever
   matches Machines in its own namespace, same as `MigrationPolicy`/
   `MachineDisruptionBudget`.
-- **Dashboard is list + suspend/resume only.** The **Snapshot schedules**
-  page shows every schedule and its last-run status (including a skipped
-  run's `lastRunError`, in the **Last error** column), and can toggle
-  `spec.suspend` with a click -- but editing `selector`/`intervalSeconds`/
-  `keepLast`/`volumeSnapshotClassName`/`startingDeadlineSeconds`, requesting
-  a manual run, or creating/deleting a schedule, still needs
-  `kaironctl`/`kubectl`.
-- **Manual trigger request is `kaironctl`/`kubectl annotate`-only, no
-  dashboard button yet.** `kaironctl trigger snapshotschedule NAME` (or
-  hand-annotating with `kubectl annotate --overwrite`) is the only way to
-  ask for one today. The request also waits for the next reconcile tick
-  like everything else in this CRD -- there's no synchronous "wait for it
+- **The dashboard does not create, edit or delete schedules.** The
+  **Snapshot schedules** page lists them with their last-run status
+  (including `lastRunError` in the **Last error** column), and offers **Run
+  now** and **Suspend**/**Resume**. Anything else needs `kubectl` or
+  `kaironctl`.
+- **A manual run is not synchronous.** The request waits for the next
+  reconcile tick like everything else in this CRD -- there's no "wait for it
   to actually finish" mode; check `status.lastRunTime`/
   `lastHandledTriggerTime` (or just watch for the new `MachineSnapshot`)
   to see it land.

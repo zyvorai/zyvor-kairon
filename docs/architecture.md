@@ -183,7 +183,7 @@ which grows what the *guest* sees); see
 
 A full hypervisor-level VM-state checkpoint/restore
 (`POST /v1/vms/{id}/snapshot`/`start-from-snapshot`/`stop`) is now wrapped
-too, admin-only and API-only (`internal/uiapi/vmsnapshot.go` ->
+too, admin-only, from the dashboard, `kaironctl guest` or the API (`internal/uiapi/vmsnapshot.go` ->
 `internal/consoleproxy` -> `internal/fluxvm/hibernate.go`) -- RAM, CPU, and
 device state via QEMU's real `savevm` or a Cloud Hypervisor snapshot,
 restored back into the *same* Machine, unrelated to `MachineSnapshot`'s
