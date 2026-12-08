@@ -1,6 +1,10 @@
 # Unreleased
 
+
 - **Stale resource usage fixed:** `status.resourceUsage` was only written when something else about a Machine changed, so the dashboard and `kaironctl top` could show figures from just after boot as current. It now carries `sampleTime`, is refreshed every `node.usageRefreshInterval` (default `1m`; one status write per running Machine each time), and is hidden when older than 3 minutes or the Machine is halted or hibernated. Node rollups add `reporting`. **Upgrading:** apply the updated CRDs (`helm upgrade` does not) and upgrade kairon-node, or no usage is shown.
+
+- **Dashboard forms and lists:** Exports, Restores and the migration form offer a searchable list of machines or snapshots that says why an entry cannot be used or will wait (a name can still be typed). Empty lists show the next step instead of table headers, with a copyable command for read-only objects. Export phases **Preparing** and **Ready** are coloured as such, and the not-enabled Images and Fleet pages keep their setup steps collapsed.
+
 - **Dashboard deletes:** a Machine or MachineSet being deleted reads **Deleting…** with its other actions disabled, and the dashboard says when it is gone (leaving the Machine's page). A Machine that could not be created offers **Delete and recreate…** (the New machine form filled in from it, listing what the form cannot carry over) and **Delete…**.
 - **Uncontrollable VMs are no longer plain Running:** kairon-node passes on the error FluxVM keeps on a running or paused VM as the condition `RuntimeControllable=False` (`ControlSocketMissing` for a deleted QEMU control socket), with a Warning Event and an Overview alert. The Overview also flags Machines on unreachable nodes. Upgrade kairon-node as well as kairon-ui.
 - **Dashboard fixes:** failed and unavailable states explain themselves and offer actions that work (power-cycle, checkpoint instead of an impossible snapshot, retry, delete record, discard hibernation, re-arm health restarts) or the exact administrator steps. New: Restart and Soft reboot, backup policy form, MachineSet pause, fleet delete, "Page not found". No new permissions. See `docs/guides/dashboard-operations.md`.
@@ -18,6 +22,7 @@
 - **Dashboard:** a partly failed evacuation or fork is reported as a failure and lists what was already created; **Fork**, live migration and **Evacuate** are disabled where they can only fail; action errors appear next to the button that caused them.
 - **Dashboard figures:** **Avg node CPU** is now **VM CPU** (it adds up what VMs report, not node load), unplaced Machines are no longer shown as a node, node Machine counts show `-` when usage cannot be loaded, and empty tables stay readable on phones.
 - **Dashboard:** the **Snapshot** button of a Machine without PVC-backed volumes is disabled, with the reason beside it.
+- **Dashboard, New machine:** size presets or custom CPU and memory, with a warning when no node has room; creating without an SSH key needs a confirmation (the form sets no password); backends no node can run are disabled (only Macs report this); "Advanced / telecom" is now **CPU pinning, hugepages and devices**. Administrators can boot an OCI registry image pinned by digest (`POST /api/v1/machines` accepts `ociImage` and `digest`; others get 403). Upgrade kairon-ui for the OCI choice.
 
 # Kairon v0.10.11 (2026-12-05)
 

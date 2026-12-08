@@ -975,8 +975,11 @@ spec:
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}, capabilities: {drop: ["ALL"]}}
           resources:
 {{ toYaml .Values.node.resources | indent 12 }}
-{{ if or .Values.migration.enabled (and .Values.console.enabled (or .Values.console.tls.enabled .Values.console.vmSocketDir)) .Values.csiNode.enabled .Values.node.imageCacheDir .Values.node.thirdPartyCSIDrivers .Values.node.cpuPinning.enabled .Values.node.diskDirs }}
           volumeMounts:
+            # Always writable: the root filesystem is read-only, and any
+            # MachineExport that converts or flattens a disk writes its copy
+            # here (kairon-node --export-dir).
+            - {name: export-scratch, mountPath: /var/lib/kairon-node/exports}
 {{ if .Values.migration.enabled }}
             - {name: migration-tls, mountPath: /etc/kairon/migration-tls, readOnly: true}
             - {name: migration-state, mountPath: {{ .Values.migration.stateDir | quote }}}
@@ -1006,7 +1009,6 @@ spec:
 {{- range $i, $dir := .Values.node.diskDirs }}
             - {name: vm-disks-{{ $i }}, mountPath: {{ $dir | quote }}, readOnly: true}
 {{- end }}
-            - {name: export-scratch, mountPath: /var/lib/kairon-node/exports}
 {{- end }}
 {{ if .Values.node.imageCacheDir }}
             # Writable, unlike csi-socket-dir above: kairon-node itself
@@ -1031,9 +1033,20 @@ spec:
 {{ if .Values.node.cpuPinning.enabled }}
             - {name: cpu-state, mountPath: /kairon-cpustate, readOnly: true}
 {{ end }}
-{{ end }}
-{{ if or .Values.migration.enabled (and .Values.console.enabled (or .Values.console.tls.enabled .Values.console.vmSocketDir)) .Values.csiNode.enabled .Values.node.imageCacheDir .Values.node.thirdPartyCSIDrivers .Values.node.cpuPinning.enabled .Values.node.diskDirs }}
       volumes:
+        # emptyDir is world-writable, so UID 65532 needs no fsGroup for it; a
+        # hostPath must already be writable by that UID.
+        - name: export-scratch
+{{- $scratch := .Values.node.exportScratch | default dict }}
+{{- if $scratch.hostPath }}
+          hostPath:
+            path: {{ $scratch.hostPath | quote }}
+            type: Directory
+{{- else if $scratch.sizeLimit }}
+          emptyDir: {sizeLimit: {{ $scratch.sizeLimit | quote }}}
+{{- else }}
+          emptyDir: {}
+{{- end }}
 {{ if .Values.migration.enabled }}
         - name: migration-tls
           secret:
@@ -1107,10 +1120,6 @@ spec:
             path: {{ $dir | quote }}
             type: Directory
 {{- end }}
-{{- if .Values.node.diskDirs }}
-        - name: export-scratch
-          emptyDir: {}
-{{- end }}
 {{ if .Values.node.imageCacheDir }}
         - name: image-cache
           hostPath:
@@ -1130,7 +1139,6 @@ spec:
             type: Directory
         - name: cpu-state
           emptyDir: {medium: Memory, sizeLimit: 1Mi}
-{{ end }}
 {{ end }}
 {{ if .Values.csiNode.enabled }}
 ---

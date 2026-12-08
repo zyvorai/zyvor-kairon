@@ -43,7 +43,7 @@ export default function Quotas() {
             { header: 'Used memory (MiB)', render: (q) => q.status?.usedTotalMemoryMiB ?? 0 },
           ]}
         />
-        <NotInDashboard what="Quotas" why="A quota limits what users of a namespace may run, so the dashboard is deliberately not allowed to write it: otherwise an operator could raise their own limit." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachineQuota\nmetadata:\n  name: team-limit\n  namespace: default\nspec:\n  maxMachines: 10\n  maxTotalCpu: "32"\n  maxTotalMemory: 64Gi'} />
+        <NotInDashboard open={loaded && !msg && items.length === 0} what="Quotas" why="A quota limits what users of a namespace may run, so the dashboard is deliberately not allowed to write it: otherwise an operator could raise their own limit." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachineQuota\nmetadata:\n  name: team-limit\n  namespace: default\nspec:\n  maxMachines: 10\n  maxTotalCpu: "32"\n  maxTotalMemory: 64Gi'} />
       </div>
     </div>
   );

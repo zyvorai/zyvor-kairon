@@ -7,7 +7,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api, apiJSON, getConfig, isAdmin } from '../api';
 import { ApiError } from '../lib/errors';
 import { friendlyError } from '../lib/errors';
-import { Machine } from '../types';
+import { Machine, KaironNode } from '../types';
 import { formatBytes } from '../lib/phase';
 import { formatBalloon } from '../lib/capacity';
 import { DEVICE_CLASSES, EMPTY_TELECOM, HUGEPAGE_SIZES, TOPOLOGY_POLICIES, emptyDevice, hasTelecomErrors, telecomBody, validateTelecom, type DeviceRow, type TelecomForm } from '../lib/machineTelecom';
@@ -59,7 +59,9 @@ import { DoomedMap, markDoomed, recentlyDeleted, sameObject } from '../lib/delet
 import { BACKENDS, NETWORKS, neverGotRuntime, recreateBlock, recreatePlan } from '../lib/recreate';
 import { formatHash } from '../lib/route';
 import { ImageField, ImageSelection, useImageChoices } from '../components/ImagePicker';
-import { imageBody, PATH_CHOICE } from '../lib/imageChoices';
+import { NoLoginAck, SizeFields } from '../components/NewMachineFields';
+import { backendBlock } from '../lib/newMachine';
+import { imageBody, OCI_CHOICE, PATH_CHOICE } from '../lib/imageChoices';
 import { EmptyState, Status } from '../components/ui';
 import { useToast } from '../components/Toast';
 import Exec from './Exec';
@@ -186,6 +188,9 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const [form, setForm] = useState<CreateForm>(EMPTY_FORM);
+  const [noLoginOk, setNoLoginOk] = useState(false);
+  // For marking backends no node can run; unknown nodes mark nothing.
+  const [formNodes, setFormNodes] = useState<KaironNode[]>([]);
   const [telecom, setTelecom] = useState<TelecomForm>(EMPTY_TELECOM);
   const telecomErrors = validateTelecom(telecom, form.backend);
   const setDevice = (i: number, patch: Partial<DeviceRow>) => setTelecom({ ...telecom, devices: telecom.devices.map((d, j) => (j === i ? { ...d, ...patch } : d)) });
@@ -214,7 +219,10 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   const [image, setImage] = useState<ImageSelection>(EMPTY_IMAGE);
   const images = useImageChoices(creating);
   // With nothing to pick from, the path field is the form.
-  const imageValue = !images.loading && images.choices.length === 0 ? { ...image, choice: PATH_CHOICE } : image;
+  const imageValue = !images.loading && images.choices.length === 0 && image.choice !== OCI_CHOICE ? { ...image, choice: PATH_CHOICE } : image;
+  useEffect(() => {
+    if (creating) api<KaironNode[]>('/api/v1/nodes').then((r) => setFormNodes(r ?? [])).catch(() => setFormNodes([]));
+  }, [creating]);
   // The Machine whose drawer is open, and the one whose full page is shown.
   const [selected, setSelected] = useState<string | null>(null);
   const selectedRef = useRef(selected);
@@ -412,14 +420,16 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
 
   function resetForm() {
     setForm(EMPTY_FORM);
+    setNoLoginOk(false);
     setImage(EMPTY_IMAGE);
     setTelecom(EMPTY_TELECOM);
     setRecreate(null);
   }
 
   function openRecreate(old: Machine) {
-    const plan = recreatePlan(old);
+    const plan = recreatePlan(old, isAdmin());
     setForm(plan.form);
+    setNoLoginOk(false);
     setImage(plan.image);
     setTelecom(plan.telecom);
     setRecreate({ ref: refOf(old), created: old.metadata.creationTimestamp, lost: plan.lost });
@@ -465,8 +475,13 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       setMsg(`Invalid name. ${machineNameError(form.name)}`);
       return;
     }
+    // Checked before anything is sent or, for a recreate, deleted.
+    if (!form.sshAuthorizedKey.trim() && !noLoginOk) {
+      setMsg('Add an SSH public key, or confirm that you want none.');
+      return;
+    }
     if (hasTelecomErrors(telecomErrors)) {
-      setMsg('Fix the highlighted Advanced / telecom fields first.');
+      setMsg('Fix the highlighted CPU pinning, hugepages and devices fields first.');
       return;
     }
     setBusy(true);
@@ -474,9 +489,9 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     const old = recreateRef.current;
     try {
       const { hostname, sshAuthorizedKey, forward, ...base } = form;
-      const body: Record<string, unknown> = { ...base, ...imageBody(imageValue.choice, imageValue.path, images.choices), ...telecomBody(telecom) };
+      const body: Record<string, unknown> = { ...base, ...imageBody(imageValue.choice, imageValue.path, images.choices, imageValue.oci, imageValue.digest), ...telecomBody(telecom) };
       if (hostname) body.hostname = hostname;
-      if (sshAuthorizedKey) body.sshAuthorizedKeys = [sshAuthorizedKey];
+      if (sshAuthorizedKey.trim()) body.sshAuthorizedKeys = [sshAuthorizedKey.trim()];
       if (forward) {
         const [hostPort, guestPort] = forward.split(':').map((p) => Number(p.trim()));
         if (!hostPort || !guestPort) throw new Error('Port forward must be hostPort:guestPort, e.g. 2222:22');
@@ -725,6 +740,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
               <ImageField
                 {...images}
                 value={imageValue}
+                oci={isAdmin()}
                 onChange={(next, picked) => {
                   setImage(next);
                   // An image's own sizing replaces what is in the fields, which stay editable.
@@ -732,19 +748,20 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                   if (d?.cpu || d?.memory) setForm((f) => ({ ...f, cpu: d.cpu || f.cpu, memory: d.memory || f.memory }));
                 }}
               />
-              <label>
-                CPU
-                <input value={form.cpu} onChange={(e) => setForm({ ...form, cpu: e.target.value })} />
-              </label>
-              <label>
-                Memory
-                <input value={form.memory} onChange={(e) => setForm({ ...form, memory: e.target.value })} />
-              </label>
+              <SizeFields cpu={form.cpu} memory={form.memory} onChange={(size) => setForm((f) => ({ ...f, ...size }))} />
               <label>
                 Backend
                 <select value={form.backend} onChange={(e) => setForm({ ...form, backend: e.target.value })}>
-                  {BACKENDS.map((b) => <option key={b} value={b}>{b}</option>)}
+                  {BACKENDS.map((b) => {
+                    const why = backendBlock(b, formNodes);
+                    return <option key={b} value={b} disabled={!!why}>{why ? `${b} (unavailable)` : b}</option>;
+                  })}
                 </select>
+                {backendBlock(form.backend, formNodes) ? (
+                  <span role="alert" className="msg error">{form.backend} cannot run here: {backendBlock(form.backend, formNodes)}. Choose auto.</span>
+                ) : (
+                  form.backend !== 'qemu' && form.backend !== 'auto' && <span className="help">Nodes do not report which backends are installed. Creation fails on a node without {form.backend}.</span>
+                )}
               </label>
               <label>
                 Network
@@ -768,9 +785,10 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                 SSH public key
                 <input value={form.sshAuthorizedKey} onChange={(e) => setForm({ ...form, sshAuthorizedKey: e.target.value })} placeholder='ssh-ed25519 AAAA... (log in as user "cloud")' />
               </label>
+              {!form.sshAuthorizedKey.trim() && <NoLoginAck checked={noLoginOk} onChange={setNoLoginOk} />}
             </div>
             <details className="advanced">
-              <summary>Advanced / telecom</summary>
+              <summary>CPU pinning, hugepages and devices</summary>
               <div className="formgrid">
                 <label>
                   Topology policy

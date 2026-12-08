@@ -6,6 +6,7 @@ import ActionError from '../components/ActionError';
 import { api, apiJSON, getConfig, isViewer } from '../api';
 import CheckpointInstead from '../components/CheckpointInstead';
 import SetupSteps from '../components/SetupSteps';
+import EmptyHint from '../components/EmptyHint';
 import { CSI_SNAPSHOT_SETUP } from '../lib/setup';
 import { friendlyError } from '../lib/errors';
 import { Machine, MachineSnapshot } from '../types';
@@ -150,61 +151,60 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
       <div className="card span4">
         <span className="eyebrow">SNAPSHOTS</span>
         <ActionError error={rowError} />
-        <table className="datatable">
-          <thead>
-            <tr>
-              {showNs && <th>Namespace</th>}
-              <th>Name</th>
-              <th>Machine</th>
-              <th>Phase</th>
-              <th>Ready</th>
-              <th title="quiesced: the guest agent confirmed a filesystem freeze. crash-consistent: no freeze, like the disk after a power cut.">Consistency</th>
-              <th><span className="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((s) => {
-              const note = snapshotNote(s);
-              return (
-              <tr key={`${s.metadata.namespace || ''}/${s.metadata.name}`}>
-                {showNs && <td>{s.metadata.namespace}</td>}
-                <td>{s.metadata.name}</td>
-                <td>{s.spec.machineName}</td>
-                <td>
-                  <span className={badgeClass(isDeleting(s) ? 'Deleting' : s.status?.phase || 'Pending')}>{isDeleting(s) ? 'Deleting' : s.status?.phase || 'Pending'}</span>
-                  {note && (
-                    <div className="snapshot-note">
-                      <div>{note.message}</div>
-                      {note.hint && <div>{note.hint}</div>}
-                    </div>
-                  )}
-                  {s.status?.phase === 'Failed' && !isDeleting(s) && (() => {
-                    const m = machineOf(s);
-                    if (!m) return <p className="help">Machine {s.spec.machineName} is not in this view; this record can only be deleted.</p>;
-                    return snapshotBlock(m) ? <CheckpointInstead machine={m} consoleEnabled={consoleEnabled} /> : null;
-                  })()}
-                </td>
-                <td>{s.status?.readyToUse ? <span className="badge badge-ok">Yes</span> : <span className="badge badge-idle">No</span>}</td>
-                <td>{s.status?.consistency || <span title="Not recorded">-</span>}</td>
-                <td>
-                  <span className="rowactions">
-                    {s.status?.readyToUse && !isDeleting(s) && (!s.metadata.namespace || s.metadata.namespace === here) && <button onClick={() => onRestore(s.metadata.name)}>Restore</button>}
-                    {s.status?.phase === 'Failed' && !isDeleting(s) && !isViewer() && machineOf(s) && !snapshotBlock(machineOf(s)!) && <button onClick={() => retry(s)}>Retry</button>}
-                    <button className="danger" disabled={isDeleting(s) || isViewer()} onClick={() => remove(s)}>Delete</button>
-                  </span>
-                </td>
-              </tr>
-              );
-            })}
-            {items.length === 0 && (
+        {items.length === 0 ? (
+          <div className="table-empty">
+            {!loaded ? <span role="status">Loading…</span> : load.error ? 'Could not load this list.' : <EmptyHint what="snapshots" namespaced={!showNs} hint="Choose a machine in the form above." />}
+          </div>
+        ) : (
+          <table className="datatable">
+            <thead>
               <tr>
-                <td colSpan={showNs ? 7 : 6} className="msg">
-                  {!loaded ? 'Loading…' : load.error ? 'Could not load this list.' : 'No snapshots yet.'}
-                </td>
+                {showNs && <th>Namespace</th>}
+                <th>Name</th>
+                <th>Machine</th>
+                <th>Phase</th>
+                <th>Ready</th>
+                <th title="quiesced: the guest agent confirmed a filesystem freeze. crash-consistent: no freeze, like the disk after a power cut.">Consistency</th>
+                <th><span className="sr-only">Actions</span></th>
               </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((s) => {
+                const note = snapshotNote(s);
+                return (
+                <tr key={`${s.metadata.namespace || ''}/${s.metadata.name}`}>
+                  {showNs && <td>{s.metadata.namespace}</td>}
+                  <td>{s.metadata.name}</td>
+                  <td>{s.spec.machineName}</td>
+                  <td>
+                    <span className={badgeClass(isDeleting(s) ? 'Deleting' : s.status?.phase || 'Pending')}>{isDeleting(s) ? 'Deleting' : s.status?.phase || 'Pending'}</span>
+                    {note && (
+                      <div className="snapshot-note">
+                        <div>{note.message}</div>
+                        {note.hint && <div>{note.hint}</div>}
+                      </div>
+                    )}
+                    {s.status?.phase === 'Failed' && !isDeleting(s) && (() => {
+                      const m = machineOf(s);
+                      if (!m) return <p className="help">Machine {s.spec.machineName} is not in this view; this record can only be deleted.</p>;
+                      return snapshotBlock(m) ? <CheckpointInstead machine={m} consoleEnabled={consoleEnabled} /> : null;
+                    })()}
+                  </td>
+                  <td>{s.status?.readyToUse ? <span className="badge badge-ok">Yes</span> : <span className="badge badge-idle">No</span>}</td>
+                  <td>{s.status?.consistency || <span title="Not recorded">-</span>}</td>
+                  <td>
+                    <span className="rowactions">
+                      {s.status?.readyToUse && !isDeleting(s) && (!s.metadata.namespace || s.metadata.namespace === here) && <button onClick={() => onRestore(s.metadata.name)}>Restore</button>}
+                      {s.status?.phase === 'Failed' && !isDeleting(s) && !isViewer() && machineOf(s) && !snapshotBlock(machineOf(s)!) && <button onClick={() => retry(s)}>Retry</button>}
+                      <button className="danger" disabled={isDeleting(s) || isViewer()} onClick={() => remove(s)}>Delete</button>
+                    </span>
+                  </td>
+                </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </div>
     </div>
   );

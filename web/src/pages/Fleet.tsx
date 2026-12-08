@@ -64,13 +64,10 @@ export default function Fleet() {
   }
   if (notEnabled) {
     return (
-      <>
-        <EmptyState title="Fleet operations are not enabled">
-          Set <code>fleet.enabled=true</code> in the Helm chart (it also needs the validating webhook) to use autoscaling, balancing, backup groups,
-          recovery plans and VM templates.
-        </EmptyState>
-        <SetupSteps setup={FLEET_SETUP} open />
-      </>
+      <div className="card notenabled">
+        <EmptyState title="Fleet operations are not enabled">Autoscaling, balancing, backup groups, recovery plans and VM templates.</EmptyState>
+        <SetupSteps setup={FLEET_SETUP} />
+      </div>
     );
   }
   return (

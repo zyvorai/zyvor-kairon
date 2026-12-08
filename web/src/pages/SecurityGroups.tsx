@@ -43,7 +43,7 @@ export default function SecurityGroups() {
             { header: 'Applied on', render: (g) => g.status?.appliedOn ?? '-' },
           ]}
         />
-        <NotInDashboard what="Security groups" why="They decide what traffic VMs may send, so the dashboard may only read them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: NetworkSecurityGroup\nmetadata:\n  name: frontend\n  namespace: default\nspec:\n  groupName: frontend\n  labels: [tier=frontend]\n  policy:\n    defaultAllow: false\n    allowPorts: [tcp/443, udp/53]'} />
+        <NotInDashboard open={loaded && !msg && items.length === 0} what="Security groups" why="They decide what traffic VMs may send, so the dashboard may only read them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: NetworkSecurityGroup\nmetadata:\n  name: frontend\n  namespace: default\nspec:\n  groupName: frontend\n  labels: [tier=frontend]\n  policy:\n    defaultAllow: false\n    allowPorts: [tcp/443, udp/53]'} />
       </div>
     </div>
   );
