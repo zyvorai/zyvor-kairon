@@ -54,6 +54,15 @@ create failures; do not retry blindly. Credentials and response bodies are not
 included in API error messages. Tokens are held by the client and must stay out
 of untrusted browser code.
 
+## Sandbox and agent session classes (experimental)
+
+The package also exports `Sandbox` (one Machine with commands and files through
+kairon-ui; the image must run qemu-guest-agent) and `AgentSession`. Both follow
+Kairon's experimental features; see
+[agent sandboxes](https://github.com/zyvorai/zyvor-kairon/blob/main/docs/guides/agent-sandboxes.md),
+[agent sessions](https://github.com/zyvorai/zyvor-kairon/blob/main/docs/guides/agent-sessions.md) and the
+[known issues](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md#known-issues).
+
 ```bash
 npm --prefix sdk/typescript run typecheck
 npm --prefix sdk/typescript test

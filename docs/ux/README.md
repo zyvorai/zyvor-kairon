@@ -9,6 +9,7 @@ production or lab cluster. Captions say so.
 | `day-*.png`, `night-*.png` | Page screenshots (1440x900), light and dark theme |
 | `clips/*.gif`, `clips/*.webm` | Short interaction clips (bulk Stop, namespace switch + filter) |
 | `anim/hero.gif` | Tour built from the day shots |
+| `readme-capabilities.html`, `readme-how-it-works.html` (and `.jpg`) | Cards rendered by `build-readme-cards.sh` |
 | `anim/*.svg` | Hand-written animated diagrams: how it works, Machine lifecycle, live migration, no pod per VM |
 | [`scripts/gen-anim-diagrams.py`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/gen-anim-diagrams.py) | Writes the v0.10 feature diagrams in `anim/` (agent sessions, agent sandboxes, cross-cluster DR, node maintenance and DRS, elastic memory, incremental backups, Mac Fabric). Edit the script and rerun it; don't edit those SVGs by hand |
 | `sample-api.go` | Fake Kubernetes API with sample Kairon objects (in-memory; power actions take effect) |

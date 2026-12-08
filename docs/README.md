@@ -16,6 +16,7 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | Install and run a first Machine | [getting-started.md](getting-started.md) |
 | Deploy to a host in one command, no local build | [getting-started.md#fastest-path](getting-started.md#fastest-path) |
 | Check that it all works | [guides/selftest.md](guides/selftest.md) (`kaironctl selftest`) |
+| See what was last tested, and known issues | [Root README, Maturity](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md#maturity) |
 | See what's new in v0.10.11 and how to upgrade | [RELEASE_NOTES.md](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) (v0.10.11 behaviour changes; v0.10.6 offline KubeVirt import/export; v0.10.4 hardening patch and its upgrade notes; v0.10.0: agent sessions, agent sandboxes, cross-cluster DR, Mac Fabric, GPUs, DRS, NVMe-oF, HTTPS and console TLS by default) |
 | Upgrade or roll back an install (CRDs first, keep your values) | [getting-started.md#upgrade-rollback-and-node-drains](getting-started.md#upgrade-rollback-and-node-drains) |
 | Install for production (webhook TLS Secret, migration Secrets) | [getting-started.md#evaluation-vs-production](getting-started.md#evaluation-vs-production) |
@@ -112,7 +113,7 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | [`guides/machine-placement.md`](guides/machine-placement.md) | Scheduler internals: affinity/anti-affinity, weighted soft scoring, `topologySpreadConstraints`, DRA topology hints |
 | [`telecom-qualification.md`](telecom-qualification.md) | The telecom qualification plan, its drill status and what has and has not run. Kairon is not yet telecom-ready |
 | [`telecom-dpdk-gap.md`](telecom-dpdk-gap.md) | The `vhost-user` and multi-queue virtio-net gap for DPDK guests, with a proposed design (nothing built) |
-| [`guides/machine-sriov.md`](guides/machine-sriov.md)(guides/machine-sriov.md) | SR-IOV NIC passthrough by reusing the existing GPU/VFIO DRA mechanism — why Multus doesn't apply to Kairon Machines at all |
+| [`guides/machine-sriov.md`](guides/machine-sriov.md) | SR-IOV NIC passthrough by reusing the existing GPU/VFIO DRA mechanism — why Multus doesn't apply to Kairon Machines at all |
 | [`guides/machine-guest-agent.md`](guides/machine-guest-agent.md) | `spec.guestAgent`: real `qemu-guest-agent`-reported `status.guestIP`, including `user`/SLIRP networking |
 | [`guides/machine-health-probes.md`](guides/machine-health-probes.md) | `spec.healthCheck`: readiness and liveness probes (guest agent, TCP, exec), the `Ready` condition that gates `kaironctl expose` endpoints, and opt-in auto-restart with backoff and a cap |
 | [`guides/machine-guest-exec.md`](guides/machine-guest-exec.md) | Guest exec (`qemu-guest-agent`), and the smaller API-only fsfreeze-status/firewall endpoints alongside it |
@@ -124,12 +125,16 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | [`guides/container-sandboxes.md`](guides/container-sandboxes.md) | `spec.sandbox.oci` and `kaironctl container`: run OCI images as FluxVM container sandboxes (macOS hosts), no Docker daemon or Podman |
 | [`guides/machine-sandboxes.md`](guides/machine-sandboxes.md) | `spec.sandbox`: FluxVM's lightweight agent-sandbox track, templates, the HTTP proxy relay, warm pools, and the egress check |
 | [`guides/machine-image-catalog.md`](guides/machine-image-catalog.md) | `spec.image.catalogName`: FluxVM's node-local, checksummed image catalog and its admin API |
+| [`guides/machine-egress.md`](guides/machine-egress.md) | Outbound network policy for user-mode guests |
+| [`guides/rehearsal.md`](guides/rehearsal.md) | Rehearsal (experimental) |
+| [`guides/fluxvm-studio.md`](guides/fluxvm-studio.md) · [`guides/gpu-simulation.md`](guides/gpu-simulation.md) | FluxVM Studio through the node relay; simulated GPU placement tests |
+| [`benchmarks/kairon-vs-kubevirt.md`](benchmarks/kairon-vs-kubevirt.md) · [`benchmarks/controlplane-memory.md`](benchmarks/controlplane-memory.md) | Benchmarks and their method |
 | [`guides/machine-diagnostics.md`](guides/machine-diagnostics.md) | Runtime capabilities, PSI pressure, effective CPU set, and cgroup-level freeze/thaw |
 | [`guides/crd-versioning.md`](guides/crd-versioning.md) | What the next CRD version bump after `v1` still requires; the conversion webhook scaffold that exists today |
 | [`runbook-multi-host-migration-test.md`](runbook-multi-host-migration-test.md) · [`runbook-recovery-drill.md`](runbook-recovery-drill.md) | Real two-host live-migration testing; deliberately drilling a `NeedsRecovery` recovery |
 | [`runbook-backup-restore.md`](runbook-backup-restore.md) | Backing up/restoring Kairon's CRD state (`scripts/backup-crds.sh`/`restore-crds.sh`), and what it doesn't cover (VM disk content, FluxVM host state) |
 | [`runbook-velero-backup.md`](runbook-velero-backup.md) | Using generic Velero (no Kairon-specific plugin) instead — what works out of the box, and the one real gap (no disk-content snapshot without a real CSI storage backend) |
-| [`runbook-vm-export.md`](runbook-vm-export.md) | Getting a Machine's disk content out of the cluster entirely, with standard Kubernetes primitives (no new Kairon-specific export tooling) |
+| [`runbook-vm-export.md`](runbook-vm-export.md) | Getting a Machine's disk content out of the cluster: `MachineExport` and `kaironctl export` |
 | [`runbook-cross-cluster-dr.md`](runbook-cross-cluster-dr.md) | Standing up a second cluster for cold DR with `MachineProtectionPlan` (restore from S3, no live cross-cluster migration), and its current limits |
 | [`runbook-node-fence.md`](runbook-node-fence.md) · [`runbook-migration-cert-rotation.md`](runbook-migration-cert-rotation.md) · [`runbook-migration-matrix.md`](runbook-migration-matrix.md) | Fencing a dead node and stale evacuation; rotating the live-migration certificates; the multi-host migration matrix from preflight to a green nightly |
 | [`runbook-macos-node.md`](runbook-macos-node.md) · [`runbook-multi-mac-fabric.md`](runbook-multi-mac-fabric.md) | Running `kairon-node` on a Mac; verifying Mac Fabric on several real Macs |
