@@ -1,5 +1,7 @@
 # Unreleased
 
+- **The self-test no longer warns that the dashboard has no usage samples when it only checked too early.** It now
+  waits up to 20 seconds for the dashboard's next sample. Upgrade the dashboard and `kaironctl`.
 - **An out-of-range scheduling priority is explained beside the field.** It was sent and came back as a Go decoding
   error at the top of the page. The form now states the allowed range and does not offer to save.
 - **Diagnose no longer calls a stopped or paused Machine stuck.** A Machine that is Stopped, Halted, Hibernated or

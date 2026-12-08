@@ -449,18 +449,31 @@ func runObservability(ctx context.Context, s *session) error {
 		s.logf(LevelInfo, "%d Kubernetes event(s) recorded for the Machine", len(events))
 	}
 	if s.env.Metrics != nil {
-		n, err := s.env.Metrics(ctx, s.env.Namespace, s.vm)
+		// The dashboard copies readings on its own timer, so the one that just
+		// appeared in status may not be in its history yet.
+		var n int
+		var metricsErr error
+		wait := min(metricsWait, s.env.StepTimeout)
+		waitErr := s.waitFor(ctx, "a dashboard usage sample", wait, func() (bool, error) {
+			n, metricsErr = s.env.Metrics(ctx, s.env.Namespace, s.vm)
+			return metricsErr != nil || n > 0, nil
+		})
 		switch {
-		case err != nil:
-			s.logf(LevelWarn, "dashboard metrics endpoint: %v", err)
+		case ctx.Err() != nil:
+			return waitErr
+		case metricsErr != nil:
+			s.logf(LevelWarn, "dashboard metrics endpoint: %v", metricsErr)
 		case n == 0:
-			s.logf(LevelWarn, "dashboard has no usage samples yet (it samples every 15 s)")
+			s.logf(LevelWarn, "dashboard has no usage samples after %s (it samples every 15 s)", wait.Round(time.Second))
 		default:
 			s.logf(LevelOK, "dashboard metrics: %d sample(s)", n)
 		}
 	}
 	return nil
 }
+
+// metricsWait covers one interval of the dashboard's 15 s sampler.
+const metricsWait = 20 * time.Second
 
 func runNICHotplug(ctx context.Context, s *session) error {
 	// Extra interfaces need tap networking, which the default user-mode test
