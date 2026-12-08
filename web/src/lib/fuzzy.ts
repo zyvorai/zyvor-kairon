@@ -22,10 +22,14 @@ export function fuzzyScore(query: string, text: string): number | null {
   return score - t.length * 0.01;
 }
 
-export function fuzzyFilter<T>(items: T[], query: string, textOf: (i: T) => string): T[] {
-  if (!query.trim()) return items;
+// textOf is matched as a subsequence. alsoOf names secondary fields (a status,
+// a group) that only match when they contain the query as typed: a subsequence
+// over them would pick letters out of unrelated words.
+export function fuzzyFilter<T>(items: T[], query: string, textOf: (i: T) => string, alsoOf: (i: T) => string[] = () => []): T[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return items;
   return items
-    .map((i) => ({ i, s: fuzzyScore(query, textOf(i)) }))
+    .map((i) => ({ i, s: fuzzyScore(q, textOf(i)) ?? (alsoOf(i).some((f) => f.toLowerCase().includes(q)) ? 0 : null) }))
     .filter((x): x is { i: T; s: number } => x.s !== null)
     .sort((a, b) => b.s - a.s)
     .map((x) => x.i);

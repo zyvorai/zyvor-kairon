@@ -59,7 +59,7 @@ export default function CommandPalette({ entries, onClose }: { entries: PaletteE
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
   const list = useRef<HTMLDivElement>(null);
-  const results = useMemo(() => fuzzyFilter(entries, q, (e) => `${e.label} ${e.hint ?? ''} ${e.group}`).slice(0, 40), [entries, q]);
+  const results = useMemo(() => fuzzyFilter(entries, q, (e) => e.label, (e) => [e.hint ?? '', e.group]).slice(0, 40), [entries, q]);
 
   useEffect(() => setIdx(0), [q]);
   useEffect(() => {

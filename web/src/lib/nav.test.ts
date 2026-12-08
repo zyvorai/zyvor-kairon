@@ -52,6 +52,15 @@ describe('fuzzy', () => {
     expect(out[0]).toBe('Snapshots');
     expect(out).not.toContain('Restores');
   });
+  it('does not match letters spread over secondary fields', () => {
+    const items = [
+      { label: 'qa-ui1', hint: 'Halted' },
+      { label: 'qa-fail', hint: 'Running' },
+    ];
+    const find = (q: string) => fuzzyFilter(items, q, (i) => i.label, (i) => [i.hint]).map((i) => i.label);
+    expect(find('qa-ui')).toEqual(['qa-ui1']);
+    expect(find('runn')).toEqual(['qa-fail']);
+  });
 });
 
 describe('theme', () => {
