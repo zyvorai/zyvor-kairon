@@ -20,6 +20,10 @@ import { allNamespaces, currentNamespace } from '../lib/namespace';
 import { useLoadError } from '../lib/loadErrors';
 import { coldMigrationBody, evacuationBody, stopsMachine } from '../lib/dataLoss';
 import { losesDisk } from '../lib/undo';
+import { isViewer } from '../api';
+import { migrationAdvice } from '../lib/problems';
+import SetupSteps from '../components/SetupSteps';
+import { MIGRATION_SETUP } from '../lib/setup';
 
 interface CreateForm {
   machine: string;
@@ -160,6 +164,18 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
     }
   }
 
+  // A retry is the same request in the form, where it is checked and, for a
+  // cold move, confirmed like any other.
+  function retryForm(mg: MachineMigration, strategy: string) {
+    if ((mg.metadata.namespace || currentNamespace()) !== currentNamespace()) {
+      toast(`Switch to namespace ${mg.metadata.namespace} to migrate ${mg.spec.machineName}`, 'err');
+      return;
+    }
+    setForm({ ...EMPTY_FORM, machine: mg.spec.machineName, strategy, targetNode: mg.spec.targetNode ?? '', migrationNetwork: mg.spec.migrationNetwork ?? '' });
+    setFormError('');
+    setCreating(true);
+  }
+
   async function evacuate() {
     if (!evacuateNode || evacuateBlock) return;
     if (!(await ask({ title: `Evacuate node "${evacuateNode}"?`, body: evacuationBody(evacuateNode, machines), confirmLabel: 'Evacuate' }))) return;
@@ -189,6 +205,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
           onEvacuate={() => setEvacuating((v) => !v)}
         />
         {load.error && <p role="alert" className="msg error">{load.error}</p>}
+        {unavailable && <SetupSteps setup={MIGRATION_SETUP} />}
         {queued && <p className="msg" role="status">{queued}</p>}
       </div>
       {evacuating && (
@@ -243,7 +260,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
         </table>
       </div>
 
-      {current && <MigrationDetail key={keyOf(current)} migration={current} onChanged={refresh} />}
+      {current && <MigrationDetail key={keyOf(current)} migration={current} onChanged={refresh} onRetry={retryForm} />}
 
       {creating && (
         <Sheet title="Migrate a machine" onClose={closeForm}>
@@ -329,7 +346,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
   );
 }
 
-function MigrationDetail({ migration, onChanged }: { migration: MachineMigration; onChanged: () => void }) {
+function MigrationDetail({ migration, onChanged, onRetry }: { migration: MachineMigration; onChanged: () => void; onRetry: (mg: MachineMigration, strategy: string) => void }) {
   const st = migration.status || {};
   const pct = transferProgress(st.ramTransferred, st.ramTotal);
   const postCopyStarted = !!st.adaptive?.postCopyStarted;
@@ -342,6 +359,20 @@ function MigrationDetail({ migration, onChanged }: { migration: MachineMigration
         {migration.spec.machineName} <span className={badgeClass(st.phase || '')}>{st.phase || 'Pending'}</span>
       </h3>
       {st.message && <p>{st.message}</p>}
+      {(() => {
+        const advice = migrationAdvice(migration);
+        return advice && (
+          <section className="problem sev-warn">
+            <p>{advice.plain}</p>
+            {!isViewer() && (
+              <div className="rowactions left">
+                {advice.retry && <button onClick={() => onRetry(migration, migration.spec.strategy || 'auto')}>Try again…</button>}
+                {advice.cold && <button onClick={() => onRetry(migration, 'cold')}>Try as a cold migration…</button>}
+              </div>
+            )}
+          </section>
+        );
+      })()}
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
         <div className="tile">
           <b>{formatBytes(st.ramTransferred)}</b>

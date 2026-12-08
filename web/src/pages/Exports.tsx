@@ -5,9 +5,10 @@ import { useConfirm } from '../components/Confirm';
 import ActionError from '../components/ActionError';
 import Time from '../components/Time';
 import { useEffect, useState } from 'react';
-import { api, apiJSON } from '../api';
+import { api, apiJSON, isViewer } from '../api';
+import { useToast } from '../components/Toast';
 import { friendlyError } from '../lib/errors';
-import { MachineExport } from '../types';
+import { Machine, MachineExport } from '../types';
 import NameSuggestions, { MACHINE_LIST } from '../components/NameSuggestions';
 import ResourceTable from '../components/ResourceTable';
 import { badgeClass } from '../lib/phase';
@@ -40,8 +41,37 @@ export default function Exports() {
   const load = useLoadError();
   const [busy, setBusy] = useState(false);
 
+  const toast = useToast();
+  const [machines, setMachines] = useState<Machine[]>([]);
+  const running = (name: string) => machines.some((m) => m.metadata.name === name && (m.metadata.namespace || currentNamespace()) === currentNamespace() && (m.status?.phase === 'Running' || m.status?.phase === 'Paused'));
+  const waiting = (e: MachineExport) => !!e.status?.message?.includes('to be Stopped or Halted') && running(e.spec.machineName);
+
+  const again = async (e: MachineExport) => {
+    setRowError('');
+    try {
+      await apiJSON('/api/v1/exports', 'POST', { machineName: e.spec.machineName, format: e.spec.format ?? '', ttl: e.spec.ttl ?? '' });
+      toast(`New export of ${e.spec.machineName} requested`);
+      refresh();
+    } catch (err) {
+      setRowError(friendlyError(err));
+    }
+  };
+
+  const halt = async (name: string) => {
+    if (!(await ask({ title: `Halt machine "${name}"?`, body: 'The guest is powered off without a clean shutdown and stays off until you press Resume. The waiting export then starts.', confirmLabel: 'Halt' }))) return;
+    setRowError('');
+    try {
+      await api(`/api/v1/machines/${currentNamespace()}/${encodeURIComponent(name)}/halt`, { method: 'POST' });
+      toast(`Halting ${name}`);
+      refresh();
+    } catch (err) {
+      setRowError(friendlyError(err));
+    }
+  };
+
   const refresh = () =>
-    api<MachineExport[]>('/api/v1/exports').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
+    (api<Machine[]>('/api/v1/machines').then((r) => setMachines(r ?? [])).catch(() => undefined),
+    api<MachineExport[]>('/api/v1/exports').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true))));
 
   useEffect(() => {
     refresh();
@@ -132,7 +162,7 @@ export default function Exports() {
           failed={!!load.error}
           items={items}
           keyFn={(e) => e.metadata.name}
-          emptyText={<EmptyHint what="exports" hint="Create one above, or: kaironctl export machine NAME -o disk.qcow2." />}
+          emptyText={<EmptyHint what="exports" hint="Create one above." />}
           columns={[
             { header: 'Name', render: (e) => e.metadata.name },
             { header: 'Machine', render: (e) => e.spec.machineName },
@@ -151,7 +181,9 @@ export default function Exports() {
                   <button disabled={e.status?.phase !== 'Ready'} onClick={() => download(e.metadata.name)}>
                     Download
                   </button>
-                  <button className="danger" onClick={() => remove(e.metadata.name)}>
+                  {(e.status?.phase === 'Failed' || e.status?.phase === 'Expired') && !isViewer() && <button onClick={() => again(e)}>Export again</button>}
+                  {waiting(e) && !isViewer() && <button onClick={() => halt(e.spec.machineName)}>Halt {e.spec.machineName}</button>}
+                  <button className="danger" disabled={isViewer()} onClick={() => remove(e.metadata.name)}>
                     Delete
                   </button>
                 </span>

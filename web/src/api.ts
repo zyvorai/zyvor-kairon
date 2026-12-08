@@ -8,6 +8,9 @@ import { sessionRejected } from './lib/session';
 export const token = () => sessionStorage.getItem('kairon-token') || '';
 export const username = () => sessionStorage.getItem('kairon-username') || '';
 export const isAdmin = () => sessionStorage.getItem('kairon-is-admin') === 'true';
+// A "viewer" account may only read (internal/uiapi/actionauth.go). Unknown for
+// token and SSO sessions, where the server still enforces it.
+export const isViewer = () => typeof sessionStorage !== 'undefined' && sessionStorage.getItem('kairon-role') === 'viewer';
 
 // True while this session signed in with the well-known lab password.
 export const usingDefaultPassword = () => sessionStorage.getItem('kairon-default-pw') === 'true';
@@ -18,7 +21,9 @@ function setDefaultPassword(on: boolean) {
   window.dispatchEvent(new Event(SESSION_CHANGED_EVENT));
 }
 
-export function setSession(tok: string, user: string, admin = false) {
+export function setSession(tok: string, user: string, admin = false, role = '') {
+  if (user && role) sessionStorage.setItem('kairon-role', role);
+  else sessionStorage.removeItem('kairon-role');
   if (!tok) sessionStorage.removeItem('kairon-default-pw');
   if (tok) sessionStorage.setItem('kairon-token', tok);
   else sessionStorage.removeItem('kairon-token');
@@ -91,7 +96,7 @@ export async function login(usernameInput: string, password: string): Promise<vo
   });
   if (!r.ok) throw new ApiError(r.status, (await r.text()) || r.statusText);
   const out = await r.json();
-  setSession(out.token, out.username, out.isAdmin);
+  setSession(out.token, out.username, out.isAdmin, out.role);
   if (out.defaultPassword) setDefaultPassword(true);
 }
 
@@ -176,6 +181,8 @@ export interface Config {
   consoleEnabled: boolean;
   atlasEnabled?: boolean;
   atlasConsoleURL?: string;
+  // Absent from older servers.
+  assistantConfigured?: boolean;
 }
 
 // getConfig reports small feature toggles (currently just consoleEnabled)

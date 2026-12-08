@@ -4,7 +4,8 @@
 import Time from '../components/Time';
 import ActionError from '../components/ActionError';
 import { useEffect, useState } from 'react';
-import { api, apiErrorText, apiJSON } from '../api';
+import { api, apiErrorText, apiJSON, isViewer } from '../api';
+import { backupRetry, BackupRetry } from '../lib/retry';
 import { currentNamespace } from '../lib/namespace';
 import { useToast } from '../components/Toast';
 import { badgeClass } from '../lib/phase';
@@ -146,6 +147,44 @@ export default function Backups() {
       setMsg(apiErrorText(e));
     }
   }
+  async function retry(b: Backup, body: BackupRetry) {
+    if (body.quiesce === 'auto' && b.spec.quiesce === 'required') {
+      const ok = await ask({
+        title: `Back up ${b.spec.machineName} without requiring a freeze?`,
+        body: 'Filesystems are frozen only if the guest agent answers. Otherwise the copy is crash-consistent, like the disk after a power cut.',
+        confirmLabel: 'Back up',
+        danger: false,
+      });
+      if (!ok) return;
+    }
+    setMsg('');
+    try {
+      await apiJSON(`${machinePath(nsOf(b), b.spec.machineName)}/backups`, 'POST', body);
+      toast(`New backup of ${b.spec.machineName} requested`);
+      load();
+    } catch (e) {
+      setMsg(apiErrorText(e));
+    }
+  }
+  async function removeRestore(r: BackupRestore) {
+    const name = r.metadata.name;
+    if (!(await ask({ title: `Delete restore record "${name}"?`, body: 'Only the record is removed. Whatever the restore wrote to disks or volumes stays.', confirmLabel: 'Delete record' }))) return;
+    setMsg('');
+    try {
+      await api(`/api/v1/machinebackuprestores/${encodeURIComponent(r.metadata.namespace || currentNamespace())}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      toast(`Restore record ${name} deleted`);
+      load();
+    } catch (e) {
+      setMsg(apiErrorText(e));
+    }
+  }
+  const backupOf = (r: BackupRestore) => backups.find((b) => b.metadata.name === r.spec.backupName && nsOf(b) === (r.metadata.namespace || currentNamespace()));
+  // The restore route writes into the backed-up Machine with the same
+  // confirmation as the first attempt, so only such a restore is offered again.
+  const restoreAgain = (r: BackupRestore) => {
+    const b = backupOf(r);
+    return !!b && b.status?.phase === 'Succeeded' && (!r.spec.machineName || r.spec.machineName === b.spec.machineName);
+  };
   const haltButton = (r: BackupRestore) =>
     offerHalt(r, targets[targetKey(r)]) && (
       <button className="sm" onClick={() => halt(r)}>
@@ -195,13 +234,33 @@ export default function Backups() {
             { header: 'Consistency', render: (b) => consistency(b) },
             { header: 'Node', render: (b) => b.status?.nodeName || '-' },
             { header: 'Completed', render: (b) => when(b.status?.completionTime) },
-            { header: 'Message', render: (b) => (b.metadata.deletionTimestamp && b.status?.disk?.message) || b.status?.message || '' },
+            {
+              header: 'Message',
+              render: (b) => (
+                <>
+                  {(b.metadata.deletionTimestamp && b.status?.disk?.message) || b.status?.message || ''}
+                  {b.status?.phase === 'Failed' && (
+                    <div className="snapshot-note">
+                      {backupRetry(b)
+                        ? 'No usable copy was made. Fix what the message names, then retry; the failed record can be deleted.'
+                        : 'No usable copy was made. This backup names its own S3 target or Atlas volumes, which the dashboard cannot repeat: create it again with kaironctl backup or YAML.'}
+                    </div>
+                  )}
+                </>
+              ),
+            },
             {
               header: '',
               render: (b) => (
                 <span className="rowactions">
                   <button disabled={shownPhase(b) !== 'Succeeded'} title="Restore into the backed-up Machine (it must be halted)" onClick={() => restore(nsOf(b), b.metadata.name, b)}>Restore</button>
-                  <button className="danger" disabled={!!b.metadata.deletionTimestamp} onClick={() => remove(b)}>Delete</button>
+                  {b.status?.phase === 'Failed' && !b.metadata.deletionTimestamp && !isViewer() && backupRetry(b) && (
+                    <>
+                      <button onClick={() => retry(b, backupRetry(b)!)}>Retry</button>
+                      {b.spec.quiesce === 'required' && <button onClick={() => retry(b, { ...backupRetry(b)!, quiesce: 'auto' })}>Retry without requiring freeze</button>}
+                    </>
+                  )}
+                  <button className="danger" disabled={!!b.metadata.deletionTimestamp || isViewer()} onClick={() => remove(b)}>Delete</button>
                 </span>
               ),
             },
@@ -265,7 +324,20 @@ export default function Backups() {
             { header: 'Phase', render: (r) => <span className={badgeClass(r.status?.phase || 'Pending')}>{r.status?.phase || 'Pending'}</span> },
             { header: 'Completed', render: (r) => when(r.status?.completionTime) },
             { header: 'Message', render: (r) => restoreNote(r, targets[targetKey(r)]) },
-            { header: '', render: (r) => haltButton(r) },
+            {
+              header: '',
+              render: (r) => (
+                <span className="rowactions">
+                  {haltButton(r)}
+                  {r.status?.phase === 'Failed' && !isViewer() && restoreAgain(r) && (
+                    <button onClick={() => restore(r.metadata.namespace || currentNamespace(), r.spec.backupName, backupOf(r))}>Restore again</button>
+                  )}
+                  {(r.status?.phase === 'Failed' || r.status?.phase === 'Succeeded') && !isViewer() && (
+                    <button className="danger" onClick={() => removeRestore(r)}>Delete record</button>
+                  )}
+                </span>
+              ),
+            },
           ]}
         />
       </div>

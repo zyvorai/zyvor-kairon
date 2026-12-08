@@ -30,6 +30,11 @@ import MachineActions from '../components/MachineActions';
 import DeviceList from '../components/DeviceList';
 import { agentExecBlock, qgaBlock } from '../lib/guestAgent';
 import { diskRows, nicRows, runtimeConfigError } from '../lib/hotplug';
+import MachineProblems from '../components/MachineProblems';
+import PowerCycle from '../components/PowerCycle';
+import { rowWarning } from '../lib/problems';
+import SetupSteps from '../components/SetupSteps';
+import { CONSOLE_SETUP } from '../lib/setup';
 import MachineCheckpoints from '../components/MachineCheckpoints';
 import { backupNowBlock } from '../lib/backup';
 import { hasBeenPlaced, isDeleting, machinePhase, rowPowerAction, snapshotBlock } from '../lib/machineState';
@@ -499,7 +504,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
         <>
           <Status phase={shownPhase(m, pending[refOf(m)])} />
           {!isDeleting(m) && slowNote(pending[refOf(m)]) && <div className="snapshot-note" role="status">{slowNote(pending[refOf(m)])}</div>}
-          {runtimeConfigError(m) && <div className="snapshot-note warn" title={runtimeConfigError(m)}>Change not applied</div>}
+          {rowWarning(m) && <div className="snapshot-note warn" title={runtimeConfigError(m) || m.status?.message}>{rowWarning(m)}</div>}
         </>
       ),
       sortValue: (m) => shownPhase(m, pending[refOf(m)]),
@@ -593,6 +598,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
             actions={actionsFor(m)}
           >
             <ActionError error={msg} />
+            <MachineProblems key={`problems ${refOf(m)}`} machine={m} onChanged={refresh} />
             <Tabs
               label={`${m.metadata.name} sections`}
               value={route.tab}
@@ -644,7 +650,17 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
               {route.tab === 'console' && (
                 <>
                   <Section title="Open a console" help="Work inside the guest from your browser. Each option needs the Machine to be Running.">
-                    {!consoleEnabled && <p className="help">The console relay is not enabled on this deployment (set console.enabled=true in the Helm values).</p>}
+                    {!consoleEnabled && (
+                      <>
+                        <p className="help">The console relay is not enabled on this deployment (set console.enabled=true in the Helm values).</p>
+                        <SetupSteps setup={CONSOLE_SETUP} />
+                      </>
+                    )}
+                    {consoleEnabled && m.status?.phase === 'Running' && !(m.spec.guestAgent?.enabled && m.spec.guestAgent?.console) && (
+                      <p className="help">
+                        Some tools need a guest agent: spec.guestAgent.enabled for Exec (qemu-guest-agent in the guest), spec.guestAgent.console for the text console and files (fluxvm-guest-agent). Both are set when the Machine is defined and the agent is installed in the image; the dashboard cannot add them to a running guest.
+                      </p>
+                    )}
                     <ul className="toollist">
                       <ToolRow
                         name="Graphical console"
@@ -739,6 +755,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                     <div className="rowactions left">
                       <DangerPower m={m} pending={pending[refOf(m)]} onPower={(action) => power(refOf(m), action)} />
                     </div>
+                    <PowerCycle key={`cycle ${refOf(m)}`} machine={m} consoleEnabled={consoleEnabled} onChanged={refresh} />
                   </Section>
                   <Section title="Delete this Machine" help={`${deleteMachineBody(m)} You will be asked to type the name.`}>
                     <div className="rowactions left">
@@ -787,7 +804,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
           items={items}
           columns={columns}
           keyFn={refOf}
-          emptyText={<EmptyHint what="machines" command="kaironctl create NAME --image PATH" />}
+          emptyText={<EmptyHint what="machines" hint="Use New machine above." />}
           onRowClick={(x) => setSelected(refOf(x))}
           selectedKey={selected ?? undefined}
           csvName="kairon-machines"
@@ -958,6 +975,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
         >
           <FullPageLink machineRef={refOf(m)} />
           <ActionError error={msg} />
+          <MachineProblems key={`problems ${refOf(m)}`} machine={m} onChanged={refresh} />
           <KV
             rows={[
               ['Phase', shownPhase(m, pending[refOf(m)])],

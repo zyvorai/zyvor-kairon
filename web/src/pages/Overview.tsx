@@ -95,7 +95,7 @@ export default function Overview() {
             <span className="eyebrow">Machines by phase</span>
             <div className="fleet-hero" style={{ marginTop: 14 }}>
               <div className="phase-bars">
-                {phases.length === 0 && <p><EmptyHint what="machines" command="kaironctl create machine NAME --image PATH" /></p>}
+                {phases.length === 0 && <p><EmptyHint what="machines" hint="Create one from the Machines page." /></p>}
                 {phases.map(([phase, count]) => (
                   <div className="phase-bar" key={phase}>
                     <span>{phase}</span>

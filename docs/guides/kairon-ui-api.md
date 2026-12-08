@@ -82,7 +82,7 @@ reaches the browser. See [Atlas storage](machine-storage-atlas.md#dashboard-stor
 | GET | `/api/v1/auth/oidc/login` | none |
 | POST | `/api/v1/auth/password` | session |
 
-`POST /api/v1/auth/login` returns `{token, username, isAdmin, expiresAt}`, plus
+`POST /api/v1/auth/login` returns `{token, username, isAdmin, role, expiresAt}`, plus
 `"defaultPassword": true` when the submitted password is the well-known lab
 password `Admin@321` and the server was started with
 `KAIRON_UI_DEFAULT_ADMIN_PASSWORD` set to exactly that value; the dashboard
@@ -95,6 +95,8 @@ user exists).
 | Method | Path | Access |
 |---|---|---|
 | GET | `/api/v1/config` | session |
+
+`assistantConfigured` says whether a model is set (`KAIRON_LLM_URL` and `KAIRON_LLM_MODEL`).
 
 ### disruption-budgets
 
@@ -142,6 +144,8 @@ refused) or `uploadedImage` (a name in the image store).
 | GET | `/api/v1/machines` | namespace |
 | POST | `/api/v1/machines` | namespace |
 | DELETE | `/api/v1/machines/{namespace}/{name}` | namespace |
+| POST | `/api/v1/machines/{namespace}/{name}/discard-hibernation` | namespace |
+| POST | `/api/v1/machines/{namespace}/{name}/rearm-health-restarts` | namespace |
 | GET | `/api/v1/machines/{namespace}/{name}` | namespace |
 | POST | `/api/v1/machines/{namespace}/{name}/agent-exec` | namespace |
 | POST | `/api/v1/machines/{namespace}/{name}/diagnostics` | namespace, admin |
@@ -200,12 +204,14 @@ identity gets `403`, and everyone else is filtered per namespace
 | GET | `/api/v1/machinesets` | namespace |
 | DELETE | `/api/v1/machinesets/{namespace}/{name}` | namespace |
 | PATCH | `/api/v1/machinesets/{namespace}/{name}/scale` | namespace |
+| PATCH | `/api/v1/machinesets/{namespace}/{name}/pause` | namespace |
 
 ### machinebackuprestores
 
 | Method | Path | Access |
 |---|---|---|
 | GET | `/api/v1/machinebackuprestores` | namespace |
+| DELETE | `/api/v1/machinebackuprestores/{namespace}/{name}` | namespace |
 
 ### machinebackups
 

@@ -1,8 +1,10 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
-import { FormEvent, useState } from 'react';
-import { api, apiJSON, apiErrorText } from '../api';
+import { FormEvent, useEffect, useState } from 'react';
+import SetupSteps from '../components/SetupSteps';
+import { ASSISTANT_SETUP } from '../lib/setup';
+import { api, apiJSON, apiErrorText, getConfig } from '../api';
 import AgentTools from '../components/AgentTools';
 import { currentNamespace } from '../lib/namespace';
 
@@ -31,6 +33,11 @@ export default function Assistant() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [result, setResult] = useState<AssistResult | null>(null);
+  // Only a server that says so is treated as having no model.
+  const [noModel, setNoModel] = useState(false);
+  useEffect(() => {
+    getConfig().then((c) => setNoModel(c.assistantConfigured === false)).catch(() => undefined);
+  }, []);
 
   async function ask(e: FormEvent) {
     e.preventDefault();
@@ -77,6 +84,12 @@ export default function Assistant() {
           The configured model proposes an egress policy, a sealed claim, boot repair steps or an explanation. Kairon compiles and validates the answer before
           showing it. Nothing here is applied.
         </p>
+        {noModel && (
+          <>
+            <p className="msg" role="status">No model is configured on this install, so Ask cannot work. Diagnose below works without one.</p>
+            <SetupSteps setup={ASSISTANT_SETUP} />
+          </>
+        )}
         <form onSubmit={ask}>
           <div className="formgrid">
             <label className="full">
@@ -89,20 +102,21 @@ export default function Assistant() {
               />
             </label>
             <label>
-              Tenant
-              <input value={form.tenant} onChange={(e) => setForm({ ...form, tenant: e.target.value })} placeholder="forced onto the proposal" />
+              Tenant (optional)
+              <input value={form.tenant} onChange={(e) => setForm({ ...form, tenant: e.target.value })} placeholder="limit the proposal to this tenant" />
             </label>
             <label>
-              Namespace
-              <input value={form.namespace} onChange={(e) => setForm({ ...form, namespace: e.target.value })} placeholder="forced onto the proposal" />
+              Namespace (optional)
+              <input value={form.namespace} onChange={(e) => setForm({ ...form, namespace: e.target.value })} placeholder="limit the proposal to this namespace" />
             </label>
+            <p className="help full">When filled in, the proposal is made for exactly this tenant and namespace; the model cannot widen them.</p>
             <label className="full">
               Facts (optional)
               <textarea rows={4} value={form.facts} onChange={(e) => setForm({ ...form, facts: e.target.value })} placeholder="paste drops, status or events" />
             </label>
           </div>
           <div className="formactions">
-            <button className="primary" type="submit" disabled={busy}>
+            <button className="primary" type="submit" disabled={busy || noModel}>
               {busy ? 'Asking...' : 'Ask'}
             </button>
           </div>

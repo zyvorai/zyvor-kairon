@@ -8,6 +8,7 @@ import { badgeClass } from '../lib/phase';
 import { relativeTime } from '../lib/timeline';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
+import CopyButton from '../components/CopyButton';
 
 export interface PodRow {
   namespace: string;
@@ -27,6 +28,15 @@ interface ComponentHealth {
   ready: number;
   restarts: number;
   healthy: boolean;
+}
+
+export function podCommands(p: PodRow): { logs: string; restart: string } {
+  const restart =
+    p.component?.endsWith('-node') ? `daemonset/${p.component}` : p.component ? `deployment/${p.component}` : '';
+  return {
+    logs: `kubectl logs -n ${p.namespace} ${p.name} --tail=200`,
+    restart: restart ? `kubectl rollout restart -n ${p.namespace} ${restart}` : `kubectl delete pod -n ${p.namespace} ${p.name}`,
+  };
 }
 
 export function podStatus(p: PodRow): string {
@@ -79,6 +89,7 @@ export default function System() {
       <div className="card span4">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span className="eyebrow">PODS</span>
+          <span className="help">Logs and restarts are not available here: the dashboard may only list pods. Copy the kubectl command instead.</span>
           <label className="usageHint">
             <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show all pods
           </label>
@@ -97,6 +108,19 @@ export default function System() {
             { header: 'Node', render: (p) => p.node ?? '-' },
             { header: 'IP', render: (p) => p.ip ?? '-' },
             { header: 'Age', render: (p) => (p.startTime ? relativeTime(p.startTime).replace(' ago', '') : '-') },
+            {
+              header: 'Commands',
+              render: (p) => (
+                <span className="rowactions">
+                  <span>Logs</span> <CopyButton value={podCommands(p).logs} label={`Copy log command for ${p.name}`} />
+                  {p.component && (
+                    <>
+                      <span>Restart</span> <CopyButton value={podCommands(p).restart} label={`Copy restart command for ${p.name}`} />
+                    </>
+                  )}
+                </span>
+              ),
+            },
           ]}
         />
       </div>

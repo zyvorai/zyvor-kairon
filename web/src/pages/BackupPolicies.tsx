@@ -4,7 +4,8 @@
 import Time from '../components/Time';
 import ActionError from '../components/ActionError';
 import { useEffect, useState } from 'react';
-import { api, apiErrorText, apiJSON } from '../api';
+import { api, apiErrorText, apiJSON, isViewer } from '../api';
+import BackupPolicyForm from '../components/BackupPolicyForm';
 import { currentNamespace } from '../lib/namespace';
 import { useToast } from '../components/Toast';
 import ResourceTable from '../components/ResourceTable';
@@ -47,7 +48,7 @@ const note = (m: PolicyMachine) =>
 
 // BackupPolicies lists MachineBackupPolicies (scheduled incremental S3
 // backups with GFS retention) and each selected Machine's chain state.
-// Policies are created with kaironctl backuppolicy create or YAML.
+// Object Lock, mode and the finer retention tiers are kaironctl or YAML.
 export default function BackupPolicies() {
   const toast = useToast();
   const ask = useConfirm();
@@ -99,11 +100,12 @@ export default function BackupPolicies() {
         <span className="eyebrow">BACKUP POLICIES</span>
         {poll.error && <p role="alert" className="msg error">{poll.error}</p>}
         <ActionError error={msg} />
+        {!isViewer() && <BackupPolicyForm onCreated={load} />}
         <ResourceTable
           items={policies}
           keyFn={(p) => p.metadata.name}
           failed={poll.failed()}
-          emptyText={<EmptyHint what="MachineBackupPolicies" hint="Incremental S3 backups; see docs/guides/machine-backup-incremental.md." />}
+          emptyText={<EmptyHint what="MachineBackupPolicies" hint="Incremental S3 backups. Create one above." />}
           columns={[
             { header: 'Name', render: (p) => p.metadata.name },
             { header: 'Selector', render: (p) => Object.entries(p.spec.selector).map(([k, v]) => `${k}=${v}`).join(', ') },
@@ -120,8 +122,8 @@ export default function BackupPolicies() {
               header: '',
               render: (p) => (
                 <span className="rowactions">
-                  <button onClick={() => suspend(p, !p.spec.suspend)}>{p.spec.suspend ? 'Resume' : 'Suspend'}</button>
-                  <button className="danger" onClick={() => remove(p)}>Delete</button>
+                  <button disabled={isViewer()} onClick={() => suspend(p, !p.spec.suspend)}>{p.spec.suspend ? 'Resume' : 'Suspend'}</button>
+                  <button className="danger" disabled={isViewer()} onClick={() => remove(p)}>Delete</button>
                 </span>
               ),
             },

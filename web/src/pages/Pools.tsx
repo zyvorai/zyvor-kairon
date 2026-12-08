@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import NotInDashboard from '../components/NotInDashboard';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { badgeClass } from '../lib/phase';
@@ -36,7 +37,7 @@ function seconds(s?: number): string {
 }
 
 // Pools shows MachinePools (warm VM capacity) and the MachineClaims bound to
-// them. Read-only: create/scale via kubectl or kaironctl.
+// them. Read-only: kairon-ui may not write either.
 export default function Pools() {
   const [pools, setPools] = useState<Pool[]>([]);
   const [claims, setClaims] = useState<Claim[]>([]);
@@ -71,6 +72,7 @@ export default function Pools() {
             { header: 'Message', render: (p) => p.status?.message || '' },
           ]}
         />
+        <NotInDashboard what="Pools and claims" why="The dashboard may only read them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachinePool\nmetadata:\n  name: agents\n  namespace: default\nspec:\n  replicas: 2\n  template:\n    spec:\n      image:\n        path: /var/lib/fluxvm/images/ubuntu-24.04.qcow2\n      resources:\n        cpu: "2"\n        memory: 2Gi'} />
       </div>
       <div className="card span4">
         <span className="eyebrow">MACHINE CLAIMS</span>

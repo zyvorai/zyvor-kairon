@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import NotInDashboard from '../components/NotInDashboard';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -43,7 +44,7 @@ export default function NetworkPolicies() {
           failed={!!msg}
           items={items}
           keyFn={(p) => p.metadata.name}
-          emptyText={<EmptyHint what="network policies" hint="See docs/guides/network-policy.md." command="kaironctl create networkpolicy NAME …" />}
+          emptyText={<EmptyHint what="network policies" hint="See docs/guides/network-policy.md." />}
           columns={[
             { header: 'Name', render: (p) => p.metadata.name },
             { header: 'Target', render: (p) => formatTarget(p) },
@@ -52,6 +53,7 @@ export default function NetworkPolicies() {
             { header: 'Synced', render: (p) => (p.status?.effectiveSynced ? 'yes' : 'no') },
           ]}
         />
+        <NotInDashboard what="Network policies" why="They decide what traffic VMs may send, so the dashboard may only read them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachineNetworkPolicy\nmetadata:\n  name: egress-443\n  namespace: default\nspec:\n  machineName: web\n  policy:\n    defaultAllow: false\n    allowPorts: [tcp/443]'} />
       </div>
     </div>
   );

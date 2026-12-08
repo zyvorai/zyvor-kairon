@@ -19,7 +19,7 @@ interface DiskHalf {
 }
 export interface Backup {
   metadata: BackupMeta;
-  spec: { machineName: string; quiesce?: string; mode?: string; atlas?: unknown; target?: { s3?: { bucket: string } } };
+  spec: { machineName: string; quiesce?: string; mode?: string; atlas?: unknown; target?: { s3?: { bucket: string } }; parent?: string; policyName?: string };
   status?: {
     phase?: string;
     message?: string;

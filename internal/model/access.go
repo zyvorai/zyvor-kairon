@@ -142,3 +142,19 @@ func ForwardsDiffer(a, b []PortForward) bool {
 	}
 	return false
 }
+
+// ConditionRuntimeControllable is False while FluxVM reports an error on a
+// VM it still lists as running or paused: the guest runs, but control
+// operations on it may fail. kairon-node adds the condition only once there
+// is such an error, and sets it True again when the error goes.
+const (
+	ConditionRuntimeControllable = "RuntimeControllable"
+	ReasonControlSocketMissing   = "ControlSocketMissing"
+	ReasonRuntimeError           = "RuntimeError"
+	ReasonRuntimeControllable    = "Controllable"
+)
+
+// ControlSocketMissingPrefix starts FluxVM's report of a QEMU VM whose
+// control socket was deleted under it (fluxvm-qemu QMP_SOCKET_LOST). Only a
+// new QEMU process brings the socket back.
+const ControlSocketMissingPrefix = "QEMU control socket is missing"

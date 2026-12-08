@@ -91,7 +91,7 @@ export default function Logs({ namespace, name, onClose }: { namespace: string; 
         </button>
       </div>
       <pre ref={preRef} className="execStream" style={{ flex: 1, margin: 0, borderRadius: 0, maxHeight: 'none', overflow: 'auto' }}>
-        {content || (status === 'connecting' ? '' : <EmptyHint what="console output" namespaced={false} hint="The guest has not written to its serial console yet." command={`kaironctl describe machine ${name}`} />)}
+        {content || (status === 'connecting' ? '' : <EmptyHint what="console output" namespaced={false} hint="The guest has not written to its serial console yet." />)}
       </pre>
     </div>
   );

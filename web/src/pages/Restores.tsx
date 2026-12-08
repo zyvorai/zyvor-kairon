@@ -4,7 +4,7 @@
 import { useConfirm } from '../components/Confirm';
 import ActionError from '../components/ActionError';
 import { useEffect, useState } from 'react';
-import { api, apiJSON } from '../api';
+import { api, apiJSON, isViewer } from '../api';
 import { friendlyError } from '../lib/errors';
 import { MachineSnapshotRestore } from '../types';
 import NameSuggestions, { SNAPSHOT_LIST } from '../components/NameSuggestions';
@@ -78,6 +78,20 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
     }
   }
 
+  // Fill the form from a failed restore, so the cause can be corrected before
+  // trying again: the same target claim may already exist.
+  const tryAgain = (r: MachineSnapshotRestore) => {
+    setSnapshotName(r.spec.snapshotName);
+    setVolumeName(r.spec.volumeName ?? '');
+    setTargetClaimName(r.spec.targetClaimName);
+    setStorageClassName(r.spec.storageClassName ?? '');
+    setStorageSize(r.spec.storageSize ?? '');
+    setMachineName(r.spec.machine?.name ?? '');
+    setStartMachine(r.spec.machine?.powerState === 'Running');
+    setMsg('Form filled from the failed restore. Correct what its message names, then press Create restore.');
+    window.scrollTo({ top: 0 });
+  };
+
   const remove = async (name: string) => {
     if (!(await ask({ title: `Delete restore "${name}"?`, body: 'The PersistentVolumeClaim it already restored is left in place, not deleted.', confirmLabel: 'Delete restore' }))) return;
     setRowError('');
@@ -144,7 +158,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
           failed={!!load.error}
           items={items}
           keyFn={(r) => r.metadata.name}
-          emptyText={<EmptyHint what="restores" hint="Restore a snapshot from the Snapshots page, or: kaironctl restore SNAPSHOT --target-claim NAME." />}
+          emptyText={<EmptyHint what="restores" hint="Restore a snapshot from the Snapshots page, or use the form above." />}
           columns={[
             { header: 'Name', render: (r) => r.metadata.name },
             { header: 'Snapshot', render: (r) => r.spec.snapshotName },
@@ -159,9 +173,12 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
             {
               header: '',
               render: (r) => (
-                <button className="danger" onClick={() => remove(r.metadata.name)}>
-                  Delete
-                </button>
+                <span className="rowactions">
+                  {r.status?.phase === 'Failed' && !isViewer() && <button onClick={() => tryAgain(r)}>Try again…</button>}
+                  <button className="danger" disabled={isViewer()} onClick={() => remove(r.metadata.name)}>
+                    Delete
+                  </button>
+                </span>
               ),
             },
           ]}

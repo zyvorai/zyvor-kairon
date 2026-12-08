@@ -1,10 +1,11 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import NotInDashboard from '../components/NotInDashboard';
 import { useConfirm } from '../components/Confirm';
 import ActionError from '../components/ActionError';
 import { useEffect, useState } from 'react';
-import { api, apiJSON } from '../api';
+import { api, apiJSON, isViewer } from '../api';
 import { friendlyError } from '../lib/errors';
 import { MachineSet } from '../types';
 import ResourceTable from '../components/ResourceTable';
@@ -39,6 +40,16 @@ export default function MachineSets() {
     setMsg('');
     try {
       await api(`/api/v1/machinesets/${currentNamespace()}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      refresh();
+    } catch (e) {
+      setMsg(friendlyError(e));
+    }
+  };
+
+  const pause = async (s: MachineSet) => {
+    setMsg('');
+    try {
+      await apiJSON(`/api/v1/machinesets/${currentNamespace()}/${encodeURIComponent(s.metadata.name)}/pause`, 'PATCH', { paused: !s.spec.paused });
       refresh();
     } catch (e) {
       setMsg(friendlyError(e));
@@ -90,7 +101,7 @@ export default function MachineSets() {
           failed={!!load.error}
           items={items}
           keyFn={(s) => s.metadata.name}
-          emptyText={<EmptyHint what="MachineSets" command="kaironctl create machineset NAME --image PATH --replicas 3" />}
+          emptyText={<EmptyHint what="MachineSets" hint="Scale, pause and delete them here once they exist." />}
           columns={[
             { header: 'Name', render: (s) => s.metadata.name },
             { header: 'Replicas', render: (s) => s.spec.replicas },
@@ -108,7 +119,7 @@ export default function MachineSets() {
             },
             { header: 'Updated', render: (s) => s.status?.updatedReplicas ?? 0 },
             { header: 'Strategy', render: (s) => s.spec.strategy || 'RollingUpdate' },
-            { header: 'Message', render: (s) => s.status?.message || '-' },
+            { header: 'Message', render: (s) => [s.spec.paused && 'Paused', s.status?.message].filter(Boolean).join(': ') || '-' },
             {
               header: 'Scale',
               render: (s) => (
@@ -133,13 +144,19 @@ export default function MachineSets() {
             {
               header: '',
               render: (s) => (
-                <button className="danger" onClick={() => remove(s.metadata.name)}>
-                  Delete
-                </button>
+                <span className="rowactions">
+                  <button disabled={isViewer()} onClick={() => pause(s)} title="A paused MachineSet creates and deletes no replicas">
+                    {s.spec.paused ? 'Resume' : 'Pause'}
+                  </button>
+                  <button className="danger" disabled={isViewer()} onClick={() => remove(s.metadata.name)}>
+                    Delete
+                  </button>
+                </span>
               ),
             },
           ]}
         />
+        <NotInDashboard what="MachineSets" verbs="created or have their template changed" why="The dashboard may scale, pause and delete them but not create them or change their template." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachineSet\nmetadata:\n  name: web\n  namespace: default\nspec:\n  replicas: 3\n  template:\n    labels:\n      app: web\n    spec:\n      image:\n        path: /var/lib/fluxvm/images/ubuntu-24.04.qcow2\n      resources:\n        cpu: "2"\n        memory: 4Gi'} />
       </div>
     </div>
   );

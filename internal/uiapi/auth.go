@@ -597,7 +597,9 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if s.Log != nil {
 		s.Log.Info("uiapi login", "username", user.Username, "remoteAddr", r.RemoteAddr)
 	}
-	resp := map[string]any{"token": token, "username": user.Username, "isAdmin": user.IsAdmin, "expiresAt": expires}
+	// role lets the dashboard say up front that a viewer cannot act; the
+	// server still enforces it (withActionAuthorization).
+	resp := map[string]any{"token": token, "username": user.Username, "isAdmin": user.IsAdmin, "role": user.Role, "expiresAt": expires}
 	if s.DefaultPassword != "" && req.Password == s.DefaultPassword {
 		resp["defaultPassword"] = true
 	}
