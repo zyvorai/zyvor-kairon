@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useConfirm } from '../components/Confirm';
+import ActionError from '../components/ActionError';
 import Time from '../components/Time';
 import { useEffect, useRef, useState } from 'react';
 import { api, apiErrorText, authHeaders, isAdmin } from '../api';
@@ -85,6 +86,7 @@ export default function Images() {
 
   async function remove(n: string) {
     if (!(await ask({ title: `Delete image "${n}"?`, body: 'The file is removed from the image store. Nodes that already cached it keep their copy; any Machine that still has to download it, new or existing, will fail.', confirmLabel: 'Delete image' }))) return;
+    setMsg('');
     try {
       await api(`/api/v1/images/${encodeURIComponent(n)}`, { method: 'DELETE' });
       refresh();
@@ -106,7 +108,7 @@ export default function Images() {
       <div className="card span4">
         <span className="eyebrow">IMAGES</span>
         {poll.error && <p role="alert" className="msg error">{poll.error}</p>}
-        {msg && <p className="msg error">{msg}</p>}
+        <ActionError error={msg} />
         {admin && (
           <div className="opform">
             <Field label="Name">

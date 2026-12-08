@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useConfirm } from '../components/Confirm';
+import ActionError from '../components/ActionError';
 import { useEffect, useState } from 'react';
 import { api, apiErrorText, apiJSON, authHeaders, isAdmin } from '../api';
 import { badgeClass } from '../lib/phase';
@@ -90,6 +91,8 @@ export default function AgentSessions() {
   const ask = useConfirm();
   const [items, setItems] = useState<Session[]>([]);
   const [msg, setMsg] = useState('');
+  // Row actions report beside the table, not up at the create form.
+  const [rowError, setRowError] = useState('');
   const poll = useLoadError();
   const [form, setForm] = useState({ name: '', agent: '', git: '', preset: '', ttl: '60' });
   const [busy, setBusy] = useState(false);
@@ -127,12 +130,13 @@ export default function AgentSessions() {
 
   const remove = async (name: string) => {
     if (!(await ask({ title: `Delete agent session "${name}"?`, body: 'Its VM, workspace and checkpoints are deleted. It cannot be undone.', confirmLabel: 'Delete session', typeName: name }))) return;
+    setRowError('');
     try {
       await api(`/api/v1/agentsessions/${encodeURIComponent(currentNamespace())}/${encodeURIComponent(name)}`, { method: 'DELETE' });
       if (selected === name) setSelected('');
       refresh();
     } catch (e) {
-      setMsg(apiErrorText(e));
+      setRowError(apiErrorText(e));
     }
   };
 
@@ -184,6 +188,7 @@ export default function AgentSessions() {
 
       <div className="card span4">
         <span className="eyebrow">AGENT SESSIONS</span>
+        <ActionError error={rowError} />
         <ResourceTable
           items={items}
           keyFn={(s) => s.metadata.name}

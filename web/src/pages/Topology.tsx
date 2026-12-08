@@ -21,7 +21,7 @@ const TONE: Record<string, string> = {
   Paused: 'warn', Pending: 'warn', Halted: 'warn', Unknown: 'warn',
 };
 
-// Nodes as lanes, VMs as dots, pods as squares. A Running VM can be dragged
+// Nodes as lanes, VMs as named pills, pods as squares. A Running VM can be dragged
 // onto another Ready node; that stages a migration the operator confirms,
 // it never moves anything on drop alone.
 export default function Topology() {
@@ -145,7 +145,7 @@ export default function Topology() {
           </section>
         ))}
       </div>
-      <p className="usageHint">Circles are VMs, squares are pods. Drag a running VM onto another Ready node to stage a migration.</p>
+      <p className="usageHint">Named pills are VMs, small squares are pods. Drag a running VM onto another Ready node to stage a migration.</p>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useConfirm } from '../components/Confirm';
+import ActionError from '../components/ActionError';
 import Time from '../components/Time';
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
@@ -33,6 +34,8 @@ export default function Exports() {
   const [format, setFormat] = useState('');
   const [ttl, setTtl] = useState('');
   const [msg, setMsg] = useState('');
+  // Row actions report beside the table, not up at the create form.
+  const [rowError, setRowError] = useState('');
   const [loaded, setLoaded] = useState(false);
   const load = useLoadError();
   const [busy, setBusy] = useState(false);
@@ -65,21 +68,23 @@ export default function Exports() {
   }
 
   const download = async (name: string) => {
+    setRowError('');
     try {
       const r = await apiJSON<{ url: string }>(`/api/v1/exports/${currentNamespace()}/${encodeURIComponent(name)}/link`, 'POST', {});
       window.location.assign(r.url);
     } catch (e) {
-      setMsg(friendlyError(e));
+      setRowError(friendlyError(e));
     }
   };
 
   const remove = async (name: string) => {
     if (!(await ask({ title: `Delete export "${name}"?`, body: 'The node stops serving the disk; any download in progress fails.', confirmLabel: 'Delete export' }))) return;
+    setRowError('');
     try {
       await api(`/api/v1/exports/${currentNamespace()}/${encodeURIComponent(name)}`, { method: 'DELETE' });
       refresh();
     } catch (e) {
-      setMsg(friendlyError(e));
+      setRowError(friendlyError(e));
     }
   };
 
@@ -121,6 +126,7 @@ export default function Exports() {
 
       <div className="card span4">
         <span className="eyebrow">EXPORTS</span>
+        <ActionError error={rowError} />
         <ResourceTable
           loading={!loaded}
           failed={!!load.error}

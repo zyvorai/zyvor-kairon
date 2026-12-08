@@ -300,7 +300,7 @@ table.datatable .rowactions { display: flex; gap: 6px; justify-content: flex-end
   .formgrid { grid-template-columns: 1fr 1fr; }
   table.datatable { display: block; overflow-x: auto; }
   /* centred in a table wider than the phone, the message would sit off screen */
-  .emptycell { position: sticky; left: 14px; width: calc(100vw - 112px); }
+  .emptycell { position: sticky; left: 32px; width: calc(100vw - 160px); text-align: left; overflow-wrap: anywhere; }
 }
 @media (max-width: 560px) {
   .formgrid { grid-template-columns: 1fr; }
@@ -410,3 +410,6 @@ button:focus-visible, .buttonlike:focus-visible, a:focus-visible, input:focus-vi
 /* New machine: the image choice and, under it, the advanced path. */
 .imagefield { display: grid; gap: 10px; }
 .imagefield .help { margin: 0; }
+
+/* Keep a scrolled-to error clear of the sticky nav. */
+.actionerror { scroll-margin: 72px 0 16px; }

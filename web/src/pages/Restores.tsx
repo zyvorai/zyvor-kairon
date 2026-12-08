@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useConfirm } from '../components/Confirm';
+import ActionError from '../components/ActionError';
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -31,6 +32,8 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
   const [machineName, setMachineName] = useState('');
   const [startMachine, setStartMachine] = useState(false);
   const [msg, setMsg] = useState('');
+  // Row actions report beside the table, not up at the create form.
+  const [rowError, setRowError] = useState('');
   const [loaded, setLoaded] = useState(false);
   const load = useLoadError();
   const [busy, setBusy] = useState(false);
@@ -77,11 +80,12 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
 
   const remove = async (name: string) => {
     if (!(await ask({ title: `Delete restore "${name}"?`, body: 'The PersistentVolumeClaim it already restored is left in place, not deleted.', confirmLabel: 'Delete restore' }))) return;
+    setRowError('');
     try {
       await api(`/api/v1/restores/${currentNamespace()}/${encodeURIComponent(name)}`, { method: 'DELETE' });
       refresh();
     } catch (e) {
-      setMsg(friendlyError(e));
+      setRowError(friendlyError(e));
     }
   };
 
@@ -134,6 +138,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
 
       <div className="card span4">
         <span className="eyebrow">RESTORES</span>
+        <ActionError error={rowError} />
         <ResourceTable
           loading={!loaded}
           failed={!!load.error}

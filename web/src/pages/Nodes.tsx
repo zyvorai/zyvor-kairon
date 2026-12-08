@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useEffect, useState } from 'react';
+import { machineCount } from '../lib/usage';
 import { api } from '../api';
 import { friendlyError } from '../lib/errors';
 import { KaironNode, NodeUsage } from '../types';
@@ -107,7 +108,7 @@ export default function Nodes() {
             { header: 'Unschedulable', render: (n) => (n.spec?.unschedulable ? 'Yes' : 'No') },
             { header: 'Taints', render: (n) => nodeTaintsSummary(n) },
             { header: 'Addresses', render: (n) => formatAddresses(n) },
-            { header: 'Machines', render: (n) => usage[n.metadata.name]?.machines ?? 0 },
+            { header: 'Machines', render: (n) => machineCount(usage[n.metadata.name], !!sideErr.usage) },
             {
               header: 'CPU reserved',
               render: (n) => {
@@ -148,7 +149,7 @@ export default function Nodes() {
                   },
                 ]
               : []),
-            { header: 'CPU', render: (n) => (usage[n.metadata.name] ? formatCPUPercent(usage[n.metadata.name].cpuPercent) : '-') },
+            { header: 'VM CPU', render: (n) => (usage[n.metadata.name] ? formatCPUPercent(usage[n.metadata.name].cpuPercent) : '-') },
             { header: 'VM host memory', render: (n) => (usage[n.metadata.name] ? formatBytes(usage[n.metadata.name].memoryBytes) : '-') },
           ]}
         />
@@ -165,16 +166,16 @@ export default function Nodes() {
         >
           <KV
             rows={[
-              ['Machines', usage[selected]?.machines ?? 0],
-              ['CPU', usage[selected] ? formatCPUPercent(usage[selected].cpuPercent) : undefined],
+              ['Machines', machineCount(usage[selected], !!sideErr.usage)],
+              ['VM CPU', usage[selected] ? formatCPUPercent(usage[selected].cpuPercent) : undefined],
               ['VM host memory', usage[selected] ? formatBytes(usage[selected].memoryBytes) : undefined],
               ['Memory overcommit', cap[selected]?.memoryOvercommitRatio && cap[selected].memoryOvercommitRatio! > 1 ? `${cap[selected].memoryOvercommitRatio}x` : undefined],
               ['Guaranteed memory', cap[selected]?.guaranteedMemoryMiB !== undefined ? formatMiB(cap[selected].guaranteedMemoryMiB!) : undefined],
               ...macDetails(items.find((x) => x.metadata.name === selected)),
             ]}
           />
-          <NodeTopologyPanel node={selected} />
-          <NodeTools node={selected} />
+          <NodeTopologyPanel key={`topology ${selected}`} node={selected} />
+          <NodeTools key={`tools ${selected}`} node={selected} />
         </Inspector>
       )}
     </div>
