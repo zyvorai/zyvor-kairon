@@ -407,3 +407,6 @@ button:focus-visible, .buttonlike:focus-visible, a:focus-visible, input:focus-vi
   .reveal { opacity: 1; transform: none; }
   .mega-item { opacity: 1; animation: none; }
 }
+/* New machine: the image choice and, under it, the advanced path. */
+.imagefield { display: grid; gap: 10px; }
+.imagefield .help { margin: 0; }

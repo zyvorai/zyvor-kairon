@@ -25,10 +25,15 @@ type setPriorityRequest struct {
 // the same surface kaironctl create does, not every field a Machine
 // manifest could theoretically set.
 type createMachineRequest struct {
-	Name              string              `json:"name"`
-	CPU               string              `json:"cpu"`
-	Memory            string              `json:"memory"`
+	Name   string `json:"name"`
+	CPU    string `json:"cpu"`
+	Memory string `json:"memory"`
+	// Exactly one of Image (a path on the node), ImageRef (a MachineImage),
+	// CatalogName (a node catalog entry) or UploadedImage (the image store).
 	Image             string              `json:"image"`
+	ImageRef          string              `json:"imageRef,omitempty"`
+	CatalogName       string              `json:"catalogName,omitempty"`
+	UploadedImage     string              `json:"uploadedImage,omitempty"`
 	Backend           string              `json:"backend"`
 	Network           string              `json:"network"`
 	NetNS             bool                `json:"netns"`
@@ -93,8 +98,13 @@ func (s *Server) handleCreateMachine(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
 		return
 	}
-	if req.Name == "" || req.Image == "" {
-		writeError(w, http.StatusBadRequest, "name and image are required")
+	if req.Name == "" {
+		writeError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+	image, code, err := s.createImageSpec(req)
+	if err != nil {
+		writeError(w, code, err.Error())
 		return
 	}
 	if req.CPU == "" {
@@ -122,7 +132,7 @@ func (s *Server) handleCreateMachine(w http.ResponseWriter, r *http.Request) {
 		TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachine},
 		Metadata: model.ObjectMeta{Name: req.Name, Namespace: ns},
 		Spec: model.MachineSpec{
-			Image:     model.ImageSpec{Path: req.Image},
+			Image:     image,
 			Resources: model.ResourceSpec{CPU: req.CPU, Memory: req.Memory},
 			Runtime:   model.RuntimeSpec{Backend: req.Backend},
 			Network:   model.NetworkSpec{Mode: req.Network, NetNS: req.NetNS, Forwards: req.Forwards},

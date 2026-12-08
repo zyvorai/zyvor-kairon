@@ -118,6 +118,17 @@ user exists).
 | DELETE | `/api/v1/images/{name}` | session |
 | PUT | `/api/v1/images/{name}` | session |
 
+### machine-images
+
+| Method | Path | Access |
+|---|---|---|
+| GET | `/api/v1/machine-images` | session |
+
+`MachineImage` names and metadata, without `spec.source`. `POST /api/v1/machines`
+takes exactly one of `image` (a path on the node), `imageRef` (a
+`MachineImage`), `catalogName` (a node catalog entry name; a path or URL is
+refused) or `uploadedImage` (a name in the image store).
+
 ### instancetypes
 
 | Method | Path | Access |
