@@ -98,9 +98,11 @@ qualified on telecom hardware; see
 
 ### Names and messages in forms
 
-The Migrations form (Machine, target node, evacuate) and the Snapshots form
-(Machine) suggest the Machines of the selected namespace and the cluster's
-nodes as you type; you can still enter any name. Errors from the API show as
+The **Exports**, **Restores** and migration forms offer a searchable list of
+Machines or snapshots that says why an entry cannot be used, or will wait; you
+can still type a name. The Snapshots form lists Machines and marks those that
+cannot be disk-snapshotted. An empty list shows the next step instead of table
+headers, with a copyable command for read-only objects. Errors from the API show as
 one sentence (for example `Kubernetes: machines "x" not found (HTTP 404)`)
 rather than raw JSON. A page whose feature is off shows an explanation, not
 an error: Storage and Images when those features are not enabled, and Fleet when the
@@ -233,8 +235,11 @@ shows `Stopped` and offers Start. `kairon-controller` writes that
 `kaironctl wait NAME --for phase=Stopped` and a stopped fleet import finish. One
 still waiting on a MachineImage, instance type, accelerator profile or Atlas
 volume keeps `Pending` and says what for.
-One that was deleted but is still being cleaned up shows `Deleting`, with its
-actions disabled. Snapshots are blocked, with the reason, for a Machine without
+A Machine or MachineSet that was deleted but is still being cleaned up shows
+**Deleting…** with its actions disabled, and the dashboard says when it is gone.
+During a checkpoint restore a Machine shows `Restoring`. A Machine that could not
+be created offers **Delete and recreate…** and **Delete…**
+([details](dashboard-operations.md)). Snapshots are blocked, with the reason, for a Machine without
 PVC-backed `spec.volumes`; the Snapshots page can delete a `MachineSnapshot`,
 which [releases its data](machine-snapshot-restore.md#deleting-a-snapshot).
 Migrate and Snapshot are disabled until a Machine is placed on a node, and

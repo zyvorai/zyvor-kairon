@@ -1,9 +1,15 @@
 ---
 sidebar_position: 2
-title: Getting started
+title: Install
+description: Install Kairon, sign in to the dashboard, upgrade and uninstall.
 ---
 
-# Getting started
+# Install
+
+Install Kairon on a cluster, then boot [your first VM](first-vm.md).
+
+> This page follows `main`. The latest release is v0.10.11; what changed since is under **Unreleased** in the
+> [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) and needs a build from `main`.
 
 ## Prerequisites
 
@@ -121,7 +127,7 @@ helm install kairon charts/kairon -n kairon-system --create-namespace \
 
 If a per-node data-plane Secret is set but lacks a node's three files, that node's pod fails its init container on purpose rather than falling back to a shared identity. With `dataplaneTlsSecretName` empty, the shared `kairon-migration-tls` certificate is staged instead (weaker: every node can present the same identity). The migration data plane is only encrypted end to end once each node's host-level adapter is also configured for TLS; see [migration TLS](guides/machine-migration-tls.md) and the [runbook](runbook-migration-failures.md#unencrypted-migration-data-plane).
 
-See [`charts/kairon/values-production.yaml`](../charts/kairon/values-production.yaml) and [`docs/COMPATIBILITY.md`](COMPATIBILITY.md). The webhook and the production profile have been exercised by unit tests and chart rendering only, not on a real cluster ([`TEST_REPORT.md`](../TEST_REPORT.md)).
+See [`charts/kairon/values-production.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/charts/kairon/values-production.yaml) and [`docs/COMPATIBILITY.md`](COMPATIBILITY.md). The webhook and the production profile have been exercised by unit tests and chart rendering only, not on a real cluster ([`TEST_REPORT.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/TEST_REPORT.md)).
 
 ### Install from the published chart (GHCR)
 
@@ -172,7 +178,7 @@ kaironctl upgrade --check   # first: compares the installed chart, this kaironct
 
 `--reuse-values` reuses the previous release's computed values verbatim, so defaults the new chart changed are not picked up; with Helm 3.14 or later `--reset-then-reuse-values` (the new chart's defaults, then your earlier overrides) is what `kaironctl upgrade` uses and is usually the better choice. Check the result afterwards with `kaironctl version --server` and `kaironctl doctor`.
 
-- **Upgrading from v0.10.3 to v0.10.4:** there are no CRD schema changes in this release (the chart's `crds/` and `deploy/crd.yaml` are identical to v0.10.3), but apply them anyway as above. Behaviour changes to check first (details in the [release notes](../RELEASE_NOTES.md)):
+- **Upgrading from v0.10.3 to v0.10.4:** there are no CRD schema changes in this release (the chart's `crds/` and `deploy/crd.yaml` are identical to v0.10.3), but apply them anyway as above. Behaviour changes to check first (details in the [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md)):
   - a qcow2 boot image whose header names a backing file is refused for images resolved through `spec.image.source` (`httpURL`, `oci`, an uploaded or catalog image); flatten it with `qemu-img convert -O qcow2 backed.qcow2 flat.qcow2`;
   - `NaN`, `Inf` and out-of-range CPU/memory quantities (more than 2^20 vCPUs or 2^40 MiB) are rejected by the scheduler's parser and by the Machine admission webhook, so a Machine that relied on such a value reading as "no request" must be given a real quantity;
   - a `ui.auth.users` entry whose username starts with `oidc:` stops `kairon-ui` at startup; rename it **before** upgrading (a seeded `kairon-ui-users` Secret keeps its old contents across upgrades, so edit the Secret, see [the dashboard guide](guides/kairon-ui-dashboard.md#adding-or-changing-operators-after-install));
@@ -208,13 +214,9 @@ kubectl label node worker-1 kairon.zyvor.dev/capable- kairon.zyvor.dev/cbt-
 
 ## Create a Machine
 
-```bash
-kubectl apply -f examples/linux-machine.yaml
-kubectl get machines -A -w
-```
-
-Or via `kaironctl`, with an SSH key and port forward set at creation (both
-only take effect at creation -- see [guides/machine-network.md](guides/machine-network.md)):
+[Your first VM](first-vm.md) boots one from an OCI image. To boot from a disk image already on the node,
+with an SSH key and a port forward (both only take effect at creation, see
+[networking](guides/machine-network.md)):
 
 ```bash
 kaironctl create demo --image /var/lib/fluxvm/images/ubuntu-24.04.qcow2 \
@@ -222,45 +224,22 @@ kaironctl create demo --image /var/lib/fluxvm/images/ubuntu-24.04.qcow2 \
 ssh -p 2222 cloud@127.0.0.1   # on the node itself
 ```
 
-The key is authorized for the cloud-init user, which FluxVM names `cloud`
-unless you pass `--user NAME`.
+The default `user` network blocks guest outbound traffic with a current FluxVM until the Machine has an
+[egress policy](guides/machine-egress.md), which also limits a forwarded port to the node itself. `stop`
+discards the disk of a Machine without `spec.volumes`; `halt` keeps it. See
+[everyday operations](operations.md).
 
-**Outbound traffic.** `network.mode: user` is the default, and a current FluxVM
-lets such a guest reach nothing outbound until it has an
-[egress policy](guides/machine-egress.md). That includes cloud-init `--package`
-downloads, which then fail inside the guest while the Machine still shows
-`Running`. It also drops the replies to a forwarded port from any client other
-than the node itself. For a lab:
-
-```bash
-kubectl patch machine demo --type merge -p '{"spec":{"network":{"egress":{"mode":"open"}}}}'
-```
-
-**Stop discards the disk** of a Machine without `spec.volumes`: it next starts
-from the image. `kaironctl halt` powers off and keeps the disk.
-
-## Cold migrate
+## Migration and snapshots
 
 ```bash
 kaironctl migrate demo --strategy cold --target-node worker-2
-```
-
-## Enable the secure live-migration peer
-
-Use the Helm chart and provide `kairon-migration-tls` with `ca.crt`, `tls.crt`, and `tls.key`, then enable `migration.enabled=true`. The chart credential must have `serverAuth` + `clientAuth` EKUs and DNS SAN `kairon-node` unless `migration.tlsServerName` is changed.
-
-A real live transfer additionally requires a Kairon migration adapter on each node (`cmd/kairon-migration-adapter-fluxvm`; not installed automatically today -- see [`runbook-multi-host-migration-test.md`](runbook-multi-host-migration-test.md)). Without one configured, an explicit live request is safely blocked before source transfer.
-
-```bash
-kaironctl migrate demo --strategy live --target-node worker-2 --mode pre-copy
-```
-
-## Snapshot
-
-```bash
 kaironctl snapshot database --name database-before-upgrade --class csi-snapclass
-kaironctl get snapshots
 ```
+
+Snapshots need PVC-backed `spec.volumes` and a CSI snapshotter. Live migration needs `migration.enabled`,
+the `kairon-migration-tls` Secret and a migration adapter on each node; without an adapter a live request is
+blocked before any transfer. See [relocating a Machine](guides/relocating-a-machine.md) and
+[CSI snapshots](guides/machine-snapshot-restore.md).
 
 ## Deploy the web dashboard
 
@@ -441,10 +420,10 @@ scripts/deploy-remote.sh user@host --with-controller --with-ui --with-console
 
 Installs `kairon-ui` as a systemd service alongside `kairon-node`/`kairon-controller`; a dashboard token is auto-generated and printed once at the end of the run. Building `web/dist` needs `npm` on the machine that builds it -- your own by default, or the host itself with `--remote-build`, in which case nothing is built locally. `--with-console` (optionally `--console-port=N`, otherwise auto-picked if the default collides) generates the shared console token and wires it into both services' systemd env files. That hop is TLS by default (`--console-tls` is kept only for old scripts; `--console-insecure-http` opts out) -- with no `--console-tls-cert`/`-key`/`-ca`, a private CA and server certificate are generated locally and installed on the remote host automatically (SAN list is a best-effort guess at the host's own addresses; if kairon-ui's console button fails with a TLS error afterward, regenerate with explicit `--console-tls-cert`/`-key`/`-ca` covering the right one), or pass those three yourself to bring your own.
 
-**Redeploy caveats (confirmed on `192.0.2.10`):**
+**Redeploy caveats:**
 
 - Existing `/etc/kairon/kairon-node.env` and `kairon-ui.env` are **left untouched**. `--with-console` / `--ui-token` / `--kube-*` do not rewrite them — add matching `KAIRON_NODE_CONSOLE_TOKEN` (and `KAIRON_NODE_CONSOLE_PORT=8090` on the UI side) by hand, then `systemctl restart kairon-node kairon-ui`. Without that shared token, dashboard **Network** / diagnostics / VNC return `501 diagnostics are not enabled`.
-- Health ports default to controller `:32301`, node `:32302`, UI `:18082` (change with `--ui-port=N`, `KAIRON_UI_LISTEN`, or the chart's `ui.service.port`). Do not use `:8080` for kairon; it belongs to `krytond` on this host. If a default is busy, the script picks a random free port, or you can pin `--controller-port=N` / `--node-port=N`.
+- Health ports default to controller `:32301`, node `:32302`, UI `:18082` (change with `--ui-port=N`, `KAIRON_UI_LISTEN`, or the chart's `ui.service.port`). If a default is busy, the script picks a random free port, or you can pin `--controller-port=N` / `--node-port=N`.
 - A port held by the kairon service being redeployed counts as free, so a redeploy keeps the same ports without stopping the services first.
 - `--reserved-cpus=LIST` sets `KAIRON_RESERVED_CPUS` in the node env file; adding `--cpu-pinning` (which requires reserved CPUs) turns on `pinnable-cpus` discovery by also installing `kairon-cpustate.path`, which copies kubelet's root-only `cpu_manager_state` to where kairon-node can read it. `--no-cpu-pinning` undoes both. See [CPU pinning](guides/machine-cpu-pinning.md#turning-on-discovery).
 - Opt-in controller features read env keys from `/etc/kairon/kairon-controller.env`, for example `KAIRON_STALE_EVACUATION=true` and `KAIRON_NODE_LIVENESS_LEASE_NAMESPACE=kairon-system` for [stale evacuation](guides/machine-fencing.md#automatic-still-attested---stale-evacuation); restart `kairon-controller` after editing.

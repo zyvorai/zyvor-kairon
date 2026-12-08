@@ -1,4 +1,4 @@
-# User guide: MachineSet
+# MachineSet
 
 A Deployment/ReplicaSet-shaped abstraction over `Machine`: `kairon-controller`
 creates/deletes plain `Machine` objects to match `spec.replicas`, each built
@@ -119,7 +119,7 @@ current-template replica regardless of phase.
 successful status write, including while `spec.paused` is true (pause
 only skips creates and deletes). When it equals `metadata.generation`,
 the replica counts, conditions and message reflect the current spec.
-See also [machineset-observed-generation.md](machineset-observed-generation.md).
+The field is in the CRD schema of every served version, so the API server keeps it.
 
 `status.conditions` carries `Progressing`, `Available`, `ReplicaFailure`,
 `Paused` and `ScaleDownBlocked`. `kaironctl machineset status NAME` prints

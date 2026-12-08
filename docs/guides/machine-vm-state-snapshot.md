@@ -1,10 +1,10 @@
-# User guide: VM-state snapshot and restore (hibernate/checkpoint)
+# VM-state snapshot and restore (hibernate/checkpoint)
 
 How to checkpoint a running Machine's full hypervisor state -- RAM, CPU,
-and device state -- and restore it later, in place. API-only today (no
-dashboard button yet), the same first-cut posture
-[guest exec's own fsfreeze-status/firewall endpoints](machine-guest-exec.md#related-smaller-api-only-endpoints)
-shipped with.
+and device state -- and restore it later, in place. Use the dashboard (a
+Machine's **Backups** tab), `kaironctl guest vm-snapshot` / `vm-restore`, or
+the HTTP API. All three need the console relay (`console.enabled`) and an
+administrator.
 
 ## What this is, and what it isn't
 
@@ -17,7 +17,7 @@ Hypervisor snapshot directory) -- everything CSI's snapshot can't capture:
 RAM contents, CPU register state, and device state, restored back into the
 *same* Machine, in place.
 
-Two REST endpoints, admin-gated (the same posture as
+The REST endpoints are admin-gated (the same posture as
 [guest exec](machine-guest-exec.md) and
 [guest file access](machine-guest-agent-files.md) -- this is at least as
 disruptive as either):
@@ -42,8 +42,14 @@ disruptive as either):
 - **`DELETE /api/v1/machines/{ns}/{name}/vm-snapshots/{tag}`** -- drops one
   tag (`{"status":"ok"}`). Admin-gated. Does not touch the running VM.
 
-`kaironctl guest vm-snapshots MACHINE` and
-`kaironctl guest vm-snapshot-delete MACHINE TAG` wrap the two.
+The CLI wraps all four:
+
+```bash
+kaironctl guest vm-snapshot MACHINE TAG
+kaironctl guest vm-restore MACHINE TAG
+kaironctl guest vm-snapshots MACHINE
+kaironctl guest vm-snapshot-delete MACHINE TAG
+```
 
 Under the hood: `browser/API client -> kairon-ui -> kairon-node
 (internal/consoleproxy) -> FluxVM's own POST /v1/vms/{id}/snapshot`,

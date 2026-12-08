@@ -1,4 +1,4 @@
-# User guide: autoscaling a MachineSet
+# Autoscaling a MachineSet
 
 A `MachineSet` can be scaled by anything that speaks the Kubernetes
 `/scale` subresource: `kubectl scale`, the built-in
@@ -54,7 +54,7 @@ The HPA controller (`system:controller:horizontal-pod-autoscaler`) and the
 KEDA operator already hold `get`/`update` on `*/scale` for every API group,
 so they need nothing extra. A person, CI job or custom autoscaler that
 should only resize MachineSets can be given
-[`examples/autoscaling/scale-role.yaml`](../../examples/autoscaling/scale-role.yaml)
+[`examples/autoscaling/scale-role.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/examples/autoscaling/scale-role.yaml)
 (`get`/`update`/`patch` on `machinesets/scale`).
 
 ## Metrics: per-VM usage, per MachineSet
@@ -100,7 +100,7 @@ MachineSet-wide sums and every example uses `AverageValue`.
 
 1. Install [prometheus-adapter](https://github.com/kubernetes-sigs/prometheus-adapter)
    with the rules in
-   [`examples/autoscaling/prometheus-adapter-values.yaml`](../../examples/autoscaling/prometheus-adapter-values.yaml).
+   [`examples/autoscaling/prometheus-adapter-values.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/examples/autoscaling/prometheus-adapter-values.yaml).
    They expose `machineset_cpu_percent` and `machineset_memory_bytes` as
    Object metrics on `machinesets.kairon.zyvor.dev`:
 
@@ -108,7 +108,7 @@ MachineSet-wide sums and every example uses `AverageValue`.
    $ kubectl get --raw "/apis/custom.metrics.k8s.io/v1beta1/namespaces/default/machinesets.kairon.zyvor.dev/web/machineset_cpu_percent"
    ```
 
-2. Apply [`examples/autoscaling/hpa-machineset.yaml`](../../examples/autoscaling/hpa-machineset.yaml):
+2. Apply [`examples/autoscaling/hpa-machineset.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/examples/autoscaling/hpa-machineset.yaml):
 
    ```yaml
    scaleTargetRef: {apiVersion: kairon.zyvor.dev/v1, kind: MachineSet, name: web}
@@ -132,7 +132,7 @@ MachineSet-wide sums and every example uses `AverageValue`.
 
 ## KEDA
 
-[`examples/autoscaling/keda-scaledobject.yaml`](../../examples/autoscaling/keda-scaledobject.yaml)
+[`examples/autoscaling/keda-scaledobject.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/examples/autoscaling/keda-scaledobject.yaml)
 needs no adapter: KEDA queries Prometheus itself and drives the scale
 subresource through an HPA it manages, using an `External` metric with
 `AverageValue`:
@@ -154,7 +154,7 @@ VM in the set when the query returns zero.
 ## fleet MachineAutoscaler
 
 If you already run the fleet API (`fleet.enabled`), a
-`MachineAutoscaler` ([`examples/fleet/autoscaler.json`](../../examples/fleet/autoscaler.json))
+`MachineAutoscaler` ([`examples/fleet/autoscaler.json`](https://github.com/zyvorai/zyvor-kairon/blob/main/examples/fleet/autoscaler.json))
 needs no adapter or KEDA. It reads the same `kairon_machine_resource_usage`
 series, normalises by vCPUs, waits for `stabilizationSeconds`, moves at
 most `maxStep` replicas at a time, and checks scale-down against
@@ -179,7 +179,7 @@ most `maxStep` replicas at a time, and checks scale-down against
   `status.conditions` and one Warning Event, and the next reconcile tick
   retries. Meanwhile `status.replicas` stays above `spec.replicas`, which
   the HPA sees as normal lag. Example:
-  [`examples/autoscaling/machinedisruptionbudget.yaml`](../../examples/autoscaling/machinedisruptionbudget.yaml).
+  [`examples/autoscaling/machinedisruptionbudget.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/examples/autoscaling/machinedisruptionbudget.yaml).
 - **Scale-down does not pick the least-loaded or newest replica.** Among
   `Running` replicas the choice is arbitrary. Use a conservative
   `scaleDown` policy if that matters.
@@ -195,4 +195,4 @@ most `maxStep` replicas at a time, and checks scale-down against
   metric and recording rules are covered by unit tests, `promtool check
   rules` and `scripts/validate.py`. No HPA, prometheus-adapter or KEDA
   install against a live cluster has been recorded yet (see
-  [`TEST_REPORT.md`](../../TEST_REPORT.md)).
+  [`TEST_REPORT.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/TEST_REPORT.md)).
