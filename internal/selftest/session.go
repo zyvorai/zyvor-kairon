@@ -50,9 +50,10 @@ type session struct {
 	created []string
 
 	// vm is the primary CirrOS Machine, set by the boot scenario.
-	vm       string
-	node     string
-	hostPort int
+	vm   string
+	node string
+	// lifetime bounds every test Machine (spec.lifecycle); 0 with Keep.
+	lifetime time.Duration
 
 	// hint and skipReason are set by a scenario for its Result.
 	hint       string
@@ -76,6 +77,27 @@ func newSession(env *Env, rep Reporter) *session {
 }
 
 func (s *session) logf(l Level, format string, a ...any) { s.rep.Log(l, fmt.Sprintf(format, a...)) }
+
+// defaultLifetime bounds test Machines when the run has no deadline, and
+// lifetimeMargin is added to a run's deadline to leave room for cleanup.
+const (
+	defaultLifetime = 30 * time.Minute
+	lifetimeMargin  = 5 * time.Minute
+)
+
+// machineLifetime is how long a test Machine may exist before
+// kairon-controller deletes it: past the end of the run, so it only matters
+// when the process running the test died without cleaning up. Keep asks for
+// the Machines to stay, so it sets no bound.
+func machineLifetime(ctx context.Context, keep bool) time.Duration {
+	if keep {
+		return 0
+	}
+	if d, ok := ctx.Deadline(); ok {
+		return time.Until(d).Round(time.Second) + lifetimeMargin
+	}
+	return defaultLifetime
+}
 
 // randomPort picks a high TCP port for the guest SSH forward.
 func randomPort() int {
@@ -148,15 +170,16 @@ func (s *session) capableNodes(ctx context.Context) ([]model.Node, error) {
 	return out, nil
 }
 
-// newMachine builds a test Machine: 1 vCPU, 256 MiB, user networking with a
-// forward to guest port 22, labelled and TTL-bounded so a killed run cannot
-// leak it forever.
+// newMachine builds a test Machine: 1 vCPU, 256 MiB, user networking with no
+// port forward (only the network check opens one, while it runs), labelled and
+// lifetime-bounded so a killed run cannot leak it forever. spec.ttlSeconds
+// expires the FluxVM runtime; spec.lifecycle deletes the Machine itself.
 func (s *session) newMachine(role string, img model.ImageSpec) model.Machine {
 	name := fmt.Sprintf("kairon-selftest-%s-%s", s.runID, role)
 	if len(name) > 52 { // leave room for FluxVM's runtime-name suffix
 		name = name[:52]
 	}
-	return model.Machine{
+	m := model.Machine{
 		TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachine},
 		Metadata: model.ObjectMeta{
 			Name: name, Namespace: s.env.Namespace,
@@ -172,6 +195,10 @@ func (s *session) newMachine(role string, img model.ImageSpec) model.Machine {
 			TTLSeconds: int64((s.env.BootTimeout + 10*time.Minute).Seconds()),
 		},
 	}
+	if s.lifetime > 0 {
+		m.Spec.Lifecycle = &model.LifecycleSpec{MaxLifetimeSeconds: int64(s.lifetime.Seconds())}
+	}
+	return m
 }
 
 func (s *session) create(ctx context.Context, m model.Machine) error {

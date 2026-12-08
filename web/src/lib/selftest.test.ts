@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { describe, it, expect } from 'vitest';
-import { formatAt, formatDuration, mergeLines, scenariosFor, stepGlyph, verdict, Line, Scenario } from './selftest';
+import { formatAt, formatDuration, mergeLines, noticesFor, scenariosFor, stepGlyph, verdict, Line, Scenario } from './selftest';
 
 const all: Scenario[] = [
   { id: 'control-plane', title: 'Control plane', profile: 'quick' },
@@ -19,6 +19,15 @@ describe('scenariosFor', () => {
   });
   it('keeps only the control plane without a VM', () => {
     expect(scenariosFor(all, 'full', true).map((s) => s.id)).toEqual(['control-plane']);
+  });
+});
+
+describe('noticesFor', () => {
+  it('warns only when a check carrying a notice will run', () => {
+    const catalogue = all.map((s) => (s.id === 'network' ? { ...s, notice: 'opens a node port' } : s));
+    expect(noticesFor(scenariosFor(catalogue, 'quick', false))).toEqual([]);
+    expect(noticesFor(scenariosFor(catalogue, 'standard', false))).toEqual(['opens a node port']);
+    expect(noticesFor(scenariosFor(catalogue, 'full', true))).toEqual([]);
   });
 });
 

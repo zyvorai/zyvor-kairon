@@ -37,6 +37,7 @@ export interface Scenario {
   id: string;
   title: string;
   profile: 'quick' | 'standard' | 'full';
+  notice?: string; // warning to show before running the check
 }
 
 const RANK = { quick: 1, standard: 2, full: 3 } as const;
@@ -44,6 +45,11 @@ const RANK = { quick: 1, standard: 2, full: 3 } as const;
 // scenariosFor lists what a profile will run, in catalogue order.
 export function scenariosFor(all: Scenario[], profile: 'quick' | 'standard' | 'full', noVm: boolean): Scenario[] {
   return all.filter((s) => RANK[s.profile] <= RANK[profile] && (!noVm || s.id === 'control-plane'));
+}
+
+// noticesFor lists the warnings of the checks about to run.
+export function noticesFor(planned: Scenario[]): string[] {
+  return planned.flatMap((s) => (s.notice ? [s.notice] : []));
 }
 
 // formatAt renders a line's offset as "+12.4s".

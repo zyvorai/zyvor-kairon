@@ -201,32 +201,51 @@ type Scenario struct {
 	Profile Profile
 	// DependsOn names a scenario that must have passed first.
 	DependsOn string
-	Needs     func(s *session) string
-	Run       func(ctx context.Context, s *session) error
+	// Notice is what an operator must know before choosing to run the check.
+	Notice string
+	Needs  func(s *session) string
+	Run    func(ctx context.Context, s *session) error
 }
 
 // List returns the scenarios' ids, titles and profiles in run order.
 func List() []Scenario { return append([]Scenario(nil), scenarios...) }
 
+// selected reports whether the options ask for sc.
+func (o Options) selected(sc Scenario) bool {
+	profile := o.Profile
+	if profile == "" {
+		profile = ProfileStandard
+	}
+	if only := toSet(o.Only); len(only) > 0 && !only[sc.ID] {
+		return false
+	}
+	return !toSet(o.Skip)[sc.ID] && sc.Profile.rank() <= profile.rank()
+}
+
+// Notices returns the warnings of the selected scenarios, for callers to show
+// before a run starts. A control-plane-only run (noVM) has none.
+func Notices(opt Options, noVM bool) []string {
+	var out []string
+	for _, sc := range scenarios {
+		if !noVM && sc.Notice != "" && opt.selected(sc) {
+			out = append(out, sc.Notice)
+		}
+	}
+	return out
+}
+
 // Run executes the selected scenarios and always cleans up the Machines it
 // created (unless Env.Keep). It returns one Result per selected scenario.
 func Run(ctx context.Context, env Env, rep Reporter, opt Options) []Result {
 	env.defaults()
-	if opt.Profile == "" {
-		opt.Profile = ProfileStandard
-	}
 	s := newSession(&env, rep)
+	s.lifetime = machineLifetime(ctx, env.Keep)
 	defer s.cleanup()
 
-	only := toSet(opt.Only)
-	skip := toSet(opt.Skip)
 	var results []Result
 	passed := map[string]bool{}
 	for _, sc := range scenarios {
-		if len(only) > 0 && !only[sc.ID] {
-			continue
-		}
-		if skip[sc.ID] || sc.Profile.rank() > opt.Profile.rank() {
+		if !opt.selected(sc) {
 			continue
 		}
 		rep.StepStart(sc.ID, sc.Title)
