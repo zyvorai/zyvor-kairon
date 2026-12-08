@@ -12,10 +12,10 @@ import (
 	"github.com/zyvorai/kairon/internal/model"
 )
 
-func usageMachine(name string, cpu float64) model.Machine {
+func usageMachine(name string, cpu float64, at time.Time) model.Machine {
 	return model.Machine{
 		Metadata: model.ObjectMeta{Name: name, Namespace: "default"},
-		Status:   model.MachineStatus{ResourceUsage: &model.ResourceUsage{CPUPercent: cpu, MemoryBytes: 1 << 20}},
+		Status:   model.MachineStatus{ResourceUsage: &model.ResourceUsage{CPUPercent: cpu, MemoryBytes: 1 << 20, SampleTime: at.UTC().Format(time.RFC3339)}},
 	}
 }
 
@@ -23,7 +23,8 @@ func TestMetricsHistoryRingAndPrune(t *testing.T) {
 	h := newMetricsHistory()
 	now := time.Now()
 	for i := 0; i < metricsHistoryCap+10; i++ {
-		h.record([]model.Machine{usageMachine("a", float64(i)), usageMachine("b", 1)}, now.Add(time.Duration(i)*time.Second))
+		at := now.Add(time.Duration(i) * time.Second)
+		h.record([]model.Machine{usageMachine("a", float64(i), at), usageMachine("b", 1, at)}, at)
 	}
 	got := h.query("default", "a", now.Add(-time.Hour))
 	if len(got) != metricsHistoryCap {
@@ -32,7 +33,7 @@ func TestMetricsHistoryRingAndPrune(t *testing.T) {
 	if got[0].CPUPercent != 10 || got[len(got)-1].CPUPercent != float64(metricsHistoryCap+9) {
 		t.Errorf("ring kept wrong window: first=%v last=%v", got[0].CPUPercent, got[len(got)-1].CPUPercent)
 	}
-	h.record([]model.Machine{usageMachine("a", 1)}, now)
+	h.record([]model.Machine{usageMachine("a", 1, now)}, now)
 	if n := len(h.query("default", "b", now.Add(-time.Hour))); n != 0 {
 		t.Errorf("deleted machine kept %d samples", n)
 	}
@@ -41,7 +42,7 @@ func TestMetricsHistoryRingAndPrune(t *testing.T) {
 func TestMachineMetricsEndpoint(t *testing.T) {
 	fk := newFakeKube()
 	s := newTestServer(t, fk, "")
-	s.usageHistory().record([]model.Machine{usageMachine("vm-1", 42)}, time.Now())
+	s.usageHistory().record([]model.Machine{usageMachine("vm-1", 42, time.Now())}, time.Now())
 	h := s.Handler()
 
 	rr := doJSON(t, h, http.MethodGet, "/api/v1/machines/default/vm-1/metrics?range=5m", "", nil)
@@ -59,5 +60,18 @@ func TestMachineMetricsEndpoint(t *testing.T) {
 	}
 	if rr := doJSON(t, h, http.MethodGet, "/api/v1/machines/default/vm-1/metrics?range=banana", "", nil); rr.Code != http.StatusBadRequest {
 		t.Errorf("bad range: status %d", rr.Code)
+	}
+}
+
+func TestMetricsHistoryDoesNotRepeatOrRecordOldSamples(t *testing.T) {
+	h := newMetricsHistory()
+	now := time.Now().Truncate(time.Second)
+	m := usageMachine("a", 5, now)
+	for _, after := range []time.Duration{0, 15 * time.Second, 30 * time.Second, time.Hour} {
+		h.record([]model.Machine{m}, now.Add(after))
+	}
+	got := h.query("default", "a", now.Add(-time.Hour))
+	if len(got) != 1 || !got[0].Time.Equal(now) {
+		t.Fatalf("want the one sample at its own time, got %+v", got)
 	}
 }

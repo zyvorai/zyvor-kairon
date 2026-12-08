@@ -1582,6 +1582,9 @@ spec:
                   diskWriteBytes:
                     type: integer
                     format: int64
+                  sampleTime:
+                    type: string
+                    format: date-time
               volumeStagingPath:
                 type: string
               volumePublishPath:

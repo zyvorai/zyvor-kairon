@@ -2167,7 +2167,7 @@ func usageMachine(name, node string, cpuPercent float64, memBytes uint64) model.
 		Metadata: model.ObjectMeta{Name: name, Namespace: "default"},
 		Spec:     model.MachineSpec{NodeName: node},
 		Status: model.MachineStatus{
-			ResourceUsage: &model.ResourceUsage{CPUPercent: cpuPercent, MemoryBytes: memBytes},
+			ResourceUsage: &model.ResourceUsage{CPUPercent: cpuPercent, MemoryBytes: memBytes, SampleTime: time.Now().UTC().Format(time.RFC3339)},
 		},
 	}
 }
@@ -2281,10 +2281,10 @@ func TestAggregateUsageByNodeSortsAndGroupsByNode(t *testing.T) {
 		usageMachine("vm-3", "worker-2", 10, 100),
 		usageMachine("vm-1", "worker-1", 20, 200),
 		usageMachine("vm-2", "worker-1", 5, 50),
-	})
+	}, time.Now())
 	want := []model.NodeUsageAggregate{
-		{Node: "worker-1", Machines: 2, CPUPercent: 25, MemoryBytes: 250},
-		{Node: "worker-2", Machines: 1, CPUPercent: 10, MemoryBytes: 100},
+		{Node: "worker-1", Machines: 2, Reporting: 2, CPUPercent: 25, MemoryBytes: 250},
+		{Node: "worker-2", Machines: 1, Reporting: 1, CPUPercent: 10, MemoryBytes: 100},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("AggregateUsageByNode() = %+v, want %+v", got, want)
@@ -2303,7 +2303,7 @@ func TestAggregateUsageByNodeSortsAndGroupsByNode(t *testing.T) {
 func TestAggregateUsageByNodeUnscheduledMachineGroupsUnderDash(t *testing.T) {
 	got := model.AggregateUsageByNode([]model.Machine{
 		usageMachine("vm-1", "", 10, 100),
-	})
+	}, time.Now())
 	if len(got) != 1 || got[0].Node != "-" {
 		t.Fatalf("AggregateUsageByNode() = %+v, want a single row grouped under \"-\"", got)
 	}
@@ -2456,6 +2456,22 @@ func TestEvacuatePassDryRunCreatesNothing(t *testing.T) {
 	for _, want := range []string{"default/vm-1 would be migrated", "default/vm-2 skipped: already has a MachineMigration in flight"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestCmdTopHidesStaleUsage(t *testing.T) {
+	old := usageMachine("vm-1", "worker-1", 150, 7<<20)
+	old.Status.ResourceUsage.SampleTime = time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	s := &topTestServer{machines: []model.Machine{old}}
+	srv := httptest.NewServer(s.handler())
+	defer srv.Close()
+	kc := &kube.Client{BaseURL: srv.URL, HTTP: srv.Client()}
+
+	for resource, want := range map[string]string{"machines": "vm-1\tworker-1\t-\t-\t-\t-", "nodes": "worker-1\t1\t-\t-"} {
+		out := captureStdout(t, func() { cmdTop(context.Background(), kc, []string{resource}) })
+		if !strings.Contains(out, want) {
+			t.Errorf("top %s showed an old sample:\n%s", resource, out)
 		}
 	}
 }

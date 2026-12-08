@@ -5,6 +5,7 @@ package uiapi
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/zyvorai/kairon/internal/model"
 )
@@ -31,5 +32,5 @@ func (s *Server) handleNodeUsage(w http.ResponseWriter, r *http.Request) {
 		writeUpstreamError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, model.AggregateUsageByNode(machines))
+	writeJSON(w, http.StatusOK, model.AggregateUsageByNode(machines, time.Now()))
 }

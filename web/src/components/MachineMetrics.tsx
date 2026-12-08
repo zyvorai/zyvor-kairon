@@ -6,6 +6,7 @@ import { api, apiErrorText } from '../api';
 import { linePath, Point } from '../lib/chart';
 import { formatBytes } from '../lib/phase';
 import { HOST_MEMORY_NOTE } from '../lib/hostMemory';
+import { isCurrentSample, sampledAt } from '../lib/usage';
 
 interface Sample {
   time: string;
@@ -52,6 +53,9 @@ export default function MachineMetrics({ namespace, name }: { namespace: string;
 
   const series = (pick: (s: Sample) => number): Point[] => (samples ?? []).map((s) => ({ t: Date.parse(s.time), v: pick(s) }));
   const last = samples && samples.length > 0 ? samples[samples.length - 1] : undefined;
+  // The history may end long ago (stopped Machine, silent node): no headline figure then.
+  const current = isCurrentSample(last?.time);
+  const now = (value: string) => (current ? value : '-');
 
   return (
     <>
@@ -60,13 +64,13 @@ export default function MachineMetrics({ namespace, name }: { namespace: string;
       {!err && samples !== null && samples.length === 0 && (
         <p className="usageHint">No usage samples yet. History builds up while the dashboard server runs.</p>
       )}
-      {last && <p className="help">{HOST_MEMORY_NOTE}</p>}
+      {last && <p className="help">{current ? sampledAt(last.time) : `No current sample; the last one was at ${new Date(last.time).toLocaleTimeString()}.`} {HOST_MEMORY_NOTE}</p>}
       {last && (
         <div className="metrics">
-          <Spark label="CPU" value={`${last.cpuPercent.toFixed(0)}%`} points={series((s) => s.cpuPercent)} tone="var(--tone-sky)" />
-          <Spark label="Host memory" value={formatBytes(last.memoryBytes)} points={series((s) => s.memoryBytes)} tone="var(--tone-violet)" />
-          <Spark label="Disk read" value={formatBytes(last.diskReadBytes)} points={series((s) => s.diskReadBytes)} tone="var(--tone-emerald)" />
-          <Spark label="Disk write" value={formatBytes(last.diskWriteBytes)} points={series((s) => s.diskWriteBytes)} tone="var(--tone-amber)" />
+          <Spark label="CPU" value={now(`${last.cpuPercent.toFixed(0)}%`)} points={series((s) => s.cpuPercent)} tone="var(--tone-sky)" />
+          <Spark label="Host memory" value={now(formatBytes(last.memoryBytes))} points={series((s) => s.memoryBytes)} tone="var(--tone-violet)" />
+          <Spark label="Disk read" value={now(formatBytes(last.diskReadBytes))} points={series((s) => s.diskReadBytes)} tone="var(--tone-emerald)" />
+          <Spark label="Disk write" value={now(formatBytes(last.diskWriteBytes))} points={series((s) => s.diskWriteBytes)} tone="var(--tone-amber)" />
         </div>
       )}
     </>

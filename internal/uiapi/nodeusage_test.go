@@ -7,9 +7,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/zyvorai/kairon/internal/model"
 )
+
+func nowStamp() string { return time.Now().UTC().Format(time.RFC3339) }
 
 // TestNodeUsageAggregatesAcrossMachines is GET /api/v1/nodes/usage's
 // happy path -- two Machines on worker-1 (usage must sum) and one on
@@ -21,17 +24,17 @@ func TestNodeUsageAggregatesAcrossMachines(t *testing.T) {
 	fk.machines["vm-1"] = model.Machine{
 		Metadata: model.ObjectMeta{Name: "vm-1", Namespace: "default"},
 		Spec:     model.MachineSpec{NodeName: "worker-1"},
-		Status:   model.MachineStatus{ResourceUsage: &model.ResourceUsage{CPUPercent: 100, MemoryBytes: 1 * 1024 * 1024 * 1024}},
+		Status:   model.MachineStatus{ResourceUsage: &model.ResourceUsage{CPUPercent: 100, MemoryBytes: 1 * 1024 * 1024 * 1024, SampleTime: nowStamp()}},
 	}
 	fk.machines["vm-2"] = model.Machine{
 		Metadata: model.ObjectMeta{Name: "vm-2", Namespace: "default"},
 		Spec:     model.MachineSpec{NodeName: "worker-1"},
-		Status:   model.MachineStatus{ResourceUsage: &model.ResourceUsage{CPUPercent: 50, MemoryBytes: 512 * 1024 * 1024}},
+		Status:   model.MachineStatus{ResourceUsage: &model.ResourceUsage{CPUPercent: 50, MemoryBytes: 512 * 1024 * 1024, SampleTime: nowStamp()}},
 	}
 	fk.machines["vm-3"] = model.Machine{
 		Metadata: model.ObjectMeta{Name: "vm-3", Namespace: "default"},
 		Spec:     model.MachineSpec{NodeName: "worker-2"},
-		Status:   model.MachineStatus{ResourceUsage: &model.ResourceUsage{CPUPercent: 25, MemoryBytes: 256 * 1024 * 1024}},
+		Status:   model.MachineStatus{ResourceUsage: &model.ResourceUsage{CPUPercent: 25, MemoryBytes: 256 * 1024 * 1024, SampleTime: nowStamp()}},
 	}
 	s := newTestServer(t, fk, "")
 	h := s.Handler()
@@ -45,8 +48,8 @@ func TestNodeUsageAggregatesAcrossMachines(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 	want := []model.NodeUsageAggregate{
-		{Node: "worker-1", Machines: 2, CPUPercent: 150, MemoryBytes: 1536 * 1024 * 1024},
-		{Node: "worker-2", Machines: 1, CPUPercent: 25, MemoryBytes: 256 * 1024 * 1024},
+		{Node: "worker-1", Machines: 2, Reporting: 2, CPUPercent: 150, MemoryBytes: 1536 * 1024 * 1024},
+		{Node: "worker-2", Machines: 1, Reporting: 1, CPUPercent: 25, MemoryBytes: 256 * 1024 * 1024},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v, want %+v", got, want)

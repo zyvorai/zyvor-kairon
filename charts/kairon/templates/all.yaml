@@ -917,6 +917,9 @@ spec:
 {{ if eq (toString (.Values.node.pressureReport).enabled) "false" }}
             - "--pressure-report=false"
 {{ end }}
+{{ if .Values.node.usageRefreshInterval }}
+            - "--usage-refresh-interval={{ .Values.node.usageRefreshInterval }}"
+{{ end }}
 {{ if (.Values.node.pressureReport).interval }}
             - "--pressure-report-interval={{ .Values.node.pressureReport.interval }}"
 {{ end }}

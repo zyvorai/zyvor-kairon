@@ -135,6 +135,10 @@ type Agent struct {
 	// activity holds the last activity sample per runtime ID.
 	activity      sync.Map
 	activityPrune atomic.Int64
+	// UsageRefreshInterval is how often status.resourceUsage is written
+	// when nothing else changes; 0 never does. See usage.go.
+	UsageRefreshInterval time.Duration
+	usage                usageRounds
 	// healthProbed holds when each runtime's probes last ran.
 	healthProbed healthLast
 	// RegistryHTTP is the client spec.image.source.oci pulls use; nil
@@ -788,14 +792,14 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 	// Best-effort, purely observational -- a stats read failing (e.g. a
 	// FluxVM predating this endpoint) never blocks the rest of
 	// reconcile; live usage is published to Prometheus when available.
-	// ResourceUsage is volatile: it does not by itself trigger a status
-	// patch (see patchMachineStatusIfChanged), so kaironctl top reflects
-	// the last meaningful status write rather than every 3s tick.
+	// ResourceUsage is volatile: it does not make the status differ, and is
+	// written on its own only every UsageRefreshInterval (see usage.go).
 	usage, usageErr := a.Flux.GetStats(ctx, rec.ID())
 	if usageErr == nil {
 		status.ResourceUsage = &model.ResourceUsage{
 			CPUPercent: usage.CPUUsagePercent, MemoryBytes: usage.MemoryUsageBytes,
 			DiskReadBytes: usage.DiskReadBytes, DiskWriteBytes: usage.DiskWriteBytes,
+			SampleTime: time.Now().UTC().Format(time.RFC3339),
 		}
 		if a.Metrics != nil {
 			a.Metrics.ObserveMachineUsageFreshness(m.Namespace(), m.Metadata.Name)
@@ -1939,12 +1943,6 @@ func readyStatus(phase string) string {
 	return "False"
 }
 
-// patchMachineStatusIfChanged sets observedGeneration, publishes live
-// ResourceUsage to Prometheus when present, and skips the Kubernetes
-// status PATCH when the meaningful status is unchanged (ResourceUsage is
-// treated as volatile and does not alone force a write). When a patch is
-// needed, the fresh ResourceUsage is included so the last meaningful
-// write still carries a recent sample for kaironctl top.
 // statusMergePatch is updated as a merge patch that also clears what
 // updated dropped from old: omitempty leaves a cleared field out of the
 // JSON, and a merge patch keeps omitted keys, so each one is sent as null.
@@ -1985,12 +1983,18 @@ func nullRemoved(old, updated map[string]any) {
 	}
 }
 
+// patchMachineStatusIfChanged sets observedGeneration, publishes live
+// ResourceUsage to Prometheus when present, and skips the Kubernetes
+// status PATCH when the meaningful status is unchanged, apart from the
+// bounded usage refresh in usage.go. A meaningful write carries the
+// latest sample too.
 func (a *Agent) patchMachineStatusIfChanged(ctx context.Context, m model.Machine, status model.MachineStatus) error {
 	status.ObservedGeneration = m.Metadata.Generation
 	if a.Metrics != nil {
 		a.Metrics.ObserveMachineResourceUsage(m.Namespace(), m.Metadata.Name, status.ResourceUsage)
 	}
 	if model.MachineStatusEqualIgnoringVolatile(m.Status, status) {
+		a.refreshUsage(ctx, m, status.ResourceUsage)
 		return nil
 	}
 	fields, err := statusMergePatch(m.Status, status)
@@ -2000,6 +2004,7 @@ func (a *Agent) patchMachineStatusIfChanged(ctx context.Context, m model.Machine
 	if err := a.Kube.PatchMachineStatusFields(ctx, m.Namespace(), m.Metadata.Name, fields); err != nil {
 		return err
 	}
+	a.noteUsageWritten(m, status.ResourceUsage)
 	// Best-effort Event so `kaironctl events` / `kubectl get events` show
 	// lifecycle transitions; a failure here must never fail reconcile.
 	if status.Phase != "" && status.Phase != m.Status.Phase {

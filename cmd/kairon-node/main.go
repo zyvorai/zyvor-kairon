@@ -134,6 +134,7 @@ func run() int {
 	memoryReclaimInterval := flag.Duration("memory-reclaim-interval", 0, "time between reclaim passes; 0 (the default) is 10s")
 	pressureReport := flag.Bool("pressure-report", env("KAIRON_PRESSURE_REPORT", "true") == "true", "publish host PSI and each local Machine's own PSI (some avg60, from FluxVM) on this Node's kairon.zyvor.dev/pressure annotation for kairon-controller -drs-signal=pressure; needs a FluxVM with GET /v1/host/pressure -- see docs/guides/node-maintenance-drs.md")
 	pressureReportInterval := flag.Duration("pressure-report-interval", agent.DefaultPressureReportInterval, "time between Node pressure annotations")
+	usageRefreshInterval := flag.Duration("usage-refresh-interval", agent.DefaultUsageRefreshInterval, "how often status.resourceUsage is written when nothing else about a Machine changed: one status write per running Machine each time (500 Machines at 1m is about 8 writes/s). 10s to 2m, or 0 to stop (usage then shows only shortly after other status changes)")
 	vnetSync := flag.Bool("virtual-networks", env("KAIRON_VIRTUAL_NETWORKS", "true") == "true", "apply VirtualNetworks with a Machine on this node to the local FluxVM (needs a FluxVM with host.vnet) -- see docs/guides/virtual-networks.md")
 	vnetUplink := flag.String("vnet-uplink", env("KAIRON_VNET_UPLINK", ""), "host interface carrying virtual network egress SNAT and floating IPs; empty keeps virtual networks closed on this node")
 	vnetNodeIP := flag.String("vnet-node-ip", env("KAIRON_VNET_NODE_IP", ""), "underlay address other nodes tunnel to and the SNAT address; empty takes the Node's InternalIP")
@@ -148,6 +149,10 @@ func run() int {
 	if *showVersion {
 		fmt.Println(version)
 		return 0
+	}
+	if err := agent.ValidateUsageRefreshInterval(*usageRefreshInterval); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
 	}
 	node := os.Getenv("NODE_NAME")
 	if node == "" {
@@ -293,6 +298,7 @@ func run() int {
 			PSISomeAvg10:     *memoryPSI,
 			Interval:         *memoryReclaimInterval,
 		},
+		UsageRefreshInterval: *usageRefreshInterval,
 		PressureReport: agent.PressureReportConfig{
 			Disabled: !*pressureReport,
 			Interval: *pressureReportInterval,
