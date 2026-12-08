@@ -13,7 +13,7 @@
 
 ### Virtual machines on Kubernetes, without a pod per VM.
 
-[Quickstart](#quickstart) · [Features](#features) · [Dashboard](#the-dashboard) · [Docs](#docs) · [Book a demo](https://zyvor.dev/schedule?utm_source=github&utm_medium=kairon&utm_campaign=readme_hero) · [30-day PoC](https://zyvor.dev/poc?utm_source=github&utm_medium=kairon&utm_campaign=readme_hero)
+[Quickstart](#quickstart) · [Status](#maturity) · [Features](#features) · [Dashboard](#the-dashboard) · [Docs](#docs) · [Book a demo](https://zyvor.dev/schedule?utm_source=github&utm_medium=kairon&utm_campaign=readme_hero) · [30-day PoC](https://zyvor.dev/poc?utm_source=github&utm_medium=kairon&utm_campaign=readme_hero)
 
 ![Kairon: real VMs on Kubernetes, no pods pretending](docs/social/kairon-hero-dark.jpg)
 
@@ -206,7 +206,7 @@ Every command: [CLI reference](docs/CLI.md).
 | | |
 |---|---|
 | **Agent sessions (experimental)** | An `AgentSession` is a sandbox VM with a git workspace, a compiled egress, filesystem and process policy, budgets, checkpoints, live forks and an event ledger. Commands can wait for an admin's approval; credentials are granted without the guest seeing them. Mac nodes on FluxVM 0.4.8+. [Guide →](docs/guides/agent-sessions.md) |
-| **Agent sandboxes (experimental)** | `spec.lifecycle` pauses idle Machines, wakes them on connect and deletes them after a maximum lifetime; paused warm pools, per-claim usage, `Sandbox` classes in both SDKs. [Guide →](docs/guides/agent-sandboxes.md) |
+| **Agent sandboxes (experimental)** | Not working on a default install ([known issues](#known-issues)). `spec.lifecycle` pauses idle Machines, wakes them on connect and deletes them after a maximum lifetime; paused warm pools, per-claim usage, `Sandbox` classes in both SDKs. [Guide →](docs/guides/agent-sandboxes.md) |
 | **Cross-cluster DR (experimental)** | A `MachineProtectionPlan` replicates a group of Machines to S3 and keeps their specs and restore points on a second cluster with RPO and RTO objectives. `kaironctl dr failover` brings them up in dependency order, `--planned` with nothing lost; `kaironctl dr test` restores copies into an isolated network. [Guide →](docs/guides/cross-cluster-dr.md) |
 | **Node maintenance and DRS (experimental)** | `kaironctl node maintenance enter NODE` cordons a node and migrates its Machines away. DRS (`-drs-mode recommend\|automatic`) balances reserved CPU and memory, or moves Machines off nodes under measured pressure; `kaironctl drs plan` previews it. [Guide →](docs/guides/node-maintenance-drs.md) |
 | **Virtual networks (experimental)** | `VirtualNetwork`: isolated IPv4 networks routed in eBPF with a Geneve overlay, per-network gateway, egress SNAT and floating IPs. [Guide →](docs/guides/virtual-networks.md) |
@@ -224,7 +224,7 @@ Every command: [CLI reference](docs/CLI.md).
 
 - **Images and import:** a `MachineImage` catalog (disk or ISO, pinned by digest), OCI containerDisk, `spec.cdroms` install media, and `kaironctl import ova` / `import kubevirt` with `preflight` ([VMware guide](docs/guides/migrate-from-vmware.md)).
 - **Pools and claims:** `MachinePool` keeps booted Machines ready and a `MachineClaim` binds one in a single reconcile tick ([guide](docs/guides/machine-pools.md)); `kaironctl fork` forks a running Machine ([guide](docs/guides/machine-fork.md)).
-- **Backups and snapshots:** `MachineBackup` with guest freeze, incremental S3 backups with GFS retention, and `MachineSnapshotSchedule` with daily times and retention ([backup](docs/guides/machine-backup.md) · [schedules](docs/guides/machine-snapshot-schedules.md)).
+- **Backups and snapshots:** `MachineBackup` with guest freeze, incremental S3 backups with GFS retention (experimental), and `MachineSnapshotSchedule` with daily times and retention ([backup](docs/guides/machine-backup.md) · [schedules](docs/guides/machine-snapshot-schedules.md)).
 - **Live changes:** hot-attach PVC disks and hot-add NICs ([guide](docs/guides/machine-hotplug.md)), per-disk IOPS and bandwidth limits ([guide](docs/guides/disk-qos.md)), preemption by Halt ([guide](docs/guides/preemption.md)), tenant fence ([guide](docs/guides/tenant-fence.md)).
 - **Operations:** `kaironctl doctor`, `connectivity test`, `logs`, `events`, `sysdump`, `explain`, `audit`, `history` and `rollback`; Prometheus metrics and alerts, opt-in OpenTelemetry ([observability](docs/guides/observability.md)).
 - **SDKs and automation:** Python and TypeScript SDKs, digest-pinned recipes, disposable-VM GitHub Actions and Terraform composition ([ecosystem kit](ecosystem/README.md)). Experimental operations: [Rehearsal](docs/guides/rehearsal.md) and [advanced operations](docs/guides/advanced-operations.md).
@@ -288,6 +288,29 @@ Full write-up: [ARCHITECTURE.md](ARCHITECTURE.md) · [docs/architecture.md](docs
 ---
 
 ## Maturity
+
+### Tested in December 2026
+
+One node (k3s, Ubuntu 26.04, KVM), running a build of `main`. It is not a production or multi-node certification, and some of it is newer than v0.10.11 ([release notes](RELEASE_NOTES.md), Unreleased).
+
+| Status | What |
+|---|---|
+| **Works** | Create a Machine from an OCI image · halt, start, pause, resume, delete · MachineSet scale and delete · VM-state checkpoint save and restore, repeated · disk export of a Halted image-booted Machine (qcow2; the file was not downloaded or checked) · self-test `standard` profile: boot, serial console, stop/start, pause/resume, CPU hot-add, usage and events (network check skipped) · Diagnose · dashboard New machine form and pickers |
+| **Experimental** | Everything marked experimental under [Features](#features), plus adaptive live migration and incremental S3 backups. This test promoted none of them |
+| **Not yet covered** | Live migration · multi-node and HA · S3 backups and changed-block tracking · CSI disk snapshots · fleet operations · image store · AI assistant and model serving · guest filesystem freeze · packet capture download · SSH and RDP exposure · user roles and SSO · GPU · DR · live fork · backends other than QEMU |
+
+"Not yet covered" means this test did not exercise it. The table under [Overall status](#overall-status) records the project's labels and their earlier evidence.
+
+### Known issues
+
+| Issue | State |
+|---|---|
+| Agent sandboxes and Firecracker fail on a default install: no guest kernel is present | Open |
+| A slow create is cancelled | Fixed on `main` here ([#440](https://github.com/zyvorai/zyvor-kairon/pull/440)) and in FluxVM ([#1082](https://github.com/zyvorai/zyvor-fluxvm/pull/1082)), both needed; not yet re-tested on a host |
+| Power actions can take tens of seconds | One cause, a silent guest agent, is fixed on `main` ([#439](https://github.com/zyvorai/zyvor-kairon/pull/439)); not yet re-tested on a host |
+| Memory use is under-reported after a checkpoint restore | Open ([details](docs/guides/machine-resource-limits.md)) |
+
+### Overall status
 
 | Area | Status |
 |---|---|

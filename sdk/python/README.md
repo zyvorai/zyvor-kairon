@@ -61,6 +61,15 @@ expose cluster-scoped `MachineImage` resources. Supply current credentials and
 explicit endpoints. Generic CRD operations still pass admission and caller RBAC;
 they do not grant access or turn on experimental fleet features.
 
+## Sandbox and agent session classes (experimental)
+
+The package also exports `Sandbox` (one Machine with commands and files through
+kairon-ui; the image must run qemu-guest-agent) and `AgentSession`. Both follow
+Kairon's experimental features; see
+[agent sandboxes](https://github.com/zyvorai/zyvor-kairon/blob/main/docs/guides/agent-sandboxes.md),
+[agent sessions](https://github.com/zyvorai/zyvor-kairon/blob/main/docs/guides/agent-sessions.md) and the
+[known issues](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md#known-issues).
+
 ```bash
 python -m unittest discover -s sdk/python/tests -v
 ```
