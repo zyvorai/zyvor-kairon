@@ -165,6 +165,18 @@ func (a *Agent) reconcileDiskBackup(ctx context.Context, b model.MachineBackup, 
 			return nil
 		}
 		if disk.Name != "" {
+			restore, err := a.restoreNeeding(ctx, b)
+			if err != nil {
+				return err
+			}
+			if restore != "" {
+				msg := fmt.Sprintf("deletion waits for MachineBackupRestore %s to finish; delete that restore to give it up", restore)
+				if disk.Message == msg {
+					return nil
+				}
+				disk.Message = msg
+				return a.patchDiskBackup(ctx, b, disk)
+			}
 			if err := a.Flux.DeleteBackup(ctx, disk.Name); err != nil {
 				return fmt.Errorf("delete FluxVM backup %s: %w", disk.Name, err)
 			}
@@ -245,6 +257,30 @@ func fillDiskBackup(disk *model.DiskBackupStatus, out fluxvm.Backup) {
 	if !out.Quiesced {
 		disk.Message = "crash-consistent: the guest agent did not freeze filesystems"
 	}
+}
+
+// restoreNeeding names a MachineBackupRestore that still has to read b's disks.
+func (a *Agent) restoreNeeding(ctx context.Context, b model.MachineBackup) (string, error) {
+	restores, err := a.Kube.ListMachineBackupRestores(ctx)
+	if err != nil {
+		if kube.IsNotFound(err) {
+			return "", nil
+		}
+		return "", fmt.Errorf("list MachineBackupRestores: %w", err)
+	}
+	for _, r := range restores {
+		if r.Namespace() != b.Namespace() || r.Spec.BackupName != b.Metadata.Name {
+			continue
+		}
+		if r.Status.Phase == model.BackupSucceeded || r.Status.Phase == model.BackupFailed {
+			continue
+		}
+		if d := r.Status.Disk; d != nil && (d.Phase == model.BackupSucceeded || d.Phase == model.BackupFailed) {
+			continue
+		}
+		return r.Metadata.Name, nil
+	}
+	return "", nil
 }
 
 func (a *Agent) recoverDiskBackup(ctx context.Context, b model.MachineBackup, disk model.DiskBackupStatus) error {

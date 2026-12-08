@@ -361,6 +361,9 @@ func (c *Controller) startMachineBackupRestore(ctx context.Context, r model.Mach
 		}
 		return fmt.Errorf("get MachineBackup %s: %w", r.Spec.BackupName, err)
 	}
+	if b.Metadata.DeletionTimestamp != nil {
+		return fmt.Errorf("MachineBackup %s is being deleted", b.Metadata.Name)
+	}
 	switch b.Status.Phase {
 	case model.BackupSucceeded:
 	case model.BackupFailed:

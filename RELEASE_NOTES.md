@@ -1,5 +1,7 @@
 # Unreleased
 
+- **Deleting a backup no longer pulls it out from under a restore:** deleting a MachineBackup with a restore still waiting or running removed the FluxVM copy first, so the restore failed and the backup was gone. The deletion now waits for the restore. Upgrade kairon-node and kairon-controller.
+
 - **Dashboard search (⌘K) no longer offers unrelated machines:** letters were picked across a name, its status and its group, so `qa-ui` also found a Running `qa-fail`. Status and group text now match only when they contain the query. Upgrade the dashboard.
 
 - **Resource usage after a start or pause:** a paused Machine is now sampled, so it no longer shows the figure read before the pause, and no sample is written for 30 seconds after a start (the dashboard shows none). Upgrade kairon-node.
