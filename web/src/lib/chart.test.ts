@@ -20,3 +20,12 @@ describe('linePath', () => {
     expect(linePath([{ t: 5, v: 1 }], 100, 20)).toBe('M2.0,10.0 L98.0,10.0');
   });
 });
+
+describe('linePath with a range', () => {
+  it('keeps tiny changes near the bottom instead of filling the box', () => {
+    expect(linePath([{ t: 0, v: 0.01 }, { t: 1, v: 0.05 }], 100, 44, [0, 100])).toBe('M2.0,42.0 L98.0,42.0');
+  });
+  it('widens to fit a value above the range', () => {
+    expect(linePath([{ t: 0, v: 0 }, { t: 1, v: 200 }], 100, 44, [0, 100])).toBe('M2.0,42.0 L98.0,2.0');
+  });
+});
