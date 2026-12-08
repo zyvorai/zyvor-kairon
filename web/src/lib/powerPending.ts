@@ -55,7 +55,8 @@ export const isBusy = (p?: PendingPower): boolean => !!p && !p.slow;
 
 // shownPhase is machinePhase with an in-progress action on top; Deleting wins.
 export function shownPhase(m: Machine, p?: PendingPower): string {
-  if (!isDeleting(m) && p && isBusy(p)) return pendingLabel(p);
+  if (isDeleting(m)) return 'Deleting…';
+  if (p && isBusy(p)) return pendingLabel(p);
   return machinePhase(m);
 }
 

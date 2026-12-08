@@ -12,10 +12,19 @@ import ResourceTable from '../components/ResourceTable';
 import { badgeClass } from '../lib/phase';
 import { currentNamespace } from '../lib/namespace';
 import EmptyHint from '../components/EmptyHint';
+import { Status } from '../components/ui';
 import { useLoadError } from '../lib/loadErrors';
+import { useToast } from '../components/Toast';
+import { DoomedMap, markDoomed, recentlyDeleted, sameObject } from '../lib/deletion';
+import { isDeleting } from '../lib/machineState';
 import { parseReplicas, scaleDownBody } from '../lib/dataLoss';
 
+// Deletes this tab is waiting to see finished, by "namespace/name".
+let doomed: DoomedMap = {};
+const keyOf = (s: MachineSet) => `${s.metadata.namespace || currentNamespace()}/${s.metadata.name}`;
+
 export default function MachineSets() {
+  const toast = useToast();
   const ask = useConfirm();
   const [items, setItems] = useState<MachineSet[]>([]);
   const [msg, setMsg] = useState('');
@@ -27,19 +36,40 @@ export default function MachineSets() {
   // its own exec-form drafts out of the polled resource list.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
-  const refresh = () => api<MachineSet[]>('/api/v1/machinesets').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
+  const refresh = () =>
+    api<MachineSet[]>('/api/v1/machinesets')
+      .then((r) => {
+        const list = r ?? [];
+        for (const [key, d] of Object.entries(doomed)) {
+          // The list holds only the current namespace.
+          const [ns, name] = key.split('/');
+          if (ns !== currentNamespace() || list.some((s) => keyOf(s) === key && sameObject(d, s))) continue;
+          const { [key]: _, ...rest } = doomed;
+          doomed = rest;
+          toast(`Deleted MachineSet ${name}`);
+        }
+        setItems(markDoomed(list, doomed, keyOf));
+        setLoaded(true);
+        load.ok();
+      })
+      .catch((e) => (load.fail(e), setLoaded(true)));
 
+  const deleting = items.some((s) => recentlyDeleted(s));
   useEffect(() => {
     refresh();
-    const t = setInterval(refresh, 5000);
+    const t = setInterval(refresh, deleting ? 2000 : 5000);
     return () => clearInterval(t);
-  }, []);
+  }, [deleting]);
 
   const remove = async (name: string) => {
     if (!(await ask({ title: `Delete MachineSet "${name}"?`, body: 'This also deletes every Machine it created. It cannot be undone.', confirmLabel: 'Delete MachineSet', typeName: name }))) return;
     setMsg('');
     try {
+      const old = items.find((s) => s.metadata.name === name);
       await api(`/api/v1/machinesets/${currentNamespace()}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      doomed = { ...doomed, [`${currentNamespace()}/${name}`]: { created: old?.metadata.creationTimestamp, since: new Date().toISOString() } };
+      setItems((list) => markDoomed(list, doomed, keyOf));
+      toast(`Deleting MachineSet ${name}…`);
       refresh();
     } catch (e) {
       setMsg(friendlyError(e));
@@ -103,7 +133,14 @@ export default function MachineSets() {
           keyFn={(s) => s.metadata.name}
           emptyText={<EmptyHint what="MachineSets" hint="Scale, pause and delete them here once they exist." />}
           columns={[
-            { header: 'Name', render: (s) => s.metadata.name },
+            {
+              header: 'Name',
+              render: (s) => (
+                <>
+                  {s.metadata.name} {isDeleting(s) && <Status phase="Deleting…" />}
+                </>
+              ),
+            },
             { header: 'Replicas', render: (s) => s.spec.replicas },
             {
               header: 'Ready',
@@ -119,7 +156,7 @@ export default function MachineSets() {
             },
             { header: 'Updated', render: (s) => s.status?.updatedReplicas ?? 0 },
             { header: 'Strategy', render: (s) => s.spec.strategy || 'RollingUpdate' },
-            { header: 'Message', render: (s) => [s.spec.paused && 'Paused', s.status?.message].filter(Boolean).join(': ') || '-' },
+            { header: 'Message', render: (s) => (isDeleting(s) ? 'Deleting it and its Machines; this can take a few minutes.' : [s.spec.paused && 'Paused', s.status?.message].filter(Boolean).join(': ') || '-') },
             {
               header: 'Scale',
               render: (s) => (
@@ -130,12 +167,13 @@ export default function MachineSets() {
                     min={0}
                     step={1}
                     value={draftFor(s)}
+                    disabled={isDeleting(s)}
                     onChange={(e) =>
                       setDrafts((d) => ({ ...d, [s.metadata.name]: e.target.value }))
                     }
                     style={{ width: '4.5em' }}
                   />
-                  <button onClick={() => scale(s)} disabled={[undefined, s.spec.replicas].includes(parseReplicas(draftFor(s)))}>
+                  <button onClick={() => scale(s)} disabled={isDeleting(s) || [undefined, s.spec.replicas].includes(parseReplicas(draftFor(s)))}>
                     Scale
                   </button>
                 </span>
@@ -145,11 +183,11 @@ export default function MachineSets() {
               header: '',
               render: (s) => (
                 <span className="rowactions">
-                  <button disabled={isViewer()} onClick={() => pause(s)} title="A paused MachineSet creates and deletes no replicas">
+                  <button disabled={isViewer() || isDeleting(s)} onClick={() => pause(s)} title="A paused MachineSet creates and deletes no replicas">
                     {s.spec.paused ? 'Resume' : 'Pause'}
                   </button>
-                  <button className="danger" disabled={isViewer()} onClick={() => remove(s.metadata.name)}>
-                    Delete
+                  <button className="danger" disabled={isViewer() || isDeleting(s)} onClick={() => remove(s.metadata.name)}>
+                    {isDeleting(s) ? 'Deleting…' : 'Delete'}
                   </button>
                 </span>
               ),

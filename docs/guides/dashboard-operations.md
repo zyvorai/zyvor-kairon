@@ -17,6 +17,8 @@ action, and actions that interrupt a guest or lose data ask first.
 | Any other FluxVM error on a running VM (reason `RuntimeError`) | Diagnose, Power-cycle (confirmed) |
 | Node unreachable | Explanation and fencing steps. No button: no node write permission |
 | Machine `Error` | The message and Diagnose. kairon-node retries by itself, so there is no retry button |
+| Machine `Error` that never got a VM (creation failed) | Also **Delete and recreate…** and **Delete…**. The first opens the New machine form filled in from it and lists what the form cannot carry over; nothing is deleted until confirmed there. Keep the tab open while the old Machine is deleted. Not offered once a VM was recorded; only **Delete…** for MachineSet or pool members, forks and clones |
+| Machine or MachineSet being deleted | **Deleting…**, other actions disabled, and a notice when it is gone |
 | Machine `Halted` | Resume |
 | Hibernated state cannot be resumed (`ResumeBlocked`) | Discard saved memory and boot from disk (type the name) |
 | Migrated VM missing (`IncomingRuntimeMissing`) | Explanation and the Migrations page. No button: starting a second copy could corrupt disks |

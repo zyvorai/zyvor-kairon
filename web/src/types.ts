@@ -43,6 +43,7 @@ export interface Machine {
     guestIP?: string;
     runtimeID?: string;
     backend?: string;
+    appliedVCPUs?: number;
     message?: string;
     conditions?: { type: string; status: string; reason?: string; message?: string }[];
     attachedDisks?: string[];

@@ -8,9 +8,10 @@
 import type { Machine, MachineMigration } from '../types';
 import { runtimeConfigError } from './hotplug';
 import { isDeleting } from './machineState';
+import { neverGotRuntime, recreateBlock } from './recreate';
 import { CONTROL_SOCKET_SETUP, NODE_UNREACHABLE_SETUP, type Setup } from './setup';
 
-export type FixId = 'power-cycle' | 'halt' | 'resume' | 'discard-hibernation' | 'rearm-health' | 'cancel-hibernate' | 'cancel-power-cycle';
+export type FixId = 'power-cycle' | 'halt' | 'resume' | 'discard-hibernation' | 'rearm-health' | 'cancel-hibernate' | 'cancel-power-cycle' | 'recreate' | 'delete';
 
 export interface Problem {
   key: string;
@@ -141,6 +142,20 @@ export function machineProblems(m: Machine): Problem[] {
       detail: ready.message || message,
       fixes: [],
       links: [{ href: '#/migrations', label: 'Migrations' }],
+      diagnose: true,
+    });
+  } else if (neverGotRuntime(m) && !socket) {
+    const blocked = recreateBlock(m);
+    out.push({
+      key: 'create-failed',
+      severity: 'error',
+      title: 'This Machine could not be created',
+      plain:
+        'kairon-node retries by itself every few seconds, so if the cause is outside the definition (an image still missing on the node, for example) fixing it there is enough. ' +
+        'The dashboard cannot edit the image or size of an existing Machine. It never got a VM, so there is no disk of its own to lose by deleting it; PersistentVolumeClaims are kept.' +
+        (blocked ? ` ${blocked}` : ' "Delete and recreate…" opens the New machine form filled in from this one; nothing is deleted until you confirm there.'),
+      detail: message || ready?.message,
+      fixes: blocked ? ['delete'] : ['recreate', 'delete'],
       diagnose: true,
     });
   } else if (phase === 'Error' && !socket) {
