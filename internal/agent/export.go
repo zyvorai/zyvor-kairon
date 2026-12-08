@@ -344,11 +344,8 @@ func convertDisk(ctx context.Context, src, dst, format string) error {
 	}
 	_ = probe.Close()
 	_ = os.Remove(tmp)
-	args := []string{"convert", "-O", format}
-	if format == "qcow2" {
-		args = append(args, "-c")
-	}
-	args = append(args, src, tmp)
+	// No -c: compression is CPU-bound and runs inside kairon-node's CPU limit.
+	args := []string{"convert", "-O", format, src, tmp}
 	if out, err := exec.CommandContext(ctx, qemuImg, args...).CombinedOutput(); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("qemu-img convert to %s: %w: %s", format, err, strings.TrimSpace(string(out)))
