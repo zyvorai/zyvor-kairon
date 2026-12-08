@@ -1,5 +1,6 @@
 # Unreleased
 
+- **Resource usage after a start or pause:** a paused Machine is now sampled, so it no longer shows the figure read before the pause, and no sample is written for 30 seconds after a start (the dashboard shows none). Upgrade kairon-node.
 
 - **Slow creates:** a Machine whose VM takes longer to create than kairon-node waits (20 s) showed `Error` and, with an older FluxVM, never started. It now shows `Starting` ("FluxVM is still creating the VM", Ready reason `Creating`) and no second create is made: kairon-node asks FluxVM to refuse a repeat of the name. **Needs a FluxVM that finishes a create after the client disconnects**; with an older one the create is still rolled back and retried, although the Machine shows `Starting`.
 

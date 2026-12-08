@@ -10,12 +10,64 @@ import (
 	"sync"
 	"time"
 
+	"github.com/zyvorai/kairon/internal/fluxvm"
 	"github.com/zyvorai/kairon/internal/model"
 )
 
 // DefaultUsageRefreshInterval is how often kairon-node writes
 // status.resourceUsage when nothing else changed.
 const DefaultUsageRefreshInterval = time.Minute
+
+// usageSettle is how long after a start no sample is published: the first
+// reads see only a few MiB of what the VM is about to hold.
+const usageSettle = 30 * time.Second
+
+// sampleUsage reads the runtime's stats into status. Best effort and purely
+// observational: on failure (e.g. a FluxVM without the endpoint) it returns
+// nil and leaves status alone.
+func (a *Agent) sampleUsage(ctx context.Context, runtimeID string, status *model.MachineStatus) *fluxvm.Stats {
+	stats, err := a.Flux.GetStats(ctx, runtimeID)
+	if err != nil {
+		return nil
+	}
+	status.ResourceUsage = &model.ResourceUsage{
+		CPUPercent: stats.CPUUsagePercent, MemoryBytes: stats.MemoryUsageBytes,
+		DiskReadBytes: stats.DiskReadBytes, DiskWriteBytes: stats.DiskWriteBytes,
+		SampleTime: time.Now().UTC().Format(time.RFC3339),
+	}
+	return stats
+}
+
+// holdBootUsage keeps samples out of status for usageSettle after m's runtime
+// started, which also clears what an earlier run left there. Prometheus still
+// gets them.
+func (a *Agent) holdBootUsage(m model.Machine, started bool, status *model.MachineStatus, now time.Time) {
+	switch m.Status.Phase {
+	case "Pending", "Starting", "Halted", "Stopped", "Hibernated":
+		started = true // e.g. an asynchronous create that is now Running
+	}
+	key := m.Namespace() + "/" + m.Metadata.Name
+	a.usage.mu.Lock()
+	if started {
+		if a.usage.started == nil {
+			a.usage.started = map[string]time.Time{}
+		}
+		a.usage.started[key] = now
+		delete(a.usage.written, key) // write as soon as it has settled
+	}
+	at, ok := a.usage.started[key]
+	held := ok && now.Sub(at) < usageSettle
+	if !held {
+		delete(a.usage.started, key)
+	}
+	a.usage.mu.Unlock()
+	if held {
+		if a.Metrics != nil {
+			a.Metrics.ObserveMachineResourceUsage(m.Namespace(), m.Metadata.Name, status.ResourceUsage)
+		}
+		status.ResourceUsage = nil
+	}
+}
 
 // ValidateUsageRefreshInterval rejects intervals that would hammer the API
 // server, or let samples pass model.UsageMaxAge between two refreshes.
@@ -35,6 +87,7 @@ type usageRounds struct {
 	mu      sync.Mutex
 	round   int64
 	written map[string]bool
+	started map[string]time.Time // recent starts, see holdBootUsage
 }
 
 // usageRound numbers the interval at falls in, offset by node name so the

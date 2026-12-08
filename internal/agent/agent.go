@@ -822,24 +822,13 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 	a.recordRuntimeControlCondition(ctx, m, &status, rec)
 	recordHibernationSupport(m, &status, rec)
 	carryHibernateFailure(m, &status)
-	// Best-effort, purely observational -- a stats read failing (e.g. a
-	// FluxVM predating this endpoint) never blocks the rest of
-	// reconcile; live usage is published to Prometheus when available.
 	// ResourceUsage is volatile: it does not make the status differ, and is
 	// written on its own only every UsageRefreshInterval (see usage.go).
-	usage, usageErr := a.Flux.GetStats(ctx, rec.ID())
-	if usageErr == nil {
-		status.ResourceUsage = &model.ResourceUsage{
-			CPUPercent: usage.CPUUsagePercent, MemoryBytes: usage.MemoryUsageBytes,
-			DiskReadBytes: usage.DiskReadBytes, DiskWriteBytes: usage.DiskWriteBytes,
-			SampleTime: time.Now().UTC().Format(time.RFC3339),
-		}
-		if a.Metrics != nil {
-			a.Metrics.ObserveMachineUsageFreshness(m.Namespace(), m.Metadata.Name)
-		}
-	} else {
-		usage = nil
+	usage := a.sampleUsage(ctx, rec.ID(), &status)
+	if usage != nil && a.Metrics != nil {
+		a.Metrics.ObserveMachineUsageFreshness(m.Namespace(), m.Metadata.Name)
 	}
+	a.holdBootUsage(m, freshlyCreated || restarted, &status, time.Now())
 	a.observeActivity(m, rec, usage, &status, time.Now())
 	if err := a.projectNetworkStatus(ctx, m, rec, &status); err != nil {
 		return err
@@ -1011,6 +1000,11 @@ func (a *Agent) ensurePaused(ctx context.Context, m model.Machine) error {
 	status.Message = ""
 	a.recordRuntimeControlCondition(ctx, m, &status, rec)
 	carryHibernateFailure(m, &status)
+	// A paused VM still holds its memory: keep sampling it, and never carry
+	// a figure from before the pause into it.
+	if a.sampleUsage(ctx, rec.ID(), &status) == nil && m.Status.Phase != status.Phase {
+		status.ResourceUsage = nil
+	}
 	status.Conditions = model.SetCondition(status.Conditions, model.Condition{
 		Type: "Ready", Status: "False", Reason: "Paused",
 	})

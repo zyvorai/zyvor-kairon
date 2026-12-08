@@ -28,6 +28,7 @@ describe('resource usage freshness', () => {
     expect(currentUsage(machine('2026-12-08T11:50:00Z'), now)).toBeUndefined();
     expect(currentUsage(machine(undefined), now)).toBeUndefined();
     expect(currentUsage(machine('2026-12-08T11:59:00Z', 'Halted'), now)).toBeUndefined();
+    expect(currentUsage(machine('2026-12-08T11:59:00Z', 'Starting'), now)).toBeUndefined();
     expect(isCurrentSample(undefined, now)).toBe(false);
   });
   it('leaves nodes without a current sample out of the VM CPU total', () => {
