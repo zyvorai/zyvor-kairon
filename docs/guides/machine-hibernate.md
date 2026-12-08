@@ -94,6 +94,19 @@ Through Kairon that means an Atlas RBD root disk (`ceph-rbd-in-place`); the
 controller cannot verify that the directory is really shared, only that the
 path matches. If the import fails, the Machine goes `Blocked` (`ResumeBlocked`).
 
+## When a hibernate fails
+
+If FluxVM answers with an error, the request is over: the Machine keeps running,
+`Hibernated=False` (`HibernateFailed`) and `status.message` say why, and
+kairon-node goes on reconciling it. It is not retried until the spec changes.
+Set `powerState: Running` to cancel (the failure is then cleared), or `Halted`.
+A call that got no answer from FluxVM is retried.
+
+A VM with CPUs, memory or NICs hot-added since it started reports
+`HibernationSupported=False` (`HotPlugged`), and the dashboard refuses to
+hibernate it. Restarting does not help for added CPUs or memory, nor for NICs
+still listed: kairon-node adds them again after the restart.
+
 ## Throwing the saved state away
 
 Annotate the Machine to boot from disk instead of resuming:

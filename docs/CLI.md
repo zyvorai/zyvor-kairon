@@ -327,7 +327,8 @@ kaironctl guest osinfo|fslist [--all]|userlist MACHINE [-o json|yaml]   # guest 
 kaironctl credentials add-ssh-key|remove-ssh-key MACHINE --user U (--key KEY | --file FILE|-)
 kaironctl credentials set-password MACHINE --user U [--password-stdin]
 kaironctl guest firewall open MACHINE RULE PORT [--protocol tcp|udp] | close MACHINE RULE
-kaironctl guest fsfreeze-status|freeze|thaw|frozen|pressure|cpuset MACHINE
+kaironctl guest fsfreeze-status|pressure|cpuset MACHINE
+kaironctl guest freeze|thaw|frozen MACHINE   # suspends the WHOLE VM process (hung-VM diagnostic); for filesystems use kaironctl freeze
 kaironctl guest vm-snapshot|vm-restore MACHINE TAG   # full VM state; restore restarts the VM in place
 kaironctl guest vm-snapshots MACHINE                 # list saved VM-state tags
 kaironctl guest vm-snapshot-delete MACHINE TAG       # delete one tag

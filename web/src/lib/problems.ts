@@ -10,7 +10,7 @@ import { runtimeConfigError } from './hotplug';
 import { isDeleting } from './machineState';
 import { CONTROL_SOCKET_SETUP, NODE_UNREACHABLE_SETUP, type Setup } from './setup';
 
-export type FixId = 'power-cycle' | 'halt' | 'resume' | 'discard-hibernation' | 'rearm-health';
+export type FixId = 'power-cycle' | 'halt' | 'resume' | 'discard-hibernation' | 'rearm-health' | 'cancel-hibernate' | 'cancel-power-cycle';
 
 export interface Problem {
   key: string;
@@ -45,6 +45,33 @@ export const canPowerCycle = (m: Machine): boolean =>
   !isDeleting(m) && m.status?.phase === 'Running' && (m.spec.powerState || 'Running') === 'Running';
 
 const live = (m: Machine) => m.status?.phase === 'Running' || m.status?.phase === 'Paused';
+
+// controlBlock says why operations that need the hypervisor's control channel
+// (pause, resume, hibernate, checkpoints, fork, hot-plug, migration) cannot
+// work, or ''. Only a lost control socket is certain; another runtime error
+// blocks nothing here.
+export function controlBlock(m: Machine): string {
+  if (!controlSocketMissing(m) || !(live(m) || m.status?.phase === 'Error')) return '';
+  return 'The host lost the control channel to this VM, so this cannot work until it is power-cycled.';
+}
+
+// hibernateFailed: kairon-node gave up on the last hibernate request.
+export function hibernateFailed(m: Machine): boolean {
+  const c = condition(m, 'Hibernated');
+  return condition(m, 'Ready')?.reason === 'HibernateRefused' || (c?.status === 'False' && c.reason === 'HibernateFailed');
+}
+
+const HOTPLUG_NOTE =
+  'A VM that had CPUs, memory or network interfaces hot-added since it started cannot be hibernated. A power-cycle does not change that for added CPUs or memory, or for interfaces still listed, because Kairon adds them again after the restart; remove an added interface first.';
+
+// hibernationBlock says why Hibernate would not work, or ''.
+export function hibernationBlock(m: Machine): string {
+  const control = controlBlock(m);
+  if (control) return control;
+  if (m.spec.powerState === 'Hibernated' && hibernateFailed(m)) return 'The last hibernate failed. Cancel it first (see the warning above).';
+  if (m.status?.phase === 'Running' && condition(m, 'HibernationSupported')?.status === 'False') return HOTPLUG_NOTE;
+  return '';
+}
 
 export function machineProblems(m: Machine): Problem[] {
   if (isDeleting(m)) return [];
@@ -128,16 +155,18 @@ export function machineProblems(m: Machine): Problem[] {
     });
   }
 
-  const hibernated = condition(m, 'Hibernated');
-  if (ready?.reason === 'HibernateRefused' || (hibernated?.status === 'False' && hibernated.reason === 'HibernateFailed')) {
+  if (hibernateFailed(m) && m.spec.powerState === 'Hibernated') {
+    const detail = condition(m, 'Hibernated')?.message || ready?.message;
+    const hotplugged = condition(m, 'HibernationSupported')?.status === 'False' || !!detail?.includes('hot-plugged');
     out.push({
       key: 'hibernate',
-      severity: 'warn',
-      title: 'Hibernation did not happen',
-      plain: 'The memory was not saved. Halt (Danger zone) powers it off without saving memory, if that is acceptable.',
-      detail: hibernated?.message || ready?.message,
-      fixes: [],
-      tabs: [{ tab: 'danger', label: 'Danger zone' }],
+      severity: 'error',
+      title: 'Hibernation failed',
+      plain:
+        'The memory was not saved and Kairon does not retry by itself. Cancel hibernation to keep the VM running, or halt it to power it off without saving memory.' +
+        (hotplugged ? ` ${HOTPLUG_NOTE}` : ''),
+      detail,
+      fixes: phase === 'Running' ? ['cancel-hibernate', 'cancel-power-cycle', 'halt'] : ['cancel-hibernate'],
     });
   }
 
@@ -222,6 +251,7 @@ export function rowWarning(m: Machine): string {
   if (has('control-socket')) return 'Needs a power-cycle';
   if (has('runtime-error')) return 'Runtime error';
   if (has('resume-blocked')) return 'Cannot resume';
+  if (has('hibernate')) return 'Hibernate failed';
   if (has('runtime-config')) return 'Change not applied';
   return '';
 }

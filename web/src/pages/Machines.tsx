@@ -22,6 +22,11 @@ import { Plus } from 'lucide-react';
 import ResourceTable, { Column } from '../components/ResourceTable';
 import Inspector, { KV } from '../components/Inspector';
 import MachineOps from '../components/MachineOps';
+import GuestFreeze from '../components/GuestFreeze';
+import PortForwards from '../components/PortForwards';
+import { SuspendedBanner, SuspendProcess } from '../components/ProcessSuspend';
+import { controlBlock } from '../lib/problems';
+import { restartNote, restartState } from '../lib/restartPending';
 import MigrateButton from '../components/MigrateButton';
 import SnapshotButton from '../components/SnapshotButton';
 import MachineTimeline from '../components/MachineTimeline';
@@ -562,6 +567,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       {nsOf(m) === currentNamespace() && <MigrateButton key={refOf(m)} machine={m} onMigrate={onMigrate} />}
       {nsOf(m) === currentNamespace() && <SnapshotButton machine={m} onSnapshot={onSnapshot} />}
       {slowNote(pending[refOf(m)]) && <span className="help actionnote" role="status">{slowNote(pending[refOf(m)])}</span>}
+      {restartState(m) && <span className="help actionnote" role="status">{restartNote(restartState(m))}</span>}
     </>
     )
   );
@@ -598,6 +604,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
             actions={actionsFor(m)}
           >
             <ActionError error={msg} />
+            <SuspendedBanner key={`suspended ${refOf(m)}`} machine={m} consoleEnabled={consoleEnabled} />
             <MachineProblems key={`problems ${refOf(m)}`} machine={m} onChanged={refresh} />
             <Tabs
               label={`${m.metadata.name} sections`}
@@ -643,7 +650,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                     </div>
                   </Section>
                   {consoleEnabled && hasBeenPlaced(m) && <MachineOps namespace={nsOf(m)} name={m.metadata.name} part="health" />}
-                  <MachineActions key={`fork ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} forkBlocked={forkBlock(m)} onChanged={refresh} part="fork" />
+                  <MachineActions key={`fork ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} forkBlocked={controlBlock(m) || forkBlock(m)} onChanged={refresh} part="fork" />
                 </>
               )}
 
@@ -702,8 +709,8 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                 <>
                   <KV rows={(m.spec.volumes ?? []).map((v) => [v.name, v.claimName ? `PVC ${v.claimName}` : 'volume'] as [string, string])} />
                   {!(m.spec.volumes ?? []).length && <p className="help">Boot disk: {bootDisk(m) || 'n/a'}.{diskRows(m).length === 0 && ' No extra volumes attached.'}</p>}
-                  <DeviceList key={`disks ${refOf(m)}`} kind="disks" namespace={nsOf(m)} name={m.metadata.name} rows={diskRows(m)} onChanged={refresh} />
-                  <MachineActions key={`attach ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="disks" />
+                  <DeviceList key={`disks ${refOf(m)}`} kind="disks" namespace={nsOf(m)} name={m.metadata.name} rows={diskRows(m)} onChanged={refresh} control={controlBlock(m)} />
+                  <MachineActions key={`attach ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="disks" control={controlBlock(m)} />
                 </>
               )}
 
@@ -714,7 +721,6 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                       rows={[
                         ['Mode', m.spec.network?.mode],
                         ['Guest address', m.status?.guestIP],
-                        ...reach(m).ports.map((p, i) => [i === 0 ? 'Port forwards' : '', `node :${p.hostPort} \u2192 guest ${p.guestPort}/${p.protocol}`] as [string, string]),
                       ]}
                     />
                     <div className="rowactions left">
@@ -722,8 +728,9 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                       <button onClick={() => setTab('capture')}>Capture packets</button>
                     </div>
                   </Section>
-                  <DeviceList key={`nics ${refOf(m)}`} kind="nics" namespace={nsOf(m)} name={m.metadata.name} rows={nicRows(m)} onChanged={refresh} />
-                  <MachineActions key={`add ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="nics" />
+                  <PortForwards key={`forwards ${refOf(m)}`} machine={m} onChanged={refresh} />
+                  <DeviceList key={`nics ${refOf(m)}`} kind="nics" namespace={nsOf(m)} name={m.metadata.name} rows={nicRows(m)} onChanged={refresh} control={controlBlock(m)} />
+                  <MachineActions key={`add ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="nics" control={controlBlock(m)} />
                   {consoleEnabled && hasBeenPlaced(m) && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="network" qga={qgaBlock(m)} />}
                 </>
               )}
@@ -743,9 +750,9 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                     </div>
                     {snapshotBlock(m) && <p className="help">{snapshotBlock(m)}{!unplacedReason(m) && ' A VM-state checkpoint (below) works without one.'}</p>}
                   </Section>
-                  <MachineCheckpoints key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} phase={machinePhase(m)} consoleEnabled={consoleEnabled} hasRuntime={!!m.status?.runtimeID} />
+                  <MachineCheckpoints key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} phase={machinePhase(m)} consoleEnabled={consoleEnabled} hasRuntime={!!m.status?.runtimeID} control={controlBlock(m)} />
                   <MachineActions key={`backup ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="backup" node={m.spec.nodeName} backupBlock={backupNowBlock(m)} />
-                  {consoleEnabled && hasBeenPlaced(m) && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="consistency" qga={qgaBlock(m)} />}
+                  {consoleEnabled && hasBeenPlaced(m) && <GuestFreeze key={`fsfreeze ${refOf(m)}`} machine={m} onChanged={refresh} />}
                 </>
               )}
 
@@ -757,6 +764,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                     </div>
                     <PowerCycle key={`cycle ${refOf(m)}`} machine={m} consoleEnabled={consoleEnabled} onChanged={refresh} />
                   </Section>
+                  <SuspendProcess key={`suspend ${refOf(m)}`} machine={m} consoleEnabled={consoleEnabled} />
                   <Section title="Delete this Machine" help={`${deleteMachineBody(m)} You will be asked to type the name.`}>
                     <div className="rowactions left">
                       <button className="danger" onClick={() => remove(refOf(m))}>Delete machine</button>
@@ -975,6 +983,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
         >
           <FullPageLink machineRef={refOf(m)} />
           <ActionError error={msg} />
+          <SuspendedBanner key={`suspended ${refOf(m)}`} machine={m} consoleEnabled={consoleEnabled} />
           <MachineProblems key={`problems ${refOf(m)}`} machine={m} onChanged={refresh} />
           <KV
             rows={[

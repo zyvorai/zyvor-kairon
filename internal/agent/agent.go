@@ -352,7 +352,11 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 		return a.ensureHalted(ctx, m)
 	}
 	if m.DesiredPowerState() == model.PowerStateHibernated {
-		return a.ensureHibernated(ctx, m)
+		observe, err := a.ensureHibernated(ctx, m)
+		if !observe || err != nil {
+			return err
+		}
+		// The hibernate failed and the VM still runs: observe it below.
 	}
 	// Rehearsal copies may run only with the node-side isolation guard.
 	// Stop an existing copy if the bridge/guard changes between ticks.
@@ -754,6 +758,8 @@ func (a *Agent) reconcileMachine(ctx context.Context, m model.Machine) error {
 	}
 	a.recordRuntimeConfigCondition(ctx, m, &status, errors.Join(hotplugErr, devErr, throttleErr, limitsErr))
 	a.recordRuntimeControlCondition(ctx, m, &status, rec)
+	recordHibernationSupport(m, &status, rec)
+	carryHibernateFailure(m, &status)
 	// Best-effort, purely observational -- a stats read failing (e.g. a
 	// FluxVM predating this endpoint) never blocks the rest of
 	// reconcile; live usage is published to Prometheus when available.
@@ -888,6 +894,7 @@ func (a *Agent) ensureStopped(ctx context.Context, m model.Machine) error {
 	status.Conditions = model.SetCondition(status.Conditions, model.Condition{
 		Type: "Ready", Status: "False", Reason: "PoweredOff",
 	})
+	carryHibernateFailure(m, &status)
 	return a.patchMachineStatusIfChanged(ctx, m, status)
 }
 
@@ -932,6 +939,7 @@ func (a *Agent) ensurePaused(ctx context.Context, m model.Machine) error {
 	status.GuestIP = rec.GuestIP
 	status.Message = ""
 	a.recordRuntimeControlCondition(ctx, m, &status, rec)
+	carryHibernateFailure(m, &status)
 	status.Conditions = model.SetCondition(status.Conditions, model.Condition{
 		Type: "Ready", Status: "False", Reason: "Paused",
 	})
@@ -1010,6 +1018,7 @@ func (a *Agent) ensureHalted(ctx context.Context, m model.Machine) error {
 	status.Conditions = model.SetCondition(status.Conditions, model.Condition{
 		Type: "Ready", Status: "False", Reason: "Halted",
 	})
+	carryHibernateFailure(m, &status)
 	return a.patchMachineStatusIfChanged(ctx, m, status)
 }
 

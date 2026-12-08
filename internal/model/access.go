@@ -12,6 +12,13 @@ import (
 const (
 	ConditionGatewayReady    = "GatewayReady"
 	ConditionForwardsPending = "ForwardsPending"
+	// ConditionHibernationSupported is False while FluxVM would refuse to
+	// hibernate the running VM (ReasonHotPlugged).
+	ConditionHibernationSupported = "HibernationSupported"
+	ReasonHotPlugged              = "HotPlugged"
+	// ReasonHibernateFailed (condition Hibernated=False) ends a hibernate
+	// request: kairon-node does not repeat it until spec changes.
+	ReasonHibernateFailed = "HibernateFailed"
 	// ConditionRuntimeConfigReady is False while kairon-node cannot apply
 	// hotplug, device, egress, throttle or limit settings to a running VM.
 	ConditionRuntimeConfigReady = "RuntimeConfigReady"

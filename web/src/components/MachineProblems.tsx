@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { api, apiErrorText, isViewer } from '../api';
 import { machineHash } from '../lib/machineRoute';
 import { FixId, machineProblems, Problem } from '../lib/problems';
+import { markRestartSent, restartState } from '../lib/restartPending';
 import type { Machine } from '../types';
 import ActionError from './ActionError';
 import { useConfirm } from './Confirm';
@@ -22,14 +23,20 @@ const LABEL: Record<FixId, string> = {
   resume: 'Resume',
   'discard-hibernation': 'Discard saved memory and boot from disk',
   'rearm-health': 'Allow automatic restarts again',
+  'cancel-hibernate': 'Cancel hibernation',
+  'cancel-power-cycle': 'Cancel hibernation and power-cycle',
 };
 
-const ROUTE: Record<FixId, string> = {
-  'power-cycle': 'restart',
-  halt: 'halt',
-  resume: 'start',
-  'discard-hibernation': 'discard-hibernation',
-  'rearm-health': 'rearm-health-restarts',
+// Routes a fix posts, in order.
+const ROUTE: Record<FixId, string[]> = {
+  'power-cycle': ['restart'],
+  halt: ['halt'],
+  resume: ['start'],
+  'discard-hibernation': ['discard-hibernation'],
+  'rearm-health': ['rearm-health-restarts'],
+  'cancel-hibernate': ['start'],
+  // A restart is only accepted for a Machine that is meant to run.
+  'cancel-power-cycle': ['start', 'restart'],
 };
 
 const DONE: Record<FixId, string> = {
@@ -38,12 +45,15 @@ const DONE: Record<FixId, string> = {
   resume: 'Resume requested',
   'discard-hibernation': 'Saved memory will be discarded and the Machine booted',
   'rearm-health': 'Automatic restarts allowed again',
+  'cancel-hibernate': 'Hibernation cancelled',
+  'cancel-power-cycle': 'Hibernation cancelled, power-cycle requested',
 };
 
 // fixConfirm is the question asked before a fix that interrupts or loses
 // something; null when the fix does neither.
 export function fixConfirm(fix: FixId, name: string) {
   switch (fix) {
+    case 'cancel-power-cycle':
     case 'power-cycle':
       return {
         title: `Power-cycle "${name}"?`,
@@ -92,7 +102,10 @@ export default function MachineProblems({ machine, onChanged }: { machine: Machi
     setBusy(true);
     setError('');
     try {
-      await api(`${base}/${ROUTE[fix]}`, { method: 'POST' });
+      for (const route of ROUTE[fix]) {
+        await api(`${base}/${route}`, { method: 'POST' });
+        if (route === 'restart') markRestartSent(machine);
+      }
       toast(`${DONE[fix]}: ${name}`);
       onChanged();
     } catch (e) {
@@ -119,8 +132,8 @@ export default function MachineProblems({ machine, onChanged }: { machine: Machi
       {viewer && p.fixes.length > 0 && <p className="help">Your account is read-only; ask an operator to fix this.</p>}
       <div className="rowactions left">
         {!viewer && p.fixes.map((f) => (
-          <button key={f} className={f === 'resume' || f === 'rearm-health' ? 'primary' : 'danger'} disabled={busy} onClick={() => run(f)}>
-            {LABEL[f]}
+          <button key={f} className={f === 'resume' || f === 'rearm-health' || f === 'cancel-hibernate' ? 'primary' : 'danger'} disabled={busy || (f === 'power-cycle' && restartState(machine) === 'pending')} onClick={() => run(f)}>
+            {f === 'power-cycle' && restartState(machine) === 'pending' ? 'Power-cycle requested…' : LABEL[f]}
           </button>
         ))}
         {p.diagnose && <button onClick={diagnose}>Diagnose</button>}

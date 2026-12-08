@@ -16,7 +16,7 @@ interface DiagBundle {
   size_bytes?: number;
 }
 
-// Diagnostics and consistency operations from the machine inspector. Every
+// Diagnostics operations from the machine inspector. Every
 // button maps onto an existing /api/v1/machines/{ns}/{name}/... route; the
 // server enforces the real gates (admin, namespace, guest agent, phase).
 export default function MachineOps({
@@ -28,7 +28,7 @@ export default function MachineOps({
 }: {
   namespace: string;
   name: string;
-  part: 'health' | 'consistency' | 'agent' | 'network' | 'capture';
+  part: 'health' | 'agent' | 'network' | 'capture';
   /** Why qemu-guest-agent controls cannot work on this Machine, if they cannot. */
   qga?: string;
   /** The same for the run-a-command control. */
@@ -80,27 +80,13 @@ export default function MachineOps({
   return (
     <>
       {show('health') && (
-        <Section title="Health" help="Live readings from the node: memory/CPU pressure, which host CPUs the VM is pinned to, and whether its filesystem is frozen.">
+        <Section title="Health" help="Live readings from the node: memory/CPU pressure, which host CPUs the VM is pinned to, and whether the VM process is suspended.">
           <div className="rowactions opgrid">
             <button disabled={!!busy} onClick={() => get('pressure (PSI)', 'pressure')}>Pressure</button>
             <button disabled={!!busy} onClick={() => get('cpuset', 'cpuset')}>CPU set</button>
-            <button disabled={!!busy} onClick={() => get('frozen state', 'frozen')}>Frozen?</button>
+            <button disabled={!!busy} onClick={() => get('VM process suspended', 'frozen')}>Process suspended?</button>
           </div>
         </Section>
-      )}
-
-      {show('consistency') && !admin && <p className="help">Freeze and thaw need an administrator account.</p>}
-      {show('consistency') && admin && (
-        <>
-          <Section title="Freeze the guest filesystem" help="Pause guest writes so a backup or snapshot is consistent. Thaw when done; backups do this for you.">
-            <div className="rowactions opgrid">
-              <button disabled={!!busy} onClick={() => post('freeze', 'freeze')}>Freeze</button>
-              <button disabled={!!busy} onClick={() => post('thaw', 'thaw')}>Thaw</button>
-              <button disabled={!!busy || !!qga} onClick={() => get('guest fsfreeze', 'qga/fsfreeze-status')}>Freeze status</button>
-            </div>
-            {qga && <p className="help">Freeze status is unavailable. {qga}</p>}
-          </Section>
-        </>
       )}
 
       {show('agent') && admin && (

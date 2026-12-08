@@ -5,6 +5,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -19,11 +20,62 @@ const hibernationSweepEvery = time.Minute
 // (RAM, vCPUs, devices), which then stops QEMU and frees the node's CPU and
 // memory. FluxVM keeps the record; powerState Running resumes the same
 // boot (see resumeGate).
-func (a *Agent) ensureHibernated(ctx context.Context, m model.Machine) error {
+//
+// A hibernate FluxVM answers with an error ends the request: it is recorded
+// as Hibernated=False (HibernateFailed) and not repeated until spec changes.
+// The VM is still running, so observe=true then tells reconcileMachine to go
+// on observing and reconciling it like any running Machine.
+func (a *Agent) ensureHibernated(ctx context.Context, m model.Machine) (observe bool, err error) {
 	rec, err := a.current(ctx, m)
 	if err != nil {
-		return err
+		return false, err
 	}
+	if rec != nil && rec.Hibernation == nil && hibernateFailed(m) && m.Status.ObservedGeneration == m.Metadata.Generation {
+		if phase := normalizePhase(rec.Status); phase == "Running" || phase == "Paused" {
+			return true, nil
+		}
+	}
+	return false, a.hibernate(ctx, m, rec)
+}
+
+// hibernateFailed reports whether the last hibernate request ended in an error.
+func hibernateFailed(m model.Machine) bool {
+	c, ok := model.FindCondition(m.Status.Conditions, "Hibernated")
+	return ok && c.Status == "False" && c.Reason == model.ReasonHibernateFailed
+}
+
+// carryHibernateFailure keeps a failed hibernate visible on a Machine that
+// still asks for it, and clears it once something else is asked for.
+func carryHibernateFailure(m model.Machine, status *model.MachineStatus) {
+	if !hibernateFailed(m) {
+		return
+	}
+	if m.DesiredPowerState() != model.PowerStateHibernated {
+		status.Conditions = model.SetCondition(status.Conditions, model.Condition{
+			Type: "Hibernated", Status: "False", Reason: "NotRequested",
+		})
+		return
+	}
+	c, _ := model.FindCondition(m.Status.Conditions, "Hibernated")
+	if status.Message == "" {
+		status.Message = c.Message
+	}
+}
+
+// recordHibernationSupport says up front when FluxVM would refuse to
+// hibernate this running VM.
+func recordHibernationSupport(m model.Machine, status *model.MachineStatus, rec *fluxvm.Record) {
+	cond := model.Condition{Type: model.ConditionHibernationSupported, Status: "True", Reason: "Supported"}
+	if rec.Labels[fluxvm.LabelHotplugged] != "" {
+		cond.Status, cond.Reason = "False", model.ReasonHotPlugged
+		cond.Message = "CPUs, memory or NICs were hot-added since this VM started; FluxVM cannot hibernate it"
+	} else if _, ok := model.FindCondition(m.Status.Conditions, cond.Type); !ok {
+		return
+	}
+	status.Conditions = model.SetCondition(status.Conditions, cond)
+}
+
+func (a *Agent) hibernate(ctx context.Context, m model.Machine, rec *fluxvm.Record) error {
 	status := m.Status
 	status.NodeName = a.NodeName
 	if rec == nil {
@@ -48,9 +100,15 @@ func (a *Agent) ensureHibernated(ctx context.Context, m model.Machine) error {
 		started := time.Now()
 		hibernated, err := a.Flux.Hibernate(ctx, rec.ID())
 		if err != nil {
+			// Only an answer from FluxVM ends the request; a call that never
+			// got one is retried, and may find the VM hibernated after all.
+			var refused *fluxvm.StatusError
+			if !errors.As(err, &refused) {
+				return fmt.Errorf("hibernate: %w", err)
+			}
 			status.Message = "hibernate failed: " + err.Error()
 			status.Conditions = model.SetCondition(status.Conditions, model.Condition{
-				Type: "Hibernated", Status: "False", Reason: "HibernateFailed", Message: status.Message,
+				Type: "Hibernated", Status: "False", Reason: model.ReasonHibernateFailed, Message: status.Message,
 			})
 			return a.patchMachineStatusIfChanged(ctx, m, status)
 		}

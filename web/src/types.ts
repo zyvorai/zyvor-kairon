@@ -25,7 +25,14 @@ export interface Machine {
     runtime?: { backend?: string };
     disks?: { name: string; claimName: string }[];
     deviceClaims?: unknown[];
-    network?: { mode?: string; netns?: boolean; forwards?: { hostPort: number; guestPort: number; protocol?: string }[]; extraInterfaces?: { name: string; bridge: string; mac?: string }[] };
+    network?: {
+      mode?: string;
+      netns?: boolean;
+      forwards?: { hostPort: number; guestPort: number; protocol?: string }[];
+      extraInterfaces?: { name: string; bridge: string; mac?: string }[];
+      virtualNetwork?: { name?: string };
+      egress?: { mode?: string; rules?: { cidr: string }[] };
+    };
     powerState?: string;
     guestAgent?: { enabled?: boolean; console?: boolean };
     priority?: number;
@@ -44,6 +51,9 @@ export interface Machine {
     guestIPs?: string[];
     network?: MachineNetworkStatus;
     memory?: MachineMemoryStatus;
+    lastRestartRequest?: string;
+    appliedForwards?: { hostPort: number; guestPort: number; protocol?: string }[] | null;
+    appliedForwardsRecorded?: boolean;
     // Set while saved memory waits to be resumed.
     hibernation?: unknown;
     container?: { initError?: string };
@@ -162,8 +172,9 @@ export interface MachineMigration {
 
 export interface MachineSnapshot {
   metadata: ObjectMeta;
-  spec: { machineName: string; volumeSnapshotClassName?: string };
-  status?: { phase?: string; readyToUse?: boolean; message?: string };
+  spec: { machineName: string; volumeSnapshotClassName?: string; requireQuiesce?: boolean };
+  // consistency is 'quiesced' or 'crash-consistent'; absent if not recorded.
+  status?: { phase?: string; readyToUse?: boolean; message?: string; consistency?: string };
 }
 
 export interface MachineSnapshotRestore {

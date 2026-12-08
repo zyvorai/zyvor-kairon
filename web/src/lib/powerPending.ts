@@ -7,6 +7,7 @@
 
 import type { Machine } from '../types';
 import { isDeleting, machinePhase } from './machineState';
+import { hibernateFailed } from './problems';
 import type { PowerAction } from './undo';
 
 export const POWER_TIMEOUT_MS = 120_000;
@@ -83,6 +84,8 @@ export function settle(pending: Pendings, machines: Map<string, Machine>, reques
     if (!m || isDeleting(m)) continue;
     const t = TARGET[p.action];
     if (m.spec.powerState && m.spec.powerState !== t.desired) continue;
+    // A failed hibernate is over: the buttons must come back.
+    if (p.action === 'hibernate' && hibernateFailed(m)) continue;
     const phase = m.status?.phase ?? '';
     if (phase === t.phase) done.push({ ref, pending: p });
     else if (!(FAILURES.includes(phase) && phase !== p.from)) next[ref] = p;

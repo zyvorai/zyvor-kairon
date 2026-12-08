@@ -33,12 +33,13 @@ port to answer anything but the node itself. `kaironctl create --forward=8080:80
 (repeatable) and the dashboard's create form set this without hand-writing a
 manifest.
 
-**Forwards are only applied at Machine creation.** Editing `spec.network.forwards`
-on an already-running Machine has no effect -- `kairon-node` only reads it
-inside the one-time FluxVM create call, never on later reconcile ticks. Delete
-and recreate the Machine to apply a change. (Growing `spec.resources` on a
-running Machine is different -- it hotplugs; see
-[machine-hotplug.md](machine-hotplug.md).)
+**Changing forwards.** Edit `spec.network.forwards` (or use the dashboard's
+Network tab). kairon-node applies the difference live to a running QEMU
+user-mode VM through FluxVM; `status.appliedForwards` lists what is open. If the
+`ForwardsPending` condition stays `True`, this host cannot change forwards on an
+existing VM (or the port is taken), and an unsupported change applies only when
+the Machine is recreated. (Growing `spec.resources` on a running Machine
+hotplugs; see [machine-hotplug.md](machine-hotplug.md).)
 
 ### TAP + netns (recommended for Network Fabric)
 

@@ -52,7 +52,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
       return;
     }
     try {
-      await apiJSON('/api/v1/snapshots', 'POST', { machine: s.spec.machineName, class: s.spec.volumeSnapshotClassName ?? '' });
+      await apiJSON('/api/v1/snapshots', 'POST', { machine: s.spec.machineName, class: s.spec.volumeSnapshotClassName ?? '', requireQuiesce: s.spec.requireQuiesce });
       toast(`New snapshot of ${s.spec.machineName} requested`);
       await refresh();
     } catch (err) {
@@ -158,6 +158,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
               <th>Machine</th>
               <th>Phase</th>
               <th>Ready</th>
+              <th title="quiesced: the guest agent confirmed a filesystem freeze. crash-consistent: no freeze, like the disk after a power cut.">Consistency</th>
               <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
@@ -184,6 +185,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
                   })()}
                 </td>
                 <td>{s.status?.readyToUse ? <span className="badge badge-ok">Yes</span> : <span className="badge badge-idle">No</span>}</td>
+                <td>{s.status?.consistency || <span title="Not recorded">-</span>}</td>
                 <td>
                   <span className="rowactions">
                     {s.status?.readyToUse && !isDeleting(s) && (!s.metadata.namespace || s.metadata.namespace === here) && <button onClick={() => onRestore(s.metadata.name)}>Restore</button>}
@@ -196,7 +198,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
             })}
             {items.length === 0 && (
               <tr>
-                <td colSpan={showNs ? 6 : 5} className="msg">
+                <td colSpan={showNs ? 7 : 6} className="msg">
                   {!loaded ? 'Loading…' : load.error ? 'Could not load this list.' : 'No snapshots yet.'}
                 </td>
               </tr>

@@ -1579,7 +1579,19 @@ type MachineSnapshotSpec struct {
 	// VolumeNames limits the snapshot to these spec.volumes[].name entries;
 	// empty means every volume.
 	VolumeNames []string `json:"volumeNames,omitempty"`
+	// RequireQuiesce fails the snapshot instead of taking a crash-consistent
+	// one when the guest filesystems cannot be frozen.
+	RequireQuiesce bool `json:"requireQuiesce,omitempty"`
 }
+
+// MachineSnapshotStatus.Consistency values. Empty means not recorded.
+const (
+	// SnapshotQuiesced: the guest agent confirmed a filesystem freeze before
+	// the volume snapshots were requested.
+	SnapshotQuiesced = "quiesced"
+	// SnapshotCrashConsistent: no guest filesystem freeze was confirmed.
+	SnapshotCrashConsistent = "crash-consistent"
+)
 
 type MachineSnapshotStatus struct {
 	SourceUID string `json:"sourceUID,omitempty"`
@@ -1588,6 +1600,9 @@ type MachineSnapshotStatus struct {
 	Message         string                    `json:"message"`
 	ReadyToUse      bool                      `json:"readyToUse,omitempty"`
 	VolumeSnapshots []VolumeSnapshotReference `json:"volumeSnapshots,omitempty"`
+	// Consistency is SnapshotQuiesced or SnapshotCrashConsistent, written
+	// from what happened when the volume snapshots were requested.
+	Consistency string `json:"consistency,omitempty"`
 	// SourceSpec is the Machine's spec when the snapshot started, so a
 	// MachineSnapshotRestore with spec.machine can recreate the Machine
 	// after the original is gone.
