@@ -173,7 +173,7 @@ write tools need `admin`.
 ### 3. Add the servers to Hermes
 
 Merge into `~/.hermes/config.yaml` (a copy is in
-[`.hermes/config.example.yaml`](../.hermes/config.example.yaml)):
+[`.hermes/config.example.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/.hermes/config.example.yaml)):
 
 ```yaml
 mcp_servers:

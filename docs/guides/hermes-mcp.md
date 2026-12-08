@@ -1,4 +1,4 @@
-# User guide: AI agents over MCP (Hermes Agent)
+# AI agents over MCP (Hermes Agent)
 
 `kaironctl mcp serve` is a [Model Context Protocol](https://modelcontextprotocol.io)
 server on stdin/stdout. An MCP client such as
@@ -124,7 +124,7 @@ mcp_servers:
 
 Then `/reload-mcp` in a running Hermes session. The tools appear as
 `mcp_kairon_list_machines` and so on. A copy of this config is in
-[`.hermes/config.example.yaml`](../../.hermes/config.example.yaml).
+[`.hermes/config.example.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/.hermes/config.example.yaml).
 
 To keep an agent read-only even if someone adds `--allow-write`, filter the
 tools on the Hermes side as well:

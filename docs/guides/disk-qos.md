@@ -1,4 +1,4 @@
-# User guide: per-disk I/O QoS
+# Per-disk I/O QoS
 
 A Machine on the `qemu` backend can cap each disk's IOPS and bandwidth.
 The limits sit in the disk's `io` block: `spec.image.io.throttle` for the

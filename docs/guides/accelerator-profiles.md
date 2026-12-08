@@ -1,4 +1,4 @@
-# User guide: accelerator profiles (`MachineAcceleratorProfile`, experimental)
+# Accelerator profiles (`MachineAcceleratorProfile`, experimental)
 
 A `MachineAcceleratorProfile` is a named accelerator shape that a cluster
 admin defines once. It says how many GPUs or accelerators, which vendor or

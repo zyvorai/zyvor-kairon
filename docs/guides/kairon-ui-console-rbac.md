@@ -1,4 +1,4 @@
-# User guide: real Kubernetes RBAC for console access
+# Real Kubernetes RBAC for console access
 
 `ui.auth.rbacConsoleCheck` (Helm chart, off by default) layers a real
 Kubernetes `SubjectAccessReview` on top of the existing

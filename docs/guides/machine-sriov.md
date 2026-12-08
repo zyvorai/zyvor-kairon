@@ -1,4 +1,4 @@
-# User guide: SR-IOV NIC passthrough via DRA/VFIO reuse
+# SR-IOV NIC passthrough via DRA/VFIO reuse
 
 A dedicated, high-performance network interface passed straight through
 to a Machine's guest -- reusing the exact same mechanism GPU passthrough

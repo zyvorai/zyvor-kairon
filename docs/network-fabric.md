@@ -88,7 +88,7 @@ CLI: `kaironctl network status MACHINE` (emoji dataplane / CEW / CNP lines); `--
 
 ## Examples
 
-See [`examples/network-fabric-machine.yaml`](../examples/network-fabric-machine.yaml).
+See [`examples/network-fabric-machine.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/examples/network-fabric-machine.yaml).
 
 ## Docs
 

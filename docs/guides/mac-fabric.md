@@ -1,4 +1,4 @@
-# User guide: Mac Fabric (experimental)
+# Mac Fabric (experimental)
 
 Mac Fabric turns several Apple silicon Macs into one pool of vz Machines.
 
@@ -98,7 +98,7 @@ spec:
     networks: [shard-net]
 ```
 
-[`examples/macos-fleet.yaml`](../../examples/macos-fleet.yaml) has a two-Mac version.
+[`examples/macos-fleet.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/examples/macos-fleet.yaml) has a two-Mac version.
 
 ## Mac setup
 
@@ -132,9 +132,9 @@ and the Mac details in the node inspector.
 
 ## Real limits today
 
-- **Not run on Macs.** The lab has no Macs. [`scripts/lab-mac-fabric.sh`](../../scripts/lab-mac-fabric.sh) checks
+- **Not run on Macs.** The lab has no Macs. [`scripts/lab-mac-fabric.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-mac-fabric.sh) checks
   scheduling, network allocation and the overlay files on a Linux cluster with simulated Mac Nodes
-  ([COMPATIBILITY.md](../COMPATIBILITY.md#mac-fabric)). [`scripts/lab-mac-fabric-hw.sh`](../../scripts/lab-mac-fabric-hw.sh)
+  ([COMPATIBILITY.md](../COMPATIBILITY.md#mac-fabric)). [`scripts/lab-mac-fabric-hw.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-mac-fabric-hw.sh)
   covers the list below on real Macs ([runbook](../runbook-multi-mac-fabric.md)), but has not been run yet.
   None of these has run on real Macs yet:
   - booting vz Machines on more than one Mac;

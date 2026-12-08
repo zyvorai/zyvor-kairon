@@ -1,4 +1,4 @@
-# User guide: MachineInstanceType
+# MachineInstanceType
 
 A reusable, named CPU/memory shape a Machine references instead of
 inlining `spec.resources` itself -- Kairon's equivalent of an EC2 instance

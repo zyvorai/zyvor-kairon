@@ -1,4 +1,4 @@
-# User guide: CPU, memory, disk and NIC hotplug
+# CPU, memory, disk and NIC hotplug
 
 How growing `spec.resources` on a running Machine works, and what today's
 real limits are.

@@ -1,4 +1,4 @@
-# User guide: node fencing and migration preflight
+# Node fencing and migration preflight
 
 How Kairon reacts when a Machine's node goes unreachable, and how to stop a
 migration from landing on a node that doesn't actually share storage or

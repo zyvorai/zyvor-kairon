@@ -1,4 +1,4 @@
-# User guide: Machine networking
+# Machine networking
 
 How to configure `Machine.spec.network` and related status fields. Kairon maps
 these into FluxVM create/status APIs; it does not run Multus or own BPF
@@ -300,6 +300,6 @@ whose identity does not match the Machine is rejected. See
 
 ## Examples
 
-- Minimal TAP: [`examples/linux-machine.yaml`](../../examples/linux-machine.yaml)
-- Full fabric stack: [`examples/network-fabric-machine.yaml`](../../examples/network-fabric-machine.yaml)
+- Minimal TAP: [`examples/linux-machine.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/examples/linux-machine.yaml)
+- Full fabric stack: [`examples/network-fabric-machine.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/examples/network-fabric-machine.yaml)
 - Hands-on: [tutorials/network-fabric.md](../tutorials/network-fabric.md)

@@ -22,7 +22,7 @@ services fixes it.
 ## Check the expiry
 
 ```bash
-for h in nldw3 nldw4; do
+for h in worker-1 worker-2; do
   ssh "$h" 'for f in cert adapter-cert; do
     printf "%s %s: " "$(hostname)" "$f"
     sudo openssl x509 -in /etc/kairon/migration/$f.pem -noout -enddate

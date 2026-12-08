@@ -1,4 +1,4 @@
-# User guide: virtual networks (`VirtualNetwork`)
+# Virtual networks (`VirtualNetwork`)
 
 A `VirtualNetwork` is an isolated IPv4 network for Machines. It has one VNI
 (virtual network identifier), one CIDR, a gateway that exists on every node,

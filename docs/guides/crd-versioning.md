@@ -1,4 +1,4 @@
-# User guide: CRD versioning and the conversion webhook scaffold
+# CRD versioning and the conversion webhook scaffold
 
 Every `kairon.zyvor.dev` CRD serves three versions with an identical schema:
 

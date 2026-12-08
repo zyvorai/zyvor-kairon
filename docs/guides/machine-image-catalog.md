@@ -1,4 +1,4 @@
-# User guide: image catalog (`spec.image.catalogName`)
+# Image catalog (`spec.image.catalogName`)
 
 Reference a named, checksummed (and optionally signed) image alias
 instead of a raw disk path -- FluxVM's own image catalog, node-scoped

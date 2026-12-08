@@ -1,4 +1,4 @@
-# User guide: Atlas-provisioned Machine storage
+# Atlas-provisioned Machine storage
 
 [Atlas](https://github.com/zyvorai/atlas) is Zyvor's storage control plane:
 one REST API in front of Ceph RBD, CephFS, NFS, and any CSI StorageClass,

@@ -1,4 +1,4 @@
-# User guide: Windows guests
+# Windows guests
 
 What's actually possible today, and what's genuinely blocked upstream in
 FluxVM -- read this before assuming Kairon can't run Windows at all, or

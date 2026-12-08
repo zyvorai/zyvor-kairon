@@ -1,4 +1,4 @@
-# User guide: vGPU profiles, MIG, GPU memory and GPU health (experimental)
+# VGPU profiles, MIG, GPU memory and GPU health (experimental)
 
 A Machine can ask for a slice of a GPU instead of a whole one. The slice
 is a **mediated device** (mdev): the host's vGPU driver carves the GPU into

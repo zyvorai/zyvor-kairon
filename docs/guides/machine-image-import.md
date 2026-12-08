@@ -1,4 +1,4 @@
-# User guide: Machine image import
+# Machine image import
 
 How to boot a Machine from a remote qcow2/raw image URL instead of a file an
 operator already placed on the node, and what today's real limits are.

@@ -1,4 +1,4 @@
-# User guide: port-forward, ssh and scp
+# Port-forward, ssh and scp
 
 `kaironctl port-forward`, `kaironctl ssh` and `kaironctl scp` reach a TCP
 port inside a Machine without a Service, an Ingress or a route to the guest

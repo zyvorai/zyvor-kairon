@@ -1,4 +1,4 @@
-# User guide: metrics and alerts
+# Metrics and alerts
 
 Until now, Kairon's Prometheus metrics were `kairon-controller`-only and
 migration-lifecycle-only (`internal/metrics`'s original scope) -- a real

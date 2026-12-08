@@ -4,7 +4,7 @@ The matrix (`scripts/hardware-migration-matrix.sh`) migrates a real Machine
 between two lab hosts and records each case in
 [`COMPATIBILITY.md`](COMPATIBILITY.md#migration-matrix). This page covers the
 entry point that wraps it, the inputs it needs, and what is still missing for
-the nightly [`hardware-migration.yml`](../.github/workflows/hardware-migration.yml)
+the nightly [`hardware-migration.yml`](https://github.com/zyvorai/zyvor-kairon/blob/main/.github/workflows/hardware-migration.yml)
 run to come out green. Setting up the two hosts themselves is
 [`runbook-multi-host-migration-test.md`](runbook-multi-host-migration-test.md);
 the runner and cluster access are [`runbook-lab-setup.md`](runbook-lab-setup.md).
@@ -112,7 +112,7 @@ KAIRON_KUBE_TOKEN=...            # kairon-lab-drills ServiceAccount token
 KAIRON_KUBE_CA=/home/ghrunner/kube-ca.pem
 KAIRON_HW_NAMESPACE=kairon-lab
 KAIRON_HW_MACHINE=hwm-live
-KAIRON_HW_TARGET_NODE=nldw4-4-16-36
+KAIRON_HW_TARGET_NODE=lab-host-a
 KAIRON_HW_EBPF_MACHINE=hwm-ebpf
 KAIRON_UI_URL=https://127.0.0.1:27231
 KAIRON_UI_TOKEN=...
@@ -204,7 +204,7 @@ without touching the lab. `make migration-preflight` then checks the lab
 itself. Replace `VALUE` with the real value. The secret line reads it from
 your shell, so it never appears on a command line.
 
-[`scripts/lab-secrets-checklist.sh`](../scripts/lab-secrets-checklist.sh)
+[`scripts/lab-secrets-checklist.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-secrets-checklist.sh)
 prints this checklist from the live repository state: one `gh secret set`
 or `gh variable set` command per input that is still unset, with no values.
 It takes `--profile=core|full` (default `full`), `--repo=OWNER/NAME`,
@@ -326,7 +326,7 @@ race, fixed in FluxVM but **not yet deployed to the lab**.
   Before building, check that the source has the fix:
   `grep -n 'MIGRATING_FROM_LABEL' crates/fluxvm-scheduler/src/lib.rs`
   should show the line in the `VmStatus::Creating` branch.
-- **Verify:** run [`scripts/lab-live-soak.sh`](../scripts/lab-live-soak.sh)
+- **Verify:** run [`scripts/lab-live-soak.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-live-soak.sh)
   with `KAIRON_SOAK_HOPS=20 KAIRON_SOAK_CONTINUE=1` (plus the
   `KAIRON_HW_NODE_A/B` and `KAIRON_HW_SSH_A/B` inputs in its header). Every
   hop should `Succeed`. If a hop fails, its evidence file holds the last 5
@@ -461,7 +461,7 @@ Do this once a run meets [What green looks like](#what-green-looks-like).
      commit-message convention; recent docs PRs use `docs(<scope>): …`, for
      example `docs(compat): migration matrix results YYYY-MM-DD`. Link the
      run in the PR body.
-3. **Tick [`ROADMAP.md`](../ROADMAP.md).** Under "Green multi-host migration
+3. **Tick [`ROADMAP.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/ROADMAP.md).** Under "Green multi-host migration
    matrix", tick the lab vars/secrets item once preflight is `READY`.
    - Tick "Live pre-copy under load passing" only on a `pass` of that row.
    - Tick the parent item only on core green (3 of 3).

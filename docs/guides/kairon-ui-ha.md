@@ -1,4 +1,4 @@
-# User guide: running more than one kairon-ui replica
+# Running more than one kairon-ui replica
 
 `ui.replicaCount` (Helm chart, default `1`) can be raised once real
 per-operator login (`ui.auth.users`, or the seeded default admin account)

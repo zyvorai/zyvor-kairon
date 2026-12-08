@@ -1,4 +1,4 @@
-# User guide: Machine placement
+# Machine placement
 
 How `spec.placement` steers which node a Machine lands on, and what today's
 real limits are. NUMA, GPU and NIC locality inside a node is

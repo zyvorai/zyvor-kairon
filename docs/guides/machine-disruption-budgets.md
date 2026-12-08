@@ -1,4 +1,4 @@
-# User guide: MachineDisruptionBudget
+# MachineDisruptionBudget
 
 Caps how many Machines `kaironctl evacuate` is willing to disrupt at once.
 

@@ -1,4 +1,4 @@
-# User guide: kaironctl bulk delete by label selector
+# Kaironctl bulk delete by label selector
 
 Every `kaironctl` verb before this one addresses exactly one named object:
 `kaironctl delete machine my-vm`, `kaironctl delete snapshot nightly-1`, and

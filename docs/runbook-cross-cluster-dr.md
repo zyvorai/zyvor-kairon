@@ -14,7 +14,7 @@ how it works. The steps below only use what the repo ships today.
   after that point.
 - **Never run on two real clusters.** The `DR:` rows in
   [`COMPATIBILITY.md`](COMPATIBILITY.md#cross-cluster-dr) passed with two
-  namespaces on one k3s node ([`scripts/lab-dr.sh`](../scripts/lab-dr.sh)).
+  namespaces on one k3s node ([`scripts/lab-dr.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-dr.sh)).
   These rows are still `not run`: two real clusters, separate buckets, a
   real network partition, external-dns writing a real zone, and a floating
   IP moving between clusters. No script drives two clusters yet.
@@ -88,7 +88,7 @@ suit. Run each command against the cluster named in the step.
 
    If backups are encrypted, create the same key Secret on both sites.
 5. **Apply the plan on both sites.** Start from
-   [`examples/machineprotectionplan.yaml`](../examples/machineprotectionplan.yaml).
+   [`examples/machineprotectionplan.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/examples/machineprotectionplan.yaml).
    On A, use `role: Primary` with `peer.server` set to B's API and
    `credentialsSecretRef: dr-peer-site-b`. On B, use `role: Secondary`
    with `peer.server` set to A's API and `credentialsSecretRef: dr-peer-site-a`.

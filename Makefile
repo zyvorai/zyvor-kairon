@@ -9,7 +9,7 @@ VERSION ?= $(shell cat VERSION)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 COVERAGE_THRESHOLD ?= 50
 
-.PHONY: rbac-bundle all fmt fmt-check vet lint test test-race cover cover-check build clean validate rbac-coverage helm-check docker-build smoke krew-package krew-index stdlib-boundary license-headers test-macos-node \
+.PHONY: rbac-bundle all fmt fmt-check vet lint test test-race cover cover-check build clean validate rbac-coverage helm-check docker-build smoke krew-package krew-index stdlib-boundary license-headers test-macos-node docs-gen docs-check \
 	migration-env migration-preflight migration-dry-run migration-matrix migration-audit-ci lab-secrets-checklist
 all: fmt-check vet lint test-race cover-check build validate rbac-coverage helm-check smoke stdlib-boundary
 
@@ -78,7 +78,14 @@ smoke: build
 	$(CURDIR)/bin/kaironctl selftest --help >/dev/null
 	$(CURDIR)/bin/kaironctl selftest --list | grep -q '^boot '
 
-validate:
+docs-gen:
+	python3 scripts/gen-docs-reference.py
+
+docs-check:
+	python3 scripts/check_docs.py
+	python3 scripts/gen-docs-reference.py --check
+
+validate: docs-check
 	python3 scripts/validate.py
 	python3 scripts/stability-check.py
 	python3 -m unittest discover -s scripts/lib -p 'test_*.py'

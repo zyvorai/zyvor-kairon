@@ -1,4 +1,4 @@
-# User guide: sandboxes (`spec.sandbox`)
+# Sandboxes (`spec.sandbox`)
 
 Run a short-lived, ephemeral workload -- e.g. an AI agent's own generated
 code -- on FluxVM's own lightweight, fast-boot in-tree hypervisor track,

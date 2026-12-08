@@ -66,14 +66,14 @@ named).
 
 | Phase | Script | Recorded results |
 |---|---|---|
-| 0 | [`lab-telecom-baseline.sh`](../scripts/lab-telecom-baseline.sh) | `host-description` and `doctor` **pass** (one NUMA node, tg3 NICs only; doctor 9 ok, 3 warn). `host-tuning`, `two-socket`, `sriov-nic`, `second-host`, `selftest-full`, `throughput-zero-loss` and `latency` are "not run" (the last two need a traffic generator and are not automated) |
-| 1 | [`lab-topology.sh`](../scripts/lab-topology.sh) | `nodetopology`, `single-numa` and `unsatisfiable` **pass** (2026-10-11). `multi-numa`, `gpu-nic`, `sriov` and the four new cases `nic-same-numa`, `cross-numa-refused`, `hugepage-1g`, `no-double-allocation` are "not run" |
-| 2 | [`lab-telecom-dataplane.sh`](../scripts/lab-telecom-dataplane.sh) | All seven `Dataplane:` cases "not run" (need a VF, 1Gi hugepages, a DPDK guest image and a traffic generator via `--traffic-cmd`; the script does not generate traffic). `cross-numa` stays manual |
-| 3 | [`lab-telecom-nic.sh`](../scripts/lab-telecom-nic.sh) | All three rows "not run". `vhost-user-net-support` records the gap (no `vhost-user-net` NIC in the Machine CRD) rather than passing or failing; the decision is open, see [`telecom-dpdk-gap.md`](telecom-dpdk-gap.md). It is not yet in `STATUS.md` |
-| 4 | [`lab-telecom-devices.sh`](../scripts/lab-telecom-devices.sh) | `pinned-cpu-exhaustion` **passes** (single node). `live-migration-with-vf`, `cold-migration-with-vf` and `hotplug-nic` are "not run". `maintenance-with-vf` has no row; node failure uses [`lab-node-failure-drill.sh`](../scripts/lab-node-failure-drill.sh) and has no telecom row |
-| 5 | [`lab-telecom-upgrade.sh`](../scripts/lab-telecom-upgrade.sh); [`lab-inject-controller-failover.sh`](../scripts/lab-inject-controller-failover.sh), [`lab-scale-smoke.sh`](../scripts/lab-scale-smoke.sh), [`lab-live-soak.sh`](../scripts/lab-live-soak.sh) | `Upgrade: rolling` and `Upgrade: rollback` "not run" (disruptive, opt-in). The other three scripts exist; no run with traffic or against telecom targets is recorded |
-| 6 | [`lab-telecom-realtime.sh`](../scripts/lab-telecom-realtime.sh) | Opt-in. `Realtime: host-isolation` **fail** (host has no isolation settings, as expected of an untuned host); `Realtime: cyclictest` and `Timing: ptp` "not run" (no guest exec inputs; no `ptp4l`). No real-time measurement exists |
-| 7 | [`lab-telecom-network.sh`](../scripts/lab-telecom-network.sh) | All eight `Network:` cases "not run" |
+| 0 | [`lab-telecom-baseline.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-baseline.sh) | `host-description` and `doctor` **pass** (one NUMA node, tg3 NICs only; doctor 9 ok, 3 warn). `host-tuning`, `two-socket`, `sriov-nic`, `second-host`, `selftest-full`, `throughput-zero-loss` and `latency` are "not run" (the last two need a traffic generator and are not automated) |
+| 1 | [`lab-topology.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-topology.sh) | `nodetopology`, `single-numa` and `unsatisfiable` **pass** (2026-10-11). `multi-numa`, `gpu-nic`, `sriov` and the four new cases `nic-same-numa`, `cross-numa-refused`, `hugepage-1g`, `no-double-allocation` are "not run" |
+| 2 | [`lab-telecom-dataplane.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-dataplane.sh) | All seven `Dataplane:` cases "not run" (need a VF, 1Gi hugepages, a DPDK guest image and a traffic generator via `--traffic-cmd`; the script does not generate traffic). `cross-numa` stays manual |
+| 3 | [`lab-telecom-nic.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-nic.sh) | All three rows "not run". `vhost-user-net-support` records the gap (no `vhost-user-net` NIC in the Machine CRD) rather than passing or failing; the decision is open, see [`telecom-dpdk-gap.md`](telecom-dpdk-gap.md). It is not yet in `STATUS.md` |
+| 4 | [`lab-telecom-devices.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-devices.sh) | `pinned-cpu-exhaustion` **passes** (single node). `live-migration-with-vf`, `cold-migration-with-vf` and `hotplug-nic` are "not run". `maintenance-with-vf` has no row; node failure uses [`lab-node-failure-drill.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-node-failure-drill.sh) and has no telecom row |
+| 5 | [`lab-telecom-upgrade.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-upgrade.sh); [`lab-inject-controller-failover.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-inject-controller-failover.sh), [`lab-scale-smoke.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-scale-smoke.sh), [`lab-live-soak.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-live-soak.sh) | `Upgrade: rolling` and `Upgrade: rollback` "not run" (disruptive, opt-in). The other three scripts exist; no run with traffic or against telecom targets is recorded |
+| 6 | [`lab-telecom-realtime.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-realtime.sh) | Opt-in. `Realtime: host-isolation` **fail** (host has no isolation settings, as expected of an untuned host); `Realtime: cyclictest` and `Timing: ptp` "not run" (no guest exec inputs; no `ptp4l`). No real-time measurement exists |
+| 7 | [`lab-telecom-network.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-network.sh) | All eight `Network:` cases "not run" |
 
 Phase 8 is a checklist, not a drill.
 
@@ -114,7 +114,7 @@ the first row of every phase. A telecom reader will ask for them.
   notes. A case that cannot run says **not run** and why. No case is
   reported as passing from a run on different hardware.
 - Reuse the existing drills. New drills follow the same pattern as
-  [`scripts/lab-topology.sh`](../scripts/lab-topology.sh): it needs
+  [`scripts/lab-topology.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-topology.sh): it needs
   `KAIRON_KUBE_*`, prints rows, and reports "not run" when the hardware
   cannot exercise a case. New scripts are listed below as **new**.
 - Numbers need targets that are agreed before the run (see "Decisions
@@ -136,7 +136,7 @@ Exit: a baseline table in the report, and a hardware description.
 
 ## Phase 1: close the open topology rows
 
-Run [`scripts/lab-topology.sh`](../scripts/lab-topology.sh) with
+Run [`scripts/lab-topology.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-topology.sh) with
 `--node=<each host>`. These rows are already defined and currently "not run":
 
 | Case | Needs |
@@ -198,7 +198,7 @@ Exit: either a row, or a gap entry in `STATUS.md` with an owner.
 | `Devices: live-migration-with-vf` | The migration ends `Blocked` with the VFIO reason and the VM keeps running on its source node. A live migration that succeeds, or any sign of two running copies, is a failure |
 | `Devices: cold-migration-with-vf` | The VM moves and gets a VF on the target, on the right NUMA node |
 | `Devices: maintenance-with-vf` | `node maintenance enter` handles VF and pinned VMs as documented; exit restores them |
-| `Devices: node-failure` | With [`lab-node-failure-drill.sh`](../scripts/lab-node-failure-drill.sh): pinned, hugepage, VF VMs recover on the other host. Record time to detect, to fence, and to serve traffic |
+| `Devices: node-failure` | With [`lab-node-failure-drill.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-node-failure-drill.sh): pinned, hugepage, VF VMs recover on the other host. Record time to detect, to fence, and to serve traffic |
 | `Devices: pinned-cpu-exhaustion` | When pinnable CPUs run out, new Machines stay Pending with a clear reason and nothing is oversubscribed |
 | `Devices: hotplug-nic` | Hot-adding and removing a NIC on a running VM works and does not disturb existing VFs |
 
@@ -209,11 +209,11 @@ a customer will ask for.
 
 | Case | Script | Pass when |
 |---|---|---|
-| Controller failover | [`lab-inject-controller-failover.sh`](../scripts/lab-inject-controller-failover.sh) | Takeover time recorded; running VMs and traffic unaffected |
-| Scale | [`lab-scale-smoke.sh`](../scripts/lab-scale-smoke.sh) | The agreed VM count creates, runs and deletes within the agreed time; record controller and node CPU and memory |
-| Soak | [`lab-live-soak.sh`](../scripts/lab-live-soak.sh), with traffic running | 72 hours with no VM restart, no leaked VF, hugepage or tap, and p99.9 within the bound |
-| `Upgrade: rolling` | [`lab-telecom-upgrade.sh`](../scripts/lab-telecom-upgrade.sh) (`kaironctl upgrade`); script written, not run; disruptive and opt-in | Controller, node and UI upgrade with running traffic; VMs keep running and packet loss during the upgrade is recorded |
-| `Upgrade: rollback` | [`lab-telecom-upgrade.sh`](../scripts/lab-telecom-upgrade.sh) (`kaironctl rollback`); script written, not run; disruptive and opt-in | The same, back to the previous release |
+| Controller failover | [`lab-inject-controller-failover.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-inject-controller-failover.sh) | Takeover time recorded; running VMs and traffic unaffected |
+| Scale | [`lab-scale-smoke.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-scale-smoke.sh) | The agreed VM count creates, runs and deletes within the agreed time; record controller and node CPU and memory |
+| Soak | [`lab-live-soak.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-live-soak.sh), with traffic running | 72 hours with no VM restart, no leaked VF, hugepage or tap, and p99.9 within the bound |
+| `Upgrade: rolling` | [`lab-telecom-upgrade.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-upgrade.sh) (`kaironctl upgrade`); script written, not run; disruptive and opt-in | Controller, node and UI upgrade with running traffic; VMs keep running and packet loss during the upgrade is recorded |
+| `Upgrade: rollback` | [`lab-telecom-upgrade.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-upgrade.sh) (`kaironctl rollback`); script written, not run; disruptive and opt-in | The same, back to the previous release |
 
 Exit: availability numbers measured, not estimated.
 
@@ -245,7 +245,7 @@ These matter because a VNF is not an ordinary VM.
 | `Network: multi-nic` | Several NICs on different networks, with policy per NIC |
 | `Network: policy-overhead` | Throughput and latency with and without policy on the edge, for non-passthrough NICs |
 
-Driven by [`scripts/lab-telecom-network.sh`](../scripts/lab-telecom-network.sh)
+Driven by [`scripts/lab-telecom-network.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/lab-telecom-network.sh)
 (`--node`, `--image`, `--bridge`; `--bridge-b` for `multi-nic`; a way into the
 guests by ssh or the guest agent). Not yet run on any host.
 

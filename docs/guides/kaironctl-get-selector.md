@@ -1,4 +1,4 @@
-# User guide: kaironctl get --selector
+# Kaironctl get --selector
 
 `kaironctl delete RESOURCE --selector k=v` (see
 [`kaironctl-bulk-delete.md`](kaironctl-bulk-delete.md)) added label-selector

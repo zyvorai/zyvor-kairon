@@ -1,4 +1,4 @@
-# User guide: elastic memory and safe overcommit (`spec.resources.elasticMemory`)
+# Elastic memory and safe overcommit (`spec.resources.elasticMemory`)
 
 Lets a node run more Machine memory than it physically has. Each elastic
 Machine has a guaranteed minimum. The scheduler packs Machines by those

@@ -1,4 +1,4 @@
-# User guide: Machine logs (`kubectl logs` equivalent)
+# Machine logs (`kubectl logs` equivalent)
 
 View a Machine's captured serial console output, with a live-tailing
 **Follow** toggle -- Kairon's `kubectl logs`/`kubectl logs -f` equivalent.

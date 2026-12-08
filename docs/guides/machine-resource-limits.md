@@ -1,4 +1,4 @@
-# User guide: live host resource limits (`spec.resources.limits`)
+# Live host resource limits (`spec.resources.limits`)
 
 A host-side cap on an already-running Machine's own VMM process cgroup --
 distinct from `spec.resources.cpu`/`.memory` (which describe what the

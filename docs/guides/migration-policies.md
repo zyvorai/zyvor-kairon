@@ -1,4 +1,4 @@
-# User guide: MigrationPolicy
+# MigrationPolicy
 
 Scopes migration bandwidth and concurrency to Machines matching a label
 selector, instead of the global, cluster-wide
