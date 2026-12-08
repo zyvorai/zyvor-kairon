@@ -45,14 +45,14 @@ func stopGracePeriod(m model.Machine) time.Duration {
 // runtime off. With a grace period it asks the guest agent to power the
 // guest off once, records the deadline in status.shutdownDeadline, and
 // reports wait=true until the guest has stopped or the deadline passes.
-// It never blocks the reconcile loop.
+// It does not wait for the guest (see offLoop).
 func (a *Agent) awaitGuestShutdown(ctx context.Context, m model.Machine, rec *fluxvm.Record, now time.Time) (wait bool, err error) {
 	grace := stopGracePeriod(m)
 	if grace == 0 || rec == nil || rec.ID() == "" || normalizePhase(rec.Status) != "Running" {
 		return false, nil
 	}
 	if m.Status.ShutdownDeadline == "" {
-		a.requestGuestPoweroff(ctx, m, rec.ID())
+		a.offLoop("poweroff/"+rec.ID(), func() { a.requestGuestPoweroff(ctx, m, rec.ID()) })
 		status := m.Status
 		status.ShutdownDeadline = now.Add(grace).UTC().Format(time.RFC3339)
 		status.Message = fmt.Sprintf("asked the guest to power off; stopping the runtime in at most %s", grace)

@@ -22,6 +22,8 @@ type Client struct {
 	BaseURL string
 	Token   string
 	HTTP    *http.Client
+	// Observe, when set before first use, is told how long each request took.
+	Observe func(method, path string, d time.Duration, err error)
 	locks   runtimeLocks
 }
 
@@ -287,6 +289,15 @@ func (c *Client) do(ctx context.Context, method, path string, body any) ([]byte,
 }
 
 func (c *Client) doWith(ctx context.Context, hc *http.Client, method, path string, body any) ([]byte, error) {
+	start := time.Now()
+	data, err := c.roundTrip(ctx, hc, method, path, body)
+	if c.Observe != nil {
+		c.Observe(method, path, time.Since(start), err)
+	}
+	return data, err
+}
+
+func (c *Client) roundTrip(ctx context.Context, hc *http.Client, method, path string, body any) ([]byte, error) {
 	var r io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)

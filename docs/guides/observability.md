@@ -83,6 +83,18 @@ convention -- see `SECURITY.md`'s `kairon-ui` section for the trust
 boundary that implies (aggregate request counts/latencies, not sensitive
 data, but reachable wherever the dashboard itself is).
 
+## Slow `kairon-node` reconcile passes
+
+A power change, create or delete waits for the pass in progress, so a slow
+pass delays all of them. `kairon_reconcile_phase_duration_seconds{phase}`
+splits each pass into `list`, `machines`, `network`, `node`, `backups`
+(and exports), `sessions`, `migrations`, `rest`, `publish` and `lease`. A pass
+of 2 seconds or more is logged as `slow reconcile pass` with those durations
+and the slowest Machine, and each FluxVM request of 2 seconds or more as
+`slow FluxVM request` with its path. Long operations such as image imports and
+backups are logged the same way, and so is an unanswered guest agent call,
+which does not delay the pass.
+
 ## Restricting who can scrape `/metrics`
 
 `/metrics` is unauthenticated. By default `kairon-controller` serves it on the

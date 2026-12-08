@@ -644,10 +644,10 @@ func (a *Agent) projectNetworkStatus(ctx context.Context, m model.Machine, rec *
 	if rec.GuestIP == "" && m.Spec.GuestAgent.Enabled {
 		// No DHCP lease to read (spec.network.mode: user in particular has
 		// none at all) -- ask the real qemu-guest-agent instead, if the
-		// Machine opted in. Retried every tick until the first successful
-		// resolution (the guest agent may not have booted yet -- a failure
-		// here is expected and transient early in a VM's life, not a
-		// reconcile error); once resolved at least once, only re-verified
+		// Machine opted in. Retried until the first successful resolution
+		// (the guest agent may not have booted yet -- a failure here is
+		// expected and transient early in a VM's life, not a reconcile
+		// error; see guestInterfaces for the retry delay); once resolved at least once, only re-verified
 		// every guestAgentRecheckInterval, so a long-lived VM's address
 		// change is eventually noticed without hammering QGA forever.
 		key := m.Namespace() + "/" + m.Metadata.Name
@@ -657,9 +657,7 @@ func (a *Agent) projectNetworkStatus(ctx context.Context, m model.Machine, rec *
 			due = !checkedBefore || time.Since(last) >= guestAgentRecheckInterval
 		}
 		if due {
-			if resolved, err := a.Flux.QGANetworkInterfaces(ctx, rec.ID()); err != nil {
-				a.Log.Debug("qga guest IP resolution failed, will retry next tick", "machine", m.Metadata.Name, "error", err)
-			} else {
+			if resolved, answered := a.guestInterfaces(ctx, m, rec); answered {
 				if a.guestIPCheckedAt == nil {
 					a.guestIPCheckedAt = map[string]time.Time{}
 				}

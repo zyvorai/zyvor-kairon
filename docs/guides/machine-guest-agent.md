@@ -62,13 +62,16 @@ can't tell you which one it picked -- read `status.guestIPs` (or
 - Re-resolved periodically, not forever-sticky: once an address is first
   resolved, Kairon re-verifies with the guest agent every 5 minutes (not
   every reconcile tick) and updates `status.guestIP`/`status.guestIPs` if
-  it changed. Before the first successful resolution, it's retried every
-  reconcile tick instead (the guest agent may simply not have booted yet).
+  it changed. Before the first successful resolution, it's retried sooner
+  (the guest agent may simply not have booted yet).
   A `kairon-node` restart resets the 5-minute clock and triggers one
   immediate re-check, which is expected, not a bug.
 - A guest agent that isn't installed or hasn't started yet just means
   `status.guestIP`/`status.guestIPs` stay empty and resolution is retried
-  on the next reconcile tick -- not a hard error.
+  -- not a hard error. A silent agent does not delay `kairon-node`: the
+  query runs beside the reconcile loop and is repeated after 10 seconds,
+  doubling up to 1 minute, so a new agent's address can take that long to
+  appear. Each unanswered query is logged as a `slow FluxVM request`.
 - This is unrelated to FluxVM's own bespoke vsock-based agent protocol
   (requiring its own FluxVM-specific guest binary,
   `fluxvm-guest-agent`) -- exposed as the separate, independent

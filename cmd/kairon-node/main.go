@@ -46,6 +46,9 @@ var version = "dev"
 // lifetime, cheap enough (a stat() call) to not matter at this cadence.
 const tlsReloadInterval = 30 * time.Second
 
+// slowFluxRequest is the duration from which a FluxVM request is logged.
+const slowFluxRequest = 2 * time.Second
+
 func main() {
 	os.Exit(run())
 }
@@ -169,6 +172,11 @@ func run() int {
 	rec := metrics.NewNodeRecorder()
 	kc.Observe = rec.ObserveAPIRequest
 	fc := fluxvm.New(*fluxURL, os.Getenv("FLUXVM_TOKEN"))
+	fc.Observe = func(method, path string, d time.Duration, err error) {
+		if d >= slowFluxRequest {
+			log.Warn("slow FluxVM request", "method", method, "path", path, "duration", d.Round(time.Millisecond).String(), "error", err)
+		}
+	}
 	vfioAllowlist, err := agent.ParseVFIOAllowlist(*vfioAllowlistRaw)
 	if err != nil {
 		log.Error("invalid VFIO allowlist", "error", err)
