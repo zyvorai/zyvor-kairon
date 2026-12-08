@@ -64,10 +64,9 @@ func (s *Server) handlePortForward(w http.ResponseWriter, r *http.Request) {
 	}
 
 	scheme := "ws"
-	dialOpts := &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + s.ConsoleToken}}}
+	dialOpts := s.nodeDialOptions()
 	if s.ConsoleTLS != nil {
 		scheme = "wss"
-		dialOpts.HTTPClient = &http.Client{Transport: s.nodeTransport()}
 	}
 	q := url.Values{"port": {strconv.FormatUint(port, 10)}}
 	if m.Status.GuestIP != "" {

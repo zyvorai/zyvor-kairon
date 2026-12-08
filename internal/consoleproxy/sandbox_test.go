@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -196,5 +197,48 @@ func TestHandleSandboxHTTPProxyNeverForwardsRelayToken(t *testing.T) {
 	defer func() { _ = resp.Body.Close() }()
 	if gotAuth == "Bearer secret" {
 		t.Fatal("expected the kairon-node relay's own shared token never to reach the guest")
+	}
+}
+
+// A path or redirect from the caller or the guest must not turn the sandbox
+// proxy into a way to the rest of FluxVM's API with FluxVM's token.
+func TestHandleSandboxHTTPProxyStaysOnTheSandbox(t *testing.T) {
+	var reached []string
+	fluxSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached = append(reached, r.URL.RequestURI())
+		if strings.HasSuffix(r.URL.Path, "/redirect") {
+			http.Redirect(w, r, "/v1/vms", http.StatusFound)
+		}
+	}))
+	defer fluxSrv.Close()
+	s := &Server{Flux: fluxvm.New(fluxSrv.URL, "flux-token"), Token: "secret"}
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+	for _, c := range []struct {
+		path   string
+		status int
+		want   []string
+	}{
+		{"8080/redirect", http.StatusFound, []string{"/v1/sandboxes/sb/http/8080/redirect"}},
+		{"8080/%2e%2e/%2e%2e/vms", http.StatusBadRequest, nil},
+		{"8080%2F..%2F..%2Fvms/x", http.StatusBadRequest, nil},
+		{"8080/a%3Fb", http.StatusOK, []string{"/v1/sandboxes/sb/http/8080/a%3Fb"}},
+	} {
+		reached = nil
+		req, err := http.NewRequest(http.MethodGet, srv.URL+"/sandbox-proxy/sb/"+c.path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer secret")
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != c.status || !slices.Equal(reached, c.want) {
+			t.Errorf("%s: status %d reaching %v, want %d reaching %v", c.path, resp.StatusCode, reached, c.status, c.want)
+		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 )
 
@@ -95,7 +96,11 @@ func (s *Server) handleSandboxHTTPProxy(w http.ResponseWriter, r *http.Request) 
 	runtimeID := r.PathValue("runtimeID")
 	port := r.PathValue("port")
 	rest := r.PathValue("rest")
-	upstreamURL := s.Flux.BaseURL + "/v1/sandboxes/" + url.PathEscape(runtimeID) + "/http/" + url.PathEscape(port) + "/" + rest
+	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 || hasDotSegment(rest) {
+		http.Error(w, "invalid sandbox port or path", http.StatusBadRequest)
+		return
+	}
+	upstreamURL := s.Flux.BaseURL + "/v1/sandboxes/" + url.PathEscape(runtimeID) + "/http/" + port + "/" + (&url.URL{Path: rest}).EscapedPath()
 	if q := r.URL.RawQuery; q != "" {
 		upstreamURL += "?" + q
 	}
@@ -115,7 +120,11 @@ func (s *Server) handleSandboxHTTPProxy(w http.ResponseWriter, r *http.Request) 
 	if s.Flux.Token != "" {
 		upstreamReq.Header.Set("Authorization", "Bearer "+s.Flux.Token)
 	}
-	resp, err := s.Flux.HTTP.Do(upstreamReq)
+	// The guest chooses its redirects; following one here would replay
+	// FluxVM's token against whatever it names.
+	client := *s.Flux.HTTP
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(upstreamReq)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("dial fluxvm sandbox proxy: %v", err), http.StatusBadGateway)
 		return
