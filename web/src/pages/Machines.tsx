@@ -5,12 +5,14 @@ import { useConfirm } from '../components/Confirm';
 import Time from '../components/Time';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api, apiJSON, getConfig, isAdmin } from '../api';
+import { ApiError } from '../lib/errors';
 import { friendlyError } from '../lib/errors';
 import { Machine } from '../types';
 import { formatBytes } from '../lib/phase';
 import { formatBalloon } from '../lib/capacity';
 import { DEVICE_CLASSES, EMPTY_TELECOM, HUGEPAGE_SIZES, TOPOLOGY_POLICIES, emptyDevice, hasTelecomErrors, telecomBody, validateTelecom, type DeviceRow, type TelecomForm } from '../lib/machineTelecom';
-import { parseHash } from '../lib/route';
+import { machineHash, machineRoute, MACHINE_TABS, MachineRoute } from '../lib/machineRoute';
+import { FullPageLink, MachineMissing, MachinePage } from '../components/MachineViews';
 import { useLiveChanges } from '../lib/live';
 import { PowerAction, undoFor, losesDisk, stopBody } from '../lib/undo';
 import { Plus } from 'lucide-react';
@@ -133,7 +135,7 @@ const splitRef = (ref: string) => {
   const i = ref.indexOf('/');
   return { ns: ref.slice(0, i), name: ref.slice(i + 1) };
 };
-const toRef = (target: string) => (target.includes('/') ? target : `${currentNamespace()}/${target}`);
+const readRoute = () => machineRoute(window.location.hash, currentNamespace());
 
 // Kept outside the component so that leaving the page and coming back during a
 // slow action does not offer the old button again. lists numbers the list
@@ -173,14 +175,21 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   // own doc comment.
   const [consoleEnabled, setConsoleEnabled] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [selected, setSelected] = useState<string | null>(() => {
-    const t = parseHash(window.location.hash).target;
-    return t ? toRef(t) : null;
-  });
+  // The Machine whose drawer is open, and the one whose full page is shown.
+  const [selected, setSelected] = useState<string | null>(null);
+  const [route, setRoute] = useState<MachineRoute | null>(readRoute);
+  const routeRef = useRef(route);
+  routeRef.current = route;
+  // The page's Machine when the list does not hold it (another namespace view).
+  const [outside, setOutside] = useState<{ ref: string; machine?: Machine; error?: string }>();
   const [checked, setChecked] = useState<Set<string>>(new Set());
-  const [tab, setTab] = useState('overview');
-  // Each Machine opens on Overview.
-  useEffect(() => setTab('overview'), [selected]);
+  // Switching tabs rewrites the address without adding a history entry, so Back
+  // leaves the Machine rather than walking through its tabs.
+  const setTab = (tab: string) => {
+    if (!route) return;
+    window.history.replaceState(null, '', machineHash(route.ref, tab));
+    setRoute({ ...route, tab });
+  };
   const toast = useToast();
   // pendingStore is the synchronous truth (a second click can arrive before the
   // next render); the state only triggers rendering.
@@ -198,8 +207,9 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   useEffect(() => {
     const onNew = () => setCreating(true);
     const onHash = () => {
-      const t = parseHash(window.location.hash).target;
-      if (t) setSelected(toRef(t));
+      const next = readRoute();
+      setRoute(next);
+      if (next) setSelected(null);
     };
     window.addEventListener('kairon:new-machine', onNew);
     window.addEventListener('hashchange', onHash);
@@ -209,16 +219,30 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     };
   }, []);
 
+  const fetchOne = async (ref: string) => {
+    const { ns, name } = splitRef(ref);
+    try {
+      return { ref, machine: await api<Machine>(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`) };
+    } catch (e) {
+      return { ref, error: e instanceof ApiError && e.status === 404 ? 'It was not found. It may have been deleted.' : friendlyError(e) };
+    }
+  };
+
   const refresh = () => {
     const request = lists.next();
     return api<Machine[]>('/api/v1/machines')
-      .then((r) => {
-        if (!lists.accept(request)) return;
+      .then(async (r) => {
         const machines = r ?? [];
+        const want = routeRef.current?.ref;
+        let extra: { ref: string; machine?: Machine; error?: string } | undefined;
+        if (want && !machines.some((x) => refOf(x) === want)) extra = await fetchOne(want);
+        if (!lists.accept(request)) return;
+        setOutside(extra);
         setItems(machines);
         setLoaded(true);
         load.ok();
-        const { next, done } = settle(pendingStore, new Map(machines.map((x) => [refOf(x), x])), request);
+        const known = extra?.machine ? [...machines, extra.machine] : machines;
+        const { next, done } = settle(pendingStore, new Map(known.map((x) => [refOf(x), x])), request);
         setPending(next);
         for (const { ref, pending: p } of done) {
           if (p.quiet) continue;
@@ -232,6 +256,18 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
         setLoaded(true);
       });
   };
+
+  // Opening a page starts at its top, without the previous page's messages.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    setMsg((m) => (m.startsWith('Console and exec are unavailable') ? m : ''));
+    window.scrollTo({ top: 0 });
+    if (route) refresh();
+  }, [route?.ref]);
 
   // Live stream: a Machine change triggers a (debounced) refetch, so the
   // table updates in about a second; polling then only backstops it.
@@ -330,7 +366,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   // The pending entry is set before the POST so the buttons go off at once.
   async function send(ref: string, action: PowerAction, extra: { undo?: PowerAction; quiet?: boolean }) {
     const { ns, name } = splitRef(ref);
-    const m = itemsRef.current.find((x) => refOf(x) === ref);
+    const m = itemsRef.current.find((x) => refOf(x) === ref) ?? (outside?.ref === ref ? outside.machine : undefined);
     setPending({ ...pendingStore, [ref]: { action, from: m?.status?.phase ?? '', since: Date.now(), ...extra } });
     try {
       await api(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}/${action}`, { method: 'POST' });
@@ -381,7 +417,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     const { name } = splitRef(ref);
     if (isBusy(pendingStore[ref])) return;
     // Stop and halt interrupt a running guest: ask first, like delete does.
-    const lossy = action === 'stop' && losesDisk(items.find((x) => refOf(x) === ref));
+    const lossy = action === 'stop' && losesDisk(items.find((x) => refOf(x) === ref) ?? (outside?.ref === ref ? outside.machine : undefined));
     if (!isUndo && action === 'stop' && !(await ask({ title: `Stop machine "${name}"?`, body: stopBody(lossy ? 1 : 0), confirmLabel: 'Stop', danger: lossy }))) return;
     if (action === 'halt' && !(await ask({ title: `Halt machine "${name}"?`, body: 'The guest is powered off without a clean shutdown; unsaved guest data can be lost.', confirmLabel: 'Halt' }))) return;
     if (isBusy(pendingStore[ref])) return;
@@ -436,7 +472,8 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     }
   }
 
-  const selectedMachine = items.find((m) => refOf(m) === selected);
+  const shown = route?.ref ?? selected;
+  const selectedMachine = items.find((x) => refOf(x) === shown) ?? (outside?.ref === shown ? outside?.machine : undefined);
   const bulkBusy = checkedItems.length > 0 && checkedItems.every((x) => isBusy(pending[refOf(x)]));
   const columns: Column<Machine>[] = [
     ...(allNamespaces()
@@ -496,6 +533,224 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   ];
 
   const m = selectedMachine;
+
+  // The main actions, shared by the drawer and the full page.
+  const actionsFor = (m: Machine) => (
+    isDeleting(m) ? (
+      <span className="help" role="status">Deleting… cleanup can take a few minutes. Actions are disabled.</span>
+    ) : (
+    <>
+      <HeaderPower m={m} pending={pending[refOf(m)]} onPower={(action) => power(refOf(m), action)} />
+      {m.status?.phase === 'Running' && consoleEnabled && consoleEligible(m) && <button className="primary" onClick={() => setConsoleFor(refOf(m))}>Open console</button>}
+      {nsOf(m) === currentNamespace() && <MigrateButton key={refOf(m)} machine={m} onMigrate={onMigrate} />}
+      {nsOf(m) === currentNamespace() && (
+        // Without a PVC-backed volume, show why and the checkpoint instead.
+        // Without a node there is no checkpoint either: disabled, with
+        // the reason under Migrate.
+        <button disabled={!!unplacedReason(m)} title={snapshotBlock(m) || undefined} onClick={() => (!snapshotBlock(m) ? onSnapshot(m.metadata.name) : route ? setTab('backup') : void (window.location.hash = machineHash(refOf(m), 'backup')))}>Snapshot</button>
+      )}
+      {slowNote(pending[refOf(m)]) && <span className="help actionnote" role="status">{slowNote(pending[refOf(m)])}</span>}
+    </>
+    )
+  );
+
+  // Full-screen tools, opened from either view.
+  const overlays = (
+    <>
+      {consoleFor && (
+        <Suspense fallback={<div className="consoleOverlay" />}>
+          <Console namespace={splitRef(consoleFor).ns} name={splitRef(consoleFor).name} onClose={() => setConsoleFor(null)} />
+        </Suspense>
+      )}
+      {textConsoleFor && (
+        <Suspense fallback={<div className="consoleOverlay" />}>
+          <TextConsole namespace={splitRef(textConsoleFor).ns} name={splitRef(textConsoleFor).name} onClose={() => setTextConsoleFor(null)} />
+        </Suspense>
+      )}
+      {execFor && <Exec namespace={splitRef(execFor).ns} name={splitRef(execFor).name} onClose={() => setExecFor(null)} />}
+      {agentFilesFor && <AgentFiles namespace={splitRef(agentFilesFor).ns} name={splitRef(agentFilesFor).name} onClose={() => setAgentFilesFor(null)} />}
+      {logsFor && <Logs namespace={splitRef(logsFor).ns} name={splitRef(logsFor).name} onClose={() => setLogsFor(null)} />}
+      {networkFor && <NetworkPanel namespace={splitRef(networkFor).ns} name={splitRef(networkFor).name} onClose={() => setNetworkFor(null)} />}
+    </>
+  );
+
+  if (route) {
+    return (
+      <div>
+        {load.error && <p role="alert" className="msg error">{load.error}</p>}
+        {m ? (
+          <MachinePage
+            name={m.metadata.name}
+            subtitle={`${nsOf(m)} · ${m.spec.nodeName || m.status?.nodeName || 'unscheduled'}`}
+            status={<Status phase={shownPhase(m, pending[refOf(m)])} />}
+            actions={actionsFor(m)}
+          >
+            {msg && <p role="alert" className="msg error">{msg}</p>}
+            <Tabs
+              label={`${m.metadata.name} sections`}
+              value={route.tab}
+              onChange={setTab}
+              tabs={MACHINE_TABS}
+            >
+              {/* disabled reaches every control in the tab while the Machine is going away */}
+              <fieldset className="plainfieldset" disabled={isDeleting(m)}>
+              {route.tab === 'overview' && (
+                <>
+                  <KV
+                    rows={[
+                      ['Phase', shownPhase(m, pending[refOf(m)])],
+                      ['Reach', reach(m).label === '-' ? undefined : reach(m).label],
+                      ['CPU', m.spec.resources.cpu],
+                      ['Memory', m.spec.resources.memory],
+                      ['Elastic memory', m.spec.resources.elasticMemory ? (m.status?.memory ? `${formatBalloon(m.status.memory)}${m.status.memory.reason ? ` (${m.status.memory.reason})` : ''}` : `min ${m.spec.resources.elasticMemory.min}`) : undefined],
+                      ['Image', bootDisk(m)],
+                      ['Backend', m.spec.runtime?.backend],
+                      ['Network mode', m.spec.network?.mode],
+                      ['Created', <Time ts={m.metadata.creationTimestamp} />],
+                    ]}
+                  />
+                  <MachineMetrics namespace={nsOf(m)} name={m.metadata.name} />
+                  <MachineTimeline namespace={nsOf(m)} name={m.metadata.name} phase={m.status?.phase} />
+                  {machinePhase(m) === 'Pending' && m.spec.resources.cpu && m.spec.resources.memory && (
+                    <MachinePlacement cpu={m.spec.resources.cpu} memory={m.spec.resources.memory} />
+                  )}
+                  <Section title="Scheduling priority" help="Higher numbers are placed first and evicted last when nodes are full. Default 0.">
+                    <div className="rowactions left">
+                      <input
+                        type="number"
+                        step={1}
+                        aria-label="Scheduling priority"
+                        className="priorityInput"
+                        value={priorityEdits[refOf(m)] ?? String(m.spec.priority ?? 0)}
+                        onChange={(e) => setPriorityEdits((prev) => ({ ...prev, [refOf(m)]: e.target.value }))}
+                      />
+                      {priorityEdits[refOf(m)] !== undefined && priorityEdits[refOf(m)] !== String(m.spec.priority ?? 0) && (
+                        <button className="sm" onClick={() => setPriority(refOf(m))}>Save</button>
+                      )}
+                    </div>
+                  </Section>
+                  {consoleEnabled && hasBeenPlaced(m) && <MachineOps namespace={nsOf(m)} name={m.metadata.name} part="health" />}
+                  <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="fork" />
+                </>
+              )}
+
+              {route.tab === 'console' && (
+                <>
+                  <Section title="Open a console" help="Work inside the guest from your browser. Each option needs the Machine to be Running.">
+                    {!consoleEnabled && <p className="help">The console relay is not enabled on this deployment (set console.enabled=true in the Helm values).</p>}
+                    <ul className="toollist">
+                      <ToolRow
+                        name="Graphical console"
+                        desc="The VM's screen, keyboard and mouse over VNC. Works even before the guest boots or has networking."
+                        onOpen={() => setConsoleFor(refOf(m))}
+                        reason={!consoleEnabled ? 'Console relay disabled' : m.status?.phase !== 'Running' ? 'Machine is not Running' : !consoleEligible(m) ? `Needs the qemu backend (this one uses ${m.spec.runtime?.backend})` : ''}
+                      />
+                      <ToolRow
+                        name="Text console"
+                        desc="A serial-style terminal through the guest agent."
+                        onOpen={() => setTextConsoleFor(refOf(m))}
+                        reason={!consoleEnabled ? 'Console relay disabled' : !textConsoleEligible(m) ? 'Needs spec.guestAgent.console on a Running Machine' : ''}
+                      />
+                      <ToolRow
+                        name="Exec"
+                        desc="Run a command in the guest and see its output."
+                        onOpen={() => setExecFor(refOf(m))}
+                        reason={!consoleEnabled ? 'Console relay disabled' : !isAdmin() ? 'Administrators only' : !execEligible(m) ? 'Needs spec.guestAgent.enabled on a Running Machine' : ''}
+                      />
+                      <ToolRow
+                        name="Files"
+                        desc="Browse, upload and download guest files through the guest agent."
+                        onOpen={() => setAgentFilesFor(refOf(m))}
+                        reason={!consoleEnabled ? 'Console relay disabled' : !isAdmin() ? 'Administrators only' : !textConsoleEligible(m) ? 'Needs spec.guestAgent.console on a Running Machine' : ''}
+                      />
+                      <ToolRow
+                        name="Logs"
+                        desc="The hypervisor log for this VM from the node."
+                        onOpen={() => setLogsFor(refOf(m))}
+                        reason={!consoleEnabled ? 'Console relay disabled' : !logsEligible(m) ? 'Machine has no runtime yet' : ''}
+                      />
+                    </ul>
+                  </Section>
+                  {consoleEnabled && hasBeenPlaced(m) && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="agent" agentExec={agentExecBlock(m)} />}
+                </>
+              )}
+
+              {route.tab === 'disks' && (
+                <>
+                  <KV rows={(m.spec.volumes ?? []).map((v) => [v.name, v.claimName ? `PVC ${v.claimName}` : 'volume'] as [string, string])} />
+                  {!(m.spec.volumes ?? []).length && <p className="help">Boot disk: {bootDisk(m) || 'n/a'}.{diskRows(m).length === 0 && ' No extra volumes attached.'}</p>}
+                  <DeviceList key={`disks ${refOf(m)}`} kind="disks" namespace={nsOf(m)} name={m.metadata.name} rows={diskRows(m)} onChanged={refresh} />
+                  <MachineActions key={`attach ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="disks" />
+                </>
+              )}
+
+              {route.tab === 'network' && (
+                <>
+                  <Section title="How to reach this Machine" help={reach(m).hint}>
+                    <KV
+                      rows={[
+                        ['Mode', m.spec.network?.mode],
+                        ['Guest address', m.status?.guestIP],
+                        ...reach(m).ports.map((p, i) => [i === 0 ? 'Port forwards' : '', `node :${p.hostPort} \u2192 guest ${p.guestPort}/${p.protocol}`] as [string, string]),
+                      ]}
+                    />
+                    <div className="rowactions left">
+                      {consoleEnabled && logsEligible(m) && <button onClick={() => setNetworkFor(refOf(m))}>Open network details</button>}
+                      <button onClick={() => setTab('capture')}>Capture packets</button>
+                    </div>
+                  </Section>
+                  <DeviceList key={`nics ${refOf(m)}`} kind="nics" namespace={nsOf(m)} name={m.metadata.name} rows={nicRows(m)} onChanged={refresh} />
+                  <MachineActions key={`add ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="nics" />
+                  {consoleEnabled && hasBeenPlaced(m) && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="network" qga={qgaBlock(m)} />}
+                </>
+              )}
+
+              {route.tab === 'capture' &&
+                (consoleEnabled && hasBeenPlaced(m) ? (
+                  <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="capture" />
+                ) : (
+                  <p className="help">{!consoleEnabled ? 'Packet capture needs the console relay (console.enabled=true in the Helm values).' : 'Packet capture needs a Machine that has been placed on a node.'}</p>
+                ))}
+
+              {route.tab === 'backup' && (
+                <>
+                  <Section title="Snapshots" help="Point-in-time copies kept in the cluster. Manage them under Lifecycle, Snapshots.">
+                    <div className="rowactions left">
+                      {nsOf(m) === currentNamespace() && <button disabled={!!snapshotBlock(m)} onClick={() => onSnapshot(m.metadata.name)}>Create snapshot</button>}
+                    </div>
+                    {snapshotBlock(m) && <p className="help">{snapshotBlock(m)}{!unplacedReason(m) && ' A VM-state checkpoint (below) works without one.'}</p>}
+                  </Section>
+                  <MachineCheckpoints key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} phase={machinePhase(m)} consoleEnabled={consoleEnabled} hasRuntime={!!m.status?.runtimeID} />
+                  <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="backup" />
+                  {consoleEnabled && hasBeenPlaced(m) && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="consistency" qga={qgaBlock(m)} />}
+                </>
+              )}
+
+              {route.tab === 'danger' && (
+                <>
+                  <Section title="Power" help="Halt cuts power without a clean shutdown. Hibernate saves memory to disk and stops the VM.">
+                    <div className="rowactions left">
+                      <DangerPower m={m} pending={pending[refOf(m)]} onPower={(action) => power(refOf(m), action)} />
+                    </div>
+                  </Section>
+                  <Section title="Delete this Machine" help="Deletes the VM runtime and its disk. This cannot be undone; you will be asked to type the name.">
+                    <div className="rowactions left">
+                      <button className="danger" onClick={() => remove(refOf(m))}>Delete machine</button>
+                    </div>
+                  </Section>
+                </>
+              )}
+              </fieldset>
+            </Tabs>
+          </MachinePage>
+        ) : (
+          <MachineMissing machineRef={route.ref} error={outside?.ref === route.ref ? outside.error : undefined} />
+        )}
+        {overlays}
+      </div>
+    );
+  }
+
   return (
     <div>
       <div className="toolbar" style={{ justifyContent: 'space-between' }}>
@@ -686,199 +941,24 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
           subtitle={`${m.metadata.namespace} · ${m.spec.nodeName || m.status?.nodeName || 'unscheduled'}`}
           status={<Status phase={shownPhase(m, pending[refOf(m)])} />}
           onClose={() => setSelected(null)}
-          actions={
-            isDeleting(m) ? (
-              <span className="help" role="status">Deleting… cleanup can take a few minutes. Actions are disabled.</span>
-            ) : (
-            <>
-              <HeaderPower m={m} pending={pending[refOf(m)]} onPower={(action) => power(refOf(m), action)} />
-              {m.status?.phase === 'Running' && consoleEnabled && consoleEligible(m) && <button className="primary" onClick={() => setConsoleFor(refOf(m))}>Open console</button>}
-              {nsOf(m) === currentNamespace() && <MigrateButton key={refOf(m)} machine={m} onMigrate={onMigrate} />}
-              {nsOf(m) === currentNamespace() && (
-                // Without a PVC-backed volume, show why and the checkpoint instead.
-                // Without a node there is no checkpoint either: disabled, with
-                // the reason under Migrate.
-                <button disabled={!!unplacedReason(m)} title={snapshotBlock(m) || undefined} onClick={() => (snapshotBlock(m) ? setTab('backup') : onSnapshot(m.metadata.name))}>Snapshot</button>
-              )}
-              {slowNote(pending[refOf(m)]) && <span className="help actionnote" role="status">{slowNote(pending[refOf(m)])}</span>}
-            </>
-            )
-          }
+          actions={actionsFor(m)}
         >
-          <Tabs
-            label={`${m.metadata.name} sections`}
-            value={tab}
-            onChange={setTab}
-            tabs={[
-              { id: 'overview', label: 'Overview' },
-              { id: 'console', label: 'Console' },
-              { id: 'disks', label: 'Disks' },
-              { id: 'network', label: 'Network' },
-              { id: 'backup', label: 'Backups' },
-              { id: 'danger', label: 'Danger zone', tone: 'danger' },
+          <FullPageLink machineRef={refOf(m)} />
+          {msg && <p role="alert" className="msg error">{msg}</p>}
+          <KV
+            rows={[
+              ['Phase', shownPhase(m, pending[refOf(m)])],
+              ['Reach', reach(m).label === '-' ? undefined : reach(m).label],
+              ['CPU', m.spec.resources.cpu],
+              ['Memory', m.spec.resources.memory],
+              ['Image', bootDisk(m)],
+              ['Created', <Time ts={m.metadata.creationTimestamp} />],
             ]}
-          >
-            {/* disabled reaches every control in the tab while the Machine is going away */}
-            <fieldset className="plainfieldset" disabled={isDeleting(m)}>
-            {tab === 'overview' && (
-              <>
-                <KV
-                  rows={[
-                    ['Phase', shownPhase(m, pending[refOf(m)])],
-                    ['Reach', reach(m).label === '-' ? undefined : reach(m).label],
-                    ['CPU', m.spec.resources.cpu],
-                    ['Memory', m.spec.resources.memory],
-                    ['Elastic memory', m.spec.resources.elasticMemory ? (m.status?.memory ? `${formatBalloon(m.status.memory)}${m.status.memory.reason ? ` (${m.status.memory.reason})` : ''}` : `min ${m.spec.resources.elasticMemory.min}`) : undefined],
-                    ['Image', bootDisk(m)],
-                    ['Backend', m.spec.runtime?.backend],
-                    ['Network mode', m.spec.network?.mode],
-                    ['Created', <Time ts={m.metadata.creationTimestamp} />],
-                  ]}
-                />
-                <MachineMetrics namespace={nsOf(m)} name={m.metadata.name} />
-                <MachineTimeline namespace={nsOf(m)} name={m.metadata.name} phase={m.status?.phase} />
-                {machinePhase(m) === 'Pending' && m.spec.resources.cpu && m.spec.resources.memory && (
-                  <MachinePlacement cpu={m.spec.resources.cpu} memory={m.spec.resources.memory} />
-                )}
-                <Section title="Scheduling priority" help="Higher numbers are placed first and evicted last when nodes are full. Default 0.">
-                  <div className="rowactions left">
-                    <input
-                      type="number"
-                      step={1}
-                      aria-label="Scheduling priority"
-                      className="priorityInput"
-                      value={priorityEdits[refOf(m)] ?? String(m.spec.priority ?? 0)}
-                      onChange={(e) => setPriorityEdits((prev) => ({ ...prev, [refOf(m)]: e.target.value }))}
-                    />
-                    {priorityEdits[refOf(m)] !== undefined && priorityEdits[refOf(m)] !== String(m.spec.priority ?? 0) && (
-                      <button className="sm" onClick={() => setPriority(refOf(m))}>Save</button>
-                    )}
-                  </div>
-                </Section>
-                {consoleEnabled && hasBeenPlaced(m) && <MachineOps namespace={nsOf(m)} name={m.metadata.name} part="health" />}
-                <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="fork" />
-              </>
-            )}
-
-            {tab === 'console' && (
-              <>
-                <Section title="Open a console" help="Work inside the guest from your browser. Each option needs the Machine to be Running.">
-                  {!consoleEnabled && <p className="help">The console relay is not enabled on this deployment (set console.enabled=true in the Helm values).</p>}
-                  <ul className="toollist">
-                    <ToolRow
-                      name="Graphical console"
-                      desc="The VM's screen, keyboard and mouse over VNC. Works even before the guest boots or has networking."
-                      onOpen={() => setConsoleFor(refOf(m))}
-                      reason={!consoleEnabled ? 'Console relay disabled' : m.status?.phase !== 'Running' ? 'Machine is not Running' : !consoleEligible(m) ? `Needs the qemu backend (this one uses ${m.spec.runtime?.backend})` : ''}
-                    />
-                    <ToolRow
-                      name="Text console"
-                      desc="A serial-style terminal through the guest agent."
-                      onOpen={() => setTextConsoleFor(refOf(m))}
-                      reason={!consoleEnabled ? 'Console relay disabled' : !textConsoleEligible(m) ? 'Needs spec.guestAgent.console on a Running Machine' : ''}
-                    />
-                    <ToolRow
-                      name="Exec"
-                      desc="Run a command in the guest and see its output."
-                      onOpen={() => setExecFor(refOf(m))}
-                      reason={!consoleEnabled ? 'Console relay disabled' : !isAdmin() ? 'Administrators only' : !execEligible(m) ? 'Needs spec.guestAgent.enabled on a Running Machine' : ''}
-                    />
-                    <ToolRow
-                      name="Files"
-                      desc="Browse, upload and download guest files through the guest agent."
-                      onOpen={() => setAgentFilesFor(refOf(m))}
-                      reason={!consoleEnabled ? 'Console relay disabled' : !isAdmin() ? 'Administrators only' : !textConsoleEligible(m) ? 'Needs spec.guestAgent.console on a Running Machine' : ''}
-                    />
-                    <ToolRow
-                      name="Logs"
-                      desc="The hypervisor log for this VM from the node."
-                      onOpen={() => setLogsFor(refOf(m))}
-                      reason={!consoleEnabled ? 'Console relay disabled' : !logsEligible(m) ? 'Machine has no runtime yet' : ''}
-                    />
-                  </ul>
-                </Section>
-                {consoleEnabled && hasBeenPlaced(m) && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="agent" agentExec={agentExecBlock(m)} />}
-              </>
-            )}
-
-            {tab === 'disks' && (
-              <>
-                <KV rows={(m.spec.volumes ?? []).map((v) => [v.name, v.claimName ? `PVC ${v.claimName}` : 'volume'] as [string, string])} />
-                {!(m.spec.volumes ?? []).length && <p className="help">Boot disk: {bootDisk(m) || 'n/a'}.{diskRows(m).length === 0 && ' No extra volumes attached.'}</p>}
-                <DeviceList key={`disks ${refOf(m)}`} kind="disks" namespace={nsOf(m)} name={m.metadata.name} rows={diskRows(m)} onChanged={refresh} />
-                <MachineActions key={`attach ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="disks" />
-              </>
-            )}
-
-            {tab === 'network' && (
-              <>
-                <Section title="How to reach this Machine" help={reach(m).hint}>
-                  <KV
-                    rows={[
-                      ['Mode', m.spec.network?.mode],
-                      ['Guest address', m.status?.guestIP],
-                      ...reach(m).ports.map((p, i) => [i === 0 ? 'Port forwards' : '', `node :${p.hostPort} \u2192 guest ${p.guestPort}/${p.protocol}`] as [string, string]),
-                    ]}
-                  />
-                  {consoleEnabled && logsEligible(m) && (
-                    <div className="rowactions left">
-                      <button onClick={() => setNetworkFor(refOf(m))}>Open network details</button>
-                    </div>
-                  )}
-                </Section>
-                <DeviceList key={`nics ${refOf(m)}`} kind="nics" namespace={nsOf(m)} name={m.metadata.name} rows={nicRows(m)} onChanged={refresh} />
-                <MachineActions key={`add ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="nics" />
-                {consoleEnabled && hasBeenPlaced(m) && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="network" qga={qgaBlock(m)} />}
-              </>
-            )}
-
-            {tab === 'backup' && (
-              <>
-                <Section title="Snapshots" help="Point-in-time copies kept in the cluster. Manage them under Lifecycle, Snapshots.">
-                  <div className="rowactions left">
-                    {nsOf(m) === currentNamespace() && <button disabled={!!snapshotBlock(m)} onClick={() => onSnapshot(m.metadata.name)}>Create snapshot</button>}
-                  </div>
-                  {snapshotBlock(m) && <p className="help">{snapshotBlock(m)}{!unplacedReason(m) && ' A VM-state checkpoint (below) works without one.'}</p>}
-                </Section>
-                <MachineCheckpoints key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} phase={machinePhase(m)} consoleEnabled={consoleEnabled} hasRuntime={!!m.status?.runtimeID} />
-                <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="backup" />
-                {consoleEnabled && hasBeenPlaced(m) && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="consistency" qga={qgaBlock(m)} />}
-              </>
-            )}
-
-            {tab === 'danger' && (
-              <>
-                <Section title="Power" help="Halt cuts power without a clean shutdown. Hibernate saves memory to disk and stops the VM.">
-                  <div className="rowactions left">
-                    <DangerPower m={m} pending={pending[refOf(m)]} onPower={(action) => power(refOf(m), action)} />
-                  </div>
-                </Section>
-                <Section title="Delete this Machine" help="Deletes the VM runtime and its disk. This cannot be undone; you will be asked to type the name.">
-                  <div className="rowactions left">
-                    <button className="danger" onClick={() => remove(refOf(m))}>Delete machine</button>
-                  </div>
-                </Section>
-              </>
-            )}
-            </fieldset>
-          </Tabs>
+          />
         </Inspector>
       )}
 
-      {consoleFor && (
-        <Suspense fallback={<div className="consoleOverlay" />}>
-          <Console namespace={splitRef(consoleFor).ns} name={splitRef(consoleFor).name} onClose={() => setConsoleFor(null)} />
-        </Suspense>
-      )}
-      {textConsoleFor && (
-        <Suspense fallback={<div className="consoleOverlay" />}>
-          <TextConsole namespace={splitRef(textConsoleFor).ns} name={splitRef(textConsoleFor).name} onClose={() => setTextConsoleFor(null)} />
-        </Suspense>
-      )}
-      {execFor && <Exec namespace={splitRef(execFor).ns} name={splitRef(execFor).name} onClose={() => setExecFor(null)} />}
-      {agentFilesFor && <AgentFiles namespace={splitRef(agentFilesFor).ns} name={splitRef(agentFilesFor).name} onClose={() => setAgentFilesFor(null)} />}
-      {logsFor && <Logs namespace={splitRef(logsFor).ns} name={splitRef(logsFor).name} onClose={() => setLogsFor(null)} />}
-      {networkFor && <NetworkPanel namespace={splitRef(networkFor).ns} name={splitRef(networkFor).name} onClose={() => setNetworkFor(null)} />}
+      {overlays}
     </div>
   );
 }

@@ -28,7 +28,7 @@ export default function MachineOps({
 }: {
   namespace: string;
   name: string;
-  part: 'health' | 'consistency' | 'agent' | 'network';
+  part: 'health' | 'consistency' | 'agent' | 'network' | 'capture';
   /** Why qemu-guest-agent controls cannot work on this Machine, if they cannot. */
   qga?: string;
   /** The same for the run-a-command control. */
@@ -175,7 +175,7 @@ export default function MachineOps({
         </Section>
       )}
 
-      {show('network') && <PacketCapture namespace={namespace} name={name} />}
+      {show('capture') && <PacketCapture namespace={namespace} name={name} />}
       {busy && <p className="usageHint">Running {busy}…</p>}
       <JsonTerminal title={out?.title ?? ''} value={out?.value} error={out?.error} />
     </>

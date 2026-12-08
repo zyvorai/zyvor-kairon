@@ -467,3 +467,20 @@
   .page-hero.compact { padding: 16px 0 12px; }
   .inspector-head, .inspector-body, .inspector-actions { padding-left: 18px; padding-right: 18px; }
 }
+
+/* A Machine's own page. The sections are the drawer's, given room. */
+.machinepage { padding-top: 20px; }
+.backlink { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; text-decoration: none; }
+.machinehead { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-end; justify-content: space-between; margin: 10px 0 14px; }
+.machinehead h1 { font-size: 28px; font-weight: var(--weight-light); letter-spacing: -0.038em; word-break: break-all; }
+.machinehead .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--text-2); font-size: 13px; margin-top: 6px; }
+.machineactions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; max-width: 100%; }
+.machineactions .actionnote { order: 1; flex-basis: 100%; margin: 0; text-align: right; }
+.machinepage .itablist { top: var(--nav-h); background: var(--bg-page); }
+.machinepage .tabpanel { max-width: 960px; padding-top: 6px; }
+.machinepage h4 { font-size: 11px; letter-spacing: 0.08em; font-weight: 500; text-transform: uppercase; color: var(--text-3); margin: 18px 0 4px; }
+.fullpagelink { padding: 14px 0 6px; }
+.fullpagelink .buttonlike { display: inline-flex; align-items: center; text-decoration: none; }
+.fullpagelink .help { margin-top: 8px; }
+@media (max-width: 720px) { .machineactions, .machineactions .actionnote { justify-content: flex-start; text-align: left; } }
+.machinepage > .card { margin-top: 14px; }

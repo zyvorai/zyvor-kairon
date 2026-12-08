@@ -3,12 +3,13 @@
 
 import { isPage, Page } from './nav';
 
-// Hash routing: #/machines, #/machines/default/web01 (inspector target).
+// Hash routing: #/machines, #/machines/default/web01 (the Machine's page, see
+// machineRoute.ts).
 // No router dependency -- the dashboard has ~20 flat pages.
 
 export interface Route {
   page: Page;
-  // Optional "namespace/name" the page should open in its inspector.
+  // Optional "namespace/name" the page should open.
   target?: string;
 }
 

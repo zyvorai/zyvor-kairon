@@ -9,8 +9,9 @@ import { ConfirmProvider } from './components/Confirm';
 import { clearSessionExpired, markSessionExpired } from './lib/session';
 import { watchScrollFocus } from './lib/scrollfocus';
 import { machinePhase } from './lib/machineState';
-import { namespaceView, NAMESPACE_EVENT } from './lib/namespace';
+import { currentNamespace, namespaceView, NAMESPACE_EVENT } from './lib/namespace';
 import { formatHash, parseHash } from './lib/route';
+import { machineRoute } from './lib/machineRoute';
 import { Page } from './lib/nav';
 import { applyTheme, storedTheme } from './lib/theme';
 import Overview from './pages/Overview';
@@ -51,6 +52,9 @@ import { groupOf, NAV, NavItem } from './lib/nav';
 export default function App() {
   const initial = parseHash(window.location.hash);
   const [page, setPageState] = useState<Page>(initial.page);
+  // The Machine whose full page is open, "" elsewhere; it has its own heading.
+  const machineOf = () => machineRoute(window.location.hash, currentNamespace())?.ref ?? '';
+  const [openMachineRef, setOpenMachineRef] = useState(machineOf);
   const [signedIn, setSignedIn] = useState(!!token());
   const [weakPassword, setWeakPassword] = useState(usingDefaultPassword());
   useEffect(() => {
@@ -92,10 +96,14 @@ export default function App() {
     setPageState(p);
     const h = formatHash({ page: p });
     if (window.location.hash !== h) window.location.hash = h;
+    setOpenMachineRef('');
     window.scrollTo({ top: 0 });
   }, []);
   useEffect(() => {
-    const onHash = () => setPageState(parseHash(window.location.hash).page);
+    const onHash = () => {
+      setPageState(parseHash(window.location.hash).page);
+      setOpenMachineRef(machineOf());
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -205,7 +213,8 @@ export default function App() {
   }
 
   // Hooks must run on every render, so this sits above the sign-in early returns.
-  const pageTitle = signedIn ? (page === 'overview' ? 'Kairon' : `${(groupOf(page)?.items as readonly NavItem[] | undefined)?.find((i) => i.id === page)?.label ?? (page === 'account' ? 'Account' : 'Kairon')} · Kairon`) : 'Sign in · Kairon';
+  const machineName = openMachineRef.slice(openMachineRef.indexOf('/') + 1);
+  const pageTitle = signedIn && machineName ? `${machineName} · Kairon` : signedIn ? (page === 'overview' ? 'Kairon' : `${(groupOf(page)?.items as readonly NavItem[] | undefined)?.find((i) => i.id === page)?.label ?? (page === 'account' ? 'Account' : 'Kairon')} · Kairon`) : 'Sign in · Kairon';
   useEffect(() => {
     document.title = pageTitle;
   }, [pageTitle]);
@@ -218,7 +227,7 @@ export default function App() {
       return;
     }
     if (signedIn) document.getElementById('main')?.focus({ preventScroll: true });
-  }, [page, signedIn]);
+  }, [page, openMachineRef, signedIn]);
   function skipToMain(e: React.MouseEvent) {
     e.preventDefault();
     document.getElementById('main')?.focus();
@@ -285,13 +294,15 @@ export default function App() {
       </a>
       <GlobalNav page={page} go={setPage} username={username()} health={health} onSearch={() => setPalette(true)} onSignOut={signOut} />
       <main className="stage" id="main" tabIndex={-1} key={ns}>
-        <PageHero
-          kicker={page === 'overview' ? 'VM orchestration on FluxVM' : group?.group ?? 'Account'}
-          title={page === 'overview' ? 'Run, migrate, and snapshot VMs on FluxVM.' : title}
-          lede={page === 'overview' ? 'Kairon orchestrates FluxVM hosts as Kubernetes-native Machines, with secure peer live migration and operator-attested recovery.' : lede}
-          glow={page === 'overview'}
-          tone={group?.tone}
-        />
+        {!openMachineRef && (
+          <PageHero
+            kicker={page === 'overview' ? 'VM orchestration on FluxVM' : group?.group ?? 'Account'}
+            title={page === 'overview' ? 'Run, migrate, and snapshot VMs on FluxVM.' : title}
+            lede={page === 'overview' ? 'Kairon orchestrates FluxVM hosts as Kubernetes-native Machines, with secure peer live migration and operator-attested recovery.' : lede}
+            glow={page === 'overview'}
+            tone={group?.tone}
+          />
+        )}
         {body}
       </main>
       {palette && <CommandPalette entries={entries} onClose={() => setPalette(false)} />}
