@@ -51,8 +51,10 @@ describe('machine state', () => {
     expect(badgeClass('Deleting')).toBe('badge badge-warn');
   });
   it('blocks a snapshot without PVC-backed volumes, with the reason', () => {
-    expect(snapshotBlock(vm('Running'))).toMatch(/no PVC-backed volumes/);
-    expect(snapshotBlock(vm('Running', {}, { volumes: [{ name: 'root', claimName: 'c' }] }))).toBe('');
+    const volumes = [{ name: 'root', claimName: 'c' }];
+    expect(snapshotBlock(vm('Running', {}, { nodeName: 'n1' }))).toMatch(/no PVC-backed volumes/);
+    expect(snapshotBlock(vm('Running', {}, { nodeName: 'n1', volumes }))).toBe('');
+    expect(snapshotBlock(vm('Pending', {}, { volumes }))).toMatch(/Not placed/);
   });
 });
 

@@ -6,19 +6,14 @@ import { api, apiErrorText, apiJSON, downloadFile, isAdmin } from '../api';
 import JsonTerminal, { Field } from './JsonTerminal';
 import { Section } from './Tabs';
 import { portError, ruleNameError } from '../lib/guestAgent';
+import { MAX_CAPTURE_SECONDS, secondsError } from '../lib/capture';
+import PacketCapture from './PacketCapture';
 
 interface DiagBundle {
   token: string;
   state: string;
   error?: string;
   size_bytes?: number;
-}
-
-interface Capture {
-  token: string;
-  seconds?: number;
-  filter?: string;
-  state?: string;
 }
 
 // Diagnostics and consistency operations from the machine inspector. Every
@@ -45,8 +40,6 @@ export default function MachineOps({
   const [busy, setBusy] = useState('');
   const [fw, setFw] = useState({ name: '', port: '', protocol: 'tcp' });
   const [cmd, setCmd] = useState('');
-  const [cap, setCap] = useState({ seconds: '30', filter: '' });
-  const [captures, setCaptures] = useState<Capture[]>([]);
   const [diag, setDiag] = useState({ pcapSeconds: '0', redact: true });
   const [bundle, setBundle] = useState<DiagBundle>();
 
@@ -55,22 +48,13 @@ export default function MachineOps({
     try {
       setOut({ title, value: await fn() });
     } catch (e) {
-      setOut({ title, error: apiErrorText(e) });
+      setOut({ title: `${title} failed`, error: apiErrorText(e) });
     } finally {
       setBusy('');
     }
   }
   const get = (title: string, path: string) => run(title, () => api(`${base}/${path}`));
   const post = (title: string, path: string, body: unknown = {}) => run(title, () => apiJSON(`${base}/${path}`, 'POST', body));
-
-  async function listCaptures() {
-    await run('capture sessions', async () => {
-      const list = await api<Capture[] | { items?: Capture[] }>(`${base}/network-capture`);
-      const items = Array.isArray(list) ? list : list.items ?? [];
-      setCaptures(items);
-      return list;
-    });
-  }
 
   async function collectBundle() {
     await run('incident bundle', async () => {
@@ -88,6 +72,7 @@ export default function MachineOps({
     });
   }
 
+  const pcapErr = secondsError(diag.pcapSeconds || '0', 0);
   const nameErr = ruleNameError(fw.name);
   const portErr = portError(fw.port);
 
@@ -134,12 +119,12 @@ export default function MachineOps({
           <Section title="Incident bundle" help="Collect logs, config and (optionally) a short packet capture into one archive for support.">
             <div className="opform">
               <Field label="Packet capture seconds (0 = none)">
-                <input type="number" value={diag.pcapSeconds} onChange={(e) => setDiag({ ...diag, pcapSeconds: e.target.value })} />
+                <input type="number" min={0} max={MAX_CAPTURE_SECONDS} value={diag.pcapSeconds} onChange={(e) => setDiag({ ...diag, pcapSeconds: e.target.value })} aria-invalid={!!pcapErr} />
               </Field>
               <label className="check">
                 <input type="checkbox" checked={diag.redact} onChange={(e) => setDiag({ ...diag, redact: e.target.checked })} /> Redact secrets
               </label>
-              <button disabled={!!busy} onClick={collectBundle}>Collect</button>
+              <button disabled={!!busy || !!pcapErr} onClick={collectBundle}>Collect</button>
               {bundle?.state === 'done' && (
                 <button
                   className="sm"
@@ -153,6 +138,7 @@ export default function MachineOps({
                 </button>
               )}
             </div>
+            {pcapErr && <p className="msg error" role="alert">{pcapErr}</p>}
           </Section>
         </>
       )}
@@ -189,51 +175,7 @@ export default function MachineOps({
         </Section>
       )}
 
-      {show('network') && (
-        <Section title="Packet capture" help="Record traffic on the VM's interface for a few seconds, then download the .pcap for Wireshark. Sessions expire after 15 minutes.">
-          <div className="opform">
-            <Field label="Seconds">
-              <input type="number" value={cap.seconds} onChange={(e) => setCap({ ...cap, seconds: e.target.value })} />
-            </Field>
-            <Field label="Filter (BPF, optional)">
-              <input value={cap.filter} onChange={(e) => setCap({ ...cap, filter: e.target.value })} placeholder="tcp port 443" />
-            </Field>
-          </div>
-          <div className="rowactions left">
-            <button
-              disabled={!!busy}
-              onClick={() =>
-                post('capture started', 'network-capture', {
-                  token: crypto.randomUUID(),
-                  namespace,
-                  machine: name,
-                  seconds: Number(cap.seconds) || 30,
-                  filter: cap.filter || undefined,
-                  expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
-                })
-              }
-            >
-              Start capture
-            </button>
-            <button disabled={!!busy} onClick={listCaptures}>List captures</button>
-          </div>
-          {captures.length > 0 && (
-            <ul className="oplist">
-              {captures.map((c) => (
-                <li key={c.token}>
-                  <code>{c.token.slice(0, 8)}</code> {c.state ?? ''}
-                  <button
-                    className="sm"
-                    onClick={() => downloadFile(`${base}/network-capture/${encodeURIComponent(c.token)}`, `${c.token}.pcap`).catch((e) => setOut({ title: 'download', error: apiErrorText(e) }))}
-                  >
-                    Download .pcap
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-      )}
+      {show('network') && <PacketCapture namespace={namespace} name={name} />}
       {busy && <p className="usageHint">Running {busy}…</p>}
       <JsonTerminal title={out?.title ?? ''} value={out?.value} error={out?.error} />
     </>

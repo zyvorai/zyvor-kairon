@@ -56,6 +56,11 @@ status:
     diskWriteBytes: 5242880
 ```
 
+`memoryBytes` is **host** memory: the VM cgroup's `memory.current`, which
+includes hypervisor overhead and reclaimable page cache. It can exceed the
+guest's size and says nothing about use inside the guest. FluxVM's stats do
+not split out the page cache, so Kairon cannot subtract it.
+
 The dashboard shows this inline next to each Machine's CPU/Memory
 columns. It's a point-in-time snapshot refreshed every tick, not a time
 series -- for historical graphs, use `kairon_reconcile_duration_seconds`-

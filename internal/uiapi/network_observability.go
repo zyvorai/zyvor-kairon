@@ -13,6 +13,20 @@ import (
 	"net/url"
 )
 
+// writeRelayError passes on why the node relay refused, keeping a status that
+// is a verdict on the request (kairon-node forwards FluxVM's). 401 and 403
+// would be about kairon-ui's relay token, and a 401 would sign the operator
+// out, so they and everything else are a 502.
+func writeRelayError(w http.ResponseWriter, resp *http.Response) {
+	status := http.StatusBadGateway
+	switch resp.StatusCode {
+	case http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusRequestEntityTooLarge,
+		http.StatusUnprocessableEntity, http.StatusTooManyRequests, http.StatusNotImplemented, http.StatusServiceUnavailable:
+		status = resp.StatusCode
+	}
+	writeError(w, status, relayErrorMessage(resp, "node relay"))
+}
+
 // relayRawGET is relayToNodeGet's raw-passthrough counterpart -- for a
 // node relay route whose response is dynamic JSON with no fixed shape
 // (network effective/stats/flows/drop-reasons, all backed by FluxVM's
@@ -39,7 +53,7 @@ func (s *Server) relayRawGET(w http.ResponseWriter, ctx context.Context, nodeAdd
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		writeError(w, http.StatusBadGateway, fmt.Sprintf("node relay returned HTTP %d", resp.StatusCode))
+		writeRelayError(w, resp)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -161,8 +175,9 @@ func (s *Server) handleNetworkCaptures(w http.ResponseWriter, r *http.Request) {
 	s.relayRawGET(w, ctx, nodeAddr, "network-capture/"+runtimeID)
 }
 
-// handleNetworkCaptureFile streams a finished capture's pcap. 404 (unknown
-// token) and 409 (still running) are passed through so a client can poll.
+// handleNetworkCaptureFile streams a finished capture's pcap. A refusal keeps
+// its status (404 unknown token, 409 still running, so a client can poll) and
+// its reason.
 func (s *Server) handleNetworkCaptureFile(w http.ResponseWriter, r *http.Request) {
 	namespace, name := r.PathValue("namespace"), r.PathValue("name")
 	nodeAddr, runtimeID, ok := s.requireDiagnosticsAccess(w, r, namespace, name)
@@ -196,12 +211,8 @@ func (s *Server) handleNetworkCaptureFile(w http.ResponseWriter, r *http.Request
 		w.Header().Set("Content-Type", "application/vnd.tcpdump.pcap")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", token+".pcap"))
 		_, _ = io.Copy(w, resp.Body)
-	case http.StatusNotFound:
-		writeError(w, http.StatusNotFound, "capture not found")
-	case http.StatusConflict:
-		writeError(w, http.StatusConflict, "capture is still running")
 	default:
-		writeError(w, http.StatusBadGateway, fmt.Sprintf("node relay returned HTTP %d", resp.StatusCode))
+		writeRelayError(w, resp)
 	}
 }
 
@@ -227,7 +238,7 @@ func (s *Server) relayRawPOST(w http.ResponseWriter, ctx context.Context, nodeAd
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		writeError(w, http.StatusBadGateway, fmt.Sprintf("node relay returned HTTP %d", resp.StatusCode))
+		writeRelayError(w, resp)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

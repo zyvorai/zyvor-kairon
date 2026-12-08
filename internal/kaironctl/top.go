@@ -70,7 +70,7 @@ func cmdTop(ctx context.Context, kc *kube.Client, args []string) {
 			}
 			return
 		}
-		fmt.Printf("NAME\tNODE\tCPU%%\tMEMORY\tDISK-READ\tDISK-WRITE\n")
+		fmt.Printf("NAME\tNODE\tCPU%%\tHOST-MEMORY\tDISK-READ\tDISK-WRITE\n")
 		for _, m := range items {
 			u := m.Status.ResourceUsage
 			if u == nil {
@@ -93,7 +93,7 @@ func cmdTop(ctx context.Context, kc *kube.Client, args []string) {
 			}
 			return
 		}
-		fmt.Printf("NODE\tMACHINES\tCPU%%\tMEMORY\n")
+		fmt.Printf("NODE\tMACHINES\tCPU%%\tHOST-MEMORY\n")
 		for _, agg := range model.AggregateUsageByNode(items) {
 			fmt.Printf("%s\t%d\t%s\t%s\n", agg.Node, agg.Machines, formatCPUPercent(agg.CPUPercent), formatBytes(agg.MemoryBytes))
 		}

@@ -175,6 +175,8 @@
 .inspector-head .sub { color: var(--text-2); font-size: 12px; margin-top: 4px; }
 .inspector-body { flex: 1; overflow: auto; padding: 8px 20px 24px; }
 .inspector-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--hairline); }
+/* A reason takes its own line under the buttons instead of splitting them. */
+.inspector-actions .actionnote { order: 1; flex-basis: 100%; margin: 0; }
 .kv { display: grid; grid-template-columns: 130px 1fr; gap: 8px 12px; padding: 10px 0; border-bottom: 1px solid var(--hairline); font-size: 13px; }
 .kv:last-child { border-bottom: 0; }
 .kv dt { color: var(--text-2); }

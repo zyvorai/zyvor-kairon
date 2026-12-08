@@ -28,6 +28,9 @@ describe('machineVerbEntries', () => {
     const e = machineVerbEntries([vm('a', 'Running'), vm('b', 'Stopped')], () => {}, () => {});
     expect(e.map((x) => x.label)).toEqual(['Migrate a', 'Snapshot a']);
   });
+  it('offers neither for a Machine that is not placed yet', () => {
+    expect(machineVerbEntries([vm('a', 'Pending'), vm('b', 'Stopped'), vm('c', '')], () => {}, () => {})).toEqual([]);
+  });
   it('says in the hint when there is nowhere to migrate', () => {
     const placed = vm('a', 'Running');
     placed.spec.nodeName = 'n1';

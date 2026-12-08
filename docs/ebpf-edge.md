@@ -289,6 +289,8 @@ answers 409 while the capture runs) and writes the pcap. Without
 FluxVM limits: one capture per Machine at a time, 20,000 packets,
 1,600-byte frames, a filter of at most 512 bytes, and the newest 16
 captures kept. A bad filter fails the request with tcpdump's message.
+FluxVM's refusals reach the caller with its reason and status (400, 404,
+409 and the like; anything else is 502).
 `captures` lists each session's `state` (`running`, `done`, `failed`,
 `interrupted`) and packet count. The node host needs `tcpdump`.
 

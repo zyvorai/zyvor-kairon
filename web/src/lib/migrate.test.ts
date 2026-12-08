@@ -20,6 +20,10 @@ describe('migrateBlock', () => {
   it('allows when another node could take it, or when it cannot tell', () => {
     expect(migrateBlock(vm, [node('n1'), node('n2')])).toBe('');
     expect(migrateBlock(vm, [])).toBe('');
-    expect(migrateBlock({ ...vm, spec: { ...vm.spec, nodeName: undefined } }, [node('n1')])).toBe('');
+  });
+  it('blocks a Machine that has no node, whether or not the nodes are known', () => {
+    const unplaced = { ...vm, spec: { ...vm.spec, nodeName: undefined } };
+    expect(migrateBlock(unplaced, [node('n1'), node('n2')])).toMatch(/Not placed/);
+    expect(migrateBlock(unplaced, [])).toMatch(/Not placed/);
   });
 });

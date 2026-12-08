@@ -9,6 +9,7 @@ import { Machine, MachineSnapshot } from '../types';
 import { useConfirm } from '../components/Confirm';
 import { useToast } from '../components/Toast';
 import { isDeleting, snapshotBlock } from '../lib/machineState';
+import { unplacedReason } from '../lib/placement';
 import { formatHash } from '../lib/route';
 import { badgeClass } from '../lib/phase';
 import { allNamespaces, currentNamespace } from '../lib/namespace';
@@ -94,7 +95,8 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
           </div>
           {blocked && (
             <p className="msg error" role="alert">
-              {blocked} Use a VM-state checkpoint instead, under <a href={formatHash({ page: 'machines', target: `${here}/${machine}` })}>the Machine</a>, Backups tab.
+              {blocked}
+              {target && !unplacedReason(target) && <> Use a VM-state checkpoint instead, under <a href={formatHash({ page: 'machines', target: `${here}/${machine}` })}>the Machine</a>, Backups tab.</>}
             </p>
           )}
           <div className="formactions">
