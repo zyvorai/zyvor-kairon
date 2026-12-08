@@ -586,6 +586,9 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 	case freshlyCreated && m.Spec.Sandbox != nil:
 		boot := withBootResources(m)
 		rec, err = a.Flux.CreateSandboxForMachine(ctx, boot)
+		if fluxvm.IsCreatePending(err) {
+			return a.reportCreating(ctx, m, nil, volStatus, err)
+		}
 		if err != nil {
 			return err
 		}
@@ -626,6 +629,9 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 			boot = withBootResources(m)
 		}
 		rec, err = a.Flux.CreateWithVFIO(ctx, boot, a.DefaultBackend, vfioDevices, sharedFolders, dataDisks)
+		if fluxvm.IsCreatePending(err) {
+			return a.reportCreating(ctx, m, nil, volStatus, err)
+		}
 		if err != nil {
 			return err
 		}
@@ -706,6 +712,10 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 			return err
 		}
 		restarted = true
+	}
+	if isCreating(rec) {
+		// Nothing can be hot-added to, probed or measured on it yet.
+		return a.reportCreating(ctx, m, rec, volStatus, nil)
 	}
 	if !freshlyCreated && !usingSandboxTemplate {
 		if rec, err = a.ejectRemovedCdroms(ctx, m, rec); err != nil {
@@ -969,6 +979,9 @@ func (a *Agent) ensurePaused(ctx context.Context, m model.Machine) error {
 		return err
 	}
 	status := m.Status
+	if isCreating(rec) {
+		return nil // pause it once it runs
+	}
 	if rec == nil || normalizePhase(rec.Status) == "Stopped" {
 		// Start paused (kaironctl start --paused): boot the runtime through
 		// the normal Running path, then pause it in this same pass.
@@ -980,8 +993,9 @@ func (a *Agent) ensurePaused(ctx context.Context, m model.Machine) error {
 		if rec, err = a.current(ctx, m); err != nil {
 			return err
 		}
-		if rec == nil {
-			return fmt.Errorf("start paused: runtime for %s/%s was not created", m.Namespace(), m.Metadata.Name)
+		if rec == nil || isCreating(rec) {
+			// The pass above reported why: still being created, or waiting.
+			return nil
 		}
 	}
 	if !strings.EqualFold(rec.Status, "Paused") {

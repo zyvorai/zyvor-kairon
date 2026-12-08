@@ -1,6 +1,11 @@
 # Unreleased
 
+
+- **Slow creates:** a Machine whose VM takes longer to create than kairon-node waits (20 s) showed `Error` and, with an older FluxVM, never started. It now shows `Starting` ("FluxVM is still creating the VM", Ready reason `Creating`) and no second create is made: kairon-node asks FluxVM to refuse a repeat of the name. **Needs a FluxVM that finishes a create after the client disconnects**; with an older one the create is still rolled back and retried, although the Machine shows `Starting`.
+
+
 - **A silent guest agent no longer slows the whole node:** a running Machine with `spec.guestAgent.enabled` whose guest does not run the agent made every kairon-node reconcile pass wait 20 seconds, so power changes, creates and deletes of all Machines on that node took 20 to 40 seconds to start. Guest address queries, freeze and thaw, the graceful poweroff request and attestation now run beside the loop, and an unanswered address query is repeated after 10 seconds to 1 minute. New: `kairon_reconcile_phase_duration_seconds{phase}`, and `slow reconcile pass` and `slow FluxVM request` warnings from 2 seconds. Guest-agent health probes still run on the loop, each for at most its `timeoutSeconds`.
+
 - **Stale resource usage fixed:** `status.resourceUsage` was only written when something else about a Machine changed, so the dashboard and `kaironctl top` could show figures from just after boot as current. It now carries `sampleTime`, is refreshed every `node.usageRefreshInterval` (default `1m`; one status write per running Machine each time), and is hidden when older than 3 minutes or the Machine is halted or hibernated. Node rollups add `reporting`. **Upgrading:** apply the updated CRDs (`helm upgrade` does not) and upgrade kairon-node, or no usage is shown.
 
 - **Dashboard forms and lists:** Exports, Restores and the migration form offer a searchable list of machines or snapshots that says why an entry cannot be used or will wait (a name can still be typed). Empty lists show the next step instead of table headers, with a copyable command for read-only objects. Export phases **Preparing** and **Ready** are coloured as such, and the not-enabled Images and Fleet pages keep their setup steps collapsed.
