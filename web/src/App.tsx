@@ -244,7 +244,7 @@ export default function App() {
     overview: <Overview />,
     fleet: <Fleet />,
     machines: <Machines onMigrate={goMigrate} onSnapshot={goSnapshot} />,
-    migrations: <Migrations prefillMachine={prefillMachine} />,
+    migrations: <Migrations prefillMachine={prefillMachine} onPrefillUsed={() => setPrefillMachine('')} />,
     snapshots: <Snapshots prefillMachine={prefillMachine} onRestore={goRestore} />,
     restores: <Restores prefillSnapshot={prefillSnapshot} />,
     exports: <Exports />,

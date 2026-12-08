@@ -21,6 +21,15 @@ export function migrateBlock(m: Machine, nodes: KaironNode[]): string {
 const NEEDS_SECOND_NODE = 'Migration needs a second Ready, schedulable node.';
 const canReceive = (n: KaironNode) => !n.spec?.unschedulable && nodeReadyStatus(n) === 'True';
 
+// migrationUnavailable is set when no migration could succeed at all: there is
+// only one node, or no node can receive a VM. With exactly one receiver among
+// several nodes (say the source is cordoned) a migration can still work, so that
+// stays a note beside the form. An unknown node list says nothing.
+export function migrationUnavailable(nodes: KaironNode[]): string {
+  if (nodes.length === 0) return '';
+  return nodes.length === 1 || !nodes.some(canReceive) ? singleNodeNote(nodes) : '';
+}
+
 // singleNodeNote warns before any Machine is chosen: with fewer than two usable
 // nodes no migration has anywhere to go. An unknown node list says nothing.
 export function singleNodeNote(nodes: KaironNode[]): string {
