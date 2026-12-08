@@ -3,7 +3,7 @@
 
 import { LogOut, Menu, Monitor, Moon, Search, Sun, UserCog, X } from 'lucide-react';
 import { useEffect, useReducer, useRef, useState } from 'react';
-import { CLOSED, menuReducer } from '../lib/menu';
+import { CLOSED, isOutsideMenu, menuReducer } from '../lib/menu';
 import { api } from '../api';
 import { allNamespaces, allowedNamespace, currentNamespace, setAllNamespaces, setNamespace } from '../lib/namespace';
 import { NAV, NavItem, Page } from '../lib/nav';
@@ -67,6 +67,32 @@ export default function GlobalNav({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
+
+  // A menu belongs to the page it was opened on: a route change by any means
+  // (back button, a link, a typed address) closes it, and so does pressing or
+  // focusing anything outside the bar and the menu itself.
+  useEffect(() => {
+    const closeAll = () => {
+      window.clearTimeout(closeTimer.current);
+      dispatch({ type: 'close' });
+      setUser(false);
+      setMobile(false);
+    };
+    window.addEventListener('hashchange', closeAll);
+    return () => window.removeEventListener('hashchange', closeAll);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: Event) => {
+      if (isOutsideMenu(e.target as Element | null)) dispatch({ type: 'close' });
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
+  }, [open]);
 
   // Keyboard-opened menus move focus to their first item.
   useEffect(() => {

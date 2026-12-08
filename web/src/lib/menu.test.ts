@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { describe, expect, it } from 'vitest';
-import { CLOSED, menuReducer } from './menu';
+import { CLOSED, isOutsideMenu, menuReducer } from './menu';
 
 describe('menuReducer', () => {
   it('hover then click keeps the menu open (the first-click bug)', () => {
@@ -28,5 +28,14 @@ describe('menuReducer', () => {
     s = menuReducer(s, { type: 'key-toggle', group: 'Policy' });
     expect(s).toEqual(CLOSED);
     expect(menuReducer({ open: 'x', pinned: true }, { type: 'close' })).toEqual(CLOSED);
+  });
+});
+
+describe('isOutsideMenu', () => {
+  const at = (inside: boolean) => ({ closest: () => (inside ? {} : null) });
+  it('keeps the menu for its triggers and panel, closes for anything else', () => {
+    expect(isOutsideMenu(at(true))).toBe(false);
+    expect(isOutsideMenu(at(false))).toBe(true);
+    expect(isOutsideMenu(null)).toBe(false);
   });
 });

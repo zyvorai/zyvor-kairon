@@ -37,3 +37,10 @@ export function menuReducer(s: MenuState, e: MenuEvent): MenuState {
       return CLOSED;
   }
 }
+
+// isOutsideMenu says whether pressing or focusing target leaves the open menu:
+// anything but a menu trigger or the menu panel does, including the rest of the
+// nav bar (search, theme, namespace, account).
+export function isOutsideMenu(target: { closest?: (selector: string) => unknown } | null): boolean {
+  return !!target?.closest && !target.closest('.gn-links, .mega');
+}

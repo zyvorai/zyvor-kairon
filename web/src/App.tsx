@@ -297,8 +297,8 @@ export default function App() {
         {!openMachineRef && (
           <PageHero
             kicker={page === 'overview' ? 'VM orchestration on FluxVM' : group?.group ?? 'Account'}
-            title={page === 'overview' ? 'Run, migrate, and snapshot VMs on FluxVM.' : title}
-            lede={page === 'overview' ? 'Kairon orchestrates FluxVM hosts as Kubernetes-native Machines, with secure peer live migration and operator-attested recovery.' : lede}
+            title={page === 'overview' ? 'Run VMs on FluxVM from Kubernetes.' : title}
+            lede={page === 'overview' ? 'Kairon manages FluxVM hosts as Kubernetes-native Machines. Migration needs a second Ready node; snapshots need disks on PersistentVolumeClaims.' : lede}
             glow={page === 'overview'}
             tone={group?.tone}
           />
