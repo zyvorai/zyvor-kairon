@@ -49,6 +49,8 @@ func fakeKubeForMachineWithMigrations(t *testing.T, m *model.Machine, gotStatus 
 			_ = json.NewEncoder(w).Encode(model.MachineList{Items: []model.Machine{*m}})
 		case migrations != nil && r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machinemigrations":
 			_ = json.NewEncoder(w).Encode(model.MachineMigrationList{Items: migrations})
+		case r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machines/db":
+			_ = json.NewEncoder(w).Encode(*m)
 		case r.Method == http.MethodPatch && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machines/db/status":
 			var p struct {
 				Status model.MachineStatus `json:"status"`

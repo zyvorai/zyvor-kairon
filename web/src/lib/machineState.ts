@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { Machine } from '../types';
+import { restoreInProgress } from './checkpoint';
 import { unplacedReason } from './placement';
 import { PVC_HINT } from './snapshotNote';
 
@@ -31,12 +32,13 @@ export function hasBeenPlaced(m: Machine): boolean {
 export function machinePhase(m: Machine): string {
   if (isDeleting(m)) return 'Deleting';
   if (neverStarted(m)) return 'Stopped';
+  if (restoreInProgress(m)) return 'Restoring';
   return m.status?.phase || 'Pending';
 }
 
 // rowPowerAction is the one power button a Machine's state allows, if any.
 export function rowPowerAction(m: Machine): 'start' | 'stop' | 'resume' | null {
-  if (isDeleting(m)) return null;
+  if (isDeleting(m) || restoreInProgress(m)) return null;
   if (neverStarted(m)) return 'start';
   if (!m.status?.phase) return null;
   switch (m.status.phase) {

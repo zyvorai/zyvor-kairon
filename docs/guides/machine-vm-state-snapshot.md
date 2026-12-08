@@ -51,6 +51,37 @@ Under the hood: `browser/API client -> kairon-ui -> kairon-node
 based on the Machine's current `status.phase`/`status.runtimeID`, not
 anything declared up front.
 
+## While a restore runs
+
+Between the stop and the start-from-snapshot the runtime is stopped although
+`spec.powerState` is `Running`. kairon-node must not start it then:
+
+- kairon-ui sets the `kairon.zyvor.dev/runtime-hold` annotation on the Machine
+  before the restore and removes it when the node answers. If the answer never
+  arrives, the annotation expires by itself (about 8 minutes).
+- The restore and the reconcile loop in kairon-node also exclude each other.
+
+Until then the dashboard shows the Machine as `Restoring`, and saving,
+restoring or deleting its checkpoints answers `409`. A power-state change or
+restart request is applied afterwards; deleting the Machine is not held back by
+the annotation. Both kairon-ui and kairon-node need this version.
+
+FluxVM's own temporary snapshots (`fluxvm-before-restore-*`) are not listed, and
+that prefix cannot be used for a checkpoint.
+
+### Other tools that stop and start a Machine's VM
+
+A tool that calls FluxVM's `stop` and `start` (or `start-from-snapshot`) itself
+must set the annotation first, and remove it when done:
+
+```
+kairon.zyvor.dev/runtime-hold: {"operation":"restore","id":"<unique>","expiresAt":"2026-01-01T12:05:00Z"}
+```
+
+`expiresAt` is RFC 3339 and at most 15 minutes ahead (a later one is ignored);
+renew it for a longer operation. kairon-node also does not start a VM while a
+`MachineBackupRestore` is writing its disks.
+
 ## Real limits today (first cut)
 
 - **Firecracker doesn't support this at all.** FluxVM's own clear error

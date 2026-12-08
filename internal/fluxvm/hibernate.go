@@ -13,6 +13,14 @@ import (
 	"time"
 )
 
+// RestoreTimeout bounds a whole RestoreSnapshot: the stop, and loading the
+// checkpoint.
+const RestoreTimeout = snapshotTimeout + time.Minute
+
+// SafetySnapshotPrefix tags the temporary snapshots FluxVM takes for itself
+// before a restore. They are not checkpoints anybody saved.
+const SafetySnapshotPrefix = "fluxvm-before-restore-"
+
 // snapshotTimeout bounds saving or loading a checkpoint, which writes (or
 // reads) the guest's touched RAM and outlasts the client's default 20s on a
 // large VM.
@@ -123,8 +131,15 @@ func (c *Client) startFromSnapshot(ctx context.Context, id, tag string) (*Record
 // disk/record intact -- internal/agent's reconcile loop notices the
 // mismatch against spec.powerState and calls Start to bring it back
 // (unrestored, from its plain last-known-good state, not the snapshot)
-// as a safety net, not a second automatic restore attempt.
+// as a safety net, not a second automatic restore attempt. While this call
+// runs it holds the VM's runtime lock, so the safety net cannot fire
+// between the two steps.
 func (c *Client) RestoreSnapshot(ctx context.Context, id, tag string) (*Record, error) {
+	release, err := c.lockForRestore(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	// A misspelt tag must not cost the operator a running VM: check it exists
 	// before stopping (skipped only when FluxVM cannot list checkpoints).
 	if snaps, err := c.ListSnapshots(ctx, id); err == nil {

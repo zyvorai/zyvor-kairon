@@ -22,6 +22,7 @@ type Client struct {
 	BaseURL string
 	Token   string
 	HTTP    *http.Client
+	locks   runtimeLocks
 }
 
 type Record struct {

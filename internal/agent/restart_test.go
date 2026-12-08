@@ -54,6 +54,8 @@ func restartKube(t *testing.T, m model.Machine, patches *statusPatches) *kube.Cl
 			_ = json.NewEncoder(w).Encode(model.MachineList{Items: []model.Machine{m}})
 		case r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machinemigrations":
 			_ = json.NewEncoder(w).Encode(model.MachineMigrationList{})
+		case r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machines/db":
+			_ = json.NewEncoder(w).Encode(m)
 		case r.Method == http.MethodPatch && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machines/db/status":
 			var body struct {
 				Status map[string]any `json:"status"`

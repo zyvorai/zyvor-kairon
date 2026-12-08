@@ -5,8 +5,11 @@ package uiapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 
 	"github.com/zyvorai/kairon/internal/fluxvm"
 	"github.com/zyvorai/kairon/internal/model"
@@ -83,9 +86,16 @@ func (s *Server) handleVMSnapshot(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "machine must be Running or Paused to snapshot")
 		return
 	}
+	if refuseWhileHeld(w, m) {
+		return
+	}
 	var req vmSnapshotRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		return
+	}
+	if strings.HasPrefix(req.Tag, fluxvm.SafetySnapshotPrefix) {
+		writeError(w, http.StatusBadRequest, "tags starting with "+fluxvm.SafetySnapshotPrefix+" are reserved for FluxVM")
 		return
 	}
 	if req.Tag == "" {
@@ -146,14 +156,28 @@ func (s *Server) handleVMRestoreSnapshot(w http.ResponseWriter, r *http.Request)
 		writeUpstreamError(w, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), execRelayClientTimeout)
+	hold, err := s.holdRuntime(r.Context(), namespace, name)
+	if err != nil {
+		writeUpstreamError(w, err)
+		return
+	}
+	// Closing the browser tab must not leave the outcome, and so the hold,
+	// unknown.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), restoreRelayTimeout)
 	defer cancel()
 	if s.Log != nil {
 		s.Log.Info("uiapi vm restore-snapshot requested", "username", username, "namespace", namespace, "name", name, "tag", req.Tag)
 	}
 	var out vmSnapshotResponse
 	nodePath := "vm-restore-snapshot/" + m.Status.RuntimeID
-	if err := s.relayToNode(ctx, nodeAddr, nodePath, req, &out); err != nil {
+	err = s.relayToNode(ctx, nodeAddr, nodePath, req, &out)
+	// Without an answer from the node the restore may still be running, so
+	// the hold stays until it expires.
+	var answered *relayStatusError
+	if err == nil || (errors.As(err, &answered) && answered.status != http.StatusGatewayTimeout) {
+		s.releaseRuntime(context.WithoutCancel(r.Context()), namespace, name, hold)
+	}
+	if err != nil {
 		writeUpstreamError(w, err)
 		return
 	}
@@ -184,6 +208,10 @@ func (s *Server) handleVMListSnapshots(w http.ResponseWriter, r *http.Request) {
 		writeUpstreamError(w, err)
 		return
 	}
+	// kaironctl lists through here too.
+	out.Snapshots = slices.DeleteFunc(out.Snapshots, func(s fluxvm.SnapshotInfo) bool {
+		return strings.HasPrefix(s.Tag, fluxvm.SafetySnapshotPrefix)
+	})
 	if out.Snapshots == nil {
 		out.Snapshots = []fluxvm.SnapshotInfo{}
 	}
@@ -195,6 +223,9 @@ func (s *Server) handleVMDeleteSnapshot(w http.ResponseWriter, r *http.Request) 
 	namespace, name, tag := r.PathValue("namespace"), r.PathValue("name"), r.PathValue("tag")
 	m, username, ok := s.requireVMSnapshotAccess(w, r, namespace, name)
 	if !ok {
+		return
+	}
+	if refuseWhileHeld(w, m) {
 		return
 	}
 	if tag == "" {

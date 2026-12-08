@@ -25,6 +25,7 @@ import MachineOps from '../components/MachineOps';
 import GuestFreeze from '../components/GuestFreeze';
 import PortForwards from '../components/PortForwards';
 import { SuspendedBanner, SuspendProcess } from '../components/ProcessSuspend';
+import { restoreInProgress } from '../lib/checkpoint';
 import { controlBlock } from '../lib/problems';
 import { restartNote, restartState } from '../lib/restartPending';
 import MigrateButton from '../components/MigrateButton';
@@ -750,7 +751,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                     </div>
                     {snapshotBlock(m) && <p className="help">{snapshotBlock(m)}{!unplacedReason(m) && ' A VM-state checkpoint (below) works without one.'}</p>}
                   </Section>
-                  <MachineCheckpoints key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} phase={machinePhase(m)} consoleEnabled={consoleEnabled} hasRuntime={!!m.status?.runtimeID} control={controlBlock(m)} />
+                  <MachineCheckpoints key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} phase={machinePhase(m)} consoleEnabled={consoleEnabled} hasRuntime={!!m.status?.runtimeID} control={controlBlock(m)} restoring={restoreInProgress(m)} />
                   <MachineActions key={`backup ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="backup" node={m.spec.nodeName} backupBlock={backupNowBlock(m)} />
                   {consoleEnabled && hasBeenPlaced(m) && <GuestFreeze key={`fsfreeze ${refOf(m)}`} machine={m} onChanged={refresh} />}
                 </>
