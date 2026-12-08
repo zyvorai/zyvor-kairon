@@ -41,6 +41,10 @@ describe('machineProblems', () => {
     expect(checkpointUnavailable(m, { consoleEnabled: true, admin: true, viewer: false })).toContain('power-cycled');
   });
 
+  it('explains a container that did not start', () => {
+    expect(machineProblems(machine({ phase: 'Running', container: { initError: 'pull failed' } }))[0]).toMatchObject({ key: 'container-init', fixes: [] });
+  });
+
   it('offers only fixes that can work', () => {
     expect(machineProblems(machine({ phase: 'Error', message: 'boom' }))[0].fixes).toEqual([]);
     const unreachable = machine({ phase: 'Running', conditions: [{ type: 'NodeUnreachable', status: 'True' }] });

@@ -196,6 +196,11 @@ export function machineProblems(m: Machine): Problem[] {
     if (c?.status === status) out.push({ key: type, severity: 'warn', title, plain, detail: c.message || c.reason, fixes: [] });
   }
 
+  const initError = m.status?.container?.initError;
+  if (initError) {
+    out.push({ key: 'container-init', severity: 'warn', title: 'The container did not start', plain: 'The VM is up but its container setup failed. The message says why; the dashboard cannot change the container definition.', detail: initError, fixes: [], diagnose: true });
+  }
+
   if (phase === 'Halted' && !out.length) {
     out.push({
       key: 'halted',

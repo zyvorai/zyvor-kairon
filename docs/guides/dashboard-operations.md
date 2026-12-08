@@ -24,6 +24,7 @@ action, and actions that interrupt a guest or lose data ask first.
 | Automatic restarts exhausted | Allow automatic restarts again |
 | Disk, NIC or resource change not applied | Message, Disks and Network tabs (detach or remove) |
 | Waiting for placement, quota blocked | Message, Quotas or Nodes, Diagnose |
+| Container sandbox setup failed | The message and Diagnose |
 | Invalid definition, gateway not ready, forwards pending, storage paths degraded | Explanation only |
 | Snapshot Failed | Machine without PVC volumes: save a VM-state checkpoint instead (administrator, console relay, Running or Paused). Otherwise Retry. Delete. CSI steps |
 | Snapshot form | Lists the Machines, marks those that cannot be disk-snapshotted, disables Create for them |
