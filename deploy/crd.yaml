@@ -3827,6 +3827,10 @@ spec:
                   catalogName:
                     type: string
                     minLength: 1
+                    maxLength: 128
+                    pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                    description: A FluxVM image-catalog entry name on the
+                      node, not a path or URL.
                   imageRef:
                     type: string
                     minLength: 1

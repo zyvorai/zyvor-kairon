@@ -43,11 +43,6 @@ func (s *Server) handleListMachineImages(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, out)
 }
 
-// catalogAliasRE is deliberately narrower than "any string": FluxVM accepts a
-// path in the same field as an alias, and kairon-node does not fence
-// spec.image.catalogName against --image-root.
-var catalogAliasRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-
 var machineImageRefRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$`)
 
 // createImageSpec turns a create request's choice of boot disk into
@@ -69,8 +64,8 @@ func (s *Server) createImageSpec(req createMachineRequest) (model.ImageSpec, int
 		}
 		return model.ImageSpec{ImageRef: req.ImageRef}, 0, nil
 	case req.CatalogName != "":
-		if !catalogAliasRE.MatchString(req.CatalogName) {
-			return model.ImageSpec{}, http.StatusBadRequest, fmt.Errorf("catalogName %q must be a catalog entry name, not a path or URL", req.CatalogName)
+		if err := model.ValidateCatalogName(req.CatalogName); err != nil {
+			return model.ImageSpec{}, http.StatusBadRequest, err
 		}
 		return model.ImageSpec{CatalogName: req.CatalogName}, 0, nil
 	case req.UploadedImage != "":

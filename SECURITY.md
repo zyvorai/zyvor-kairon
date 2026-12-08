@@ -309,11 +309,13 @@ field can reference instead of a raw path:
   whatever FluxVM already reports (`signatureValid`), the same "not
   Kairon's problem" posture the text console's vsock-agent token already
   has.
-- **`spec.image.catalogName` bypasses `--image-root` path fencing
-  entirely** -- deliberately, since it was never a filesystem path
-  `validateImagePath` could meaningfully fence in the first place (the
-  same exemption `spec.image.source`-resolved paths already have, for
-  the analogous reason).
+- **`spec.image.catalogName` is not checked against `--image-root`**, so it
+  must be a plain entry name (letters, digits, `.`, `_`, `-`): the CRD, the
+  admission webhook, kairon-ui and kairon-node each refuse a path or URL.
+  FluxVM versions that open an unknown name as a file relative to the
+  daemon's working directory can still resolve a plain name that way; set
+  FluxVM's `policy.allowed_image_dirs` (including its download and image
+  cache directories) to confine that on such versions.
 
 See `docs/guides/machine-image-catalog.md`.
 

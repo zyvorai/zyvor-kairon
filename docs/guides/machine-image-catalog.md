@@ -17,11 +17,12 @@ spec:
 
 `spec.image.catalogName` is passed straight through as FluxVM's own
 `CreateVmRequest.image` field, which already accepts a catalog alias
-interchangeably with a raw path -- kairon-node does no resolution of its
+interchangeably with a raw path, so Kairon accepts only a plain entry name
+here (letters, digits, `.`, `_`, `-`, starting with a letter or digit, at
+most 128 characters). kairon-node does no resolution of its
 own (unlike [`spec.image.source`](machine-image-import.md), which
 downloads into Kairon's own node-local cache). It's exempt from
-`--image-root` path fencing entirely, since it was never a filesystem
-path to begin with -- FluxVM's own catalog integrity checks (mandatory
+`--image-root` path fencing, since it names a catalog entry -- FluxVM's own catalog integrity checks (mandatory
 SHA-256, optional Ed25519 signature) are the trust boundary here instead.
 
 ## Managing the catalog
@@ -69,6 +70,6 @@ like sandbox templates, are **per-node** state; registering one on
   image download plus a SHA-256 pass over it) -- the admin API's own
   timeout is generous (15 minutes) to match, but a very large image over
   a slow link can still exceed it.
-- **No admission-time validation of `catalogName`** -- an unresolvable
-  alias just fails clearly at Machine creation time (FluxVM's own error,
-  surfaced unmodified), not rejected earlier by the webhook.
+- **No admission-time check that the entry exists** -- admission checks only
+  the form of `catalogName`. An unresolvable name fails at Machine creation
+  time with FluxVM's own error.

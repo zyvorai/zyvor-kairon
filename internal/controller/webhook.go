@@ -445,6 +445,12 @@ func (c *Controller) validateMachineResize(r *http.Request, req *admission.Reque
 	if err := model.ValidateElasticMemoryUpdate(oldM.Spec, newM.Spec); err != nil {
 		return admission.Deny(err.Error())
 	}
+	// Only when it changed, like placement above.
+	if oldM.Spec.Image.CatalogName != newM.Spec.Image.CatalogName {
+		if err := model.ValidateCatalogName(newM.Spec.Image.CatalogName); err != nil {
+			return admission.Deny(err.Error())
+		}
+	}
 	if err := model.ValidateLifecycle(newM.Spec.Lifecycle); err != nil {
 		return admission.Deny(err.Error())
 	}
