@@ -100,7 +100,7 @@ kaironctl version [--server] [-o text|json|yaml]
 
 ```text
 kaironctl doctor [--pre-install | --telecom [--node-ssh TARGET|local [--node NAME]]] [--strict] [-o json|yaml]
-kaironctl selftest [--profile quick|standard|full] [--only IDS] [--skip IDS] [--list] [--no-vm]
+kaironctl selftest [--profile quick|standard|full] [--only IDS] [--skip IDS] [--list] [--no-vm] [--expose-network]
                  [--image PATH | --image-url URL --image-digest sha256:...] [--bridge NAME] [--pvc NAME]
                  [--ui-url URL --ui-token TOKEN] [--keep] [--cleanup] [--strict] [--log-file PATH] [-o json]
                  # boots a CirrOS VM and checks it end to end: guides/selftest.md

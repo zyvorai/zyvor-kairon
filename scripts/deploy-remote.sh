@@ -147,7 +147,8 @@ Flags:
                           installed on the kairon-ui side to verify it.
   --self-test[=PROFILE]   After the deploy, run 'kaironctl selftest' on the host
                           over an SSH terminal (coloured): it boots a tiny CirrOS
-                          VM and checks power, network and more, then cleans up.
+                          VM and checks power and more, then cleans up (the network
+                          check, which opens a node port, is not run).
                           PROFILE is quick (default), standard or full. Needs a
                           reachable Kubernetes API (see --kube-url); the run's
                           result becomes this script's exit code.

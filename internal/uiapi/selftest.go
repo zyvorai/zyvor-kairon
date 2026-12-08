@@ -150,6 +150,8 @@ type selftestRequest struct {
 	Skip    []string `json:"skip"`
 	NoVM    bool     `json:"noVm"`
 	Keep    bool     `json:"keep"`
+	// ExposeNetwork runs the network check, which opens a node port.
+	ExposeNetwork bool `json:"exposeNetwork"`
 }
 
 // handleSelftestScenarios serves GET /api/v1/selftest/scenarios.
@@ -224,7 +226,7 @@ func (s *Server) handleSelftestStart(w http.ResponseWriter, r *http.Request) {
 		if s.Log != nil {
 			s.Log.Info("uiapi selftest started", "id", job.ID, "profile", profile, "user", user)
 		}
-		results := selftest.Run(ctx, env, job, selftest.Options{Profile: profile, Only: req.Only, Skip: req.Skip})
+		results := selftest.Run(ctx, env, job, selftest.Options{Profile: profile, Only: req.Only, Skip: req.Skip, ExposeNetwork: req.ExposeNetwork})
 		sum := selftest.Summarize(results)
 		now := time.Now()
 		job.mu.Lock()

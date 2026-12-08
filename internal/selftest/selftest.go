@@ -192,6 +192,9 @@ type Options struct {
 	Profile Profile
 	Only    []string
 	Skip    []string
+	// ExposeNetwork enables the network check, which opens a node port to the
+	// guest for as long as it runs. Without it that check is skipped.
+	ExposeNetwork bool
 }
 
 // Scenario is one check. Needs returns a non-empty reason to skip it.
@@ -227,7 +230,7 @@ func (o Options) selected(sc Scenario) bool {
 func Notices(opt Options, noVM bool) []string {
 	var out []string
 	for _, sc := range scenarios {
-		if !noVM && sc.Notice != "" && opt.selected(sc) {
+		if !noVM && sc.Notice != "" && opt.selected(sc) && (sc.ID != "network" || opt.ExposeNetwork) {
 			out = append(out, sc.Notice)
 		}
 	}
@@ -239,6 +242,7 @@ func Notices(opt Options, noVM bool) []string {
 func Run(ctx context.Context, env Env, rep Reporter, opt Options) []Result {
 	env.defaults()
 	s := newSession(&env, rep)
+	s.exposeNetwork = opt.ExposeNetwork
 	s.lifetime = machineLifetime(ctx, env.Keep)
 	defer s.cleanup()
 

@@ -44,14 +44,17 @@
 # Usage:
 #   lab-telecom-baseline.sh --node=NAME [--ssh=TARGET] [--node-b=NAME]
 #       [--ssh-b=TARGET] [--image=PATH] [--bridge=NAME] [--skip-selftest]
-#       [--timeout=1500]
+#       [--expose-network] [--timeout=1500]
+#
+# --expose-network lets the self-test run its network check, which opens a node
+# port on all interfaces to a test guest's SSH while it runs.
 #
 # Needs KAIRON_KUBE_* (lib/lab.sh) and bash 4+.
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/lab.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/lab.sh"
 
-NODE=""; NODE_B=""; SSH_A=""; SSH_B=""; IMAGE=""; BRIDGE=""; TIMEOUT=1500; SKIP_SELFTEST=0
+NODE=""; NODE_B=""; SSH_A=""; SSH_B=""; IMAGE=""; BRIDGE=""; TIMEOUT=1500; SKIP_SELFTEST=0; EXPOSE=0
 for arg in "$@"; do
   case "$arg" in
     --node=*) NODE="${arg#*=}" ;;
@@ -62,6 +65,7 @@ for arg in "$@"; do
     --bridge=*) BRIDGE="${arg#*=}" ;;
     --timeout=*) TIMEOUT="${arg#*=}" ;;
     --skip-selftest) SKIP_SELFTEST=1 ;;
+    --expose-network) EXPOSE=1 ;;
     *) echo "unknown flag $arg" >&2; exit 1 ;;
   esac
 done
@@ -233,6 +237,7 @@ else
   sargs=(selftest --profile full -o json --timeout "${TIMEOUT}s")
   [[ -z "$IMAGE" ]] || sargs+=(--image "$IMAGE")
   [[ -z "$BRIDGE" ]] || sargs+=(--bridge "$BRIDGE")
+  (( ! EXPOSE )) || sargs+=(--expose-network)
   rc=0
   "$KAIRONCTL" "${sargs[@]}" > "$slog" 2>/dev/null || rc=$?
   "$KAIRONCTL" selftest --cleanup >/dev/null 2>&1 || true
@@ -255,7 +260,7 @@ EOF
   case "$ssum" in
     "") result selftest-full fail "kaironctl selftest --profile full exited $rc without a readable report" ;;
     FAIL*) result selftest-full fail "$(clean "${ssum#FAIL }")" ;;
-    PART*) result selftest-full "not run" "partly: $(clean "${ssum#PART }") (give --image and --bridge so every scenario can run)" ;;
+    PART*) result selftest-full "not run" "partly: $(clean "${ssum#PART }") (give --image, --bridge and --expose-network so every scenario can run)" ;;
     *) if (( rc != 0 )); then result selftest-full fail "exit $rc: $(clean "${ssum#OK }")"; else result selftest-full pass "$(clean "${ssum#OK }")"; fi ;;
   esac
 fi

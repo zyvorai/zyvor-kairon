@@ -64,6 +64,8 @@ type session struct {
 	// extraCleanups run after the Machines are gone, newest first: the
 	// snapshots, restores and claims a scenario created.
 	extraCleanups []func(ctx context.Context)
+
+	exposeNetwork bool // Options.ExposeNetwork
 }
 
 func newSession(env *Env, rep Reporter) *session {
