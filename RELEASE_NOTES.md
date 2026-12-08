@@ -10,6 +10,7 @@
 - **Packet capture:** the dashboard disables **Start capture** (and the filter field) when FluxVM reports it would be refused, with its reason; shows how each session was captured and any note; and marks expired captures. Needs a FluxVM that reports `support`; older ones behave as before.
 - **Dashboard:** asks before every action that can destroy data (cold or `auto` migration, evacuation, scaling a MachineSet down, deleting a backup or policy, replacing an image, writing a guest file) and says what is actually lost. Catalog **Clean** now says it only removes left-over downloads, read-only catalog entries show as such, and an empty replica box no longer scales to zero.
 - **Dashboard:** a partly failed evacuation or fork is reported as a failure and lists what was already created; **Fork**, live migration and **Evacuate** are disabled where they can only fail; action errors appear next to the button that caused them.
+- **Dashboard figures:** **Avg node CPU** is now **VM CPU** (it adds up what VMs report, not node load), unplaced Machines are no longer shown as a node, node Machine counts show `-` when usage cannot be loaded, and empty tables stay readable on phones.
 - **Dashboard:** the **Snapshot** button of a Machine without PVC-backed volumes is disabled, with the reason beside it.
 
 # Kairon v0.10.11 (2026-12-05)
