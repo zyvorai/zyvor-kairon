@@ -11,6 +11,7 @@ import { badgeClass } from '../lib/phase';
 import { currentNamespace } from '../lib/namespace';
 import EmptyHint from '../components/EmptyHint';
 import { useLoadError } from '../lib/loadErrors';
+import { parseReplicas, scaleDownBody } from '../lib/dataLoss';
 
 export default function MachineSets() {
   const ask = useConfirm();
@@ -46,11 +47,22 @@ export default function MachineSets() {
 
   const scale = async (s: MachineSet) => {
     const raw = draftFor(s);
-    const replicas = Number(raw);
-    if (!Number.isInteger(replicas) || replicas < 0) {
+    const replicas = parseReplicas(raw);
+    if (replicas === undefined) {
       setMsg(`Invalid replica count "${raw}": must be a non-negative integer.`);
       return;
     }
+    const name = s.metadata.name;
+    if (
+      replicas < s.spec.replicas &&
+      !(await ask({
+        title: `Scale "${name}" from ${s.spec.replicas} to ${replicas}?`,
+        body: scaleDownBody(s.spec.replicas, replicas),
+        confirmLabel: 'Scale down',
+        typeName: replicas === 0 ? name : undefined,
+      }))
+    )
+      return;
     try {
       await apiJSON(`/api/v1/machinesets/${currentNamespace()}/${encodeURIComponent(s.metadata.name)}/scale`, 'PATCH', { replicas });
       setDrafts((d) => {
@@ -109,7 +121,7 @@ export default function MachineSets() {
                     }
                     style={{ width: '4.5em' }}
                   />
-                  <button onClick={() => scale(s)} disabled={Number(draftFor(s)) === s.spec.replicas}>
+                  <button onClick={() => scale(s)} disabled={[undefined, s.spec.replicas].includes(parseReplicas(draftFor(s)))}>
                     Scale
                   </button>
                 </span>

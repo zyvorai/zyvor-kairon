@@ -83,24 +83,28 @@ export default function NodeTools({ node }: { node: string }) {
         <>
           <ul className="oplist">
             {rows.length === 0 && <li className="usageHint">No catalog images (or not loaded).</li>}
-            {rows.map((i) => (
+            {rows.map((i) => {
+              const locked = !!(i.read_only ?? i.readOnly);
+              const lockedWhy = locked ? 'Read-only: make it writable first.' : undefined;
+              return (
               <li key={nameOf(i)}>
                 <span>
-                  <b>{nameOf(i)}</b> <span className="usageHint">{String(i.format ?? '')} {i.readOnly ? 'read-only' : ''}</span>
+                  <b>{nameOf(i)}</b> <span className="usageHint">{String(i.format ?? '')} {locked ? 'read-only' : ''}</span>
                 </span>
                 {admin && (
                   <span className="rowactions">
-                    <button className="sm" disabled={busy} onClick={() => post(`catalog/${encodeURIComponent(nameOf(i))}/read-only`, { readOnly: !i.readOnly })}>
-                      {i.readOnly ? 'Make writable' : 'Make read-only'}
+                    <button className="sm" disabled={busy} onClick={() => post(`catalog/${encodeURIComponent(nameOf(i))}/read-only`, { readOnly: !locked })}>
+                      {locked ? 'Make writable' : 'Make read-only'}
                     </button>
                     <button className="sm" disabled={busy} onClick={() => { const t = prompt('Clone to name:'); if (t) post(`catalog/${encodeURIComponent(nameOf(i))}/clone`, { targetName: t }); }}>Clone</button>
-                    <button className="sm" disabled={busy} onClick={() => { const t = prompt('Rename to:'); if (t) post(`catalog/${encodeURIComponent(nameOf(i))}/rename`, { newName: t }); }}>Rename</button>
+                    <button className="sm" disabled={busy || locked} title={lockedWhy} onClick={() => { const t = prompt('Rename to:'); if (t) post(`catalog/${encodeURIComponent(nameOf(i))}/rename`, { newName: t }); }}>Rename</button>
                     <button className="sm" disabled={busy} onClick={() => { const t = prompt('Export to node-local path:'); if (t) post(`catalog/${encodeURIComponent(nameOf(i))}/export`, { path: t }); }}>Export</button>
-                    <button className="sm danger" disabled={busy} onClick={async () => (await ask({ title: `Delete ${nameOf(i)} from the catalog?`, body: 'The image is removed from this node\'s catalog.', confirmLabel: 'Delete image' })) && del(`catalog/${encodeURIComponent(nameOf(i))}`)}>Delete</button>
+                    <button className="sm danger" disabled={busy || locked} title={lockedWhy} onClick={async () => (await ask({ title: `Delete ${nameOf(i)} from the catalog?`, body: 'The image is removed from this node\'s catalog.', confirmLabel: 'Delete image' })) && del(`catalog/${encodeURIComponent(nameOf(i))}`)}>Delete</button>
                   </span>
                 )}
               </li>
-            ))}
+              );
+            })}
           </ul>
           {admin && (
             <div className="opform">
@@ -110,7 +114,7 @@ export default function NodeTools({ node }: { node: string }) {
               <button disabled={busy || !form.cname || !form.csource} onClick={() => post('catalog', { name: form.cname, source: form.csource, format: form.cformat || undefined })}>
                 {busy ? 'Adding…' : 'Add image'}
               </button>
-              <button disabled={busy} onClick={async () => (await ask({ title: 'Remove unreferenced catalog entries?', body: 'Catalog images no VM uses are deleted from this node.', confirmLabel: 'Clean catalog' })) && post('catalog/clean')}>Clean</button>
+              <button disabled={busy} onClick={async () => (await ask({ title: 'Clean up catalog downloads?', body: 'Left-over files from earlier image downloads are deleted from this node. Catalog images are not removed.', confirmLabel: 'Clean up' })) && post('catalog/clean')}>Clean up downloads</button>
             </div>
           )}
         </>
@@ -123,12 +127,14 @@ export default function NodeTools({ node }: { node: string }) {
             {rows.map((p) => (
               <li key={nameOf(p)}>
                 <span>
-                  <b>{nameOf(p)}</b> <span className="usageHint">size {String(p.size ?? '?')} · ready {String(p.ready ?? p.available ?? '?')}</span>
+                  <b>{nameOf(p)}</b> <span className="usageHint">size {String(p.size ?? '?')} · ready {Array.isArray(p.members) ? p.members.length : '?'}</span>
                 </span>
+                {admin && (
                 <span className="rowactions">
                   <button className="sm" disabled={busy} onClick={() => post(`pools/${encodeURIComponent(nameOf(p))}/claim`, {})}>Claim</button>
-                  {admin && <button className="sm danger" disabled={busy} onClick={async () => (await ask({ title: `Delete pool ${nameOf(p)}?`, body: 'This deletes the pool and ALL its VMs, including claimed ones. It cannot be undone.', confirmLabel: 'Delete pool', typeName: nameOf(p) })) && del(`pools/${encodeURIComponent(nameOf(p))}`)}>Delete</button>}
+                  <button className="sm danger" disabled={busy} onClick={async () => (await ask({ title: `Delete pool ${nameOf(p)}?`, body: 'This deletes the pool and ALL its VMs, including claimed ones. It cannot be undone.', confirmLabel: 'Delete pool', typeName: nameOf(p) })) && del(`pools/${encodeURIComponent(nameOf(p))}`)}>Delete</button>
                 </span>
+                )}
               </li>
             ))}
           </ul>

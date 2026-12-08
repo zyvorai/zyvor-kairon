@@ -18,6 +18,9 @@ export default function Sheet({ title, onClose, children }: { title: string; onC
       Array.from(root?.querySelectorAll<HTMLElement>('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])') ?? []).filter((e) => !e.hasAttribute('disabled'));
     (focusable()[1] ?? focusable()[0])?.focus();
     const onKey = (e: KeyboardEvent) => {
+      // A confirmation can open over a form sheet: only the topmost one answers.
+      const sheets = document.querySelectorAll('.sheet');
+      if (sheets[sheets.length - 1] !== root) return;
       if (e.key === 'Escape') return (e.preventDefault(), closeRef.current());
       if (e.key !== 'Tab') return;
       const f = focusable();

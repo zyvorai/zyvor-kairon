@@ -10,6 +10,7 @@ import ResourceTable from '../components/ResourceTable';
 import { EmptyState } from '../components/ui';
 import { Field } from '../components/JsonTerminal';
 import EmptyHint from '../components/EmptyHint';
+import { useLoadError } from '../lib/loadErrors';
 
 interface UploadedImage {
   name: string;
@@ -31,6 +32,7 @@ export default function Images() {
   const [items, setItems] = useState<UploadedImage[]>([]);
   const [disabled, setDisabled] = useState(false);
   const [msg, setMsg] = useState('');
+  const poll = useLoadError();
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
   const [format, setFormat] = useState('qcow2');
@@ -40,11 +42,10 @@ export default function Images() {
 
   const refresh = () =>
     api<UploadedImage[]>('/api/v1/images')
-      .then((r) => setItems(r ?? []))
+      .then((r) => (setItems(r ?? []), poll.ok()))
       .catch((e) => {
-        const t = apiErrorText(e);
-        if (t.includes('not enabled')) setDisabled(true);
-        else setMsg(t);
+        if (apiErrorText(e).includes('not enabled')) setDisabled(true);
+        else poll.fail(e);
       });
   useEffect(() => {
     refresh();
@@ -52,7 +53,17 @@ export default function Images() {
 
   async function upload() {
     const f = file.current?.files?.[0];
-    if (!f || !name) return;
+    if (!name) return;
+    if (!f) {
+      setMsg('Choose a file to upload.');
+      return;
+    }
+    if (
+      replace &&
+      items.some((i) => i.name === name) &&
+      !(await ask({ title: `Replace image "${name}"?`, body: 'The name will point at the new file instead of the one stored now.', confirmLabel: 'Replace image' }))
+    )
+      return;
     setBusy(true);
     setMsg('');
     try {
@@ -73,7 +84,7 @@ export default function Images() {
   }
 
   async function remove(n: string) {
-    if (!(await ask({ title: `Delete image "${n}"?`, body: 'Nodes keep their cached copies, but new machines can no longer use it.', confirmLabel: 'Delete image' }))) return;
+    if (!(await ask({ title: `Delete image "${n}"?`, body: 'The file is removed from the image store. Nodes that already cached it keep their copy; any Machine that still has to download it, new or existing, will fail.', confirmLabel: 'Delete image' }))) return;
     try {
       await api(`/api/v1/images/${encodeURIComponent(n)}`, { method: 'DELETE' });
       refresh();
@@ -94,6 +105,7 @@ export default function Images() {
     <div className="grid">
       <div className="card span4">
         <span className="eyebrow">IMAGES</span>
+        {poll.error && <p role="alert" className="msg error">{poll.error}</p>}
         {msg && <p className="msg error">{msg}</p>}
         {admin && (
           <div className="opform">
@@ -121,6 +133,7 @@ export default function Images() {
         )}
         <ResourceTable
           items={items}
+          failed={poll.failed()}
           keyFn={(i) => i.name}
           emptyText={<EmptyHint what="uploaded images" namespaced={false} command="kaironctl image upload FILE --name NAME" />}
           columns={[

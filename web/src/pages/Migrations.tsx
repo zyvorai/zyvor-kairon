@@ -16,6 +16,8 @@ import { MigrateFormActions, MigrationToolbar } from '../components/MigrationCon
 import { useToast } from '../components/Toast';
 import { allNamespaces, currentNamespace } from '../lib/namespace';
 import { useLoadError } from '../lib/loadErrors';
+import { coldMigrationBody, evacuationBody, stopsMachine } from '../lib/dataLoss';
+import { losesDisk } from '../lib/undo';
 
 interface CreateForm {
   machine: string;
@@ -125,6 +127,16 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
   async function create(e: React.FormEvent) {
     e.preventDefault();
     if (block) return;
+    if (
+      stopsMachine(form.strategy) &&
+      !(await ask({
+        title: `Migrate ${form.machine} cold?`,
+        body: coldMigrationBody(form.machine, chosen),
+        confirmLabel: 'Stop and migrate',
+        danger: !chosen || losesDisk(chosen),
+      }))
+    )
+      return;
     setBusy(true);
     setFormError('');
     try {
@@ -147,7 +159,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
 
   async function evacuate() {
     if (!evacuateNode) return;
-    if (!(await ask({ title: `Evacuate node "${evacuateNode}"?`, body: 'This creates one cold migration per machine currently on the node.', confirmLabel: 'Evacuate', danger: false }))) return;
+    if (!(await ask({ title: `Evacuate node "${evacuateNode}"?`, body: evacuationBody(evacuateNode, machines), confirmLabel: 'Evacuate' }))) return;
     setEvacError('');
     setQueued('');
     try {
@@ -176,7 +188,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
       {evacuating && (
         <div className="card span4">
           <h3>Evacuate a node</h3>
-          <p className="help">Creates one cold migration for each Machine on the node.{singleNodeNote(nodes) && ` ${singleNodeNote(nodes)}`}</p>
+          <p className="help">Creates one cold migration for each Machine on the node; each is stopped while it moves.{singleNodeNote(nodes) && ` ${singleNodeNote(nodes)}`}</p>
           <div className="toolbar" style={{ marginBottom: 0 }}>
             <input aria-label="Node to evacuate" list={NODE_LIST} aria-autocomplete="list" value={evacuateNode} onChange={(e) => setEvacuateNode(e.target.value)} placeholder="node name" />
             <button onClick={evacuate}>Evacuate (cold)</button>
@@ -242,7 +254,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
                   <label>
                     Strategy
                     <select value={form.strategy} onChange={(e) => setForm({ ...form, strategy: e.target.value })}>
-                      <option value="auto">auto</option>
+                      <option value="auto">auto (currently cold)</option>
                       <option value="live">live</option>
                       <option value="cold">cold</option>
                       <option value="adaptive">adaptive (experimental)</option>
