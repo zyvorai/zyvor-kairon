@@ -23,7 +23,10 @@ func TestComputeInsightsIgnoresNeverStartedUnschedulable(t *testing.T) {
 			}},
 		}
 	}
-	got := computeInsights(insightInput{Machines: []model.Machine{machine("off", "Stopped"), machine("on", "Running")}}, now)
+	// The same one once kairon-controller has written Stopped.
+	reported := machine("reported", "Halted")
+	reported.Status.Phase = "Stopped"
+	got := computeInsights(insightInput{Machines: []model.Machine{machine("off", "Stopped"), reported, machine("on", "Running")}}, now)
 	if _, ok := findInsight(got, "unschedulable/prod/on"); !ok || len(got) != 1 {
 		t.Fatalf("got %+v", got)
 	}

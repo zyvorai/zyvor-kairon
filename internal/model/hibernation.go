@@ -27,16 +27,17 @@ func PowerStateFreesCapacity(p string) bool {
 
 // NeverStarted reports a Machine that has no node and no runtime and is
 // wanted in a power state kairon-controller does not schedule, so nothing
-// moves it on until spec.powerState changes. A status.phase of Pending left
-// over from an earlier scheduling attempt does not count as progress.
+// moves it on until spec.powerState changes. kairon-controller reports such
+// a Machine as Stopped; an empty phase, or a Pending left over from an
+// earlier scheduling attempt, is one it has not reported on yet.
 func (m Machine) NeverStarted() bool {
 	return m.Spec.NodeName == "" && m.Status.RuntimeID == "" &&
-		(m.Status.Phase == "" || m.Status.Phase == "Pending") &&
+		(m.Status.Phase == "" || m.Status.Phase == "Pending" || m.Status.Phase == "Stopped") &&
 		PowerStateFreesCapacity(m.DesiredPowerState())
 }
 
 // DisplayPhase is status.phase as shown to people: Stopped for a
-// NeverStarted Machine, which has no kairon-node to report it.
+// NeverStarted Machine, even before kairon-controller has written it.
 func (m Machine) DisplayPhase() string {
 	if m.NeverStarted() {
 		return "Stopped"

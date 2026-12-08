@@ -167,6 +167,7 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 	acceleratorProfiles := c.listAcceleratorProfiles(ctx)
 	machines, acceleratorsNotReady := c.resolveAccelerators(ctx, machines, acceleratorProfiles)
 	machines, volumesNotReady := c.reconcileAtlasVolumes(ctx, machines)
+	c.reportNeverStarted(ctx, machines, imagesNotReady, acceleratorsNotReady, volumesNotReady)
 	c.reconcileCiliumAttach(ctx, machines)
 	c.reconcileCiliumPolicySync(ctx)
 	c.reconcileExposedServices(ctx, machines)

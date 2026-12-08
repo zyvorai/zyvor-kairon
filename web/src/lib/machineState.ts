@@ -7,11 +7,20 @@ import { PVC_HINT } from './snapshotNote';
 export const isDeleting = (m: { metadata: { deletionTimestamp?: string } }): boolean => !!m.metadata.deletionTimestamp;
 
 // neverStarted mirrors model.Machine.NeverStarted: no node, no runtime and
-// wanted in a power state the controller does not schedule, so no phase will be
-// reported until it is started. There is nothing to resume: only Start works.
+// wanted in a power state the controller does not schedule, so it stays put
+// until it is started. The controller reports it as Stopped; there is nothing to
+// resume: only Start works.
 export function neverStarted(m: Machine): boolean {
-  return !m.spec.nodeName && !m.status?.runtimeID && (!m.status?.phase || m.status.phase === 'Pending')
+  return !m.spec.nodeName && !m.status?.runtimeID && (!m.status?.phase || m.status.phase === 'Pending' || m.status.phase === 'Stopped')
     && ['Stopped', 'Halted', 'Hibernated'].includes(m.spec.powerState ?? '');
+}
+
+// hasBeenPlaced says whether the guest tools of the inspector have anything to
+// ask about: not before a phase is reported, and not for the Stopped the
+// controller writes on a Machine without a node.
+export function hasBeenPlaced(m: Machine): boolean {
+  const phase = m.status?.phase;
+  return !!phase && phase !== 'Pending' && !(phase === 'Stopped' && !m.spec.nodeName);
 }
 
 // machinePhase is the phase the dashboard shows: an object being finalized says

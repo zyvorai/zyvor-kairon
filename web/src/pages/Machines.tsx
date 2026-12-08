@@ -25,7 +25,7 @@ import DeviceList from '../components/DeviceList';
 import { agentExecBlock, qgaBlock } from '../lib/guestAgent';
 import { diskRows, nicRows, runtimeConfigError } from '../lib/hotplug';
 import MachineCheckpoints from '../components/MachineCheckpoints';
-import { isDeleting, machinePhase, rowPowerAction, snapshotBlock } from '../lib/machineState';
+import { hasBeenPlaced, isDeleting, machinePhase, rowPowerAction, snapshotBlock } from '../lib/machineState';
 import { doneVerb, expire, FAST_POLL_MS, isBusy, latestOnly, Pendings, settle, shownPhase, slowNote } from '../lib/powerPending';
 import { DangerPower, HeaderPower, RowPower } from '../components/PowerControls';
 import { machineNameError } from '../lib/machineName';
@@ -750,7 +750,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                     )}
                   </div>
                 </Section>
-                {consoleEnabled && m.status?.phase && m.status.phase !== 'Pending' && <MachineOps namespace={nsOf(m)} name={m.metadata.name} part="health" />}
+                {consoleEnabled && hasBeenPlaced(m) && <MachineOps namespace={nsOf(m)} name={m.metadata.name} part="health" />}
                 <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="fork" />
               </>
             )}
@@ -792,7 +792,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                     />
                   </ul>
                 </Section>
-                {consoleEnabled && m.status?.phase && m.status.phase !== 'Pending' && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="agent" agentExec={agentExecBlock(m)} />}
+                {consoleEnabled && hasBeenPlaced(m) && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="agent" agentExec={agentExecBlock(m)} />}
               </>
             )}
 
@@ -823,7 +823,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                 </Section>
                 <DeviceList key={`nics ${refOf(m)}`} kind="nics" namespace={nsOf(m)} name={m.metadata.name} rows={nicRows(m)} onChanged={refresh} />
                 <MachineActions key={`add ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="nics" />
-                {consoleEnabled && m.status?.phase && m.status.phase !== 'Pending' && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="network" qga={qgaBlock(m)} />}
+                {consoleEnabled && hasBeenPlaced(m) && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="network" qga={qgaBlock(m)} />}
               </>
             )}
 
@@ -837,7 +837,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                 </Section>
                 <MachineCheckpoints key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} phase={machinePhase(m)} consoleEnabled={consoleEnabled} hasRuntime={!!m.status?.runtimeID} />
                 <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="backup" />
-                {consoleEnabled && m.status?.phase && m.status.phase !== 'Pending' && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="consistency" qga={qgaBlock(m)} />}
+                {consoleEnabled && hasBeenPlaced(m) && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="consistency" qga={qgaBlock(m)} />}
               </>
             )}
 
