@@ -13,6 +13,7 @@ func TestDisplayPhaseNeverStarted(t *testing.T) {
 		{power: "Halted", want: "Stopped"},
 		{power: PowerStateHibernated, want: "Stopped"},
 		{power: "Stopped", phase: "Pending", want: "Stopped"},
+		{power: "Halted", phase: "Stopped", want: "Stopped"},
 		{power: "Paused", want: ""},
 		{power: "Running", want: ""},
 		{want: ""},
@@ -27,6 +28,10 @@ func TestDisplayPhaseNeverStarted(t *testing.T) {
 		}
 		if got := m.DisplayPhase(); got != tc.want {
 			t.Errorf("%+v: DisplayPhase = %q", tc, got)
+		}
+		never := tc.node == "" && tc.runtime == "" && tc.want == "Stopped"
+		if got := m.NeverStarted(); got != never {
+			t.Errorf("%+v: NeverStarted = %v", tc, got)
 		}
 	}
 }

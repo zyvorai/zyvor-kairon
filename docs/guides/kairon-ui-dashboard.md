@@ -225,7 +225,11 @@ the browser tab, so a reload or another user sees only the reported phase.
 
 A Machine nothing has reported on yet shows `Pending` and has no power button,
 except one with no node that is wanted `Stopped`, `Halted` or `Hibernated`: it
-shows `Stopped` and offers Start.
+shows `Stopped` and offers Start. `kairon-controller` writes that
+`status.phase: Stopped` (condition `Ready=False`, reason `PoweredOff`), so
+`kaironctl wait NAME --for phase=Stopped` and a stopped fleet import finish. One
+still waiting on a MachineImage, instance type, accelerator profile or Atlas
+volume keeps `Pending` and says what for.
 One that was deleted but is still being cleaned up shows `Deleting`, with its
 actions disabled. Snapshots are blocked, with the reason, for a Machine without
 PVC-backed `spec.volumes`; the Snapshots page can delete a `MachineSnapshot`,

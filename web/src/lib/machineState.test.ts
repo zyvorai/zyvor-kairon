@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Machine } from '../types';
-import { machinePhase, neverStarted, rowPowerAction, snapshotBlock } from './machineState';
+import { hasBeenPlaced, machinePhase, neverStarted, rowPowerAction, snapshotBlock } from './machineState';
 import { machineNameError } from './machineName';
 import { checkpointBlock, validCheckpointTag } from './checkpoint';
 import { badgeClass } from './phase';
@@ -28,11 +28,19 @@ describe('machine state', () => {
   });
   it('shows a never-started Machine as Stopped with Start', () => {
     for (const powerState of ['Stopped', 'Halted', 'Hibernated']) {
-      for (const m of [vm(undefined, {}, { powerState }), vm('Pending', {}, { powerState })]) {
+      // 'Stopped' is what the controller writes for it.
+      for (const m of [vm(undefined, {}, { powerState }), vm('Pending', {}, { powerState }), vm('Stopped', {}, { powerState })]) {
+        expect(neverStarted(m)).toBe(true);
         expect(machinePhase(m)).toBe('Stopped');
         expect(rowPowerAction(m)).toBe('start');
       }
     }
+  });
+  it('keeps the guest tools away from a Machine that was never placed', () => {
+    expect(hasBeenPlaced(vm('Stopped', {}, { powerState: 'Stopped' }))).toBe(false);
+    expect(hasBeenPlaced(vm('Pending', {}, { nodeName: 'n1' }))).toBe(false);
+    expect(hasBeenPlaced(vm('Stopped', {}, { powerState: 'Stopped', nodeName: 'n1' }))).toBe(true);
+    expect(hasBeenPlaced(vm('Running', {}, { nodeName: 'n1' }))).toBe(true);
   });
   it('leaves scheduled, Paused and running-wanted Machines alone', () => {
     // Paused is scheduled and booted paused; a placed one is about to be reported on.
