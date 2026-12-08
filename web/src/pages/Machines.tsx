@@ -27,6 +27,7 @@ import DeviceList from '../components/DeviceList';
 import { agentExecBlock, qgaBlock } from '../lib/guestAgent';
 import { diskRows, nicRows, runtimeConfigError } from '../lib/hotplug';
 import MachineCheckpoints from '../components/MachineCheckpoints';
+import { backupNowBlock } from '../lib/backup';
 import { hasBeenPlaced, isDeleting, machinePhase, rowPowerAction, snapshotBlock } from '../lib/machineState';
 import { doneVerb, expire, FAST_POLL_MS, isBusy, latestOnly, Pendings, settle, shownPhase, slowNote } from '../lib/powerPending';
 import { DangerPower, HeaderPower, RowPower } from '../components/PowerControls';
@@ -721,7 +722,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                     {snapshotBlock(m) && <p className="help">{snapshotBlock(m)}{!unplacedReason(m) && ' A VM-state checkpoint (below) works without one.'}</p>}
                   </Section>
                   <MachineCheckpoints key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} phase={machinePhase(m)} consoleEnabled={consoleEnabled} hasRuntime={!!m.status?.runtimeID} />
-                  <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="backup" />
+                  <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="backup" node={m.spec.nodeName} backupBlock={backupNowBlock(m)} />
                   {consoleEnabled && hasBeenPlaced(m) && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="consistency" qga={qgaBlock(m)} />}
                 </>
               )}
