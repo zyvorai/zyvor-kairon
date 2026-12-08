@@ -164,8 +164,9 @@ This logic is covered by unit tests only; it has not been run behind a real prox
 ## Navigation
 
 Navigation is grouped into a frosted top bar with a mega-menu (a sheet on small
-screens). Routes are hash-based, so every page and inspector target is
-linkable: `#/machines`, `#/machines/default/web01`.
+screens). Routes are hash-based, so every page and Machine is linkable:
+`#/machines`, `#/machines/default/web01` (add a tab, such as `/capture` or
+`/backup`, to open it there).
 
 | Group | Pages |
 |---|---|
@@ -205,13 +206,15 @@ gap) is in the nav bar, the sign-in page and the favicon.
 The list routes honour namespace scoping exactly like the other `namespace`
 routes.
 
-## Machine inspector
+## Machine page and drawer
 
-Selecting a Machine opens the inspector, split into tabs: **Overview** (phase,
+Selecting a Machine in the list opens a drawer with its summary, the main
+actions (power, console, migrate, snapshot) and **Open full page**. The
+Machine's own page is split into tabs: **Overview** (phase,
 usage, timeline, priority, health, fork), **Console** (graphical VNC, text
 console, exec, files, logs, each with a one-line description and, when it is
 unavailable, the reason), **Disks**, **Network** (how to reach the Machine,
-hot-add NIC, guest firewall, packet capture), **Backups** (snapshot, VM-state
+hot-add NIC, guest firewall), **Packet capture**, **Backups** (snapshot, VM-state
 checkpoints with save, list, restore and delete, back up now, freeze) and
 **Danger zone** (halt, hibernate, delete). **Open console** is also in the header
 while the Machine is Running.
@@ -245,7 +248,7 @@ form, and **Evacuate a node** opens the node picker. On a one-node cluster, or
 when no node can receive a VM, the page says migration is unavailable instead of
 offering the form; Evacuate stays.
 
-**Packet capture** (Network tab) takes 1 to 30 seconds and an optional filter,
+**Packet capture** (its own tab) takes 1 to 30 seconds and an optional filter,
 counts down while FluxVM captures, then lists each session with its packet count
 or error. Whether a Machine can be captured is FluxVM's decision. A FluxVM that
 reports `support` with the capture list has **Start capture** disabled with its
@@ -294,7 +297,7 @@ the reason, when the Machine lacks the guest agent they need. Other actions that
 need an administrator or a specific phase return the server's error text in the
 panel rather than being hidden.
 
-The inspector also shows:
+The Machine page also shows:
 
 - **Usage**: CPU, memory and disk sparklines for the last 15 minutes. kairon-ui
   samples every 15 s into memory (one hour per Machine), so history is per
@@ -336,7 +339,7 @@ when namespace scoping is on.
   `kairon-ui` ClusterRole.
 - **Network overview** shows dataplane attach, policy sync, edge identity,
   anti-spoof, conntrack restore and max migration black-hole time per Machine.
-  Per-VM flows and attributed drops stay in the Machine inspector's Network
+  Per-VM flows and attributed drops stay in the Machine page's Network
   panel (PROCESS, HOST and RTT columns appear only when the dataplane
   supplies them).
 - **Nodes** gains requested-versus-allocatable bars and a "Will it fit?"

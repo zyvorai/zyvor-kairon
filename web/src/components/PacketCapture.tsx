@@ -33,7 +33,7 @@ export function CaptureList({ captures, onDownload }: { captures: Capture[]; onD
   );
 }
 
-// The Network tab's packet capture. Whether a Machine can be captured at all is
+// The Packet capture tab of a Machine's page. Whether a Machine can be captured at all is
 // FluxVM's call: its support report disables the start, and without one its
 // refusal is what gets shown.
 export default function PacketCapture({ namespace, name }: { namespace: string; name: string }) {
