@@ -222,15 +222,30 @@ type Agent struct {
 	// hibernationSweptAt throttles sweepMovedHibernations.
 	hibernationSweptAt time.Time
 	sessions           agentSessionState
+	// guests tracks guest-agent calls running off the loop (guestcalls.go).
+	guests guestState
+	// kick wakes Run's loop; nil outside Run.
+	kick func()
 }
 
+// Reconcile runs one pass over this node's objects.
 func (a *Agent) Reconcile(ctx context.Context) error {
+	t := newPassTimer()
+	err := a.reconcile(ctx, t)
+	t.mark("rest")
+	a.reportPass(t)
+	return err
+}
+
+func (a *Agent) reconcile(ctx context.Context, t *passTimer) error {
 	selector := model.AssignedNodeLabelSelector(a.NodeName)
 	machines, err := a.Kube.ListMachinesWithSelector(ctx, selector)
 	if err != nil {
 		return err
 	}
+	t.mark("list")
 	a.memory.setMachines(machines)
+	a.pruneGuestQueries(machines)
 	activeEdgePrefixes := make(map[string]bool, len(machines))
 	for _, m := range machines {
 		if m.Spec.NodeName == a.NodeName {
@@ -247,8 +262,10 @@ func (a *Agent) Reconcile(ctx context.Context) error {
 		span := a.Tracer.Start(ctx, "reconcile.machine", map[string]string{
 			"kind": "machine", "namespace": m.Namespace(), "name": m.Metadata.Name,
 		})
+		started := time.Now()
 		err := a.reconcileMachine(ctx, m)
 		span.End(err)
+		t.sawMachine(m.Namespace()+"/"+m.Metadata.Name, time.Since(started))
 		if err != nil {
 			a.Log.Error("machine reconcile failed", "namespace", m.Namespace(), "machine", m.Metadata.Name, "error", err)
 			if a.Metrics != nil {
@@ -266,9 +283,11 @@ func (a *Agent) Reconcile(ctx context.Context) error {
 			}
 		}
 	}
+	t.mark("machines")
 	if err := a.reconcileNetworkResources(ctx); err != nil {
 		return err
 	}
+	t.mark("network")
 	a.sweepMovedHibernations(ctx)
 	a.publishConfidentialCapability(ctx)
 	a.publishPinnableCPUs(ctx)
@@ -276,9 +295,10 @@ func (a *Agent) Reconcile(ctx context.Context) error {
 	for _, m := range machines {
 		if m.Spec.NodeName == a.NodeName {
 			local[m.Namespace()+"/"+m.Metadata.Name] = m
-			a.serveAttestation(ctx, m)
+			a.offLoop("attest/"+m.Status.RuntimeID, func() { a.serveAttestation(ctx, m) })
 		}
 	}
+	t.mark("node")
 	if err := a.reconcileBackups(ctx, local); err != nil {
 		a.Log.Error("machine backup reconcile failed", "error", err)
 	}
@@ -286,7 +306,9 @@ func (a *Agent) Reconcile(ctx context.Context) error {
 		a.Log.Error("machine export reconcile failed", "error", err)
 	}
 	a.sweepClones(local)
+	t.mark("backups")
 	a.reconcileAgentSessions(ctx)
+	t.mark("sessions")
 	migSelector := model.MigrationSourceNodeLabelSelector(a.NodeName)
 	migrations, err := a.Kube.ListMachineMigrationsWithSelector(ctx, migSelector)
 	if err != nil {
@@ -296,6 +318,7 @@ func (a *Agent) Reconcile(ctx context.Context) error {
 		}
 		return err
 	}
+	defer t.mark("migrations")
 	for _, migration := range migrations {
 		if migration.Status.SourceNode != a.NodeName {
 			continue
@@ -821,8 +844,13 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 	if err := a.projectNetworkStatus(ctx, m, rec, &status); err != nil {
 		return err
 	}
-	a.reconcileGuestQuiesce(ctx, m, rec)
-	a.reconcileGuestFreeze(ctx, m, rec, time.Now())
+	if m.Spec.GuestAgent.Enabled {
+		// One key: a thaw never overtakes the freeze before it.
+		a.offLoop("freeze/"+rec.ID(), func() {
+			a.reconcileGuestQuiesce(ctx, m, rec)
+			a.reconcileGuestFreeze(ctx, m, rec, time.Now())
+		})
+	}
 	appliedServiceFabric, err := a.reconcileServiceFabric(ctx, m, status.GuestIP)
 	if err != nil {
 		return err
@@ -2046,6 +2074,7 @@ func (a *Agent) Run(ctx context.Context, interval time.Duration) error {
 		default:
 		}
 	}
+	a.kick = kick
 	kick() // initial sync
 
 	go a.watchAssigned(ctx, kick)
@@ -2060,7 +2089,9 @@ func (a *Agent) Run(ctx context.Context, interval time.Duration) error {
 	defer t.Stop()
 	for {
 		start := time.Now()
-		err := a.Reconcile(ctx)
+		timer := newPassTimer()
+		err := a.reconcile(ctx, timer)
+		timer.mark("rest")
 		if a.Metrics != nil {
 			a.Metrics.ObserveReconcile(time.Since(start), err)
 		}
@@ -2069,11 +2100,14 @@ func (a *Agent) Run(ctx context.Context, interval time.Duration) error {
 		}
 		a.publishCBTCapability(ctx)
 		a.publishNodeTopology(ctx)
+		timer.mark("publish")
 		if a.LivenessLeaseNamespace != "" {
 			if err := nodeliveness.Renew(ctx, a.Kube, a.LivenessLeaseNamespace, a.NodeName, a.LivenessLeaseDuration); err != nil {
 				a.Log.Warn("liveness lease renewal failed", "error", err)
 			}
+			timer.mark("lease")
 		}
+		a.reportPass(timer)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
