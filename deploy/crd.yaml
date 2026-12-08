@@ -5777,6 +5777,9 @@ spec:
     - name: Ready
       type: boolean
       jsonPath: .status.readyToUse
+    - name: Consistency
+      type: string
+      jsonPath: .status.consistency
     schema: &schema
       openAPIV3Schema:
         type: object
@@ -5798,6 +5801,10 @@ spec:
                 description: Limit the snapshot to these spec.volumes[].name entries; empty means all.
                 items:
                   type: string
+              requireQuiesce:
+                type: boolean
+                description: Fail instead of taking a crash-consistent snapshot
+                  when the guest filesystems cannot be frozen.
           status:
             type: object
             properties:
@@ -5825,6 +5832,11 @@ spec:
                       type: string
                     atlasJobID:
                       type: string
+              consistency:
+                type: string
+                enum: [quiesced, crash-consistent]
+                description: Whether the guest agent confirmed a filesystem freeze
+                  before the volume snapshots were requested; absent if not recorded.
               sourceUID:
                 type: string
                 description: UID of the source Machine recorded with sourceSpec.

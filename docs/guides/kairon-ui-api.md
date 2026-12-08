@@ -157,7 +157,10 @@ refused) or `uploadedImage` (a name in the image store).
 | POST | `/api/v1/machines/{namespace}/{name}/console/ticket` | namespace |
 | GET | `/api/v1/machines/{namespace}/{name}/cpuset` | namespace |
 | POST | `/api/v1/machines/{namespace}/{name}/exec` | namespace |
+| POST | `/api/v1/machines/{namespace}/{name}/forwards` | namespace |
 | POST | `/api/v1/machines/{namespace}/{name}/freeze` | namespace |
+| POST | `/api/v1/machines/{namespace}/{name}/fsfreeze` | namespace, admin |
+| POST | `/api/v1/machines/{namespace}/{name}/fsthaw` | namespace, admin |
 | GET | `/api/v1/machines/{namespace}/{name}/frozen` | namespace |
 | POST | `/api/v1/machines/{namespace}/{name}/halt` | namespace |
 | GET | `/api/v1/machines/{namespace}/{name}/logs` | namespace |

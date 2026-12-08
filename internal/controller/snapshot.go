@@ -68,6 +68,14 @@ func (c *Controller) reconcileSnapshot(ctx context.Context, snapshot model.Machi
 	// quiesceFreezeTimeout before the same crash-consistent snapshot. A
 	// snapshot already mid-dance keeps going so its thaw is never abandoned.
 	quiesce := machine.Spec.GuestAgent.Enabled && (snapshot.Status.Phase != "" || machine.Status.Phase == "Running")
+	if !quiesce && snapshot.Spec.RequireQuiesce && snapshot.Status.Phase == "" {
+		return c.failSnapshot(ctx, snapshot, machine, nil, fmt.Errorf("spec.requireQuiesce: a guest filesystem freeze needs a Running Machine with spec.guestAgent.enabled"))
+	}
+	// A freeze already given up on is not asked for again: some volume
+	// snapshots may exist without it.
+	if snapshot.Status.Consistency == model.SnapshotCrashConsistent && snapshot.Status.Phase == "Freezing" {
+		return c.reconcileVolumeSnapshots(ctx, snapshot, machine, false)
+	}
 	switch {
 	case quiesce && snapshot.Status.Phase == "":
 		return c.requestGuestFreeze(ctx, snapshot, machine)
@@ -76,8 +84,11 @@ func (c *Controller) reconcileSnapshot(ctx context.Context, snapshot model.Machi
 	case quiesce && snapshot.Status.Phase == "Thawing":
 		return c.awaitGuestThaw(ctx, snapshot, machine)
 	}
+	if !quiesce && snapshot.Status.Phase == "" {
+		snapshot.Status.Consistency = model.SnapshotCrashConsistent
+	}
 
-	return c.reconcileVolumeSnapshots(ctx, snapshot, machine)
+	return c.reconcileVolumeSnapshots(ctx, snapshot, machine, false)
 }
 
 // requestGuestFreeze is reconcileSnapshot's first step for a
@@ -131,22 +142,27 @@ func (c *Controller) awaitGuestFreeze(ctx context.Context, snapshot model.Machin
 		return c.requestGuestFreeze(ctx, snapshot, machine)
 	}
 	if confirmed == snapshot.Metadata.Name {
-		return c.reconcileVolumeSnapshots(ctx, snapshot, machine)
+		return c.reconcileVolumeSnapshots(ctx, snapshot, machine, true)
 	}
 	if time.Since(requestedAt) < quiesceFreezeTimeout {
 		return nil // keep waiting, retried next tick
+	}
+	if snapshot.Spec.RequireQuiesce {
+		return c.failSnapshot(ctx, snapshot, machine, nil, fmt.Errorf("spec.requireQuiesce: the guest filesystem freeze did not confirm within %s; no snapshot was taken", quiesceFreezeTimeout))
 	}
 	c.Log.Warn("guest quiesce freeze timed out, falling back to a crash-consistent snapshot", "namespace", snapshot.Namespace(), "snapshot", snapshot.Metadata.Name, "machine", machine.Metadata.Name, "timeout", quiesceFreezeTimeout)
 	clear := map[string]any{"metadata": map[string]any{"annotations": map[string]any{model.AnnotationQuiesceRequest: nil}}}
 	if err := c.Kube.PatchMachine(ctx, machine.Namespace(), machine.Metadata.Name, clear); err != nil {
 		return fmt.Errorf("clear timed-out guest quiesce request on machine %s/%s: %w", machine.Namespace(), machine.Metadata.Name, err)
 	}
-	status := snapshot.Status
-	status.Message = fmt.Sprintf("guest quiesce freeze did not confirm within %s; proceeding with a crash-consistent snapshot", quiesceFreezeTimeout)
-	if err := c.Kube.PatchMachineSnapshotStatus(ctx, snapshot.Namespace(), snapshot.Metadata.Name, status); err != nil {
+	// Written to snapshot.Status too, so the later status writes in this
+	// pass keep it.
+	snapshot.Status.Consistency = model.SnapshotCrashConsistent
+	snapshot.Status.Message = fmt.Sprintf("guest quiesce freeze did not confirm within %s; proceeding with a crash-consistent snapshot", quiesceFreezeTimeout)
+	if err := c.Kube.PatchMachineSnapshotStatus(ctx, snapshot.Namespace(), snapshot.Metadata.Name, snapshot.Status); err != nil {
 		return err
 	}
-	return c.reconcileVolumeSnapshots(ctx, snapshot, machine)
+	return c.reconcileVolumeSnapshots(ctx, snapshot, machine, false)
 }
 
 // requestGuestThaw is called once every VolumeSnapshot this pass needed
@@ -180,17 +196,19 @@ func (c *Controller) awaitGuestThaw(ctx context.Context, snapshot model.MachineS
 	if _, _, ok := model.ParseQuiesceRef(machine.Metadata.Annotations[model.AnnotationQuiesceStatus]); ok {
 		return nil // kairon-node hasn't confirmed the thaw yet -- retried next tick, indefinitely
 	}
-	return c.reconcileVolumeSnapshots(ctx, snapshot, machine)
+	return c.reconcileVolumeSnapshots(ctx, snapshot, machine, false)
 }
 
 // reconcileVolumeSnapshots is the storage-level half of a MachineSnapshot
 // -- creating/polling the real CSI VolumeSnapshots underneath it. Called
 // directly (no quiesce) when the target Machine has no guest agent, and
-// as the continuation of the freeze/thaw dance above when it does.
-func (c *Controller) reconcileVolumeSnapshots(ctx context.Context, snapshot model.MachineSnapshot, machine model.Machine) error {
+// as the continuation of the freeze/thaw dance above when it does. frozen
+// says the guest agent has confirmed this snapshot's freeze.
+func (c *Controller) reconcileVolumeSnapshots(ctx context.Context, snapshot model.MachineSnapshot, machine model.Machine, frozen bool) error {
 	refs := make([]model.VolumeSnapshotReference, 0, len(machine.Spec.Volumes))
 	allReady := true
 	created := false
+	existed := false // a volume snapshot from before this pass
 	if err := c.ensureAtlasSnapshotFinalizer(ctx, &snapshot, machine); err != nil {
 		return err
 	}
@@ -199,6 +217,8 @@ func (c *Controller) reconcileVolumeSnapshots(ctx context.Context, snapshot mode
 			ref, made, err := c.stepAtlasSnapshot(ctx, snapshot, machine, volume)
 			if made {
 				created = true
+			} else {
+				existed = true
 			}
 			if err != nil {
 				return c.failSnapshot(ctx, snapshot, machine, append(refs, ref), err)
@@ -241,6 +261,8 @@ func (c *Controller) reconcileVolumeSnapshots(ctx context.Context, snapshot mode
 				return err
 			}
 			created = true
+		} else {
+			existed = true
 		}
 		if vs.Status.Error != nil && vs.Status.Error.Message != nil && *vs.Status.Error.Message != "" {
 			return fmt.Errorf("VolumeSnapshot %s failed: %s", name, *vs.Status.Error.Message)
@@ -250,6 +272,12 @@ func (c *Controller) reconcileVolumeSnapshots(ctx context.Context, snapshot mode
 			allReady = false
 		}
 		refs = append(refs, model.VolumeSnapshotReference{VolumeName: volume.Name, VolumeSnapshotName: name, ReadyToUse: ready})
+	}
+
+	// Claimed only when every volume snapshot was requested under this
+	// confirmed freeze; otherwise it stays unrecorded.
+	if frozen && created && !existed && snapshot.Status.Consistency == "" {
+		snapshot.Status.Consistency = model.SnapshotQuiesced
 	}
 
 	if created && machine.Spec.GuestAgent.Enabled && snapshot.Status.Phase == "Freezing" {
@@ -274,6 +302,9 @@ func (c *Controller) reconcileVolumeSnapshots(ctx context.Context, snapshot mode
 	if allReady {
 		status.Phase = "Succeeded"
 		status.Message = "all volume snapshots are ready to use"
+		if status.Consistency != "" {
+			status.Message += " (" + status.Consistency + ")"
+		}
 	} else {
 		status.Phase = "Pending"
 		status.Message = "waiting for volume snapshots"

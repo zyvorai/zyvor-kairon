@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { api, apiErrorText, isAdmin, isViewer } from '../api';
 import { canPowerCycle } from '../lib/problems';
+import { markRestartSent, restartNote, restartState } from '../lib/restartPending';
 import type { Machine } from '../types';
 import ActionError from './ActionError';
 import { useConfirm } from './Confirm';
@@ -28,6 +29,8 @@ export default function PowerCycle({ machine, consoleEnabled, onChanged }: { mac
   if (isViewer()) return null;
   const name = machine.metadata.name;
   const soft = softRebootBlock(machine, { consoleEnabled, admin: isAdmin() });
+  const restart = restartState(machine);
+  const pending = restart === 'pending';
 
   async function run(route: 'restart' | 'soft-reboot') {
     const question =
@@ -39,6 +42,7 @@ export default function PowerCycle({ machine, consoleEnabled, onChanged }: { mac
     setError('');
     try {
       await api(`/api/v1/machines/${encodeURIComponent(machine.metadata.namespace || 'default')}/${encodeURIComponent(name)}/${route}`, { method: 'POST' });
+      if (route === 'restart') markRestartSent(machine);
       toast(`Reboot of ${name} requested`);
       onChanged();
     } catch (e) {
@@ -51,9 +55,10 @@ export default function PowerCycle({ machine, consoleEnabled, onChanged }: { mac
   return (
     <>
       <div className="rowactions left">
-        <button disabled={busy || !canPowerCycle(machine)} onClick={() => run('restart')}>Power-cycle</button>
-        <button disabled={busy || !!soft} onClick={() => run('soft-reboot')}>Soft reboot</button>
+        <button disabled={busy || pending || !canPowerCycle(machine)} onClick={() => run('restart')}>{pending ? 'Power-cycle requested…' : 'Power-cycle'}</button>
+        <button disabled={busy || pending || !!soft} onClick={() => run('soft-reboot')}>Soft reboot</button>
       </div>
+      {restart && <p className="help" role="status">{restartNote(restart)}</p>}
       <p className="help">
         Power-cycle cuts power and starts again{canPowerCycle(machine) ? '' : ' (needs a Running Machine)'}. Soft reboot asks the guest to reboot cleanly. {soft}
       </p>

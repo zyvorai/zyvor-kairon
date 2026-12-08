@@ -42,6 +42,23 @@ db-snap-1 -o yaml`) -- `status.phase` now passes through `Freezing` and
 `Thawing` around the existing `Pending`/`Succeeded` states for a
 guest-agent-enabled Machine.
 
+## What the snapshot records
+
+`status.consistency` (also in `kubectl get machinesnapshot`,
+`kaironctl get snapshots` and the Snapshots page):
+
+| value | meaning |
+|---|---|
+| `quiesced` | the guest agent confirmed a filesystem freeze before the volume snapshots were requested |
+| `crash-consistent` | no freeze: no guest agent, Machine not running, or the freeze did not confirm in 30 s |
+| absent | not recorded (older snapshots, or an interrupted pass); assume crash-consistent |
+
+The thaw follows the snapshot requests, not the storage system's own cut, so
+`quiesced` is only as strong as the CSI driver or Atlas taking that cut promptly.
+
+Set `spec.requireQuiesce: true` to have the snapshot `Failed`, with no volume
+snapshot taken, instead of falling back. Snapshot schedules do not set it.
+
 ## Why this needs a request/response protocol, not a direct call
 
 `kairon-controller` (which reconciles `MachineSnapshot`) has no network
@@ -109,9 +126,8 @@ deletes immediately, exactly as before this existed.
 - **All-or-nothing across every `spec.volumes` entry.** A Machine with
   multiple volumes gets one freeze covering all of them, not
   per-volume-selective quiescing.
-- **No manual override.** There's no way to force a crash-consistent
-  snapshot on a guest-agent-enabled Machine (or vice versa) short of
-  toggling `spec.guestAgent.enabled` itself.
+- **No way to force a crash-consistent snapshot** on a guest-agent-enabled
+  Machine short of toggling `spec.guestAgent.enabled`.
 - **The freeze-timeout fallback is silent about *why* the guest didn't
   confirm** -- `status.message` says it timed out, not whether the guest
   agent is unreachable, not installed, or just slow. Check the guest

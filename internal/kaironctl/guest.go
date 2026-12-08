@@ -182,9 +182,13 @@ command line through the guest's shell. Exits with the guest command's exit code
 		execCmd,
 		fw,
 		simple("fsfreeze-status", "Show the guest filesystem freeze state (guest agent)", http.MethodGet, "qga/fsfreeze-status"),
-		simple("freeze", "Freeze the VM's cgroup (admin)", http.MethodPost, "freeze"),
-		simple("thaw", "Thaw a frozen VM (admin)", http.MethodPost, "thaw"),
-		simple("frozen", "Show whether the VM is frozen", http.MethodGet, "frozen"),
+		withLong(simple("freeze", "Suspend the whole VM process (admin); NOT a filesystem freeze", http.MethodPost, "freeze"),
+			`Suspend the whole VMM process with the host's cgroup freezer. The VM stops
+responding entirely until "kaironctl guest thaw", with no automatic thaw. It is
+a last-resort diagnostic for a hung VM and makes no backup or snapshot
+consistent. To freeze the guest's filesystems use "kaironctl freeze".`),
+		simple("thaw", "Resume a VM process suspended by guest freeze (admin)", http.MethodPost, "thaw"),
+		simple("frozen", "Show whether the whole VM process is suspended", http.MethodGet, "frozen"),
 		simple("pressure", "Show the VM's CPU, memory and IO pressure (PSI)", http.MethodGet, "pressure"),
 		simple("cpuset", "Show the host CPUs the VM runs on", http.MethodGet, "cpuset"),
 		&cobra.Command{
@@ -215,6 +219,11 @@ command line through the guest's shell. Exits with the guest command's exit code
 		},
 	)
 	cmd.AddCommand(newGuestInfoCmds(opts)...)
+	return cmd
+}
+
+func withLong(cmd *cobra.Command, long string) *cobra.Command {
+	cmd.Long = long
 	return cmd
 }
 

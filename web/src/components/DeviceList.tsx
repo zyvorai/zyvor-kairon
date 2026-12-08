@@ -22,7 +22,7 @@ const KINDS = {
 };
 
 // The disks or NICs asked for on a Machine, each with its state.
-export default function DeviceList({ kind, namespace, name, rows, onChanged }: { kind: 'disks' | 'nics'; namespace: string; name: string; rows: DeviceRow[]; onChanged?: () => void }) {
+export default function DeviceList({ kind, namespace, name, rows, onChanged, control = '' }: { kind: 'disks' | 'nics'; namespace: string; name: string; rows: DeviceRow[]; onChanged?: () => void; control?: string }) {
   const ask = useConfirm();
   const toast = useToast();
   const [busy, setBusy] = useState('');
@@ -57,7 +57,7 @@ export default function DeviceList({ kind, namespace, name, rows, onChanged }: {
               {r.state.includes('failed') && <p className="help">kairon-node keeps retrying.</p>}
             </div>
             {r.requested && (
-              <button className="sm" disabled={!!busy} aria-label={`${verb} ${noun} ${r.name}`} onClick={() => detach(r.name)}>
+              <button className="sm" disabled={!!busy || !!control} title={control || undefined} aria-label={`${verb} ${noun} ${r.name}`} onClick={() => detach(r.name)}>
                 {verb}
               </button>
             )}

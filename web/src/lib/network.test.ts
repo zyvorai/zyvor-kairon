@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { describe, it, expect } from 'vitest';
-import { netHealth, summarizeNetwork, parseFlows, parseDrops, parseStats, formatMicros, formatProcess, processBadge } from './network';
+import { egressSummary, netHealth, netReason, summarizeNetwork, parseFlows, parseDrops, parseStats, formatMicros, formatProcess, processBadge } from './network';
 import { Machine } from '../types';
 
 function vm(name: string, network?: NonNullable<Machine['status']>['network']): Machine {
-  return { metadata: { name }, spec: { image: { path: '' }, resources: { cpu: '1', memory: '1Gi' } }, status: { network } };
+  return { metadata: { name }, spec: { image: { path: '' }, resources: { cpu: '1', memory: '1Gi' }, network: { mode: 'tap' } }, status: { network } };
 }
 
 describe('network summary', () => {
@@ -26,6 +26,32 @@ describe('network summary', () => {
     const s = summarizeNetwork(fleet);
     expect(s).toMatchObject({ total: 4, attached: 2, policySynced: 1, antiSpoof: 1, needsAttention: 2, withBlackhole: 2, maxBlackholeMs: 40 });
     expect(s.byPolicy).toEqual([{ policy: 'web', count: 2 }]);
+  });
+});
+
+describe('user-mode machines', () => {
+  const user = (network?: Machine['spec']['network']): Machine => ({
+    ...vm('u', { dataplane: { attached: false }, edge: { policyName: 'web' } }),
+    spec: { image: { path: '' }, resources: { cpu: '1', memory: '1Gi' }, network },
+  });
+  it('are not applicable, not a failure, and stay out of the dataplane counts', () => {
+    expect(netHealth(user())).toBe('na');
+    expect(netHealth(user({ mode: 'user' }))).toBe('na');
+    expect(netReason(user())).toBe('');
+    expect(summarizeNetwork([user()])).toMatchObject({ total: 1, applicable: 0, userMode: 1, needsAttention: 0, byPolicy: [] });
+  });
+  it('show their declared egress policy, or that there is none', () => {
+    expect(egressSummary(user())).toBe('none set (node default applies)');
+    expect(egressSummary(user({ egress: { rules: [{ cidr: '10.0.0.0/8' }] } }))).toBe('allowlist, 1 rule');
+    expect(egressSummary(user({ egress: {} }))).toBe('loopback');
+    expect(egressSummary(user({ egress: { mode: 'open' } }))).toBe('open');
+    expect(egressSummary(vm('t'))).toBe('-');
+  });
+  it('still flags a tap VM whose dataplane is not attached, with the reason', () => {
+    const tap = vm('t', { dataplane: { attached: false, mode: 'ebpf' } });
+    expect(netHealth(tap)).toBe('warn');
+    expect(netReason(tap)).toContain('(ebpf) is not attached');
+    expect(netHealth({ ...tap, spec: { ...tap.spec, network: { virtualNetwork: { name: 'v' } } } })).toBe('warn');
   });
 });
 

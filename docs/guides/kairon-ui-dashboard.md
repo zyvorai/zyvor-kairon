@@ -214,9 +214,9 @@ Machine's own page is split into tabs: **Overview** (phase,
 usage, timeline, priority, health, fork), **Console** (graphical VNC, text
 console, exec, files, logs, each with a one-line description and, when it is
 unavailable, the reason), **Disks**, **Network** (how to reach the Machine,
-hot-add NIC, guest firewall), **Packet capture**, **Backups** (snapshot, VM-state
-checkpoints with save, list, restore and delete, back up now, freeze) and
-**Danger zone** (halt, hibernate, delete). **Open console** is also in the header
+port forwards, hot-add NIC, guest firewall), **Packet capture**, **Backups** (snapshot, VM-state
+checkpoints with save, list, restore and delete, back up now, guest filesystem freeze) and
+**Danger zone** (halt, hibernate, power-cycle, suspend the VM process, delete). **Open console** is also in the header
 while the Machine is Running.
 
 After a power action (start, stop, pause, resume, halt, hibernate) the
@@ -273,6 +273,22 @@ read the claim the request is accepted and kairon-node reports any problem.
 While a running Machine has `RuntimeConfigReady=False`, its row says
 `Change not applied` and it is listed under **Needs attention**.
 
+**Port forwards** (user-mode Machines) can be added and removed on the
+**Network** tab. A forward opens a port on the node on all its interfaces, so
+both ask first; node ports 1-1023 need an administrator, as on the create form.
+A running QEMU VM takes the change without a restart, and each entry shows
+whether the node reports it open.
+
+A **power-cycle** shows as requested until the node records it in
+`status.lastRestartRequest`; the button stays off meanwhile (up to 5 minutes).
+A **failed hibernate** offers Cancel hibernation, cancel and power-cycle, and
+Halt; Hibernate is disabled up front for a VM with hot-added CPUs, memory or
+NICs. When the QEMU control socket is lost, pause, resume, hibernate, fork,
+checkpoints, hot-plug, port forwards and migration are disabled with the reason.
+
+The **Network overview** shows user-mode Machines as `Not applicable` for the
+dataplane, with their declared egress policy.
+
 The **Reach** column replaces a bare IP. A QEMU user-mode (NAT) Machine always
 reports the private address `10.0.2.15`, which is not reachable from outside, so
 the table shows its forwarded ports instead (`NAT · 2222→22`) or `NAT only` when
@@ -293,12 +309,12 @@ actions that wrap the per-Machine routes:
 - guest-agent command execution (`agent-exec`, see
   [guest exec](machine-guest-exec.md)) and file get/put
   ([guest agent files](machine-guest-agent-files.md)),
-- filesystem freeze/thaw and VM-state snapshot/restore,
+- guest filesystem freeze/thaw (guest agent) and VM-state snapshot/restore,
 - guest firewall open/close through the guest agent (Windows guests). A rule
   name is 1-64 letters, digits, spaces or `. _ - ( )`, starting with a letter
   or digit, and the port 1-65535; the API enforces the same.
 
-The guest firewall, freeze status and run-a-command controls are disabled, with
+The guest firewall, filesystem freeze and run-a-command controls are disabled, with
 the reason, when the Machine lacks the guest agent they need. Other actions that
 need an administrator or a specific phase return the server's error text in the
 panel rather than being hidden.

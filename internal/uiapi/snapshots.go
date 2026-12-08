@@ -16,6 +16,8 @@ type createSnapshotRequest struct {
 	Name    string `json:"name"`
 	Machine string `json:"machine"`
 	Class   string `json:"class"`
+	// RequireQuiesce is passed through, so a retry keeps the requirement.
+	RequireQuiesce bool `json:"requireQuiesce,omitempty"`
 }
 
 func (s *Server) handleListSnapshots(w http.ResponseWriter, r *http.Request) {
@@ -78,7 +80,7 @@ func (s *Server) handleCreateSnapshot(w http.ResponseWriter, r *http.Request) {
 	snapshot := model.MachineSnapshot{
 		TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachineSnapshot},
 		Metadata: model.ObjectMeta{Name: req.Name, Namespace: ns},
-		Spec:     model.MachineSnapshotSpec{MachineName: req.Machine, VolumeSnapshotClassName: req.Class},
+		Spec:     model.MachineSnapshotSpec{MachineName: req.Machine, VolumeSnapshotClassName: req.Class, RequireQuiesce: req.RequireQuiesce},
 	}
 	out, err := s.Kube.CreateMachineSnapshot(r.Context(), ns, snapshot)
 	if err != nil {

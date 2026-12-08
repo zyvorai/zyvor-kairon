@@ -214,7 +214,7 @@ func TestHibernatedNodeLocalVolumeIsNotSharedStorage(t *testing.T) {
 		a := newHibernationAgent(t, fake)
 		m := machineVM1(model.PowerStateHibernated)
 		m.Spec.Volumes = []model.MachineVolume{{Name: "root", ClaimName: "root-pvc"}}
-		if err := a.ensureHibernated(context.Background(), m); err != nil {
+		if _, err := a.ensureHibernated(context.Background(), m); err != nil {
 			t.Fatal(err)
 		}
 		if fake.status == nil || fake.status.Hibernation == nil || fake.status.Hibernation.SharedStorage != shared {

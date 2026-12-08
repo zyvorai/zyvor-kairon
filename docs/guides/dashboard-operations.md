@@ -20,7 +20,7 @@ action, and actions that interrupt a guest or lose data ask first.
 | Machine `Halted` | Resume |
 | Hibernated state cannot be resumed (`ResumeBlocked`) | Discard saved memory and boot from disk (type the name) |
 | Migrated VM missing (`IncomingRuntimeMissing`) | Explanation and the Migrations page. No button: starting a second copy could corrupt disks |
-| Hibernation refused or failed | Explanation, Danger zone |
+| Hibernation refused or failed | Cancel hibernation; for a Running VM also cancel and power-cycle, or Halt (confirmed) |
 | Automatic restarts exhausted | Allow automatic restarts again |
 | Disk, NIC or resource change not applied | Message, Disks and Network tabs (detach or remove) |
 | Waiting for placement, quota blocked | Message, Quotas or Nodes, Diagnose |
@@ -68,7 +68,7 @@ not built (mostly needs a new API route and its own safety design).
 |---|---|
 | Machine create, delete, start, stop, pause, resume, halt, hibernate, priority, fork | UI |
 | `restart`, `soft-reboot`, discard hibernation, re-arm health restarts | New |
-| Disk and NIC hot-plug; console, text console, exec, files, logs; guest agent tools, freeze/thaw; VM-state checkpoints; packet capture; diagnostics | UI (console relay) |
+| Disk and NIC hot-plug; console, text console, exec, files, logs; guest agent tools, guest filesystem freeze/thaw, VM process suspend/thaw; VM-state checkpoints; packet capture; diagnostics | UI (console relay) |
 | Migrate, evacuate (cold), cancel, recover | UI |
 | MachineSnapshot, MachineSnapshotRestore, MachineExport: create, delete | UI |
 | MachineBackup create, restore, delete | UI |
@@ -85,6 +85,7 @@ not built (mostly needs a new API route and its own safety design).
 | Agent sessions, self-test, node templates/catalog/pools/egress check, uploaded images, account passwords | UI |
 | Quotas, budgets, instance types, preferences, migration and network policies, security groups, pools, claims | Listed; writes are Privilege |
 | MachineImage, accelerator profiles, node topology, MAC networks, protection plans, claims (`claim`) | Privilege (read-only or not granted) |
+| Port forwards of an existing user-mode Machine: add, remove (confirmed) | New |
 | Edit Machine CPU, memory or other spec; `clone`; stop with `--grace-period`/`--force` | No UI (`patch`/`create` is granted) |
 | `cdrom`, `guestfs`, `credentials` (SSH keys, password), `memory-dump`, VM screenshot outside sessions | No UI; credentials and guest filesystem access need an explicit decision |
 | `port-forward`, `ssh`, `scp`, `vnc` proxying | N/A in a browser |
@@ -104,7 +105,8 @@ or through Kairon resources. By route group of the FluxVM API:
 | `vms` lifecycle, pause/resume, hibernate, fork, disks, NIC hot-plug, snapshots, freeze/thaw, pressure, cpuset, network status/flows/drops/effective/capture, diagnostics, logs, console, agent files, qga | UI |
 | `vms` backup, restore-backup, cbt-backup, cbt-restore, migration | UI through MachineBackup and MachineMigration |
 | `vms` restart, stop | UI through the Machine's power state |
-| `vms` kill, resources, cpu/memory/share hot-plug, balloon, disk throttle, cdrom eject, network forwards/policy/egress | Declared on the Machine (kubectl) or No UI |
+| `vms` network forwards | UI through the Machine's `spec.network.forwards` |
+| `vms` kill, resources, cpu/memory/share hot-plug, balloon, disk throttle, cdrom eject, network policy/egress | Declared on the Machine (kubectl) or No UI |
 | `vms` guest ssh-keys, password, time-sync; screenshot, input, signin | No UI (credential and guest control) |
 | `vms` attest, secrets release, guard, `vz/*` | No UI |
 | `vms` clone, branches; `branches`, `vm-templates`, `stack-templates`, `up` | No UI |

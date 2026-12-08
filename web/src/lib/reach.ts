@@ -41,7 +41,7 @@ export function reach(m: Machine): Reach {
     return {
       kind: 'nat',
       label: 'NAT only',
-      hint: `User-mode NAT (guest sees ${ip || '10.0.2.15'}), no port forwards: it is not reachable from outside. Add a forward such as 2222:22, or use the console or exec.`,
+      hint: `User-mode NAT (guest sees ${ip || '10.0.2.15'}), no port forwards: it is not reachable from outside. Add a port forward such as 2222:22 (Network tab), or use the console or exec.`,
       ports,
     };
   }

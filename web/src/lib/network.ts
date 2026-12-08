@@ -3,20 +3,53 @@
 
 import { Machine } from '../types';
 
-export type NetHealth = 'ok' | 'warn' | 'idle';
+export type NetHealth = 'ok' | 'warn' | 'idle' | 'na';
 
-// netHealth: an attached dataplane with its policy synced is healthy; an
-// attached one still waiting on policy sync needs attention; no dataplane
-// status at all (stopped, or not edge-managed) is idle.
+// A user-mode (slirp) guest has no host interface, so the tc dataplane can
+// never attach to it (docs/guides/machine-egress.md).
+export function isUserMode(m: Machine): boolean {
+  const net = m.spec.network;
+  return !net?.virtualNetwork && (!net?.mode || net.mode === 'user');
+}
+
+// netHealth: user-mode is not applicable; otherwise an attached dataplane with
+// its policy synced is healthy, one detached or still waiting on policy sync
+// needs attention, and no dataplane status at all (stopped, or not
+// edge-managed) is idle.
 export function netHealth(m: Machine): NetHealth {
+  if (isUserMode(m)) return 'na';
   const dp = m.status?.network?.dataplane;
   if (!dp) return 'idle';
   if (dp.attached && dp.policySynced) return 'ok';
   return 'warn';
 }
 
+// netReason says why a Machine needs attention, or ''.
+export function netReason(m: Machine): string {
+  if (netHealth(m) !== 'warn') return '';
+  const dp = m.status!.network!.dataplane!;
+  if (!dp.attached) return `The node reports the dataplane${dp.mode ? ` (${dp.mode})` : ''} is not attached to this VM's interface, so its edge policy is not applied there.`;
+  return 'Attached, but the policy is not reported as synced.';
+}
+
+// egressSummary is the declared outbound policy of a user-mode guest
+// (spec.network.egress), or '-' for other modes.
+export function egressSummary(m: Machine): string {
+  if (!isUserMode(m)) return '-';
+  const e = m.spec.network?.egress;
+  if (!e) return 'none set (node default applies)';
+  const rules = e.rules?.length ?? 0;
+  const mode = e.mode || (rules ? 'allowlist' : 'loopback');
+  const count = mode === 'allowlist' || mode === 'audit' ? `, ${rules} rule${rules === 1 ? '' : 's'}` : '';
+  const failed = m.status?.conditions?.some((c) => c.type === 'RuntimeConfigReady' && c.status === 'False');
+  return `${mode}${count}${failed ? ' (last change not applied)' : ''}`;
+}
+
 export interface NetSummary {
   total: number;
+  // Machines the dataplane can apply to, and the user-mode ones it cannot.
+  applicable: number;
+  userMode: number;
   attached: number;
   policySynced: number;
   antiSpoof: number;
@@ -27,9 +60,14 @@ export interface NetSummary {
 }
 
 export function summarizeNetwork(machines: Machine[]): NetSummary {
-  const s: NetSummary = { total: machines.length, attached: 0, policySynced: 0, antiSpoof: 0, needsAttention: 0, withBlackhole: 0, maxBlackholeMs: 0, byPolicy: [] };
+  const s: NetSummary = { total: machines.length, applicable: 0, userMode: 0, attached: 0, policySynced: 0, antiSpoof: 0, needsAttention: 0, withBlackhole: 0, maxBlackholeMs: 0, byPolicy: [] };
   const policies = new Map<string, number>();
   for (const m of machines) {
+    if (isUserMode(m)) {
+      s.userMode++;
+      continue;
+    }
+    s.applicable++;
     const n = m.status?.network;
     if (n?.dataplane?.attached) s.attached++;
     if (n?.dataplane?.policySynced) s.policySynced++;

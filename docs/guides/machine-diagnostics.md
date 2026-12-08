@@ -57,14 +57,21 @@ host cores across competing Machines on a node today, so this simply
 reports whatever the host (and, if configured, `spec.resources.cpuSet`
 itself) actually produced.
 
-## Freeze / thaw
+## Suspend the VM process (`freeze` / `thaw`)
+
+**This is not a filesystem freeze and makes no backup or snapshot consistent.**
+For that, use `kaironctl freeze` or the dashboard's **Freeze the guest
+filesystem** ([guest quiesce](machine-snapshot-quiesce.md)).
 
 **`POST /api/v1/machines/{ns}/{name}/freeze`** / **`.../thaw`** /
-**`GET .../frozen`** halt (and resume) a Machine's *entire cgroup* --
-every process in it, the VMM itself and any of its own helper threads --
-at the kernel scheduler level, via cgroup v2's freezer controller.
-Admin-only for freeze/thaw (frozen status itself is read-only, any
-operator).
+**`GET .../frozen`** (`kaironctl guest freeze|thaw|frozen`) halt (and resume) a
+Machine's *entire cgroup* -- the VMM itself and its helper threads -- through
+cgroup v2's freezer. The VM stops responding to everything, the Machine can keep
+reporting `Running`, and nothing thaws it automatically. Admin-only for
+freeze/thaw (frozen status is read-only). The dashboard offers it in the
+Machine's **Danger zone**, behind a confirmation, and shows a suspended VM with a
+**Thaw** button at the top of its page and drawer (the Machines list does not
+show it).
 
 **Genuinely different from [`spec.powerState: Paused`](machine-pause-resume.md)**,
 despite both making a Machine appear frozen from the outside:
@@ -83,7 +90,7 @@ recommended routine pause/resume replacement.
 
 ## Real limits today (first cut)
 
-- **No dashboard yet.** All four capabilities here are API-only.
+- **Capabilities have no dashboard view**; pressure, cpuset and the process suspend do.
 - **Freeze/thaw have no interaction guardrails.** There's no check against
   a Machine mid-migration or mid-hotplug before freezing it -- the same
   "you and FluxVM's own semantics" posture `Paused` already documents for

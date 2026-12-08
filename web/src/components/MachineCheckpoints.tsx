@@ -14,7 +14,7 @@ import Time from './Time';
 
 // VM-state checkpoints of one Machine (RAM, CPU and device state held by the
 // hypervisor), through the dashboard's vm-snapshot(s) relay routes.
-export default function MachineCheckpoints({ namespace, name, phase, consoleEnabled, hasRuntime }: { namespace: string; name: string; phase: string; consoleEnabled: boolean; hasRuntime: boolean }) {
+export default function MachineCheckpoints({ namespace, name, phase, consoleEnabled, hasRuntime, control = '' }: { namespace: string; name: string; phase: string; consoleEnabled: boolean; hasRuntime: boolean; control?: string }) {
   const base = `/api/v1/machines/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
   const block = checkpointBlock({ consoleEnabled, admin: isAdmin(), hasRuntime });
   const ask = useConfirm();
@@ -70,9 +70,10 @@ export default function MachineCheckpoints({ namespace, name, phase, consoleEnab
             <Field label="Checkpoint tag">
               <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="before-upgrade" aria-invalid={!!tag && !validCheckpointTag(tag)} />
             </Field>
-            <button disabled={busy || !canSave || !validCheckpointTag(tag)} onClick={create}>Save checkpoint</button>
+            <button disabled={busy || !!control || !canSave || !validCheckpointTag(tag)} onClick={create}>Save checkpoint</button>
           </div>
           {!!tag && !validCheckpointTag(tag) && <p className="msg error">Use up to 128 letters, digits, '.', '_' or '-', not starting with '.'.</p>}
+          {control && <p className="help">{control}</p>}
           {!canSave && <p className="help">Saving needs a Running or Paused Machine.</p>}
           {err && <p className="msg error" role="alert">{err}</p>}
           {listErr && <p className="msg error" role="alert">{listErr}</p>}
@@ -85,8 +86,8 @@ export default function MachineCheckpoints({ namespace, name, phase, consoleEnab
                   <code>{c.tag}</code>
                   {c.created_at && <Time ts={c.created_at} />}
                   <span className="usageHint">{formatBytes(c.size_bytes)}</span>
-                  <button className="sm" disabled={busy} onClick={() => restore(c.tag)}>Restore</button>
-                  <button className="sm danger" disabled={busy} onClick={() => remove(c.tag)}>Delete</button>
+                  <button className="sm" disabled={busy || !!control} onClick={() => restore(c.tag)}>Restore</button>
+                  <button className="sm danger" disabled={busy || !!control} onClick={() => remove(c.tag)}>Delete</button>
                 </li>
               ))}
             </ul>

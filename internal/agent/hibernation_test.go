@@ -141,7 +141,7 @@ func machineVM1(power string) model.Machine {
 func TestEnsureHibernatedSavesStateAndReportsIt(t *testing.T) {
 	fake := &hibernationFake{vms: []map[string]any{{"id": "rt-1", "name": "kairon-prod-vm-1", "status": "running"}}}
 	a := newHibernationAgent(t, fake)
-	if err := a.ensureHibernated(context.Background(), machineVM1(model.PowerStateHibernated)); err != nil {
+	if _, err := a.ensureHibernated(context.Background(), machineVM1(model.PowerStateHibernated)); err != nil {
 		t.Fatal(err)
 	}
 	if !fake.called("POST /v1/vms/rt-1/hibernate") {
@@ -160,7 +160,7 @@ func TestEnsureHibernatedSavesStateAndReportsIt(t *testing.T) {
 func TestEnsureHibernatedRefusesPoweredOffRuntime(t *testing.T) {
 	fake := &hibernationFake{vms: []map[string]any{{"id": "rt-1", "name": "kairon-prod-vm-1", "status": "stopped"}}}
 	a := newHibernationAgent(t, fake)
-	if err := a.ensureHibernated(context.Background(), machineVM1(model.PowerStateHibernated)); err != nil {
+	if _, err := a.ensureHibernated(context.Background(), machineVM1(model.PowerStateHibernated)); err != nil {
 		t.Fatal(err)
 	}
 	if fake.called("POST /v1/vms/rt-1/hibernate") {
@@ -277,7 +277,7 @@ func TestHibernationMovedAway(t *testing.T) {
 func TestEnsureHibernatedSetsHibernatedCondition(t *testing.T) {
 	fake := &hibernationFake{vms: []map[string]any{{"id": "rt-1", "name": "kairon-prod-vm-1", "status": "running"}}}
 	a := newHibernationAgent(t, fake)
-	if err := a.ensureHibernated(context.Background(), machineVM1(model.PowerStateHibernated)); err != nil {
+	if _, err := a.ensureHibernated(context.Background(), machineVM1(model.PowerStateHibernated)); err != nil {
 		t.Fatal(err)
 	}
 	if fake.status == nil {

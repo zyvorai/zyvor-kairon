@@ -32,10 +32,12 @@ type Record struct {
 	// PID is the VMM process on the VM host, 0 when not running.
 	PID int `json:"pid,omitempty"`
 	// Error is why a "failed" VM failed (FluxVM's VmRecord.error).
-	Error   string `json:"error,omitempty"`
-	Backend string `json:"backend,omitempty"`
-	GuestIP string `json:"guest_ip,omitempty"`
-	TapName string `json:"tap_name,omitempty"`
+	Error string `json:"error,omitempty"`
+	// Labels are FluxVM's own VM labels (see LabelHotplugged).
+	Labels  map[string]string `json:"labels,omitempty"`
+	Backend string            `json:"backend,omitempty"`
+	GuestIP string            `json:"guest_ip,omitempty"`
+	TapName string            `json:"tap_name,omitempty"`
 	// Disk is the real qcow2/raw path FluxVM currently has open for this
 	// VM -- distinct from the Machine's original spec.image.path, which
 	// only names the base image a create() request provisioned from. A
@@ -83,6 +85,10 @@ type Record struct {
 	// Start resumes it.
 	Hibernation *Hibernation `json:"hibernation,omitempty"`
 }
+
+// LabelHotplugged is set by FluxVM on a VM that had CPUs, memory or NICs
+// hot-added since it started. FluxVM refuses to hibernate such a VM.
+const LabelHotplugged = "fluxvm.dev/hotplugged"
 
 // RecordForward is one user-mode forward in a VM's create request.
 type RecordForward struct {

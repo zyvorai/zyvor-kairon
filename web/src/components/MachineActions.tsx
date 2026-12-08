@@ -23,6 +23,7 @@ export default function MachineActions({
   part,
   node,
   backupBlock = '',
+  control = '',
 }: {
   namespace: string;
   name: string;
@@ -35,6 +36,8 @@ export default function MachineActions({
   /** For part 'backup': where the backup lands, and why it cannot be taken. */
   node?: string;
   backupBlock?: string;
+  /** Why hot-plug cannot work, if it cannot (lib/problems controlBlock). */
+  control?: string;
 }) {
   const base = `/api/v1/machines/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
   const toast = useToast();
@@ -136,8 +139,9 @@ export default function MachineActions({
           </Field>
         </div>
         <div className="rowactions left">
-          <button disabled={busy || !disk.name || !disk.claim} onClick={attachDisk}>Attach</button>
+          <button disabled={busy || !!control || !disk.name || !disk.claim} onClick={attachDisk}>Attach</button>
         </div>
+        {control && <p className="help">{control}</p>}
         {status}
         {error}
       </Section>
@@ -154,8 +158,9 @@ export default function MachineActions({
         </Field>
       </div>
       <div className="rowactions left">
-        <button disabled={busy || !nic.name || !nic.bridge} onClick={addNic}>Add</button>
+        <button disabled={busy || !!control || !nic.name || !nic.bridge} onClick={addNic}>Add</button>
       </div>
+      {control && <p className="help">{control}</p>}
       {status}
       {error}
     </Section>
