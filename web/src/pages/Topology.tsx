@@ -10,6 +10,8 @@ import { formatHash } from '../lib/route';
 import { buildLanes, canMigrateTo, Lane, TopoPod, UNSCHEDULED } from '../lib/topology';
 import { useToast } from '../components/Toast';
 import EmptyHint from '../components/EmptyHint';
+import { coldMigrationBody } from '../lib/dataLoss';
+import { losesDisk } from '../lib/undo';
 import { useLoadError } from '../lib/loadErrors';
 import { machinePhase } from '../lib/machineState';
 
@@ -61,7 +63,7 @@ export default function Topology() {
     setMsg('');
     try {
       await apiJSON('/api/v1/migrations', 'POST', { machine: pending.machine.metadata.name, targetNode: pending.node, strategy: 'auto' });
-      toast(`Migrating ${pending.machine.metadata.name} to ${pending.node}`);
+      toast(`Migration of ${pending.machine.metadata.name} to ${pending.node} requested`);
       setPending(null);
       load();
     } catch (e) {
@@ -84,9 +86,11 @@ export default function Topology() {
         <div className="tile topo-confirm" role="alertdialog" aria-label="Confirm migration">
           <span>
             Migrate <b>{pending.machine.metadata.name}</b> from <b>{pending.machine.status?.nodeName || pending.machine.spec.nodeName}</b> to <b>{pending.node}</b>?
+            <br />
+            <small>{coldMigrationBody(pending.machine.metadata.name, pending.machine)}</small>
           </span>
           <span className="rowactions">
-            <button className="primary" disabled={busy} onClick={confirmMove}>{busy ? 'Starting...' : 'Migrate'}</button>
+            <button className={losesDisk(pending.machine) ? 'danger' : 'primary'} disabled={busy} onClick={confirmMove}>{busy ? 'Starting...' : 'Stop and migrate'}</button>
             <button disabled={busy} onClick={() => setPending(null)}>Cancel</button>
           </span>
         </div>
