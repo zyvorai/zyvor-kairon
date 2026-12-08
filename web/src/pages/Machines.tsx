@@ -20,6 +20,7 @@ import ResourceTable, { Column } from '../components/ResourceTable';
 import Inspector, { KV } from '../components/Inspector';
 import MachineOps from '../components/MachineOps';
 import MigrateButton from '../components/MigrateButton';
+import SnapshotButton from '../components/SnapshotButton';
 import MachineTimeline from '../components/MachineTimeline';
 import MachineMetrics from '../components/MachineMetrics';
 import MachineActions from '../components/MachineActions';
@@ -550,12 +551,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       <HeaderPower m={m} pending={pending[refOf(m)]} onPower={(action) => power(refOf(m), action)} />
       {m.status?.phase === 'Running' && consoleEnabled && consoleEligible(m) && <button className="primary" onClick={() => setConsoleFor(refOf(m))}>Open console</button>}
       {nsOf(m) === currentNamespace() && <MigrateButton key={refOf(m)} machine={m} onMigrate={onMigrate} />}
-      {nsOf(m) === currentNamespace() && (
-        // Without a PVC-backed volume, show why and the checkpoint instead.
-        // Without a node there is no checkpoint either: disabled, with
-        // the reason under Migrate.
-        <button disabled={!!unplacedReason(m)} title={snapshotBlock(m) || undefined} onClick={() => (!snapshotBlock(m) ? onSnapshot(m.metadata.name) : route ? setTab('backup') : void (window.location.hash = machineHash(refOf(m), 'backup')))}>Snapshot</button>
-      )}
+      {nsOf(m) === currentNamespace() && <SnapshotButton machine={m} onSnapshot={onSnapshot} />}
       {slowNote(pending[refOf(m)]) && <span className="help actionnote" role="status">{slowNote(pending[refOf(m)])}</span>}
     </>
     )
