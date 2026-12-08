@@ -116,7 +116,7 @@ before anything is sent.
 
 ## From the dashboard
 
-The dashboard's Machine create form has a collapsed **Advanced / telecom**
+The dashboard's Machine create form has a collapsed **CPU pinning, hugepages and devices**
 section: topology policy, CPU pinning, hugepages and hugepage size, and
 a list of devices (class, count, vendor, model, virtual function, same NUMA,
 same PCIe root). Leaving it untouched sends the same request as before. The

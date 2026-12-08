@@ -8,6 +8,8 @@ import { nodeReadyStatus } from './phase';
 // itself. A path typed by hand stays available as the advanced choice.
 
 export const PATH_CHOICE = 'path';
+// A containerDisk in a registry, pinned by digest. Administrators only.
+export const OCI_CHOICE = 'oci';
 
 export interface MachineImageSummary {
   name: string;
@@ -83,7 +85,16 @@ export function imageChoices({ machineImages = [], uploaded = [], nodes = [], ca
 }
 
 // imageBody is the create request's boot disk fields for what is selected.
-export function imageBody(choice: string, path: string, choices: ImageChoice[]): Record<string, string> {
+export function imageBody(choice: string, path: string, choices: ImageChoice[], oci = '', digest = ''): Record<string, string> {
+  if (choice === OCI_CHOICE) {
+    const ref = oci.trim();
+    // A reference that carries its digest needs no second copy of it.
+    const pin = digest.trim() || (ref.split('@')[1] ?? '');
+    if (!ref) throw new Error('Enter the OCI image reference.');
+    if (!/^sha256:[0-9a-f]{64}$/.test(pin)) throw new Error('Enter the image digest: sha256: followed by 64 hex characters.');
+    if (ref.includes('@') && ref.split('@')[1] !== pin) throw new Error('The digest differs from the one in the reference.');
+    return { ociImage: ref, digest: pin };
+  }
   if (choice === PATH_CHOICE) {
     if (!path.trim()) throw new Error('Enter the image path.');
     return { image: path.trim() };

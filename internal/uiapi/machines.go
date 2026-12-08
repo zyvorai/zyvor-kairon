@@ -29,11 +29,14 @@ type createMachineRequest struct {
 	CPU    string `json:"cpu"`
 	Memory string `json:"memory"`
 	// Exactly one of Image (a path on the node), ImageRef (a MachineImage),
-	// CatalogName (a node catalog entry) or UploadedImage (the image store).
+	// CatalogName (a node catalog entry), UploadedImage (the image store) or
+	// OCIImage (a containerDisk pinned by Digest; administrators only).
 	Image             string              `json:"image"`
 	ImageRef          string              `json:"imageRef,omitempty"`
 	CatalogName       string              `json:"catalogName,omitempty"`
 	UploadedImage     string              `json:"uploadedImage,omitempty"`
+	OCIImage          string              `json:"ociImage,omitempty"`
+	Digest            string              `json:"digest,omitempty"`
 	Backend           string              `json:"backend"`
 	Network           string              `json:"network"`
 	NetNS             bool                `json:"netns"`
@@ -100,6 +103,12 @@ func (s *Server) handleCreateMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Name == "" {
 		writeError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+	// A registry reference makes the node connect to a host of the caller's
+	// choosing, which the other image sources do not allow a tenant.
+	if req.OCIImage != "" && !s.isAdminIdentity(r.Context(), usernameFromContext(r.Context())) {
+		writeError(w, http.StatusForbidden, "only administrators may create a Machine from an OCI image reference")
 		return
 	}
 	image, code, err := s.createImageSpec(req)

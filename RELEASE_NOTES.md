@@ -17,6 +17,7 @@
 - **Dashboard:** a partly failed evacuation or fork is reported as a failure and lists what was already created; **Fork**, live migration and **Evacuate** are disabled where they can only fail; action errors appear next to the button that caused them.
 - **Dashboard figures:** **Avg node CPU** is now **VM CPU** (it adds up what VMs report, not node load), unplaced Machines are no longer shown as a node, node Machine counts show `-` when usage cannot be loaded, and empty tables stay readable on phones.
 - **Dashboard:** the **Snapshot** button of a Machine without PVC-backed volumes is disabled, with the reason beside it.
+- **Dashboard, New machine:** size presets or custom CPU and memory, with a warning when no node has room; creating without an SSH key needs a confirmation (the form sets no password); backends no node can run are disabled (only Macs report this); "Advanced / telecom" is now **CPU pinning, hugepages and devices**. Administrators can boot an OCI registry image pinned by digest (`POST /api/v1/machines` accepts `ociImage` and `digest`; others get 403). Upgrade kairon-ui for the OCI choice.
 
 # Kairon v0.10.11 (2026-12-05)
 

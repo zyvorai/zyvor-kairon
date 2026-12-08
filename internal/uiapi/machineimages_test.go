@@ -32,6 +32,8 @@ func TestCreateMachineImageChoices(t *testing.T) {
 		{"catalog", `{"name":"c","catalogName":"alpine-3.20"}`, http.StatusCreated, model.ImageSpec{CatalogName: "alpine-3.20"}},
 		{"uploaded", `{"name":"d","uploadedImage":"debian-12"}`, http.StatusCreated,
 			model.ImageSpec{Digest: digest, Source: &model.ImageSource{HTTPURL: "https://ui/images/sha256/aa", Format: "qcow2", InsecureSkipTLSVerify: true}}},
+		{"digest without oci", `{"name":"k","image":"/i.qcow2","digest":"` + digest + `"}`, http.StatusBadRequest, model.ImageSpec{}},
+		{"oci without an administrator", `{"name":"l","ociImage":"quay.io/a/b:1","digest":"` + digest + `"}`, http.StatusForbidden, model.ImageSpec{}},
 		{"none", `{"name":"e"}`, http.StatusBadRequest, model.ImageSpec{}},
 		{"two", `{"name":"f","image":"/i.qcow2","catalogName":"alpine"}`, http.StatusBadRequest, model.ImageSpec{}},
 		{"catalog name that is a path", `{"name":"g","catalogName":"/etc/shadow"}`, http.StatusBadRequest, model.ImageSpec{}},
@@ -98,5 +100,23 @@ func TestListMachineImagesLeavesOutTheSource(t *testing.T) {
 	}
 	if rr := doJSON(t, s.Handler(), http.MethodGet, "/api/v1/machine-images", "", nil); rr.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated code = %d", rr.Code)
+	}
+}
+
+func TestCreateImageSpecFromOCI(t *testing.T) {
+	s := &Server{}
+	digest := "sha256:" + strings.Repeat("a", 64)
+	got, _, err := s.createImageSpec(createMachineRequest{OCIImage: "quay.io/a/b:1", Digest: digest})
+	if err != nil || got.Digest != digest || got.Source == nil || got.Source.OCI != "quay.io/a/b:1" || got.Path != "" {
+		t.Fatalf("spec = %+v, err = %v", got, err)
+	}
+	for _, bad := range []createMachineRequest{
+		{OCIImage: "quay.io/a/b:1"},
+		{OCIImage: "quay.io/a/b@sha256:" + strings.Repeat("b", 64), Digest: digest},
+		{OCIImage: "quay.io/a/b:1", Digest: digest, Image: "/i.qcow2"},
+	} {
+		if _, code, err := s.createImageSpec(bad); err == nil || code != http.StatusBadRequest {
+			t.Fatalf("%+v: code = %d, err = %v", bad, code, err)
+		}
 	}
 }

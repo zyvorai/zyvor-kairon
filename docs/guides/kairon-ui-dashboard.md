@@ -88,7 +88,7 @@ that namespace). The API form is `GET /api/v1/{machines,migrations,snapshots}?na
 
 ### Telecom fields on the Machine form
 
-The Machine create form has a collapsed **Advanced / telecom** section:
+The Machine create form has a collapsed **CPU pinning, hugepages and devices** section:
 topology policy, CPU pinning, hugepages and hugepage size, and a list of
 devices (`spec.devices`). It is checked in the form and again by the API
 (`POST /api/v1/machines` accepts `topology`, `hugepages`, `cpuPinning` and
@@ -261,7 +261,12 @@ footprint, page cache included, not usage inside the guest.
 `disk` (deprecated ones hidden), the uploaded images, and node catalog entries.
 A catalog entry can be picked only when every Ready, schedulable node has it,
 because the scheduler does not look at catalogs. **Advanced: path on the node**
-takes a path as before.
+takes a path as before. Administrators can also give an **OCI image from a
+registry** and its `sha256:` digest (`ociImage` and `digest` on
+`POST /api/v1/machines`; anonymous pulls only, see
+[image import](machine-image-import.md)). Size is a preset or an exact CPU and
+memory, with the scheduler's CPU and memory what-if beside it as a warning only.
+Without an SSH key the form asks for a confirmation, because it sets no password.
 
 **Disks** and **Network** list every requested `spec.disks` entry and extra
 interface as `attaching`, `attached`, `failed` (with the node's reason),
