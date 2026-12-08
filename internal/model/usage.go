@@ -14,14 +14,15 @@ const UsageMaxAge = 3 * time.Minute
 
 // CurrentUsage returns status.resourceUsage only if it still describes the
 // Machine at now: sampled within UsageMaxAge (either side, to bound clock
-// skew) and the Machine is not powered down. Otherwise nil.
+// skew) and the Machine is neither powered down nor still starting.
+// Otherwise nil.
 func (m Machine) CurrentUsage(now time.Time) *ResourceUsage {
 	u := m.Status.ResourceUsage
 	if u == nil {
 		return nil
 	}
 	switch m.Status.Phase {
-	case "Halted", "Stopped", "Hibernated":
+	case "Pending", "Starting", "Halted", "Stopped", "Hibernated":
 		return nil
 	}
 	at, err := time.Parse(time.RFC3339, u.SampleTime)

@@ -93,6 +93,8 @@ func TestCurrentUsageHidesOldUndatedAndPoweredDownSamples(t *testing.T) {
 		{"Halted", at(-time.Second), false},
 		{"Hibernated", at(-time.Second), false},
 		{"Stopped", at(-time.Second), false},
+		{"Starting", at(-time.Second), false},
+		{"Pending", at(-time.Second), false},
 	} {
 		m := Machine{Status: MachineStatus{Phase: tc.phase, ResourceUsage: &ResourceUsage{MemoryBytes: 1, SampleTime: tc.sampleTime}}}
 		if got := m.CurrentUsage(now) != nil; got != tc.want {

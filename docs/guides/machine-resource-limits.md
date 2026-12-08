@@ -64,8 +64,12 @@ field, when nothing else about the Machine changed, only once per
 Machine per interval: 500 Machines at `1m` is about 8 writes per second.
 All Machines of a node are written in the same pass.
 
+A paused Machine still holds its memory and is sampled like a running one.
+For 30 seconds after a start no sample is written, because the first reads
+see only a few MiB of what the VM is about to hold.
+
 The dashboard, `kaironctl top` and the node rollup show a sample only while
-`sampleTime` is within 3 minutes and the Machine is not halted or
+`sampleTime` is within 3 minutes and the Machine is not starting, halted or
 hibernated; otherwise they show nothing or `-`. If you read the field
 yourself, check `sampleTime`. Node and browser clocks must agree to within
 those 3 minutes. Apply the updated CRDs when upgrading (`helm upgrade` does

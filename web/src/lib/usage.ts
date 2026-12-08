@@ -13,7 +13,7 @@ export function isCurrentSample(time: string | undefined, now = Date.now()): boo
 /** status.resourceUsage only while it describes the Machine now (model.Machine.CurrentUsage). */
 export function currentUsage(m: Machine, now = Date.now()) {
   const u = m.status?.resourceUsage;
-  if (['Halted', 'Stopped', 'Hibernated'].includes(m.status?.phase ?? '')) return undefined;
+  if (['Pending', 'Starting', 'Halted', 'Stopped', 'Hibernated'].includes(m.status?.phase ?? '')) return undefined;
   return u && isCurrentSample(u.sampleTime, now) ? u : undefined;
 }
 
