@@ -4,9 +4,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, apiErrorText, apiJSON, downloadFile } from '../api';
 import { ApiError } from '../lib/errors';
-import { Capture, captureList, captureOutcome, captureSummary, captureToken, filterError, followCapture, MAX_CAPTURE_SECONDS, secondsError } from '../lib/capture';
+import { Capture, captureList, captureOutcome, captureSummary, captureSupport, CaptureSupport, captureToken, downloadBlocked, filterError, followCapture, MAX_CAPTURE_SECONDS, secondsError } from '../lib/capture';
 import { Field } from './JsonTerminal';
 import { Section } from './Tabs';
+
+// How long to ask FluxVM to keep the file; it never keeps one longer.
+const CAPTURE_KEEP_MS = 15 * 60_000;
 
 interface Note {
   text: string;
@@ -21,7 +24,7 @@ export function CaptureList({ captures, onDownload }: { captures: Capture[]; onD
           <span>
             <code>{c.token.slice(0, 8)}</code> {captureSummary(c)}
           </span>
-          <button className="sm" disabled={c.state === 'running'} title={c.state === 'running' ? 'Still capturing' : undefined} onClick={() => onDownload(c)}>
+          <button className="sm" disabled={!!downloadBlocked(c)} title={downloadBlocked(c)} onClick={() => onDownload(c)}>
             Download .pcap
           </button>
         </li>
@@ -31,7 +34,8 @@ export function CaptureList({ captures, onDownload }: { captures: Capture[]; onD
 }
 
 // The Network tab's packet capture. Whether a Machine can be captured at all is
-// FluxVM's call, so its refusal is what gets shown.
+// FluxVM's call: its support report disables the start, and without one its
+// refusal is what gets shown.
 export default function PacketCapture({ namespace, name }: { namespace: string; name: string }) {
   const base = `/api/v1/machines/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}/network-capture`;
   const [form, setForm] = useState({ seconds: String(MAX_CAPTURE_SECONDS), filter: '' });
@@ -41,14 +45,20 @@ export default function PacketCapture({ namespace, name }: { namespace: string; 
   // The list is refused outright (no runtime, not allowed, relay off): a start would be too.
   const [unavailable, setUnavailable] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [support, setSupport] = useState<CaptureSupport>();
   const gone = useRef(false);
 
-  const list = async () => captureList(await api<Capture[] | { items?: Capture[] }>(base));
+  const list = async () => {
+    const answer = await api<Capture[] | { items?: Capture[] }>(base);
+    setSupport(captureSupport(answer));
+    return captureList(answer);
+  };
   const refresh = () =>
     list()
       .then((c) => (setCaptures(c), setListError(''), setUnavailable(false)))
       .catch((e) => {
         setListError(`Captures could not be listed: ${apiErrorText(e)}`);
+        setSupport(undefined);
         setUnavailable(e instanceof ApiError && [403, 409, 501].includes(e.status));
       });
 
@@ -61,7 +71,11 @@ export default function PacketCapture({ namespace, name }: { namespace: string; 
   }, [base]);
 
   const secondsErr = secondsError(form.seconds);
-  const filterErr = filterError(form.filter);
+  const unsupported = support?.supported === false;
+  // Supported, but this node cannot apply a filter.
+  const noFilter = !!support?.supported && support.filter === false;
+  const filter = noFilter ? '' : form.filter;
+  const filterErr = filterError(filter);
   const running = !!captures?.some((c) => c.state === 'running');
 
   async function start() {
@@ -71,7 +85,7 @@ export default function PacketCapture({ namespace, name }: { namespace: string; 
     setNote({ text: 'Starting the capture…' });
     let accepted = false;
     try {
-      await apiJSON(base, 'POST', { token, namespace, machine: name, seconds, filter: form.filter.trim() || undefined, expiresAt: new Date(Date.now() + seconds * 1000).toISOString() });
+      await apiJSON(base, 'POST', { token, namespace, machine: name, seconds, filter: filter.trim() || undefined, expiresAt: new Date(Date.now() + CAPTURE_KEEP_MS).toISOString() });
       accepted = true;
       setNote({ text: `Capture started, ${seconds}s left.` });
       const result = await followCapture({
@@ -106,15 +120,16 @@ export default function PacketCapture({ namespace, name }: { namespace: string; 
           <input type="number" min={1} max={MAX_CAPTURE_SECONDS} value={form.seconds} onChange={(e) => setForm({ ...form, seconds: e.target.value })} aria-invalid={!!secondsErr} />
         </Field>
         <Field label="Filter (BPF, optional)">
-          <input value={form.filter} onChange={(e) => setForm({ ...form, filter: e.target.value })} placeholder="tcp port 443" aria-invalid={!!filterErr} />
+          <input value={filter} disabled={noFilter} onChange={(e) => setForm({ ...form, filter: e.target.value })} placeholder={noFilter ? 'not available for this Machine' : 'tcp port 443'} aria-invalid={!!filterErr} />
         </Field>
       </div>
       {secondsErr && <p className="msg error" role="alert">{secondsErr}</p>}
       {filterErr && <p className="msg error" role="alert">{filterErr}</p>}
       <div className="rowactions left">
-        <button disabled={busy || running || unavailable || !!secondsErr || !!filterErr} onClick={start}>Start capture</button>
+        <button disabled={busy || running || unavailable || unsupported || !!secondsErr || !!filterErr} onClick={start}>Start capture</button>
         <button onClick={refresh}>Refresh list</button>
       </div>
+      {unsupported && <p className="help">Capture is not available: {support?.reason || 'FluxVM gave no reason'}</p>}
       {running && !busy && <p className="help">A capture is running. Refresh the list to see when it ends.</p>}
       {note && <p className={note.failed ? 'msg error' : 'help'} role={note.failed ? 'alert' : 'status'}>{note.text}</p>}
       {listError && <p className="msg error" role="alert">{listError}</p>}
