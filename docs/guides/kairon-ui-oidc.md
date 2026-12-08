@@ -92,7 +92,7 @@ credential in this chart already has (`ui.existingSecret`,
    *fragment*, deliberately, never the query string: a fragment is never
    sent to any server on a subsequent request, so the token never lands in
    an access log or a `Referer` header. The SPA reads it client-side and
-   stores it exactly like a password login's token (`sessionStorage`).
+   stores it exactly like a password login's token (`localStorage`).
 
 ## Login is bound to the browser that started it
 

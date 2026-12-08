@@ -122,6 +122,13 @@ export default function App() {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, []);
 
+  // Signing in or out in another tab applies here too.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => (e.key === null || e.key === 'kairon-token') && setSignedIn(!!token());
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   // Control-plane heartbeat (nav dot) + machine list for the palette.
   useEffect(() => {
     if (!signedIn) return;

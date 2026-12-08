@@ -1,5 +1,10 @@
 # Unreleased
 
+- **The dashboard no longer asks you to sign in again in every tab.** The sign-in was kept per tab, so a new or
+  reopened tab started signed out. It is now shared by all tabs of the browser and survives closing them, until you
+  sign out or it expires (12 hours). On a shared computer, sign out when you are done. You sign in once more after
+  upgrading.
+
 - **Deleting a backup no longer pulls it out from under a restore:** deleting a MachineBackup with a restore still waiting or running removed the FluxVM copy first, so the restore failed and the backup was gone. The deletion now waits for the restore. Upgrade kairon-node and kairon-controller.
 
 - **Dashboard search (⌘K) no longer offers unrelated machines:** letters were picked across a name, its status and its group, so `qa-ui` also found a Running `qa-fail`. Status and group text now match only when they contain the query. Upgrade the dashboard.

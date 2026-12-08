@@ -23,8 +23,8 @@ const vm = (over: { name?: string; annotations?: Record<string, string>; spec?: 
 const html = renderToStaticMarkup;
 const noop = () => {};
 
-// Node has no sessionStorage; these render as an administrator.
-beforeEach(() => vi.stubGlobal('sessionStorage', { getItem: (k: string) => (k === 'kairon-is-admin' ? 'true' : null) }));
+// Node has no localStorage; these render as an administrator.
+beforeEach(() => vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'kairon-is-admin' ? 'true' : null) }));
 afterEach(() => vi.unstubAllGlobals());
 
 describe('guest filesystem freeze', () => {
