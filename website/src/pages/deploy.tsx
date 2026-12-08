@@ -218,7 +218,7 @@ function Verify() {
       <Steps
         steps={[
           {title: 'quick', body: 'Control plane, boot, serial console, power. About a minute.'},
-          {title: 'standard', body: 'Adds the forwarded-port network, pause and resume, vCPU hotplug and usage samples.'},
+          {title: 'standard', body: 'Adds pause and resume, vCPU hotplug and usage samples; the forwarded-port network only with --expose-network.'},
           {title: 'full', body: 'Adds NIC and disk hotplug, snapshot-restore, fork and cold migration where the prerequisites exist.'},
         ]}
       />

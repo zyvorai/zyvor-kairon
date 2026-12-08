@@ -20,13 +20,14 @@ const config: Config = {
   organizationName: 'zyvorai',
   projectName: 'zyvor-kairon',
 
-  onBrokenLinks: 'warn',
+  onBrokenLinks: 'throw',
+  onBrokenAnchors: 'throw',
 
   markdown: {
     format: 'md',
     mermaid: true,
     hooks: {
-      onBrokenMarkdownLinks: 'warn',
+      onBrokenMarkdownLinks: 'throw',
     },
   },
 
@@ -78,6 +79,8 @@ const config: Config = {
           position: 'right',
           label: 'Docs',
         },
+        {to: '/docs/getting-started', label: 'Install', position: 'right'},
+        {to: '/docs/troubleshooting', label: 'Troubleshooting', position: 'right'},
         {to: '/deploy', label: 'Deploy', position: 'right'},
         {to: '/gallery', label: 'Gallery', position: 'right'},
         {to: '/support', label: 'Support', position: 'right'},
@@ -92,25 +95,23 @@ const config: Config = {
       style: 'dark',
       links: [
         {
-          title: 'Docs',
+          title: 'Start',
           items: [
-            {label: 'Deploy', to: '/deploy'},
-            {label: 'Getting started', to: '/docs/getting-started'},
-            {label: 'What ships', to: '/docs/WHAT_SHIPS'},
-            {label: 'Status', to: '/docs/STATUS'},
-            {label: 'Compatibility', to: '/docs/COMPATIBILITY'},
-            {label: 'CLI', to: '/docs/CLI'},
-            {label: 'Architecture', to: '/docs/architecture'},
-            {label: 'Network Fabric', to: '/docs/network-fabric'},
+            {label: 'Install', to: '/docs/getting-started'},
+            {label: 'Your first VM', to: '/docs/first-vm'},
+            {label: 'Everyday operations', to: '/docs/operations'},
+            {label: 'Troubleshooting', to: '/docs/troubleshooting'},
           ],
         },
         {
-          title: 'New in v0.10',
+          title: 'Reference',
           items: [
-            {label: 'Agent sessions', to: '/docs/guides/agent-sessions'},
-            {label: 'Agent sandboxes', to: '/docs/guides/agent-sandboxes'},
-            {label: 'Cross-cluster DR', to: '/docs/guides/cross-cluster-dr'},
-            {label: 'Mac Fabric', to: '/docs/guides/mac-fabric'},
+            {label: 'CLI', to: '/docs/CLI'},
+            {label: 'Resources', to: '/docs/reference/resources'},
+            {label: 'Helm values', to: '/docs/reference/helm-values'},
+            {label: 'Status', to: '/docs/STATUS'},
+            {label: 'Compatibility', to: '/docs/COMPATIBILITY'},
+            {label: 'Architecture', to: '/docs/architecture'},
           ],
         },
         {
