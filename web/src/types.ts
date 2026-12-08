@@ -48,7 +48,7 @@ export interface Machine {
     conditions?: { type: string; status: string; reason?: string; message?: string }[];
     attachedDisks?: string[];
     attachedInterfaces?: { name: string; bridge: string; mac?: string }[];
-    resourceUsage?: { cpuPercent?: number; memoryBytes?: number; diskReadBytes?: number; diskWriteBytes?: number };
+    resourceUsage?: { cpuPercent?: number; memoryBytes?: number; diskReadBytes?: number; diskWriteBytes?: number; sampleTime?: string };
     guestIPs?: string[];
     network?: MachineNetworkStatus;
     memory?: MachineMemoryStatus;
@@ -234,6 +234,7 @@ export interface KaironNode {
 export interface NodeUsage {
   node: string;
   machines: number;
+  reporting: number; // machines with a current sample; the sums cover only these
   cpuPercent: number;
   memoryBytes: number;
 }

@@ -42,8 +42,9 @@ func newMetricsHistory() *metricsHistory {
 
 func historyKey(ns, name string) string { return ns + "/" + name }
 
-// record appends one sample per Machine that reports usage and drops the
-// series of Machines that no longer exist.
+// record appends each Machine's current usage sample once, at the time
+// kairon-node read it, and drops the series of Machines that no longer
+// exist. An old sample is never repeated as a new point.
 func (h *metricsHistory) record(machines []model.Machine, now time.Time) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -51,13 +52,17 @@ func (h *metricsHistory) record(machines []model.Machine, now time.Time) {
 	for _, m := range machines {
 		k := historyKey(m.Namespace(), m.Metadata.Name)
 		live[k] = true
-		u := m.Status.ResourceUsage
+		u := m.CurrentUsage(now)
 		if u == nil {
 			continue
 		}
+		at, _ := time.Parse(time.RFC3339, u.SampleTime) // parsed by CurrentUsage
 		series := h.series[k]
+		if n := len(series); n > 0 && !at.After(series[n-1].Time) {
+			continue
+		}
 		series = append(series, usageSample{
-			Time: now, CPUPercent: u.CPUPercent, MemoryBytes: u.MemoryBytes,
+			Time: at, CPUPercent: u.CPUPercent, MemoryBytes: u.MemoryBytes,
 			DiskReadBytes: u.DiskReadBytes, DiskWriteBytes: u.DiskWriteBytes,
 		})
 		if len(series) > metricsHistoryCap {

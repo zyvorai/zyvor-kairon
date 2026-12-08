@@ -51,6 +51,7 @@ import Tabs, { Section } from '../components/Tabs';
 import { reach } from '../lib/reach';
 import { bootDisk } from '../lib/bootDisk';
 import { HOST_MEMORY_NOTE } from '../lib/hostMemory';
+import { currentUsage, sampledAt } from '../lib/usage';
 import { unplacedReason } from '../lib/placement';
 import MachinePlacement from '../components/MachinePlacement';
 import Sheet from '../components/Sheet';
@@ -656,7 +657,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       render: (m) => (
         <>
           {m.spec.resources.cpu}
-          {m.status?.resourceUsage?.cpuPercent !== undefined && <span className="usageHint"> ({m.status.resourceUsage.cpuPercent.toFixed(0)}%)</span>}
+          {currentUsage(m)?.cpuPercent !== undefined && <span className="usageHint" title={sampledAt(currentUsage(m)!.sampleTime!)}> ({currentUsage(m)!.cpuPercent!.toFixed(0)}%)</span>}
         </>
       ),
       csv: (m) => m.spec.resources.cpu,
@@ -666,7 +667,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       render: (m) => (
         <>
           {m.spec.resources.memory}
-          {m.status?.resourceUsage?.memoryBytes !== undefined && <span className="usageHint" title={HOST_MEMORY_NOTE}> (host {formatBytes(m.status.resourceUsage.memoryBytes)})</span>}
+          {currentUsage(m)?.memoryBytes !== undefined && <span className="usageHint" title={`${sampledAt(currentUsage(m)!.sampleTime!)} ${HOST_MEMORY_NOTE}`}> (host {formatBytes(currentUsage(m)!.memoryBytes!)})</span>}
         </>
       ),
       csv: (m) => m.spec.resources.memory,

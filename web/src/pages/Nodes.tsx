@@ -149,8 +149,8 @@ export default function Nodes() {
                   },
                 ]
               : []),
-            { header: 'VM CPU', render: (n) => (usage[n.metadata.name] ? formatCPUPercent(usage[n.metadata.name].cpuPercent) : '-') },
-            { header: 'VM host memory', render: (n) => (usage[n.metadata.name] ? formatBytes(usage[n.metadata.name].memoryBytes) : '-') },
+            { header: 'VM CPU', render: (n) => (usage[n.metadata.name]?.reporting ? formatCPUPercent(usage[n.metadata.name].cpuPercent) : '-') },
+            { header: 'VM host memory', render: (n) => (usage[n.metadata.name]?.reporting ? formatBytes(usage[n.metadata.name].memoryBytes) : '-') },
           ]}
         />
       </div>
@@ -167,8 +167,8 @@ export default function Nodes() {
           <KV
             rows={[
               ['Machines', machineCount(usage[selected], !!sideErr.usage)],
-              ['VM CPU', usage[selected] ? formatCPUPercent(usage[selected].cpuPercent) : undefined],
-              ['VM host memory', usage[selected] ? formatBytes(usage[selected].memoryBytes) : undefined],
+              ['VM CPU', usage[selected]?.reporting ? formatCPUPercent(usage[selected].cpuPercent) : undefined],
+              ['VM host memory', usage[selected]?.reporting ? formatBytes(usage[selected].memoryBytes) : undefined],
               ['Memory overcommit', cap[selected]?.memoryOvercommitRatio && cap[selected].memoryOvercommitRatio! > 1 ? `${cap[selected].memoryOvercommitRatio}x` : undefined],
               ['Guaranteed memory', cap[selected]?.guaranteedMemoryMiB !== undefined ? formatMiB(cap[selected].guaranteedMemoryMiB!) : undefined],
               ...macDetails(items.find((x) => x.metadata.name === selected)),

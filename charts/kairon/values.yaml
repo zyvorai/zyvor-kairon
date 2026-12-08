@@ -163,6 +163,12 @@ node:
   # powering itself off, a graceful stop finishing, the guest IP, health
   # probes, network policy edits -- is picked up on this tick.
   interval: 10s
+  # How often kairon-node writes a Machine's status.resourceUsage when
+  # nothing else changed (--usage-refresh-interval): one status write per
+  # running Machine each time, so 500 Machines at 1m is about 8 writes/s.
+  # A Go duration from 10s to 2m; empty keeps the default of 1m; "0s" stops
+  # the refresh. Samples older than 3m are not shown.
+  usageRefreshInterval: ""
   # /healthz /readyz port -- runs with hostNetwork: true (see below), so
   # this shares the node's real port space, not just this container's.
   # Confirmed against a real host: the default console.port (8090)

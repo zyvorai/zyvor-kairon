@@ -746,6 +746,10 @@ type ResourceUsage struct {
 	MemoryBytes    uint64 `json:"memoryBytes"`
 	DiskReadBytes  uint64 `json:"diskReadBytes"`
 	DiskWriteBytes uint64 `json:"diskWriteBytes"`
+	// SampleTime (RFC3339) is when kairon-node read these numbers. A
+	// sample without it, or older than UsageMaxAge, is not current: see
+	// Machine.CurrentUsage.
+	SampleTime string `json:"sampleTime,omitempty"`
 }
 
 type RuntimeSpec struct {
@@ -1231,13 +1235,14 @@ type MachineStatus struct {
 	Lifecycle *LifecycleStatus `json:"lifecycle,omitempty"`
 	// Health is kairon-node's spec.healthCheck probe record.
 	Health *HealthStatus `json:"health,omitempty"`
-	// ResourceUsage is this Machine's cgroup-derived resource usage as of
-	// the last *meaningful* status write (FluxVM's GET /v1/vms/{id}/stats).
-	// High-frequency samples go to Prometheus (kairon_machine_resource_usage)
-	// instead of continuous etcd patches; kaironctl top / UI node-usage
-	// therefore reflect the last phase/condition/etc. change, not every
-	// agent tick. Nil until the first successful status write after the
-	// runtime exists. See docs/guides/machine-resource-limits.md.
+	// ResourceUsage is this Machine's cgroup-derived resource usage at
+	// ResourceUsage.SampleTime (FluxVM's GET /v1/vms/{id}/stats).
+	// kairon-node refreshes it every --usage-refresh-interval, not every
+	// tick; per-tick samples go to Prometheus
+	// (kairon_machine_resource_usage). It can be arbitrarily old (stopped
+	// Machine, unreachable node), so read it through Machine.CurrentUsage.
+	// Nil until the first successful status write after the runtime
+	// exists. See docs/guides/machine-resource-limits.md.
 	ResourceUsage *ResourceUsage `json:"resourceUsage,omitempty"`
 	// VolumeStagingPath/VolumePublishPath record that kairon-node has
 	// already called NodeStageVolume/NodePublishVolume (see

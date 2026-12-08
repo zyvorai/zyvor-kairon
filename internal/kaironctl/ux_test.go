@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	chartpkg "helm.sh/helm/v3/pkg/chart"
 	"helm.sh/helm/v3/pkg/release"
@@ -62,14 +63,14 @@ func machinesServer(t *testing.T) *httptest.Server {
 			if sel := r.URL.Query().Get("labelSelector"); sel != "" && sel != "tier=web" {
 				t.Errorf("unexpected selector %q", sel)
 			}
-			_, _ = io.WriteString(w, `{"items":[{"metadata":{"name":"web-1","namespace":"default","labels":{"tier":"web"}},"spec":{"nodeName":"n1"},"status":{"phase":"Running","resourceUsage":{"cpuPercent":12.5,"memoryBytes":1048576}}},
+			_, _ = io.WriteString(w, `{"items":[{"metadata":{"name":"web-1","namespace":"default","labels":{"tier":"web"}},"spec":{"nodeName":"n1"},"status":{"phase":"Running","resourceUsage":{"cpuPercent":12.5,"memoryBytes":1048576,"sampleTime":"`+time.Now().UTC().Format(time.RFC3339)+`"}}},
 {"metadata":{"name":"web-2","namespace":"default","labels":{"tier":"web"}},"spec":{},"status":{"phase":"Running"}}]}`)
 		case "/apis/kairon.zyvor.dev/v1/namespaces/default/machines/web-1":
 			_, _ = io.WriteString(w, `{"metadata":{"name":"web-1"},"spec":{"nodeName":"n1"}}`)
 		case "/apis/kairon.zyvor.dev/v1/namespaces/default/machinepools":
 			_, _ = io.WriteString(w, `{"items":[{"metadata":{"name":"agents"}}]}`)
 		case "/apis/kairon.zyvor.dev/v1/machines":
-			_, _ = io.WriteString(w, `{"items":[{"metadata":{"name":"web-1","namespace":"default"},"spec":{"nodeName":"n1"},"status":{"phase":"Running","resourceUsage":{"cpuPercent":12.5,"memoryBytes":1048576}}}]}`)
+			_, _ = io.WriteString(w, `{"items":[{"metadata":{"name":"web-1","namespace":"default"},"spec":{"nodeName":"n1"},"status":{"phase":"Running","resourceUsage":{"cpuPercent":12.5,"memoryBytes":1048576,"sampleTime":"`+time.Now().UTC().Format(time.RFC3339)+`"}}}]}`)
 		default:
 			http.NotFound(w, r)
 		}

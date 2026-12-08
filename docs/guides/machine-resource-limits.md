@@ -42,7 +42,7 @@ of hotplug's "can't unplug a vCPU" one-way asymmetry.
 
 ## Watching live usage (`status.resourceUsage`)
 
-Every reconcile tick, `kairon-node` also reads FluxVM's own
+`kairon-node` also reads FluxVM's own
 `GET /v1/vms/{id}/stats` (the same cgroup-derived, backend-agnostic
 mechanism `limits` above enforces against) and projects it into
 `status.resourceUsage`:
@@ -54,15 +54,35 @@ status:
     memoryBytes: 2147483648
     diskReadBytes: 10485760
     diskWriteBytes: 5242880
+    sampleTime: "2026-12-08T10:15:00Z"
 ```
+
+It reads the stats on every reconcile tick (for Prometheus) but writes this
+field, when nothing else about the Machine changed, only once per
+`--usage-refresh-interval` (chart: `node.usageRefreshInterval`, default
+`1m`, `10s` to `2m`, `0s` to stop). The cost is one status write per running
+Machine per interval: 500 Machines at `1m` is about 8 writes per second.
+All Machines of a node are written in the same pass.
+
+The dashboard, `kaironctl top` and the node rollup show a sample only while
+`sampleTime` is within 3 minutes and the Machine is not halted or
+hibernated; otherwise they show nothing or `-`. If you read the field
+yourself, check `sampleTime`. Node and browser clocks must agree to within
+those 3 minutes. Apply the updated CRDs when upgrading (`helm upgrade` does
+not): without them the API server drops `sampleTime` and no usage is shown.
+Upgrade `kairon-node` too, since older ones set no `sampleTime`.
 
 `memoryBytes` is **host** memory: the VM cgroup's `memory.current`, which
 includes hypervisor overhead and reclaimable page cache. It can exceed the
 guest's size and says nothing about use inside the guest. FluxVM's stats do
 not split out the page cache, so Kairon cannot subtract it.
 
+After a checkpoint restore, `memoryBytes` can be far below what the VMM
+process really holds (13 MiB against 454 MiB RSS has been seen): the memory
+stays charged to another cgroup. Kairon reports FluxVM's figure as is.
+
 The dashboard shows this inline next to each Machine's CPU/Memory
-columns. It's a point-in-time snapshot refreshed every tick, not a time
+columns. It's a point-in-time snapshot, not a time
 series -- for historical graphs, use `kairon_reconcile_duration_seconds`-
 style Prometheus metrics or your own external monitoring against the
 guest itself, not this field.

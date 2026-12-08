@@ -48,8 +48,7 @@ func SetCondition(conditions []Condition, cond Condition) []Condition {
 // MachineStatusEqualIgnoringVolatile reports whether a and b describe the
 // same meaningful Machine status. ResourceUsage is excluded: it is high-
 // frequency observational data that must not drive continuous etcd writes.
-// Callers that want live usage should publish Prometheus metrics instead;
-// kaironctl top / UI node-usage reflect the last meaningful status write.
+// kairon-node refreshes it separately on a bounded interval.
 func MachineStatusEqualIgnoringVolatile(a, b MachineStatus) bool {
 	aCopy, bCopy := a, b
 	aCopy.ResourceUsage = nil

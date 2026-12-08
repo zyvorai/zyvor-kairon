@@ -59,7 +59,7 @@ func machine(ns, name, node, phase string, cpu, mem string, cpuPct int, memGiB f
 	}
 	if phase == "Running" || phase == "Paused" {
 		status["guestIP"] = fmt.Sprintf("10.42.%d.%d", len(ns)%7+1, 10+len(name)*3%200)
-		status["resourceUsage"] = obj{"cpuPercent": float64(cpuPct), "memoryBytes": int64(memGiB * (1 << 30))}
+		status["resourceUsage"] = obj{"cpuPercent": float64(cpuPct), "memoryBytes": int64(memGiB * (1 << 30)), "sampleTime": time.Now().UTC().Format(time.RFC3339)}
 	}
 	if phase == "Failed" {
 		status["message"] = "FluxVM: runtime exited with code 137"
@@ -317,7 +317,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 				defer mu.Unlock()
 				for _, x := range store["machines"] {
 					if nameOf(x) == name && nsOf(x) == ns {
-						x["status"] = obj{"phase": "Running", "nodeName": "kairon-n1", "guestIP": "10.42.1.99", "resourceUsage": obj{"cpuPercent": 3.0, "memoryBytes": int64(512 << 20)}}
+						x["status"] = obj{"phase": "Running", "nodeName": "kairon-n1", "guestIP": "10.42.1.99", "resourceUsage": obj{"cpuPercent": 3.0, "memoryBytes": int64(512 << 20), "sampleTime": time.Now().UTC().Format(time.RFC3339)}}
 					}
 				}
 			}(nameOf(o), ns)
