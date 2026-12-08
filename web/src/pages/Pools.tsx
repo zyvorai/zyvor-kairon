@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { badgeClass } from '../lib/phase';
 import ResourceTable from '../components/ResourceTable';
+import EmptyHint from '../components/EmptyHint';
 import { useLoadError } from '../lib/loadErrors';
 
 interface Meta {
@@ -62,7 +63,7 @@ export default function Pools() {
           items={pools}
           keyFn={(p) => p.metadata.name}
           failed={load.failed('pools')}
-          emptyText="No MachinePools yet."
+          emptyText={<EmptyHint what="MachinePools" />}
           columns={[
             { header: 'Name', render: (p) => p.metadata.name },
             { header: 'Warm target', render: (p) => p.spec.replicas },
@@ -80,7 +81,7 @@ export default function Pools() {
           items={claims}
           keyFn={(c) => c.metadata.name}
           failed={load.failed('claims')}
-          emptyText="No MachineClaims yet."
+          emptyText={<EmptyHint what="MachineClaims" />}
           columns={[
             { header: 'Name', render: (c) => c.metadata.name },
             { header: 'Pool', render: (c) => c.spec.poolName },

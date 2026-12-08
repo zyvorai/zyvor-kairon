@@ -16,6 +16,7 @@ export function badgeClass(phase: string): string {
   switch (phase) {
     case 'Running':
     case 'Succeeded':
+    case 'Ready':
     case 'True':
       return 'badge badge-ok';
     case 'Starting':
@@ -24,6 +25,7 @@ export function badgeClass(phase: string): string {
     case 'Stopping':
     case 'Restarting':
     case 'Restoring':
+    case 'Preparing':
     case 'Pending':
       return 'badge badge-progress';
     case 'NeedsRecovery':

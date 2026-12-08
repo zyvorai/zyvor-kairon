@@ -9,7 +9,9 @@ import { api, apiJSON, isViewer } from '../api';
 import { useToast } from '../components/Toast';
 import { friendlyError } from '../lib/errors';
 import { Machine, MachineExport } from '../types';
-import NameSuggestions, { MACHINE_LIST } from '../components/NameSuggestions';
+import Picker from '../components/Picker';
+import { exportChoice } from '../lib/pick';
+import { isDeleting } from '../lib/machineState';
 import ResourceTable from '../components/ResourceTable';
 import { badgeClass } from '../lib/phase';
 import { currentNamespace } from '../lib/namespace';
@@ -42,7 +44,11 @@ export default function Exports() {
   const [busy, setBusy] = useState(false);
 
   const toast = useToast();
-  const [machines, setMachines] = useState<Machine[]>([]);
+  // null until the first answer, so the picker does not claim there are none.
+  const [known, setMachines] = useState<Machine[] | null>(null);
+  const machines = known ?? [];
+  const choices = known && known.filter((m) => (m.metadata.namespace || currentNamespace()) === currentNamespace()).map(exportChoice);
+  const phaseOf = (e: MachineExport) => (isDeleting(e) ? 'Deleting' : e.status?.phase || 'Pending');
   const running = (name: string) => machines.some((m) => m.metadata.name === name && (m.metadata.namespace || currentNamespace()) === currentNamespace() && (m.status?.phase === 'Running' || m.status?.phase === 'Paused'));
   const waiting = (e: MachineExport) => !!e.status?.message?.includes('to be Stopped or Halted') && running(e.spec.machineName);
 
@@ -112,6 +118,7 @@ export default function Exports() {
     setRowError('');
     try {
       await api(`/api/v1/exports/${currentNamespace()}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      toast(`Deleting export ${name}…`);
       refresh();
     } catch (e) {
       setRowError(friendlyError(e));
@@ -120,17 +127,13 @@ export default function Exports() {
 
   return (
     <div className="grid">
-      <NameSuggestions machines />
       <div className="card span4">
         <span className="eyebrow">CREATE EXPORT</span>
         <h3>Download a machine's boot disk</h3>
-        <p className="muted">The machine must be Stopped or Halted. A Stopped machine needs a PersistentVolume boot disk.</p>
+        <p className="muted">An export starts once the machine is Halted, or Stopped with a PersistentVolume boot disk.</p>
         <form onSubmit={create}>
           <div className="formgrid">
-            <label>
-              Machine
-              <input required list={MACHINE_LIST} aria-autocomplete="list" value={machineName} onChange={(e) => setMachineName(e.target.value)} placeholder="a Stopped or Halted machine" />
-            </label>
+            <Picker label="Machine" noun="machine" required value={machineName} onChange={setMachineName} choices={choices} placeholder="Search machines" />
             <label>
               Format
               <select value={format} onChange={(e) => setFormat(e.target.value)}>
@@ -162,14 +165,23 @@ export default function Exports() {
           failed={!!load.error}
           items={items}
           keyFn={(e) => e.metadata.name}
-          emptyText={<EmptyHint what="exports" hint="Create one above." />}
+          emptyText={<EmptyHint what="exports" hint="Choose a machine in the form above. The finished export appears here with a Download button." />}
           columns={[
             { header: 'Name', render: (e) => e.metadata.name },
             { header: 'Machine', render: (e) => e.spec.machineName },
             { header: 'Format', render: (e) => e.status?.format || e.spec.format || '-' },
             {
               header: 'Phase',
-              render: (e) => <span className={badgeClass(e.status?.phase || '')}>{e.status?.phase || 'Pending'}</span>,
+              render: (e) => (
+                <>
+                  <span className={badgeClass(phaseOf(e))}>{phaseOf(e)}</span>
+                  {(phaseOf(e) === 'Pending' || phaseOf(e) === 'Preparing') && e.metadata.creationTimestamp && (
+                    <div className="snapshot-note">
+                      requested <Time ts={e.metadata.creationTimestamp} />, updates by itself
+                    </div>
+                  )}
+                </>
+              ),
             },
             { header: 'Size', render: (e) => formatBytes(e.status?.sizeBytes) },
             { header: 'Expires', render: (e) => <Time ts={e.status?.expiresAt} /> },
@@ -183,7 +195,7 @@ export default function Exports() {
                   </button>
                   {(e.status?.phase === 'Failed' || e.status?.phase === 'Expired') && !isViewer() && <button onClick={() => again(e)}>Export again</button>}
                   {waiting(e) && !isViewer() && <button onClick={() => halt(e.spec.machineName)}>Halt {e.spec.machineName}</button>}
-                  <button className="danger" disabled={isViewer()} onClick={() => remove(e.metadata.name)}>
+                  <button className="danger" disabled={isViewer() || isDeleting(e)} onClick={() => remove(e.metadata.name)}>
                     Delete
                   </button>
                 </span>

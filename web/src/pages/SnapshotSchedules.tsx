@@ -124,7 +124,7 @@ export default function SnapshotSchedules() {
             },
           ]}
         />
-        <NotInDashboard what="Snapshot schedules" verbs="created or deleted" why="The dashboard may run and suspend them but not create or delete them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachineSnapshotSchedule\nmetadata:\n  name: web-daily\n  namespace: default\nspec:\n  selector:\n    tier: web\n  dailyAt: "02:30"\n  keepLast: 14'} />
+        <NotInDashboard open={loaded && !load.error && items.length === 0} what="Snapshot schedules" verbs="created or deleted" why="The dashboard may run and suspend them but not create or delete them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachineSnapshotSchedule\nmetadata:\n  name: web-daily\n  namespace: default\nspec:\n  selector:\n    tier: web\n  dailyAt: "02:30"\n  keepLast: 14'} />
       </div>
     </div>
   );

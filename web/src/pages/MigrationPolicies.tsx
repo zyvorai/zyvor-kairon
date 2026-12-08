@@ -60,7 +60,7 @@ export default function MigrationPolicies() {
             { header: 'Active migrations', render: (p) => p.status?.activeMigrations ?? 0 },
           ]}
         />
-        <NotInDashboard what="Migration policies" why="The dashboard may only read them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MigrationPolicy\nmetadata:\n  name: web-tier\n  namespace: default\nspec:\n  selector:\n    tier: web\n  bandwidthMbps: 500\n  maxConcurrent: 2'} />
+        <NotInDashboard open={loaded && !msg && items.length === 0} what="Migration policies" why="The dashboard may only read them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MigrationPolicy\nmetadata:\n  name: web-tier\n  namespace: default\nspec:\n  selector:\n    tier: web\n  bandwidthMbps: 500\n  maxConcurrent: 2'} />
       </div>
     </div>
   );

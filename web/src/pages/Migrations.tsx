@@ -5,7 +5,10 @@ import { useConfirm } from '../components/Confirm';
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
-import NameSuggestions, { MACHINE_LIST, NODE_LIST } from '../components/NameSuggestions';
+import NameSuggestions, { NODE_LIST } from '../components/NameSuggestions';
+import Picker from '../components/Picker';
+import { migrateChoice } from '../lib/pick';
+import EmptyHint from '../components/EmptyHint';
 import { KaironNode, Machine, MachineMigration } from '../types';
 import { liveBlock, migrateBlock, migrationUnavailable, singleNodeNote } from '../lib/migrate';
 import { batchError, evacuationResult } from '../lib/partial';
@@ -94,9 +97,10 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
   // Every migration entry point lands on this form, so it refuses here too.
   const [machines, setMachines] = useState<Machine[]>([]);
   const [nodes, setNodes] = useState<KaironNode[]>([]);
+  const [machinesKnown, setMachinesKnown] = useState(false);
   useEffect(() => {
     const load = () => {
-      api<Machine[]>('/api/v1/machines').then((r) => setMachines(r ?? [])).catch(() => {});
+      api<Machine[]>('/api/v1/machines').then((r) => (setMachines(r ?? []), setMachinesKnown(true))).catch(() => {});
       api<KaironNode[]>('/api/v1/nodes').then((r) => setNodes(r ?? [])).catch(() => {});
     };
     load();
@@ -106,6 +110,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
   const chosen = machines.find((m) => m.metadata.name === form.machine && (m.metadata.namespace || currentNamespace()) === currentNamespace());
   const block = chosen ? migrateBlock(chosen, nodes) || liveBlock(form.strategy, chosen) : '';
   const unavailable = migrationUnavailable(nodes);
+  const choices = machinesKnown ? machines.filter((m) => (m.metadata.namespace || currentNamespace()) === currentNamespace()).map((m) => migrateChoice(m, nodes, form.strategy)) : null;
   const evacuateBlock = unavailable || (evacuateNode && nodes.length > 0 && !nodes.some((n) => n.metadata.name === evacuateNode) ? `There is no node named ${evacuateNode}.` : '');
   const closeForm = () => {
     setCreating(false);
@@ -195,7 +200,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
 
   return (
     <div className="grid">
-      <NameSuggestions machines nodes />
+      <NameSuggestions nodes />
       <div className="span4">
         <MigrationToolbar
           count={loaded ? items.length : undefined}
@@ -223,41 +228,51 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
 
       <div className="card span4">
         <span className="eyebrow">MIGRATIONS</span>
-        <table className="datatable">
-          <thead>
-            <tr>
-              {showNs && <th>Namespace</th>}
-              <th>Name</th>
-              <th>Machine</th>
-              <th>Strategy</th>
-              <th>Source</th>
-              <th>Target</th>
-              <th>Phase</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((m) => (
-              <tr key={keyOf(m)} onClick={() => setSelected(keyOf(m))} style={{ cursor: 'pointer', background: selected === keyOf(m) ? 'var(--row-sel)' : undefined }}>
-                {showNs && <td>{m.metadata.namespace}</td>}
-                <td>{m.metadata.name}</td>
-                <td>{m.spec.machineName}</td>
-                <td>{m.status?.effectiveStrategy || m.spec.strategy || '-'}</td>
-                <td>{m.status?.sourceNode || '-'}</td>
-                <td>{m.status?.targetNode || m.spec.targetNode || '-'}</td>
-                <td>
-                  <span className={badgeClass(m.status?.phase || '')}>{m.status?.phase || 'Pending'}</span>
-                </td>
-              </tr>
-            ))}
-            {items.length === 0 && (
-              <tr>
-                <td colSpan={showNs ? 7 : 6} className="msg">
-                  {!loaded ? 'Loading…' : load.error ? 'Could not load this list.' : 'No migrations yet.'}
-                </td>
-              </tr>
+        {items.length === 0 ? (
+          <div className="table-empty">
+            {!loaded ? (
+              <span role="status">Loading…</span>
+            ) : load.error ? (
+              'Could not load this list.'
+            ) : (
+              <EmptyHint what="migrations" hint={unavailable ? 'Add a second node to move machines between nodes.' : 'Use Migrate a machine above. Progress shows here as it runs.'} />
             )}
-          </tbody>
-        </table>
+          </div>
+        ) : (
+          <table className="datatable">
+            <thead>
+              <tr>
+                {showNs && <th>Namespace</th>}
+                <th>Name</th>
+                <th>Machine</th>
+                <th>Strategy</th>
+                <th>Source</th>
+                <th>Target</th>
+                <th>Phase</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((m) => (
+                <tr key={keyOf(m)} onClick={() => setSelected(keyOf(m))} style={{ cursor: 'pointer', background: selected === keyOf(m) ? 'var(--row-sel)' : undefined }}>
+                  {showNs && <td>{m.metadata.namespace}</td>}
+                  <td>
+                    {/* The row is clickable for a pointer; this is the same action for the keyboard. */}
+                    <button type="button" className="rowlink" aria-pressed={selected === keyOf(m)}>
+                      {m.metadata.name}
+                    </button>
+                  </td>
+                  <td>{m.spec.machineName}</td>
+                  <td>{m.status?.effectiveStrategy || m.spec.strategy || '-'}</td>
+                  <td>{m.status?.sourceNode || '-'}</td>
+                  <td>{m.status?.targetNode || m.spec.targetNode || '-'}</td>
+                  <td>
+                    <span className={badgeClass(m.status?.phase || '')}>{m.status?.phase || 'Pending'}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
 
       {current && <MigrationDetail key={keyOf(current)} migration={current} onChanged={refresh} onRetry={retryForm} />}
@@ -271,10 +286,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
               {singleNodeNote(nodes) && <p className="help" role="status">{singleNodeNote(nodes)}</p>}
               <form onSubmit={create}>
                 <div className="formgrid">
-                  <label>
-                    Machine
-                    <input required list={MACHINE_LIST} aria-autocomplete="list" value={form.machine} onChange={(e) => setForm({ ...form, machine: e.target.value })} />
-                  </label>
+                  <Picker label="Machine" noun="machine" required quiet value={form.machine} onChange={(machine) => setForm((f) => ({ ...f, machine }))} choices={choices} placeholder="Search machines" />
                   <label>
                     Strategy
                     <select value={form.strategy} onChange={(e) => setForm({ ...form, strategy: e.target.value })}>

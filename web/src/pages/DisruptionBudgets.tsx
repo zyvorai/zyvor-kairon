@@ -50,7 +50,7 @@ export default function DisruptionBudgets() {
             { header: 'Disruptions allowed', render: (b) => b.status?.disruptionsAllowed ?? 0 },
           ]}
         />
-        <NotInDashboard what="Disruption budgets" why="A budget protects Machines from operator actions, so the dashboard may only read it." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachineDisruptionBudget\nmetadata:\n  name: web-min\n  namespace: default\nspec:\n  selector:\n    app: web\n  minAvailable: "2"'} />
+        <NotInDashboard open={loaded && !msg && items.length === 0} what="Disruption budgets" why="A budget protects Machines from operator actions, so the dashboard may only read it." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachineDisruptionBudget\nmetadata:\n  name: web-min\n  namespace: default\nspec:\n  selector:\n    app: web\n  minAvailable: "2"'} />
       </div>
     </div>
   );

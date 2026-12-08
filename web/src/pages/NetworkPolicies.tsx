@@ -53,7 +53,7 @@ export default function NetworkPolicies() {
             { header: 'Synced', render: (p) => (p.status?.effectiveSynced ? 'yes' : 'no') },
           ]}
         />
-        <NotInDashboard what="Network policies" why="They decide what traffic VMs may send, so the dashboard may only read them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachineNetworkPolicy\nmetadata:\n  name: egress-443\n  namespace: default\nspec:\n  machineName: web\n  policy:\n    defaultAllow: false\n    allowPorts: [tcp/443]'} />
+        <NotInDashboard open={loaded && !msg && items.length === 0} what="Network policies" why="They decide what traffic VMs may send, so the dashboard may only read them." yaml={'apiVersion: kairon.zyvor.dev/v1\nkind: MachineNetworkPolicy\nmetadata:\n  name: egress-443\n  namespace: default\nspec:\n  machineName: web\n  policy:\n    defaultAllow: false\n    allowPorts: [tcp/443]'} />
       </div>
     </div>
   );

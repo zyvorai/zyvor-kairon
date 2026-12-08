@@ -223,7 +223,7 @@ export default function Backups() {
           items={backups}
           keyFn={(b) => b.metadata.name}
           failed={poll.failed('backups')}
-          emptyText={<EmptyHint what="MachineBackups" hint="Stored on the node unless they have an S3 target; see docs/guides/machine-backup.md." />}
+          emptyText={<EmptyHint what="MachineBackups" hint="Open a machine on the Machines page and press Back up now, or run this with its name:" command={`kaironctl backup create MACHINE --namespace ${currentNamespace()}`} />}
           columns={[
             { header: 'Name', render: (b) => b.metadata.name },
             { header: 'Machine', render: (b) => b.spec.machineName },
@@ -316,7 +316,7 @@ export default function Backups() {
           items={restores}
           keyFn={(r) => r.metadata.name}
           failed={poll.failed('restores')}
-          emptyText="No MachineBackupRestores yet."
+          emptyText={<EmptyHint what="backup restores" hint="Press Restore on a succeeded backup." />}
           columns={[
             { header: 'Name', render: (r) => r.metadata.name },
             { header: 'Backup', render: (r) => r.spec.backupName },

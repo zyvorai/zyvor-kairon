@@ -6,8 +6,11 @@ import ActionError from '../components/ActionError';
 import { useEffect, useState } from 'react';
 import { api, apiJSON, isViewer } from '../api';
 import { friendlyError } from '../lib/errors';
-import { MachineSnapshotRestore } from '../types';
-import NameSuggestions, { SNAPSHOT_LIST } from '../components/NameSuggestions';
+import { MachineSnapshot, MachineSnapshotRestore } from '../types';
+import Picker from '../components/Picker';
+import { snapshotChoice } from '../lib/pick';
+import { isDeleting } from '../lib/machineState';
+import { useToast } from '../components/Toast';
 import ResourceTable from '../components/ResourceTable';
 import { badgeClass } from '../lib/phase';
 import { currentNamespace } from '../lib/namespace';
@@ -23,6 +26,10 @@ import { useLoadError } from '../lib/loadErrors';
 // internal/uiapi/restores.go for the backend side of both.
 export default function Restores({ prefillSnapshot }: { prefillSnapshot: string }) {
   const ask = useConfirm();
+  const toast = useToast();
+  // null until the first answer, so the picker does not claim there are none.
+  const [snapshots, setSnapshots] = useState<MachineSnapshot[] | null>(null);
+  const phaseOf = (r: MachineSnapshotRestore) => (isDeleting(r) ? 'Deleting' : r.status?.phase || 'Pending');
   const [items, setItems] = useState<MachineSnapshotRestore[]>([]);
   const [snapshotName, setSnapshotName] = useState(prefillSnapshot);
   const [volumeName, setVolumeName] = useState('');
@@ -40,8 +47,11 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
 
   useEffect(() => setSnapshotName(prefillSnapshot), [prefillSnapshot]);
 
-  const refresh = () =>
-    api<MachineSnapshotRestore[]>('/api/v1/restores').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
+  const refresh = () => {
+    // Explicit namespace: the restore is created there even in the all-namespaces view.
+    api<MachineSnapshot[]>(`/api/v1/snapshots?namespace=${encodeURIComponent(currentNamespace())}`).then((r) => setSnapshots(r ?? [])).catch(() => undefined);
+    return api<MachineSnapshotRestore[]>('/api/v1/restores').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
+  };
 
   useEffect(() => {
     refresh();
@@ -97,6 +107,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
     setRowError('');
     try {
       await api(`/api/v1/restores/${currentNamespace()}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      toast(`Deleting restore ${name}…`);
       refresh();
     } catch (e) {
       setRowError(friendlyError(e));
@@ -105,16 +116,12 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
 
   return (
     <div className="grid">
-      <NameSuggestions snapshots />
       <div className="card span4">
         <span className="eyebrow">CREATE RESTORE</span>
         <h3>Restore a snapshot into a new volume</h3>
         <form onSubmit={create}>
           <div className="formgrid">
-            <label>
-              Snapshot
-              <input required list={SNAPSHOT_LIST} aria-autocomplete="list" value={snapshotName} onChange={(e) => setSnapshotName(e.target.value)} />
-            </label>
+            <Picker label="Snapshot" noun="snapshot" required value={snapshotName} onChange={setSnapshotName} choices={snapshots && snapshots.map(snapshotChoice)} placeholder="Search snapshots" />
             <label>
               Volume name
               <input value={volumeName} onChange={(e) => setVolumeName(e.target.value)} placeholder="required only if the snapshot covers more than one" />
@@ -165,7 +172,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
             { header: 'Target claim', render: (r) => r.spec.targetClaimName },
             {
               header: 'Phase',
-              render: (r) => <span className={badgeClass(r.status?.phase || '')}>{r.status?.phase || 'Pending'}</span>,
+              render: (r) => <span className={badgeClass(phaseOf(r))}>{phaseOf(r)}</span>,
             },
             { header: 'Restored claim', render: (r) => r.status?.restoredClaimName || '-' },
             { header: 'Machine', render: (r) => r.status?.restoredMachineName || r.spec.machine?.name || '-' },
@@ -175,7 +182,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
               render: (r) => (
                 <span className="rowactions">
                   {r.status?.phase === 'Failed' && !isViewer() && <button onClick={() => tryAgain(r)}>Try again…</button>}
-                  <button className="danger" disabled={isViewer()} onClick={() => remove(r.metadata.name)}>
+                  <button className="danger" disabled={isViewer() || isDeleting(r)} onClick={() => remove(r.metadata.name)}>
                     Delete
                   </button>
                 </span>
