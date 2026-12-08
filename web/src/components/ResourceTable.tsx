@@ -115,6 +115,9 @@ export default function ResourceTable<T>({
     onCheckedChange(next);
   };
 
+  // A list known to be empty shows its next step rather than a row of headers.
+  if (!loading && !failed && items.length === 0) return <div className="table-empty">{emptyText}</div>;
+
   const canExport = !!csvName && items.length > 0;
   // A search box only earns its space once a list is long enough to need one.
   const canFilter = items.length > 5 || query !== '';

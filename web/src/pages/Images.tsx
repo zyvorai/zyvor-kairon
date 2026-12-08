@@ -99,12 +99,10 @@ export default function Images() {
 
   if (disabled) {
     return (
-      <>
-        <EmptyState title="The image store is not enabled">
-          Enable it with <code>ui.imageStore.enabled=true</code> (Helm) or <code>--image-store-dir</code> on kairon-ui to upload and serve VM images.
-        </EmptyState>
-        <SetupSteps setup={IMAGE_STORE_SETUP} open />
-      </>
+      <div className="card notenabled">
+        <EmptyState title="The image store is not enabled">Turn it on to upload VM images here and have nodes download them.</EmptyState>
+        <SetupSteps setup={IMAGE_STORE_SETUP} />
+      </div>
     );
   }
 
