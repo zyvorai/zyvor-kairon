@@ -91,9 +91,11 @@ export function KpiStrip({ children }: { children: ReactNode }) {
   return <div className="kpis">{children}</div>;
 }
 
+// The large hero belongs to the Overview (glow). Every other page gets the
+// compact heading, so its table or form starts near the top of the screen.
 export function PageHero({ kicker, title, lede, glow, tone, actions }: { kicker?: string; title: string; lede?: string; glow?: boolean; tone?: string; actions?: ReactNode }) {
   return (
-    <header className={'page-hero' + (glow ? ' glow' : '')} data-tone={tone}>
+    <header className={'page-hero ' + (glow ? 'glow' : 'compact')} data-tone={tone}>
       {kicker && <span className="eyebrow">{kicker}</span>}
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <div>

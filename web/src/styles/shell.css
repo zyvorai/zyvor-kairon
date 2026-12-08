@@ -458,7 +458,12 @@
 .inspector h4 { letter-spacing: 0.08em; font-weight: 500; }
 .kv { padding: 12px 0; }
 .palette, .menu { border-radius: 20px; }
+/* Every page but the Overview: one short heading above the content. */
+.page-hero.compact { padding: 20px 0 16px; }
+.page-hero.compact h1 { font-size: 28px; line-height: 1.15; margin-top: 4px; }
+.page-hero.compact h1 + p.lede { font-size: 14px; line-height: 1.45; margin-top: 4px; }
 @media (max-width: 720px) {
   .page-hero { padding: 36px 0 24px; }
+  .page-hero.compact { padding: 16px 0 12px; }
   .inspector-head, .inspector-body, .inspector-actions { padding-left: 18px; padding-right: 18px; }
 }
