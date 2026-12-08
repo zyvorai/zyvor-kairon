@@ -7,7 +7,9 @@ import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
 import NameSuggestions, { MACHINE_LIST, NODE_LIST } from '../components/NameSuggestions';
 import { KaironNode, Machine, MachineMigration } from '../types';
-import { migrateBlock, migrationUnavailable, singleNodeNote } from '../lib/migrate';
+import { liveBlock, migrateBlock, migrationUnavailable, singleNodeNote } from '../lib/migrate';
+import { batchError, evacuationResult } from '../lib/partial';
+import ActionError from '../components/ActionError';
 import { useLiveChanges } from '../lib/live';
 import { badgeClass, formatBytes, formatDuration, transferProgress } from '../lib/phase';
 import TerminalFrame from '../components/TerminalFrame';
@@ -98,8 +100,9 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
     return () => clearInterval(t);
   }, []);
   const chosen = machines.find((m) => m.metadata.name === form.machine && (m.metadata.namespace || currentNamespace()) === currentNamespace());
-  const block = chosen ? migrateBlock(chosen, nodes) : '';
+  const block = chosen ? migrateBlock(chosen, nodes) || liveBlock(form.strategy, chosen) : '';
   const unavailable = migrationUnavailable(nodes);
+  const evacuateBlock = unavailable || (evacuateNode && nodes.length > 0 && !nodes.some((n) => n.metadata.name === evacuateNode) ? `There is no node named ${evacuateNode}.` : '');
   const closeForm = () => {
     setCreating(false);
     setFormError('');
@@ -158,17 +161,20 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
   }
 
   async function evacuate() {
-    if (!evacuateNode) return;
+    if (!evacuateNode || evacuateBlock) return;
     if (!(await ask({ title: `Evacuate node "${evacuateNode}"?`, body: evacuationBody(evacuateNode, machines), confirmLabel: 'Evacuate' }))) return;
     setEvacError('');
     setQueued('');
     try {
-      const out = await apiJSON<{ created: string[] }>('/api/v1/migrations/evacuate', 'POST', { node: evacuateNode, strategy: 'cold' });
-      setQueued(`Queued ${out.created.length} migration(s) from ${evacuateNode}.`);
-      await refresh();
+      // A partly created batch answers 206 with the error in the body.
+      const out = await apiJSON<{ created?: string[]; error?: string }>('/api/v1/migrations/evacuate', 'POST', { node: evacuateNode, strategy: 'cold' });
+      const result = evacuationResult(evacuateNode, out);
+      setQueued(result.queued);
+      setEvacError(result.error);
     } catch (err) {
-      setEvacError(friendlyError(err));
+      setEvacError(batchError(err));
     }
+    await refresh();
   }
 
   return (
@@ -191,9 +197,10 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
           <p className="help">Creates one cold migration for each Machine on the node; each is stopped while it moves.{singleNodeNote(nodes) && ` ${singleNodeNote(nodes)}`}</p>
           <div className="toolbar" style={{ marginBottom: 0 }}>
             <input aria-label="Node to evacuate" list={NODE_LIST} aria-autocomplete="list" value={evacuateNode} onChange={(e) => setEvacuateNode(e.target.value)} placeholder="node name" />
-            <button onClick={evacuate}>Evacuate (cold)</button>
-            {evacError && <span role="alert" className="msg error">{evacError}</span>}
+            <button onClick={evacuate} disabled={!evacuateNode || !!evacuateBlock}>Evacuate (cold)</button>
           </div>
+          {evacuateBlock && !unavailable && <p className="help" role="status">{evacuateBlock}</p>}
+          <ActionError error={evacError} />
         </div>
       )}
 
@@ -236,7 +243,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
         </table>
       </div>
 
-      {current && <MigrationDetail migration={current} onChanged={refresh} />}
+      {current && <MigrationDetail key={keyOf(current)} migration={current} onChanged={refresh} />}
 
       {creating && (
         <Sheet title="Migrate a machine" onClose={closeForm}>
@@ -356,10 +363,13 @@ function MigrationDetail({ migration, onChanged }: { migration: MachineMigration
           <b>{formatDuration(st.downtimeMs)}</b>
           <span>Downtime</span>
         </div>
-        <div className={`tile ${st.dataPlaneEncrypted ? '' : 'warning-tile'}`}>
-          <b>{st.dataPlaneEncrypted ? 'Encrypted' : 'Cleartext'}</b>
-          <span>Data-plane transport</span>
-        </div>
+        {/* Only a live migration whose destination was prepared has a data plane. */}
+        {st.sessionID && st.effectiveStrategy !== 'cold' && (
+          <div className={`tile ${st.dataPlaneEncrypted ? '' : 'warning-tile'}`}>
+            <b>{st.dataPlaneEncrypted ? 'Encrypted' : 'Cleartext'}</b>
+            <span>Data-plane transport</span>
+          </div>
+        )}
         {p && (
           <>
             <div className="tile">
@@ -483,7 +493,7 @@ function CancelButton({ migration, onChanged }: { migration: MachineMigration; o
       <button className="danger" disabled={busy} onClick={cancel}>
         {busy ? 'Cancelling...' : 'Cancel migration'}
       </button>
-      {msg && <span className="msg error">{msg}</span>}
+      {msg && <span role="alert" className="msg error">{msg}</span>}
     </div>
   );
 }
@@ -497,6 +507,7 @@ function RecoveryPanel({ migration, onChanged }: { migration: MachineMigration; 
   const ask = useConfirm();
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const r = migration.status?.recovery;
 
@@ -511,6 +522,7 @@ function RecoveryPanel({ migration, onChanged }: { migration: MachineMigration; 
     if (!(await ask({ title: `Apply recovery action "${action}"?`, body: `${consequence}. This cannot be undone.`, confirmLabel: 'Apply action' }))) return;
     setBusy(true);
     setMsg('');
+    setError('');
     try {
       await apiJSON(`/api/v1/migrations/${migration.metadata.namespace || currentNamespace()}/${encodeURIComponent(migration.metadata.name)}/recover`, 'POST', {
         action,
@@ -520,7 +532,7 @@ function RecoveryPanel({ migration, onChanged }: { migration: MachineMigration; 
       setMsg('Recovery requested -- the source node agent will validate and apply it on its next reconcile.');
       onChanged();
     } catch (err) {
-      setMsg(friendlyError(err));
+      setError(friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -591,8 +603,9 @@ function RecoveryPanel({ migration, onChanged }: { migration: MachineMigration; 
         <button className="danger" disabled={!action || !diagnosis || !reason || busy} onClick={submit}>
           {busy ? 'Applying...' : 'Apply recovery action'}
         </button>
-        {msg && <span className="msg">{msg}</span>}
+        {msg && <span className="msg" role="status">{msg}</span>}
       </div>
+      <ActionError error={error} />
     </div>
   );
 }

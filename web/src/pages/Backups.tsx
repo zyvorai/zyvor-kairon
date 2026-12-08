@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import Time from '../components/Time';
+import ActionError from '../components/ActionError';
 import { useEffect, useState } from 'react';
 import { api, apiErrorText, apiJSON } from '../api';
 import { currentNamespace } from '../lib/namespace';
@@ -170,7 +171,7 @@ export default function Backups() {
       <div className="card span4">
         <span className="eyebrow">MACHINE BACKUPS</span>
         {poll.error && <p role="alert" className="msg error">{poll.error}</p>}
-        {msg && <p className="msg error">{msg}</p>}
+        <ActionError error={msg} />
         {restores
           .filter((r) => offerHalt(r, targets[targetKey(r)]))
           .map((r) => (

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useEffect, useState } from 'react';
+import ActionError from '../components/ActionError';
 import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
 import NameSuggestions, { MACHINE_LIST } from '../components/NameSuggestions';
@@ -21,6 +22,8 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
   const [machine, setMachine] = useState(prefillMachine);
   const [volumeClass, setVolumeClass] = useState('');
   const [msg, setMsg] = useState('');
+  // Row actions report beside the table, not up at the create form.
+  const [rowError, setRowError] = useState('');
   const [loaded, setLoaded] = useState(false);
   const load = useLoadError();
   const [busy, setBusy] = useState(false);
@@ -66,13 +69,13 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
   async function remove(s: MachineSnapshot) {
     const name = s.metadata.name;
     if (!(await ask({ title: `Delete snapshot "${name}"?`, body: deleteSnapshotBody(s), confirmLabel: 'Delete snapshot' }))) return;
-    setMsg('');
+    setRowError('');
     try {
       await api(`/api/v1/snapshots/${encodeURIComponent(s.metadata.namespace || here)}/${encodeURIComponent(name)}`, { method: 'DELETE' });
       toast(`Deleting snapshot ${name}…`);
       await refresh();
     } catch (err) {
-      setMsg(friendlyError(err));
+      setRowError(friendlyError(err));
     }
   }
 
@@ -111,6 +114,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
 
       <div className="card span4">
         <span className="eyebrow">SNAPSHOTS</span>
+        <ActionError error={rowError} />
         <table className="datatable">
           <thead>
             <tr>

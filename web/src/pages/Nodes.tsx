@@ -173,8 +173,8 @@ export default function Nodes() {
               ...macDetails(items.find((x) => x.metadata.name === selected)),
             ]}
           />
-          <NodeTopologyPanel node={selected} />
-          <NodeTools node={selected} />
+          <NodeTopologyPanel key={`topology ${selected}`} node={selected} />
+          <NodeTools key={`tools ${selected}`} node={selected} />
         </Inspector>
       )}
     </div>

@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useState } from 'react';
-import { apiErrorText, apiJSON } from '../api';
+import { apiJSON } from '../api';
+import { batchError } from '../lib/partial';
+import { forkCountValid } from '../lib/fork';
 import { useToast } from './Toast';
 import { Field } from './JsonTerminal';
 import { Section } from './Tabs';
@@ -16,6 +18,7 @@ export default function MachineActions({
   namespace,
   name,
   running,
+  forkBlocked = '',
   onChanged,
   part,
   node,
@@ -24,6 +27,8 @@ export default function MachineActions({
   namespace: string;
   name: string;
   running: boolean;
+  /** For part 'fork': why the server would refuse it. */
+  forkBlocked?: string;
   onChanged?: () => void;
   /** Which block to render: each lives in a different inspector tab. */
   part: 'fork' | 'backup' | 'disks' | 'nics';
@@ -53,7 +58,7 @@ export default function MachineActions({
       setNote(requested);
       onChanged?.();
     } catch (e) {
-      setErr(apiErrorText(e));
+      setErr(batchError(e));
     } finally {
       setBusy(false);
     }
@@ -88,14 +93,14 @@ export default function MachineActions({
             <input type="number" min={1} max={32} className="priorityInput" value={forkCount} onChange={(e) => setForkCount(e.target.value)} />
           </Field>
           <button
-            disabled={busy || !running}
-            title={running ? 'Fork this running Machine' : 'Only a Running Machine can be forked'}
-            onClick={() => act(`Forked ${name}`, () => apiJSON(`${base}/fork`, 'POST', { count: Number(forkCount) || 1 }))}
+            disabled={busy || !!forkBlocked || !forkCountValid(forkCount)}
+            title={forkBlocked || (forkCountValid(forkCount) ? undefined : 'Enter 1 to 32 copies.')}
+            onClick={() => act(`Fork of ${name} requested`, () => apiJSON(`${base}/fork`, 'POST', { count: Number(forkCount) }))}
           >
             Fork
           </button>
         </div>
-        {!running && <p className="help">Start the Machine to fork it.</p>}
+        {forkBlocked && <p className="help">{forkBlocked}</p>}
         {error}
       </Section>
     );

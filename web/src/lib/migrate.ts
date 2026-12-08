@@ -37,3 +37,11 @@ export function singleNodeNote(nodes: KaironNode[]): string {
   if (nodes.length === 1) return `${NEEDS_SECOND_NODE} This cluster has one node.`;
   return nodes.filter(canReceive).length < 2 ? NEEDS_SECOND_NODE : '';
 }
+
+// liveBlock says why a live or adaptive migration of m would end up Blocked: the
+// controller only runs one on the qemu backend (liveBackendEligible).
+export function liveBlock(strategy: string, m: Machine): string {
+  const backend = m.spec.runtime?.backend ?? '';
+  if ((strategy !== 'live' && strategy !== 'adaptive') || ['', 'auto', 'qemu'].includes(backend)) return '';
+  return `Live migration needs the qemu backend; this Machine uses ${backend}. Choose cold.`;
+}
