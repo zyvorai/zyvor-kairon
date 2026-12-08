@@ -6,7 +6,8 @@ import { api, downloadFile, apiErrorText } from '../api';
 import { friendlyError } from '../lib/errors';
 import { NodeUsage, Overview as OverviewData } from '../types';
 import { formatBytes } from '../lib/phase';
-import { Kpi, KpiStrip, Meter, Reveal, useSeries } from '../components/ui';
+import { Kpi, KpiStrip, Reveal, useSeries } from '../components/ui';
+import { usageLabel, vmCPUTotal } from '../lib/usage';
 import { currentNamespace } from '../lib/namespace';
 import InsightsStrip from '../components/InsightsStrip';
 import EmptyHint from '../components/EmptyHint';
@@ -43,11 +44,11 @@ export default function Overview() {
   }, []);
 
   const running = data?.machines.byPhase['Running'] ?? 0;
-  const cpuAvg = usage.length ? usage.reduce((a, u) => a + u.cpuPercent, 0) / usage.length : undefined;
+  const cpuTotal = vmCPUTotal(usage);
   const memTotal = usage.reduce((a, u) => a + u.memoryBytes, 0);
   const runningSeries = useSeries(data ? running : undefined);
   const machineSeries = useSeries(data?.machines.total);
-  const cpuSeries = useSeries(cpuAvg);
+  const cpuSeries = useSeries(cpuTotal);
 
   if (msg && !data) return <p className="msg error">{msg}</p>;
   if (!data) return <p className="msg">Loading...</p>;
@@ -71,12 +72,12 @@ export default function Overview() {
         <Kpi label="Running" value={running} sub={data.machines.total ? `${Math.round((running / data.machines.total) * 100)}% of fleet` : 'none yet'} series={runningSeries} />
         <Kpi label="Nodes" value={data.nodes} sub={`${memTotal ? formatBytes(memTotal) + ' host memory for VMs' : 'no usage data'}`} />
         <Kpi
-          label="Migrations"
+          label="Active migrations"
           value={data.migrations.active}
           sub={`${data.migrations.total} total`}
           bad={data.migrations.needsRecovery > 0}
         />
-        <Kpi label="Avg node CPU" value={cpuAvg === undefined ? '-' : `${cpuAvg.toFixed(0)}%`} sub="across reporting nodes" series={cpuSeries} />
+        <Kpi label="VM CPU" value={cpuTotal === undefined ? '-' : `${cpuTotal.toFixed(0)}%`} sub="summed over VMs, not node load" series={cpuSeries} />
       </KpiStrip>
 
       {data.migrations.needsRecovery > 0 && (
@@ -115,11 +116,9 @@ export default function Overview() {
               {usage.map((u) => (
                 <div className="phase-bar" key={u.node} style={{ gridTemplateColumns: '1fr 90px 90px' }}>
                   <span>
-                    <b>{u.node}</b> <span className="usageHint">{u.machines} machine{u.machines === 1 ? '' : 's'}</span>
+                    <b>{usageLabel(u.node)}</b> <span className="usageHint">{u.machines} machine{u.machines === 1 ? '' : 's'}</span>
                   </span>
-                  <span>
-                    <Meter value={u.cpuPercent} label={`CPU usage on ${u.node}`} /> <span className="usageHint">{u.cpuPercent.toFixed(0)}%</span>
-                  </span>
+                  <span className="usageHint">VM CPU {u.cpuPercent.toFixed(0)}%</span>
                   <span className="usageHint" title={HOST_MEMORY_NOTE}>host {formatBytes(u.memoryBytes)}</span>
                 </div>
               ))}

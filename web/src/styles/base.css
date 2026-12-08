@@ -300,7 +300,7 @@ table.datatable .rowactions { display: flex; gap: 6px; justify-content: flex-end
   .formgrid { grid-template-columns: 1fr 1fr; }
   table.datatable { display: block; overflow-x: auto; }
   /* centred in a table wider than the phone, the message would sit off screen */
-  .emptycell { position: sticky; left: 14px; width: calc(100vw - 112px); }
+  .emptycell { position: sticky; left: 32px; width: calc(100vw - 160px); text-align: left; overflow-wrap: anywhere; }
 }
 @media (max-width: 560px) {
   .formgrid { grid-template-columns: 1fr; }
