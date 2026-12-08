@@ -80,7 +80,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 			fmt.Printf("NAME\tNODE\tPHASE\tCPU\tMEMORY\tIP\tHIBERNATED\n")
 		}
 		for _, m := range items {
-			fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\t%s", m.Metadata.Name, dash(m.Spec.NodeName), style.Phase(os.Stdout, m.Status.Phase), m.Spec.Resources.CPU, m.Spec.Resources.Memory, dash(m.Status.GuestIP), hibernatedColumn(m))
+			fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\t%s", m.Metadata.Name, dash(m.Spec.NodeName), style.Phase(os.Stdout, m.DisplayPhase()), m.Spec.Resources.CPU, m.Spec.Resources.Memory, dash(m.Status.GuestIP), hibernatedColumn(m))
 			if wide {
 				fmt.Printf("\t%s\t%s\t%s", auditAge(time.Now(), m.Metadata.CreationTimestamp), dash(m.Spec.InstanceTypeName), machineImageColumn(m))
 			}

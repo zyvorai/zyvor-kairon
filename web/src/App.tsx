@@ -3,11 +3,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import GlobalNav from './components/GlobalNav';
-import CommandPalette, { machineVerbEntries, pageEntries, PaletteEntry } from './components/CommandPalette';
+import CommandPalette, { machineVerbEntries, pageEntries, PaletteEntry, startEntries } from './components/CommandPalette';
 import { ToastProvider } from './components/Toast';
 import { ConfirmProvider } from './components/Confirm';
 import { clearSessionExpired, markSessionExpired } from './lib/session';
 import { watchScrollFocus } from './lib/scrollfocus';
+import { machinePhase } from './lib/machineState';
 import { namespaceView, NAMESPACE_EVENT } from './lib/namespace';
 import { formatHash, parseHash } from './lib/route';
 import { Page } from './lib/nav';
@@ -147,15 +148,16 @@ export default function App() {
 
   const entries = useMemo<PaletteEntry[]>(() => {
     const pages = pageEntries(setPage);
+    const openMachine = (m: Machine) => {
+      window.location.hash = formatHash({ page: 'machines', target: `${m.metadata.namespace}/${m.metadata.name}` });
+    };
     const ms = machines.map<PaletteEntry>((m) => ({
       key: 'machine:' + m.metadata.namespace + '/' + m.metadata.name,
       group: 'Machines',
       label: m.metadata.name,
-      hint: m.status?.phase ?? 'Unknown',
+      hint: machinePhase(m),
       tone: 'violet',
-      run: () => {
-        window.location.hash = formatHash({ page: 'machines', target: `${m.metadata.namespace}/${m.metadata.name}` });
-      },
+      run: () => openMachine(m),
     }));
     const actions: PaletteEntry[] = [
       {
@@ -179,7 +181,7 @@ export default function App() {
         run: () => setPage('account'),
       },
     ];
-    return [...actions, ...machineVerbEntries(machines, goMigrate, goSnapshot, nodes), ...pages, ...ms];
+    return [...actions, ...startEntries(machines, openMachine), ...machineVerbEntries(machines, goMigrate, goSnapshot, nodes), ...pages, ...ms];
   }, [machines, nodes, setPage, weakPassword]);
 
   function goMigrate(machine: string) {

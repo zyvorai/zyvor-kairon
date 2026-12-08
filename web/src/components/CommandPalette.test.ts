@@ -2,13 +2,25 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { describe, it, expect, vi } from 'vitest';
-import { machineVerbEntries } from './CommandPalette';
+import { machineVerbEntries, startEntries } from './CommandPalette';
 import type { Machine } from '../types';
 
 const vm = (name: string, phase: string): Machine => ({
   metadata: { name, namespace: 'default' },
   spec: { image: { path: '' }, resources: { cpu: '1', memory: '1Gi' } },
   status: { phase },
+});
+
+describe('startEntries', () => {
+  it('opens stopped and never-started machines, and no others', () => {
+    const never = vm('b', '');
+    never.spec.powerState = 'Stopped';
+    const open = vi.fn();
+    const e = startEntries([vm('a', 'Running'), never, vm('c', 'Stopped'), vm('d', 'Halted'), vm('e', '')], open);
+    expect(e.map((x) => x.label)).toEqual(['Start b', 'Start c']);
+    e[0].run();
+    expect(open).toHaveBeenCalledWith(never);
+  });
 });
 
 describe('machineVerbEntries', () => {

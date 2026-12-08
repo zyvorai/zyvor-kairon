@@ -98,3 +98,15 @@ describe('power controls', () => {
     expect(html(<RowPower m={vm('Running', 'Running', true)} pending={pause} onPower={none} />)).toContain('Deleting…');
   });
 });
+
+describe('never-started Machine controls', () => {
+  it('has Start in the row and the inspector header, not Resume', () => {
+    for (const desired of ['Stopped', 'Halted', 'Hibernated']) {
+      const props = { m: { ...vm('', desired), status: undefined }, onPower: () => {} };
+      expect(renderToStaticMarkup(<RowPower {...props} />)).toContain('>Start<');
+      expect(renderToStaticMarkup(<HeaderPower {...props} />)).toBe('<button>Start</button>');
+    }
+    expect(renderToStaticMarkup(<HeaderPower m={vm('Stopped', 'Stopped')} onPower={() => {}} />)).toBe('<button>Start</button>');
+    expect(renderToStaticMarkup(<HeaderPower m={vm('Pending')} onPower={() => {}} />)).toBe('');
+  });
+});

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import type { Machine } from '../types';
-import { isDeleting, rowPowerAction } from '../lib/machineState';
+import { isDeleting, machinePhase, rowPowerAction } from '../lib/machineState';
 import { isBusy, pendingLabel, PendingPower } from '../lib/powerPending';
 import type { PowerAction } from '../lib/undo';
 
@@ -22,13 +22,14 @@ export function RowPower({ m, pending, onPower }: Props) {
   return action && <button className="sm" onClick={() => onPower(action)}>{LABEL[action]}</button>;
 }
 
-/** Pause and Resume in the inspector header. */
+/** Start, Pause and Resume in the inspector header. */
 export function HeaderPower({ m, pending, onPower }: Props) {
   if (pending && isBusy(pending)) return <button disabled>{pendingLabel(pending)}</button>;
-  const phase = m.status?.phase;
+  const phase = machinePhase(m);
   if (phase === 'Running') return <button onClick={() => onPower('pause')}>Pause</button>;
   if (phase === 'Paused') return <button onClick={() => onPower('resume')}>Resume</button>;
   if (phase === 'Halted' || phase === 'Hibernated') return <button onClick={() => onPower('start')}>Resume</button>;
+  if ((phase === 'Stopped' || phase === 'Pending') && rowPowerAction(m) === 'start') return <button onClick={() => onPower('start')}>Start</button>;
   return null;
 }
 

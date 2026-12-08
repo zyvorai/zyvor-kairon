@@ -25,6 +25,25 @@ func PowerStateFreesCapacity(p string) bool {
 	return p == "Stopped" || p == "Halted" || p == PowerStateHibernated
 }
 
+// NeverStarted reports a Machine that has no node and no runtime and is
+// wanted in a power state kairon-controller does not schedule, so nothing
+// moves it on until spec.powerState changes. A status.phase of Pending left
+// over from an earlier scheduling attempt does not count as progress.
+func (m Machine) NeverStarted() bool {
+	return m.Spec.NodeName == "" && m.Status.RuntimeID == "" &&
+		(m.Status.Phase == "" || m.Status.Phase == "Pending") &&
+		PowerStateFreesCapacity(m.DesiredPowerState())
+}
+
+// DisplayPhase is status.phase as shown to people: Stopped for a
+// NeverStarted Machine, which has no kairon-node to report it.
+func (m Machine) DisplayPhase() string {
+	if m.NeverStarted() {
+		return "Stopped"
+	}
+	return m.Status.Phase
+}
+
 // HibernationHostFacts are the host properties a saved QEMU state depends
 // on, mirrored from FluxVM's GET /v1/host/hibernation.
 type HibernationHostFacts struct {

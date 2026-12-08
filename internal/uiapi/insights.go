@@ -86,6 +86,11 @@ func computeInsights(in insightInput, now time.Time) []insight {
 				})
 			}
 			if c.Type == "Scheduled" && c.Status == "False" && !c.LastTransitionTime.IsZero() && now.Sub(c.LastTransitionTime) >= unschedulableAfter {
+				// A Machine stopped before it was ever placed keeps its last
+				// Scheduled=False, but nothing is trying to place it.
+				if m.NeverStarted() {
+					continue
+				}
 				detail := c.Reason
 				if c.Message != "" {
 					detail += ": " + c.Message
