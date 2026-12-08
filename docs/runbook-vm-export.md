@@ -36,10 +36,20 @@ helm upgrade kairon ./charts/kairon -n kairon-system --reuse-values \
 Add any other host directory your boot disks or their backing images live
 in. The files must be readable by UID 65532; an export of one that is not
 ends `Failed` with `permission denied`. This lets `kairon-node` read every
-such disk in those directories, so it is off by default. Converted copies
-are written to an `emptyDir`, so the node needs free ephemeral storage for
-them. The same value lets `kaironctl create clone` copy a `Halted` Machine,
+such disk in those directories, so it is off by default. A default FluxVM
+disk is a qcow2 overlay, so **both** directories are needed: the overlay is
+under `instances` and its backing image under `images`.
+`console.vmSocketDir` on its own exposes only the former. The same value lets `kaironctl create clone` copy a `Halted` Machine,
 which also needs `node.imageCacheDir`.
+
+Converted copies are written to a scratch volume the chart always mounts, an
+`emptyDir` by default, so the node needs free ephemeral storage up to the
+disk's full size for each export. Filling that filesystem puts the node under
+`DiskPressure`, which can evict pods. For large disks, set
+`node.exportScratch.hostPath` to a directory on another local disk (create it
+on every node with `install -d -o 65532 -g 65532 DIR`).
+`node.exportScratch.sizeLimit` caps the `emptyDir`, but going over it evicts
+the whole `kairon-node` pod, and the export then starts again.
 
 Converting runs inside `kairon-node`'s resource limits, so a large disk can
 take several minutes with the default CPU limit; raise
@@ -67,7 +77,7 @@ How it works:
   `/var/lib/kairon-node/exports`, inside the unit's state directory);
   `status.phase` is `Preparing` meanwhile. The download is always a
   standalone image. The copy is removed when the export expires or is
-  deleted.
+  deleted, including one left behind by a `kairon-node` restart.
 - The node relay serves only disks its own agent registered for a `Ready`
   export. It never serves a path taken from a request or from object
   status. Downloads go through the shared node relay token, and support
