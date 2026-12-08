@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Machine } from '../types';
 import GuestFreeze from '../components/GuestFreeze';
 import { DangerPower, HeaderPower, RowPower } from '../components/PowerControls';
@@ -23,6 +23,10 @@ const vm = (over: { name?: string; annotations?: Record<string, string>; spec?: 
 const html = renderToStaticMarkup;
 const noop = () => {};
 
+// Node has no sessionStorage; these render as an administrator.
+beforeEach(() => vi.stubGlobal('sessionStorage', { getItem: (k: string) => (k === 'kairon-is-admin' ? 'true' : null) }));
+afterEach(() => vi.unstubAllGlobals());
+
 describe('guest filesystem freeze', () => {
   const now = Date.parse('2026-01-01T00:00:00Z');
   const later = '2026-01-01T00:05:00Z';
@@ -35,22 +39,18 @@ describe('guest filesystem freeze', () => {
     expect(state({ 'kairon.zyvor.dev/quiesce-request': 'snap' })).toBe('snapshot');
   });
   it('says nothing about a process suspend and explains why it is unavailable', () => {
-    sessionStorage.setItem('kairon-is-admin', 'true');
     const out = html(<GuestFreeze machine={vm()} />);
     expect(out).toContain('<button disabled="">Freeze</button>');
     expect(out).toContain('The guest agent is not turned on');
-    sessionStorage.clear();
   });
 });
 
 describe('VM process suspend', () => {
   it('warns that the VM stops responding and offers a thaw', () => {
     expect(suspendQuestion('web').body).toContain('stops responding');
-    sessionStorage.setItem('kairon-is-admin', 'true');
     const out = html(<SuspendedNotice busy={false} error="" onThaw={noop} />);
     expect(out).toContain('The VM process is suspended');
     expect(out).toContain('>Thaw</button>');
-    sessionStorage.clear();
   });
 });
 
