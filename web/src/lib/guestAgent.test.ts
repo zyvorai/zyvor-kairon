@@ -36,7 +36,7 @@ describe('firewall rule input', () => {
 });
 
 describe('guest firewall form', () => {
-  beforeEach(() => vi.stubGlobal('sessionStorage', { getItem: (k: string) => (k === 'kairon-is-admin' ? 'true' : null) }));
+  beforeEach(() => vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'kairon-is-admin' ? 'true' : null) }));
   afterEach(() => vi.unstubAllGlobals());
   const render = (qga: string) => renderToStaticMarkup(createElement(MachineOps, { namespace: 'd', name: 'a', part: 'network', qga }));
   it('is disabled with the reason when the agent cannot be reached', () => {

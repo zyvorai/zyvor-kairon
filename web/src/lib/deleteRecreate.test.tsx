@@ -10,8 +10,8 @@ import { PATH_CHOICE } from './imageChoices';
 import { machineProblems } from './problems';
 import { neverGotRuntime, recreateBlock, recreatePlan } from './recreate';
 
-// Node 22 has no sessionStorage.
-vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+// Node 22 has no localStorage.
+vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 
 const failed = (status: object = {}, spec: object = {}, metadata: object = {}): Machine =>
   ({

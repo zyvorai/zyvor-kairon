@@ -1,6 +1,5 @@
 # Unreleased
 
-- **Faster qcow2 exports, larger files:** exports that convert a disk no longer compress it. Compression ran inside kairon-node's CPU limit (250m by default) and took minutes for a small disk. Downloads and the export scratch space are now larger. Upgrade kairon-node.
 
 - **Deleting a backup no longer pulls it out from under a restore:** deleting a MachineBackup with a restore still waiting or running removed the FluxVM copy first, so the restore failed and the backup was gone. The deletion now waits for the restore. Upgrade kairon-node and kairon-controller.
 

@@ -5,32 +5,34 @@ import { withNamespace } from './lib/namespace';
 import { ApiError, readableError } from './lib/errors';
 import { sessionRejected } from './lib/session';
 
-export const token = () => sessionStorage.getItem('kairon-token') || '';
-export const username = () => sessionStorage.getItem('kairon-username') || '';
-export const isAdmin = () => sessionStorage.getItem('kairon-is-admin') === 'true';
+// The sign-in is kept in localStorage so that new and reopened tabs share it;
+// the server still ends it after its own lifetime or on sign-out.
+export const token = () => localStorage.getItem('kairon-token') || '';
+export const username = () => localStorage.getItem('kairon-username') || '';
+export const isAdmin = () => localStorage.getItem('kairon-is-admin') === 'true';
 // A "viewer" account may only read (internal/uiapi/actionauth.go). Unknown for
 // token and SSO sessions, where the server still enforces it.
-export const isViewer = () => typeof sessionStorage !== 'undefined' && sessionStorage.getItem('kairon-role') === 'viewer';
+export const isViewer = () => typeof localStorage !== 'undefined' && localStorage.getItem('kairon-role') === 'viewer';
 
 // True while this session signed in with the well-known lab password.
-export const usingDefaultPassword = () => sessionStorage.getItem('kairon-default-pw') === 'true';
+export const usingDefaultPassword = () => localStorage.getItem('kairon-default-pw') === 'true';
 export const SESSION_CHANGED_EVENT = 'kairon:session-changed';
 function setDefaultPassword(on: boolean) {
-  if (on) sessionStorage.setItem('kairon-default-pw', 'true');
-  else sessionStorage.removeItem('kairon-default-pw');
+  if (on) localStorage.setItem('kairon-default-pw', 'true');
+  else localStorage.removeItem('kairon-default-pw');
   window.dispatchEvent(new Event(SESSION_CHANGED_EVENT));
 }
 
 export function setSession(tok: string, user: string, admin = false, role = '') {
-  if (user && role) sessionStorage.setItem('kairon-role', role);
-  else sessionStorage.removeItem('kairon-role');
-  if (!tok) sessionStorage.removeItem('kairon-default-pw');
-  if (tok) sessionStorage.setItem('kairon-token', tok);
-  else sessionStorage.removeItem('kairon-token');
-  if (user) sessionStorage.setItem('kairon-username', user);
-  else sessionStorage.removeItem('kairon-username');
-  if (user && admin) sessionStorage.setItem('kairon-is-admin', 'true');
-  else sessionStorage.removeItem('kairon-is-admin');
+  if (user && role) localStorage.setItem('kairon-role', role);
+  else localStorage.removeItem('kairon-role');
+  if (!tok) localStorage.removeItem('kairon-default-pw');
+  if (tok) localStorage.setItem('kairon-token', tok);
+  else localStorage.removeItem('kairon-token');
+  if (user) localStorage.setItem('kairon-username', user);
+  else localStorage.removeItem('kairon-username');
+  if (user && admin) localStorage.setItem('kairon-is-admin', 'true');
+  else localStorage.removeItem('kairon-is-admin');
 }
 
 // setToken keeps the legacy raw-token entry point (still used by the
