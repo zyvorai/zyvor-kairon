@@ -1,5 +1,7 @@
 # Unreleased
 
+- **An out-of-range scheduling priority is explained beside the field.** It was sent and came back as a Go decoding
+  error at the top of the page. The form now states the allowed range and does not offer to save.
 - **Diagnose no longer calls a stopped or paused Machine stuck.** A Machine that is Stopped, Halted, Hibernated or
   Paused because its spec asks for that is reported as not running, as requested. One asked to run is still a cause.
 
