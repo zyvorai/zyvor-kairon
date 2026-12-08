@@ -24,6 +24,7 @@ export interface Machine {
     resources: { cpu: string; memory: string; elasticMemory?: { min: string; freePageReporting?: boolean } };
     runtime?: { backend?: string };
     disks?: { name: string; claimName: string }[];
+    deviceClaims?: unknown[];
     network?: { mode?: string; netns?: boolean; forwards?: { hostPort: number; guestPort: number; protocol?: string }[]; extraInterfaces?: { name: string; bridge: string; mac?: string }[] };
     powerState?: string;
     guestAgent?: { enabled?: boolean; console?: boolean };
@@ -34,6 +35,7 @@ export interface Machine {
     nodeName?: string;
     guestIP?: string;
     runtimeID?: string;
+    backend?: string;
     message?: string;
     conditions?: { type: string; status: string; reason?: string; message?: string }[];
     attachedDisks?: string[];
@@ -147,6 +149,7 @@ export interface MachineMigration {
     ramTotal?: number;
     totalTimeMs?: number;
     downtimeMs?: number;
+    sessionID?: string;
     dataPlaneEncrypted?: boolean;
     recovery?: RecoveryStatus;
     progress?: MigrationProgress;

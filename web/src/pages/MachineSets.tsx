@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useConfirm } from '../components/Confirm';
+import ActionError from '../components/ActionError';
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -35,6 +36,7 @@ export default function MachineSets() {
 
   const remove = async (name: string) => {
     if (!(await ask({ title: `Delete MachineSet "${name}"?`, body: 'This also deletes every Machine it created. It cannot be undone.', confirmLabel: 'Delete MachineSet', typeName: name }))) return;
+    setMsg('');
     try {
       await api(`/api/v1/machinesets/${currentNamespace()}/${encodeURIComponent(name)}`, { method: 'DELETE' });
       refresh();
@@ -63,6 +65,7 @@ export default function MachineSets() {
       }))
     )
       return;
+    setMsg('');
     try {
       await apiJSON(`/api/v1/machinesets/${currentNamespace()}/${encodeURIComponent(s.metadata.name)}/scale`, 'PATCH', { replicas });
       setDrafts((d) => {
@@ -81,7 +84,7 @@ export default function MachineSets() {
       <div className="card span4">
         <span className="eyebrow">MACHINE SETS</span>
         {load.error && <p role="alert" className="msg error">{load.error}</p>}
-        {msg && <p className="msg error">{msg}</p>}
+        <ActionError error={msg} />
         <ResourceTable
           loading={!loaded}
           failed={!!load.error}

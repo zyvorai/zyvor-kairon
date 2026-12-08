@@ -410,3 +410,6 @@ button:focus-visible, .buttonlike:focus-visible, a:focus-visible, input:focus-vi
 /* New machine: the image choice and, under it, the advanced path. */
 .imagefield { display: grid; gap: 10px; }
 .imagefield .help { margin: 0; }
+
+/* Keep a scrolled-to error clear of the sticky nav. */
+.actionerror { scroll-margin: 72px 0 16px; }

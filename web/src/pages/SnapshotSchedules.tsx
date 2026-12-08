@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import Time from '../components/Time';
+import ActionError from '../components/ActionError';
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -11,6 +12,7 @@ import { badgeClass } from '../lib/phase';
 import { currentNamespace } from '../lib/namespace';
 import EmptyHint from '../components/EmptyHint';
 import { useLoadError } from '../lib/loadErrors';
+import { useToast } from '../components/Toast';
 
 function formatSelector(selector: Record<string, string>): string {
   const entries = Object.entries(selector || {});
@@ -34,6 +36,7 @@ export default function SnapshotSchedules() {
   const [msg, setMsg] = useState('');
   const [loaded, setLoaded] = useState(false);
   const load = useLoadError();
+  const toast = useToast();
 
   const refresh = () =>
     api<MachineSnapshotSchedule[]>('/api/v1/snapshot-schedules').then((r) => (setItems(r ?? []), setLoaded(true), load.ok())).catch((e) => (load.fail(e), setLoaded(true)));
@@ -45,6 +48,7 @@ export default function SnapshotSchedules() {
   }, []);
 
   const toggleSuspend = async (s: MachineSnapshotSchedule) => {
+    setMsg('');
     try {
       await apiJSON(`/api/v1/snapshot-schedules/${currentNamespace()}/${encodeURIComponent(s.metadata.name)}/suspend`, 'PATCH', {
         suspend: !s.spec.suspend,
@@ -56,9 +60,10 @@ export default function SnapshotSchedules() {
   };
 
   const runNow = async (s: MachineSnapshotSchedule) => {
+    setMsg('');
     try {
       await apiJSON(`/api/v1/snapshot-schedules/${currentNamespace()}/${encodeURIComponent(s.metadata.name)}/trigger`, 'POST', {});
-      setMsg('');
+      toast(`Run of ${s.metadata.name} requested`);
       refresh();
     } catch (e) {
       setMsg(friendlyError(e));
@@ -70,7 +75,7 @@ export default function SnapshotSchedules() {
       <div className="card span4">
         <span className="eyebrow">SNAPSHOT SCHEDULES</span>
         {load.error && <p role="alert" className="msg error">{load.error}</p>}
-        {msg && <p className="msg error">{msg}</p>}
+        <ActionError error={msg} />
         <ResourceTable
           loading={!loaded}
           failed={!!load.error}

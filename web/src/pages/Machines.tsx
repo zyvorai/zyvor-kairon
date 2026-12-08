@@ -16,6 +16,8 @@ import { FullPageLink, MachineMissing, MachinePage } from '../components/Machine
 import { useLiveChanges } from '../lib/live';
 import { PowerAction, undoFor, losesDisk, stopBody } from '../lib/undo';
 import { deleteMachineBody } from '../lib/dataLoss';
+import { forkBlock } from '../lib/fork';
+import ActionError from '../components/ActionError';
 import { Plus } from 'lucide-react';
 import ResourceTable, { Column } from '../components/ResourceTable';
 import Inspector, { KV } from '../components/Inspector';
@@ -438,7 +440,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       await refresh();
     } catch (err) {
       setMsg(friendlyError(err));
-      toast(`${action} ${name} failed`, 'err');
+      toast(`${action} ${name} failed: ${friendlyError(err)}`, 'err');
     }
   }
 
@@ -590,7 +592,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
             status={<Status phase={shownPhase(m, pending[refOf(m)])} />}
             actions={actionsFor(m)}
           >
-            {msg && <p role="alert" className="msg error">{msg}</p>}
+            <ActionError error={msg} />
             <Tabs
               label={`${m.metadata.name} sections`}
               value={route.tab}
@@ -635,7 +637,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                     </div>
                   </Section>
                   {consoleEnabled && hasBeenPlaced(m) && <MachineOps namespace={nsOf(m)} name={m.metadata.name} part="health" />}
-                  <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="fork" />
+                  <MachineActions key={`fork ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} forkBlocked={forkBlock(m)} onChanged={refresh} part="fork" />
                 </>
               )}
 
@@ -726,7 +728,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                     {snapshotBlock(m) && <p className="help">{snapshotBlock(m)}{!unplacedReason(m) && ' A VM-state checkpoint (below) works without one.'}</p>}
                   </Section>
                   <MachineCheckpoints key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} phase={machinePhase(m)} consoleEnabled={consoleEnabled} hasRuntime={!!m.status?.runtimeID} />
-                  <MachineActions namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="backup" node={m.spec.nodeName} backupBlock={backupNowBlock(m)} />
+                  <MachineActions key={`backup ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="backup" node={m.spec.nodeName} backupBlock={backupNowBlock(m)} />
                   {consoleEnabled && hasBeenPlaced(m) && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="consistency" qga={qgaBlock(m)} />}
                 </>
               )}
@@ -773,7 +775,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
         </div>
       )}
       {load.error && <p role="alert" className="msg error">{load.error}</p>}
-      {msg && <p className="msg error">{msg}</p>}
+      <ActionError error={msg} />
       {loaded && items.length === 0 && !msg && !load.error ? (
         <div className="card">
           <EmptyState title="No machines yet">Create one to get started — pick an image and a size.</EmptyState>
@@ -955,7 +957,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
           actions={actionsFor(m)}
         >
           <FullPageLink machineRef={refOf(m)} />
-          {msg && <p role="alert" className="msg error">{msg}</p>}
+          <ActionError error={msg} />
           <KV
             rows={[
               ['Phase', shownPhase(m, pending[refOf(m)])],

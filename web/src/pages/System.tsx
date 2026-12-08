@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useEffect, useState } from 'react';
-import { api, apiErrorText } from '../api';
+import { api } from '../api';
+import { useLoadError } from '../lib/loadErrors';
 import { badgeClass } from '../lib/phase';
 import { relativeTime } from '../lib/timeline';
 import ResourceTable from '../components/ResourceTable';
@@ -40,15 +41,16 @@ export default function System() {
   const [health, setHealth] = useState<ComponentHealth[]>([]);
   const [pods, setPods] = useState<PodRow[]>([]);
   const [all, setAll] = useState(false);
-  const [msg, setMsg] = useState('');
+  // Kept apart, so one list loading does not hide that the other failed.
+  const poll = useLoadError();
 
   useEffect(() => {
     let live = true;
     const load = () => {
-      api<ComponentHealth[]>('/api/v1/health').then((r) => live && setHealth(r ?? [])).catch((e) => live && setMsg(apiErrorText(e)));
+      api<ComponentHealth[]>('/api/v1/health').then((r) => live && (setHealth(r ?? []), poll.ok('health'))).catch((e) => live && poll.fail(e, 'health'));
       api<PodRow[]>(`/api/v1/pods${all ? '?scope=all' : ''}`)
-        .then((r) => live && (setPods(r ?? []), setMsg('')))
-        .catch((e) => live && setMsg(apiErrorText(e)));
+        .then((r) => live && (setPods(r ?? []), poll.ok('pods')))
+        .catch((e) => live && poll.fail(e, 'pods'));
     };
     load();
     const t = setInterval(load, 10000);
@@ -62,7 +64,8 @@ export default function System() {
     <div className="grid">
       <div className="card span4">
         <span className="eyebrow">COMPONENTS</span>
-        {health.length === 0 && !msg && <EmptyHint what="Kairon components" namespaced={false} hint="No pods labelled app.kubernetes.io/name=kairon-* were found." />}
+        {poll.error && <p role="alert" className="msg error">{poll.error}</p>}
+        {health.length === 0 && !poll.failed('health') && <EmptyHint what="Kairon components" namespaced={false} hint="No pods labelled app.kubernetes.io/name=kairon-* were found." />}
         <div className="healthgrid">
           {health.map((h) => (
             <div key={h.component} className={'healthcard ' + (h.healthy ? 'ok' : 'bad')}>
@@ -80,8 +83,8 @@ export default function System() {
             <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show all pods
           </label>
         </div>
-        {msg && <p className="msg error">{msg}</p>}
         <ResourceTable
+          failed={poll.failed('pods')}
           items={pods}
           keyFn={(p) => `${p.namespace}/${p.name}`}
           emptyText={<EmptyHint what="pods" namespaced={false} hint="Pod listing needs the kairon-ui ClusterRole's pods get/list rule." />}
