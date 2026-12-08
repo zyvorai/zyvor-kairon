@@ -69,7 +69,7 @@ func (c *Client) CreateSandboxForMachine(ctx context.Context, m model.Machine) (
 		}
 		req.Spec = &payload
 	}
-	data, err := c.do(ctx, http.MethodPost, "/v1/sandboxes", req)
+	data, err := c.do(ctx, http.MethodPost, "/v1/sandboxes"+uniqueName, req)
 	if err != nil {
 		return nil, err
 	}

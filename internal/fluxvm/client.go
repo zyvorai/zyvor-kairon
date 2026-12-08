@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -748,6 +749,30 @@ func buildCreateRequest(m model.Machine, defaultBackend string, vfioDevices []st
 	return payload, nil
 }
 
+// uniqueName asks FluxVM to refuse (409) a second VM of the same name: a
+// create goes on after we stop waiting, and a retry must not duplicate it. An
+// older FluxVM ignores it.
+const uniqueName = "?unique_name=true"
+
+// IsCreatePending reports a failed create that says nothing about the VM:
+// FluxVM did not answer in time (it goes on creating), or it refused a repeat
+// of a create still in progress or already done. The next lookup by name tells
+// how it ended.
+func IsCreatePending(err error) bool {
+	var status *StatusError
+	if errors.As(err, &status) {
+		reason := status.Reason()
+		return status.StatusCode == http.StatusConflict &&
+			(strings.Contains(reason, "is still in progress") || strings.Contains(reason, "already exists ("))
+	}
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "dial" {
+		return false // FluxVM never got the request.
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
 func (c *Client) Create(ctx context.Context, m model.Machine, defaultBackend string) (*Record, error) {
 	return c.CreateWithVFIO(ctx, m, defaultBackend, nil, nil, nil)
 }
@@ -758,7 +783,7 @@ func (c *Client) CreateWithVFIO(ctx context.Context, m model.Machine, defaultBac
 		return nil, err
 	}
 	payload.DataDisks = dataDisks
-	data, err := c.do(ctx, http.MethodPost, "/v1/vms", payload)
+	data, err := c.do(ctx, http.MethodPost, "/v1/vms"+uniqueName, payload)
 	if err != nil {
 		return nil, err
 	}

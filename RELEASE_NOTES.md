@@ -1,5 +1,6 @@
 # Unreleased
 
+- **Slow creates:** a Machine whose VM takes longer to create than kairon-node waits (20 s) showed `Error` and, with an older FluxVM, never started. It now shows `Starting` ("FluxVM is still creating the VM", Ready reason `Creating`) and no second create is made: kairon-node asks FluxVM to refuse a repeat of the name. **Needs a FluxVM that finishes a create after the client disconnects**; with an older one the create is still rolled back and retried, although the Machine shows `Starting`.
 
 - **Stale resource usage fixed:** `status.resourceUsage` was only written when something else about a Machine changed, so the dashboard and `kaironctl top` could show figures from just after boot as current. It now carries `sampleTime`, is refreshed every `node.usageRefreshInterval` (default `1m`; one status write per running Machine each time), and is hidden when older than 3 minutes or the Machine is halted or hibernated. Node rollups add `reporting`. **Upgrading:** apply the updated CRDs (`helm upgrade` does not) and upgrade kairon-node, or no usage is shown.
 
