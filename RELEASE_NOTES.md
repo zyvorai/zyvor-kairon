@@ -1,5 +1,11 @@
 # Unreleased
 
+- **The dashboard no longer asks you to sign in again in every tab.** The sign-in was kept per tab, so a new or
+  reopened tab started signed out. It is now shared by all tabs of the browser and survives closing them, until you
+  sign out or it expires (12 hours). On a shared computer, sign out when you are done. You sign in once more after
+  upgrading.
+
+- **Faster qcow2 exports, larger files:** exports that convert a disk no longer compress it. Compression ran inside kairon-node's CPU limit (250m by default) and took minutes for a small disk. Downloads and the export scratch space are now larger. Upgrade kairon-node.
 
 - **Deleting a backup no longer pulls it out from under a restore:** deleting a MachineBackup with a restore still waiting or running removed the FluxVM copy first, so the restore failed and the backup was gone. The deletion now waits for the restore. Upgrade kairon-node and kairon-controller.
 
