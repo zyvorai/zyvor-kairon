@@ -42,6 +42,11 @@ sudo install -m 0644 packaging/systemd/fluxvm.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now fluxvm
 curl -i http://127.0.0.1:7788/readyz          # 200 when ready
 sudo install -d -o 65532 -g 65532 /var/lib/kairon-node/image-cache
+# for the browser console: let kairon-node (UID 65532) reach each VM's console socket
+sudo setfacl -m u:65532:rwx /var/lib/fluxvm/instances && sudo setfacl -d -m u:65532:rwx /var/lib/fluxvm/instances
+sudo install -d /etc/systemd/system/fluxvm.service.d
+printf '[Service]\nUMask=0002\n' | sudo tee /etc/systemd/system/fluxvm.service.d/console-acl.conf
+sudo systemctl daemon-reload && sudo systemctl restart fluxvm
 cd ..
 ```
 
@@ -54,7 +59,8 @@ kubectl label node <vm-host> kairon.zyvor.dev/capable=true
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.11 \
   -n kairon-system --create-namespace \
   --set node.imageCacheDir=/var/lib/kairon-node/image-cache \
-  --set ui.enabled=true --set ui.auth.wellKnownDefault=false
+  --set ui.enabled=true --set ui.auth.wellKnownDefault=false \
+  --set console.enabled=true --set console.vmSocketDir=/var/lib/fluxvm/instances
 ```
 
 The dashboard password is random from chart `0.10.11`; `ui.auth.wellKnownDefault=false` only matters for older charts.
@@ -68,7 +74,7 @@ cd veyron && ./scripts/deploy-remote.sh <node-host> <ssh-user>   # builds on the
 cd ..
 ```
 
-Consoles, guest exec and logs need one more Secret: [Veyron getting started](https://github.com/zyvorai/veyron/blob/main/docs/getting-started.md#2-deploy-veyron).
+With `console.enabled=true` above, `deploy-remote.sh` links Veyron to Kairon's console relay on its own, so consoles, guest exec and logs work. Without it the Console button fails; details: [Veyron getting started](https://github.com/zyvorai/veyron/blob/main/docs/getting-started.md#2-deploy-veyron).
 
 ## 4. Netra
 
