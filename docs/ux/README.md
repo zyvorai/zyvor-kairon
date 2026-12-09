@@ -7,7 +7,7 @@ production or lab cluster. Captions say so.
 | Path | What |
 |---|---|
 | `day-*.png`, `night-*.png` | Page screenshots (1440x900), light and dark theme |
-| `clips/*.gif`, `clips/*.webm` | Short interaction clips (bulk Stop, namespace switch + filter) |
+| `clips/*.gif`, `clips/*.webm` | Short interaction clips (bulk Stop, Pause then Undo, namespace switch + filter) |
 | `anim/hero.gif` | Tour built from the day shots |
 | `readme-capabilities.html`, `readme-how-it-works.html` (and `.jpg`) | Cards rendered by `build-readme-cards.sh` |
 | `anim/*.svg` | Hand-written animated diagrams: how it works, Machine lifecycle, live migration, no pod per VM |

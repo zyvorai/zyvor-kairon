@@ -13,7 +13,7 @@
 
 ### Virtual machines on Kubernetes, without a pod per VM.
 
-[Quickstart](#quickstart) · [Status](#maturity) · [Features](#features) · [Dashboard](#the-dashboard) · [Docs](#docs) · [Book a demo](https://zyvor.dev/schedule?utm_source=github&utm_medium=kairon&utm_campaign=readme_hero) · [30-day PoC](https://zyvor.dev/poc?utm_source=github&utm_medium=kairon&utm_campaign=readme_hero)
+[Dashboard](#the-dashboard) · [Quickstart](#quickstart) · [Features](#features) · [Status](#maturity) · [Docs](#docs) · [Book a demo](https://zyvor.dev/schedule?utm_source=github&utm_medium=kairon&utm_campaign=readme_hero) · [30-day PoC](https://zyvor.dev/poc?utm_source=github&utm_medium=kairon&utm_campaign=readme_hero)
 
 ![Kairon: real VMs on Kubernetes, no pods pretending](docs/social/kairon-hero-dark.jpg)
 
@@ -33,6 +33,46 @@ Kairon runs real virtual machines straight on KVM and lets Kubernetes decide whe
 
 <sub>Dashboard tour captured against the local sample-data stack (<a href="docs/ux/README.md">how</a>), not a production cluster.</sub>
 </div>
+
+---
+
+## The dashboard
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/ux/night-01-machines.png">
+  <img src="docs/ux/day-01-machines.png" alt="Kairon dashboard: Machines table with the inspector open" width="880">
+</picture>
+</div>
+
+<table>
+<tr>
+<td width="33%"><img src="docs/ux/day-00-overview.png" alt="Overview"><br><sub>Overview: what needs attention comes first</sub></td>
+<td width="33%"><img src="docs/ux/day-02-migrations.png" alt="Migrations"><br><sub>Migrations, with NeedsRecovery surfaced</sub></td>
+<td width="33%"><img src="docs/ux/day-09-machines-all-namespaces.png" alt="All-namespaces Machines with bulk actions"><br><sub>All namespaces, bulk Start/Stop</sub></td>
+</tr>
+<tr>
+<td width="33%"><img src="docs/ux/day-04-nodes.png" alt="Nodes"><br><sub>Nodes: reserved CPU and memory, and "Will it fit?"</sub></td>
+<td width="33%"><img src="docs/ux/day-03-snapshots.png" alt="Snapshots"><br><sub>Snapshots</sub></td>
+<td width="33%"><img src="docs/ux/day-10-restores.png" alt="Restores"><br><sub>Restores: a snapshot into a new volume</sub></td>
+</tr>
+</table>
+
+<div align="center">
+<img src="docs/ux/clips/pause-undo.gif" alt="Pausing a Machine from the inspector, then pressing Undo" width="720">
+
+<sub>Pause a Machine from the inspector, then take it back with Undo.</sub>
+</div>
+
+What it is good at:
+
+- **What needs attention comes first.** The Overview lists failed Machines and migrations waiting in `NeedsRecovery` above the totals.
+- **Power actions you can take back.** Pause, Resume, and Stop on a Machine that keeps its disk show an Undo for a few seconds. A Machine without a volume loses what the guest wrote to disk when it stops, so Stop asks first and offers no Undo there; Halt keeps the disk.
+- **"Will it fit?"** On Nodes, enter vCPUs and memory to see which nodes can take a Machine. A size it cannot read is explained beside the question and the reserved columns stay.
+- **Errors that name the field.** The scheduling priority, an agent session's TTL and the backup-policy fields say what is wrong in the form's own words, not as a decoding error.
+- **Everything else you operate:** Machines, migrations, snapshots, restores, Storage (Atlas), pools and claims, images, backups, the Network panel, a self-test page and an in-browser VNC console, over HTTPS with SSO or per-operator accounts.
+
+[Dashboard guide](docs/guides/kairon-ui-dashboard.md) · [gallery](https://zyvorai.github.io/zyvor-kairon/gallery). Screenshots and clips come from the sample-data stack in [`docs/ux`](docs/ux/README.md), not a lab cluster.
 
 ---
 
@@ -233,27 +273,6 @@ What changed in each version: [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ---
 
-## The dashboard
-
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/ux/night-01-machines.png">
-  <img src="docs/ux/day-01-machines.png" alt="Kairon dashboard: Machines table with the inspector open" width="880">
-</picture>
-</div>
-
-<table>
-<tr>
-<td width="33%"><img src="docs/ux/day-00-overview.png" alt="Overview"><br><sub>Overview: fleet health and node usage</sub></td>
-<td width="33%"><img src="docs/ux/day-02-migrations.png" alt="Migrations"><br><sub>Migrations, with NeedsRecovery surfaced</sub></td>
-<td width="33%"><img src="docs/ux/day-09-machines-all-namespaces.png" alt="All-namespaces Machines with bulk actions"><br><sub>All namespaces, bulk Start/Stop</sub></td>
-</tr>
-</table>
-
-Machines, migrations, snapshots, Storage (Atlas), pools and claims, images, backups, the Network panel, a self-test page and an in-browser VNC console, in HTTPS with SSO or per-operator accounts. [Dashboard guide](docs/guides/kairon-ui-dashboard.md) · [gallery](https://zyvorai.github.io/zyvor-kairon/gallery). Screenshots come from the sample-data stack in [`docs/ux`](docs/ux/README.md), not a lab cluster.
-
----
-
 ## How it fits together
 
 <img src="docs/ux/anim/how-it-works.svg" alt="Animated: clients talk to the Kubernetes API, kairon-controller places Machines, kairon-node reconciles them into FluxVM" width="100%">
@@ -325,9 +344,19 @@ One node (k3s, Ubuntu 26.04, KVM), running a build of `main`. It is not a produc
 | MCP server for AI agents | Preview, CI end-to-end with the official SDK |
 | CPU/memory hotplug | Grow-only (QEMU) |
 
-**Telecom workloads: not telecom-ready.** The pieces exist (NUMA and CPU pinning, hugepages, topology-aware placement with `spec.topology` and `spec.devices`, VFIO and SR-IOV passthrough on the QEMU backend) and there is tooling around them: `kaironctl create --topology-policy/--hugepage-size/--device`, `kaironctl node topology`, `kaironctl doctor --telecom` (with `--node-ssh` to read the host's isolation, IOMMU, hugepages, governor and PTP devices), the dashboard Machine form's "CPU pinning, hugepages and devices" section and `kaironctl import preflight --audit`. None of it has run on telecom hardware: the only lab host has one socket, no SR-IOV VF and no 1Gi hugepages, so the multi-NUMA, SR-IOV, data-plane, network and upgrade rows are "not run" and the one real-time host check failed on that untuned host. There is no `vhost-user` or multi-queue virtio-net NIC ([gap and design](docs/telecom-dpdk-gap.md)). The plan, drill status and exit criteria are in [docs/telecom-qualification.md](docs/telecom-qualification.md); evidence is in [COMPATIBILITY](docs/COMPATIBILITY.md).
+<details>
+<summary><strong>Telecom workloads: not telecom-ready.</strong></summary>
 
-**What was actually run.** Two-host live migration ran on a real lab on 2026-10-14: cold, source failure, controller failover, all three adaptive cases and post-copy source failure pass in both directions on matched QEMU 10.2.1. Plain pre-copy under a heavy write load did not converge, and the `NeedsRecovery` drill passed 5 of 6 runs with one unexplained failure that left a migration in `Adopting`. There is no live + eBPF run and no nightly CI yet, so it stays Preview. v0.10.4 and later were verified by unit tests and CI; see [TEST_REPORT.md](TEST_REPORT.md) for what was run on real hosts. Honest gaps live in [docs/STATUS.md](docs/STATUS.md); what comes next is in [ROADMAP.md](ROADMAP.md).
+The pieces exist (NUMA and CPU pinning, hugepages, topology-aware placement with `spec.topology` and `spec.devices`, VFIO and SR-IOV passthrough on the QEMU backend) and there is tooling around them: `kaironctl create --topology-policy/--hugepage-size/--device`, `kaironctl node topology`, `kaironctl doctor --telecom` (with `--node-ssh` to read the host's isolation, IOMMU, hugepages, governor and PTP devices), the dashboard Machine form's "CPU pinning, hugepages and devices" section and `kaironctl import preflight --audit`. None of it has run on telecom hardware: the only lab host has one socket, no SR-IOV VF and no 1Gi hugepages, so the multi-NUMA, SR-IOV, data-plane, network and upgrade rows are "not run" and the one real-time host check failed on that untuned host. There is no `vhost-user` or multi-queue virtio-net NIC ([gap and design](docs/telecom-dpdk-gap.md)). The plan, drill status and exit criteria are in [docs/telecom-qualification.md](docs/telecom-qualification.md); evidence is in [COMPATIBILITY](docs/COMPATIBILITY.md).
+
+</details>
+
+<details>
+<summary><strong>What was actually run.</strong></summary>
+
+Two-host live migration ran on a real lab on 2026-10-14: cold, source failure, controller failover, all three adaptive cases and post-copy source failure pass in both directions on matched QEMU 10.2.1. Plain pre-copy under a heavy write load did not converge, and the `NeedsRecovery` drill passed 5 of 6 runs with one unexplained failure that left a migration in `Adopting`. There is no live + eBPF run and no nightly CI yet, so it stays Preview. v0.10.4 and later were verified by unit tests and CI; see [TEST_REPORT.md](TEST_REPORT.md) for what was run on real hosts. Honest gaps live in [docs/STATUS.md](docs/STATUS.md); what comes next is in [ROADMAP.md](ROADMAP.md).
+
+</details>
 
 **Latest: v0.10.11.** See the [release notes](RELEASE_NOTES.md) for its behaviour changes and known issues. Its published chart and `kaironctl` were installed on a fresh single-node K3s VM and passed `kaironctl selftest --profile standard` (6 passed, 2 skipped). A fresh 0.10.6 install upgraded with `kaironctl upgrade`, with no Machines carried across, passed the `quick` self-test afterwards. Versions 0.10.7 to 0.10.10 were skipped. v0.10.3 fixed the install and upgrade path. v0.10.2's default `helm install` cannot pull its images (it asks for `0.10.2`, the images are tagged `v0.10.2`); upgrade to v0.10.3 or later, or pin the image tags as the [release notes](RELEASE_NOTES.md) describe.
 
