@@ -3,7 +3,7 @@
 
 import { FormEvent, useState } from 'react';
 import { apiErrorText, apiJSON } from '../api';
-import { EMPTY_POLICY, PolicyForm, policyRequest } from '../lib/backupPolicy';
+import { EMPTY_POLICY, PolicyForm, fieldNames, policyRequest } from '../lib/backupPolicy';
 import { currentNamespace } from '../lib/namespace';
 import { useToast } from './Toast';
 
@@ -37,7 +37,7 @@ export default function BackupPolicyForm({ onCreated }: { onCreated: () => void 
       setForm(EMPTY_POLICY);
       onCreated();
     } catch (err) {
-      setError(apiErrorText(err));
+      setError(fieldNames(apiErrorText(err)));
     } finally {
       setBusy(false);
     }
