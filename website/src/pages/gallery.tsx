@@ -21,10 +21,12 @@ const TOUR: Shot[] = [
   {stem: '06-pools', caption: 'Warm pools and claims'},
   {stem: '07-backups', caption: 'Backups'},
   {stem: '08-quotas', caption: 'Quotas'},
+  {stem: '10-restores', caption: 'Restores: a snapshot into a new volume'},
 ];
 
 const CLIPS = [
   {name: 'bulk-stop', caption: 'Select three Machines and stop them together'},
+  {name: 'pause-undo', caption: 'Pause a Machine, then take it back with Undo'},
   {name: 'namespaces', caption: 'Switch namespace, then filter the table'},
 ];
 

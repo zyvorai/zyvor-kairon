@@ -38,6 +38,7 @@ const PAGES = [
   ['06-pools', '#/pools'],
   ['07-backups', '#/backups'],
   ['08-quotas', '#/quotas'],
+  ['10-restores', '#/restores'],
 ];
 
 const launch = () =>
@@ -53,7 +54,8 @@ async function signIn(page) {
 }
 
 async function settle(page, ms = 900) {
-  await page.waitForLoadState('networkidle').catch(() => {});
+  // The dashboard polls every 5s, so the network never goes idle: do not wait out the default 30s.
+  await page.waitForLoadState('networkidle', { timeout: 2500 }).catch(() => {});
   await page.waitForTimeout(ms); // count-up animations and the 5s poll's first paint
 }
 
@@ -106,6 +108,7 @@ async function clip(name, run) {
   const grab = (async () => {
     while (live) {
       await page.screenshot({ path: join(frames, `f${String(n++).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 82 });
+      await page.waitForTimeout(70); // about 8 fps on a fast machine; the size budget in README.md assumes it
     }
   })();
   await run(page);
@@ -138,6 +141,17 @@ if (what === 'all' || what === 'clips') {
     await page.waitForTimeout(900);
     await page.getByRole('dialog').getByRole('button', { name: 'Stop', exact: true }).click();
     await page.waitForTimeout(3500);
+  });
+  await clip('pause-undo', async (page) => {
+    await page.evaluate(() => { location.hash = '#/machines'; });
+    await settle(page, 1200);
+    const row = page.locator('tbody tr', { hasText: 'Running' }).first();
+    await row.getByRole('button', { name: 'Details' }).click();
+    await page.waitForTimeout(1200);
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await page.waitForTimeout(2200); // the Paused toast, with Undo
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await page.waitForTimeout(2200);
   });
   await clip('namespaces', async (page) => {
     await page.evaluate(() => { location.hash = '#/machines'; });
