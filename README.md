@@ -404,3 +404,5 @@ Bugs and feature requests: [GitHub Issues](https://github.com/zyvorai/zyvor-kair
 [![Star on GitHub](https://img.shields.io/github/stars/zyvorai/zyvor-kairon?style=for-the-badge&logo=github&label=Star&color=2997ff)](https://github.com/zyvorai/zyvor-kairon)
 
 </div>
+
+Zyvor AI Labs is a member of [NVIDIA Inception](https://www.nvidia.com/en-us/startups/).
