@@ -1,5 +1,11 @@
 # Unreleased
 
+- **A size the "Will it fit?" box cannot read no longer blanks the Nodes page.** An invalid memory size such as `8 gigs`
+  emptied every node's CPU and memory reserved columns. They now keep showing what is reserved, with a note that the
+  question could not be read. Upgrade the dashboard.
+- **Backup policy errors name the field you filled in.** A message about `incrementalEvery` now says "Back up every",
+  as on the form. Upgrade the dashboard.
+
 - **An agent session with an invalid TTL is no longer created without an expiry.** A TTL of 0, a negative number or
   text was dropped and the session was created with no expiry and no error. The form now says what is wrong and does
   not offer to create it; an empty TTL still means no expiry. Upgrade the dashboard.

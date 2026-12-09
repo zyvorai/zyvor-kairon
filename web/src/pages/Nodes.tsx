@@ -71,9 +71,17 @@ export default function Nodes() {
       .then((rows) => (setUsage(Object.fromEntries(rows.map((r) => [r.node, r]))), setSideErr((m) => ({ ...m, usage: '' }))))
       .catch((e) => (setUsage({}), setSideErr((m) => ({ ...m, usage: friendlyError(e) }))));
     const q = probe.cpu && probe.memory ? `?cpu=${encodeURIComponent(probe.cpu)}&memory=${encodeURIComponent(probe.memory)}` : '';
+    const showCap = (rows: NodeCapacity[]) => setCap(Object.fromEntries(rows.map((r) => [r.node, r])));
     api<NodeCapacity[]>('/api/v1/nodes/capacity' + q)
-      .then((rows) => (setCap(Object.fromEntries(rows.map((r) => [r.node, r]))), setSideErr((m) => ({ ...m, cap: '' }))))
-      .catch((e) => (setCap({}), setSideErr((m) => ({ ...m, cap: friendlyError(e) }))));
+      .then((rows) => (showCap(rows), setSideErr((m) => ({ ...m, cap: '' }))))
+      .catch((e) => {
+        // A size the server cannot read ("8 gigs") is about the question, not the nodes:
+        // keep showing what is reserved and say what is wrong with the question.
+        if (!q) return (setCap({}), setSideErr((m) => ({ ...m, cap: friendlyError(e) })));
+        api<NodeCapacity[]>('/api/v1/nodes/capacity')
+          .then((rows) => (showCap(rows), setSideErr((m) => ({ ...m, cap: 'Will it fit?: ' + friendlyError(e) }))))
+          .catch((e2) => (setCap({}), setSideErr((m) => ({ ...m, cap: friendlyError(e2) }))));
+      });
   };
 
   useEffect(() => {

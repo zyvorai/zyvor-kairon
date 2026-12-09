@@ -46,3 +46,18 @@ export function policyRequest(f: PolicyForm) {
     },
   };
 }
+
+// The form labels, by the spec field a server message names: the API says
+// `incrementalEvery`, the form says "Back up every".
+const FIELD_LABELS: [string, string][] = [
+  ['incrementalEvery', 'Back up every'],
+  ['fullEvery', 'New full chain every'],
+  ['credentialsSecretRef', 'Credentials Secret'],
+  ['keySecretRef', 'Encryption key Secret'],
+  ['selector', 'Machine labels'],
+];
+
+// fieldNames rewrites spec field names in a server message to the labels on the form.
+export function fieldNames(msg: string): string {
+  return FIELD_LABELS.reduce((m, [key, label]) => m.replace(new RegExp(`(?:spec\\.)?${key}\\b`, 'g'), label), msg);
+}
