@@ -11,6 +11,7 @@ import { currentNamespace } from '../lib/namespace';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
 import { useLoadError } from '../lib/loadErrors';
+import { ttlError, ttlSeconds } from '../lib/sessionTtl';
 
 interface Session {
   metadata: { name: string; namespace?: string };
@@ -115,7 +116,8 @@ export default function AgentSessions() {
     if (form.agent) spec.agent = form.agent;
     if (form.git) spec.workspace = { git: form.git };
     if (form.preset) spec.policy = { preset: form.preset };
-    if (Number(form.ttl) > 0) spec.ttlSeconds = Number(form.ttl) * 60;
+    const ttl = ttlSeconds(form.ttl);
+    if (ttl !== undefined) spec.ttlSeconds = ttl;
     try {
       const s = await apiJSON<Session>('/api/v1/agentsessions', 'POST', { name: form.name, spec });
       setForm({ ...form, name: '' });
@@ -140,6 +142,7 @@ export default function AgentSessions() {
     }
   };
 
+  const ttlBad = ttlError(form.ttl);
   const current = items.find((s) => s.metadata.name === selected);
 
   return (
@@ -173,14 +176,15 @@ export default function AgentSessions() {
             </label>
             <label>
               TTL (minutes)
-              <input value={form.ttl} onChange={(e) => setForm({ ...form, ttl: e.target.value })} inputMode="numeric" />
+              <input value={form.ttl} onChange={(e) => setForm({ ...form, ttl: e.target.value })} inputMode="numeric" placeholder="empty = no expiry" aria-invalid={ttlBad !== ''} />
             </label>
           </div>
           <div className="formactions">
-            <button className="primary" type="submit" disabled={busy}>
+            <button className="primary" type="submit" disabled={busy || ttlBad !== ''}>
               {busy ? 'Creating...' : 'Create session'}
             </button>
             {poll.error && <span role="alert" className="msg error">{poll.error}</span>}
+            {ttlBad && <span role="alert" className="msg error">{ttlBad}</span>}
             {msg && <span className="msg error">{msg}</span>}
           </div>
         </form>

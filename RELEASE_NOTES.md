@@ -1,5 +1,8 @@
 # Unreleased
 
+- **An agent session with an invalid TTL is no longer created without an expiry.** A TTL of 0, a negative number or
+  text was dropped and the session was created with no expiry and no error. The form now says what is wrong and does
+  not offer to create it; an empty TTL still means no expiry. Upgrade the dashboard.
 - **The self-test no longer warns that the dashboard has no usage samples when it only checked too early.** It now
   waits up to 20 seconds for the dashboard's next sample. Upgrade the dashboard and `kaironctl`.
 - **An out-of-range scheduling priority is explained beside the field.** It was sent and came back as a Go decoding
