@@ -56,7 +56,7 @@ Label every VM host, then install the published chart with the dashboard on and 
 
 ```bash
 kubectl label node <vm-host> kairon.zyvor.dev/capable=true
-helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.11 \
+helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.12 \
   -n kairon-system --create-namespace \
   --set node.imageCacheDir=/var/lib/kairon-node/image-cache \
   --set ui.enabled=true --set ui.auth.wellKnownDefault=false \

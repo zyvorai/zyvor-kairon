@@ -8,7 +8,7 @@ description: Boot one Machine from an OCI image, from the dashboard or with kube
 Boot one Machine from a public containerDisk image, check it, and delete it. Creating a Machine from an
 OCI image and the New machine form have been run on a live single node ([what was tested](STATUS.md#tested-live)).
 
-> This page follows `main`. The latest release is v0.10.11; what changed since is under **Unreleased** in the
+> This page follows `main`. The latest release is v0.10.12; what changed since is under **Unreleased** in the
 > [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) and needs a build from `main`, including the dashboard's OCI image choice and size presets.
 
 ## Before you start

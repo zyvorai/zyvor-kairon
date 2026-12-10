@@ -41,7 +41,7 @@ function Hero() {
   return (
     <Band tone="black" glow center>
       <p>
-        <TextLink to={CURRENT_NOTES}>v0.10.11 is the current release: read what changed</TextLink>
+        <TextLink to={CURRENT_NOTES}>v0.10.12 is the current release: read what changed</TextLink>
       </p>
       <Headline
         size="display"

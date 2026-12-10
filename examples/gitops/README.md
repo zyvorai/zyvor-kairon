@@ -51,5 +51,5 @@ expressions say what `current`, `inProgress` and `failed` mean for each kind.
   back to `Progressing`.
 - The Flux CEL and the Flux and Argo CD YAML were checked for YAML syntax
   only. Flux's `healthCheckExprs` was not evaluated by a real Flux.
-- `argocd-application.yaml` pins `0.10.11`; the `metrics.serviceMonitor` and
+- `argocd-application.yaml` pins `0.10.12`; the `metrics.serviceMonitor` and
   `metrics.grafanaDashboards` values are not in `0.10.6` or older charts.

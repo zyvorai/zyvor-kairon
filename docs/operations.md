@@ -8,7 +8,7 @@ description: Power, delete, scale, checkpoint, export and check Machines.
 The tasks you repeat, with the command and the dashboard control for each. Which of them have been run on a
 live node is listed in [Status](STATUS.md#tested-live); the rest are covered by unit tests or older runs.
 
-> This page follows `main`. The latest release is v0.10.11; what changed since is under **Unreleased** in the
+> This page follows `main`. The latest release is v0.10.12; what changed since is under **Unreleased** in the
 > [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) and needs a build from `main`, including **Deleting…**, `Restoring`, the Machine page tabs, checkpoint listing and `node.usageRefreshInterval`.
 
 Commands marked **dashboard API** go through `kairon-ui`: set `KAIRON_UI_URL` and, when it authenticates,

@@ -102,10 +102,10 @@ Then install. The chart's defaults are the **evaluation** profile:
 kubectl label node worker-1 kairon.zyvor.dev/capable=true
 
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.10.11 -n kairon-system --create-namespace \
+  --version 0.10.12 -n kairon-system --create-namespace \
   --set node.imageCacheDir=/var/lib/kairon-node/image-cache
 
-curl -fsSL -o kaironctl https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.11/kaironctl-linux-amd64
+curl -fsSL -o kaironctl https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.12/kaironctl-linux-amd64
 chmod +x kaironctl && sudo mv kaironctl /usr/local/bin/
 ```
 
@@ -136,12 +136,12 @@ kaironctl selftest    # boots a tiny CirrOS VM and checks power, pause, CPU hot-
 
 `kaironctl install --set node.imageCacheDir=/var/lib/kairon-node/image-cache` does the Helm step without a `helm` binary. Without Helm or a laptop toolchain, `./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console` builds on the host and installs systemd services. It does not set up their cluster access: also pass `--apply-crds --apply-rbac` and `--kube-url`, `--kube-token` and `--kube-ca`, or the services keep restarting and `--self-test` fails ([all flags](docs/getting-started.md#fastest-path)).
 
-**Other platforms.** `kaironctl-linux-arm64` and `kairon_darwin_{amd64,arm64}.tar.gz` (the `kubectl kairon` plugin) are on the [release page](https://github.com/zyvorai/zyvor-kairon/releases/tag/v0.10.11); verify downloads against the release's `SHA256SUMS`. To build from source instead, run `go build -o kaironctl ./cmd/kaironctl` in a checkout. `kubectl krew install kairon` is not available until a manifest is merged into the public Krew index; see [CLI](docs/CLI.md#install-via-krew) for the custom-index and release-manifest routes. Images are `ghcr.io/zyvorai/kairon-{controller,node,ui,csi-node,csi-controller,mcp}`, signed with cosign, with SBOM attestations.
+**Other platforms.** `kaironctl-linux-arm64` and `kairon_darwin_{amd64,arm64}.tar.gz` (the `kubectl kairon` plugin) are on the [release page](https://github.com/zyvorai/zyvor-kairon/releases/tag/v0.10.12); verify downloads against the release's `SHA256SUMS`. To build from source instead, run `go build -o kaironctl ./cmd/kaironctl` in a checkout. `kubectl krew install kairon` is not available until a manifest is merged into the public Krew index; see [CLI](docs/CLI.md#install-via-krew) for the custom-index and release-manifest routes. Images are `ghcr.io/zyvorai/kairon-{controller,node,ui,csi-node,csi-controller,mcp}`, signed with cosign, with SBOM attestations.
 
 **Dashboard login.** The dashboard is off by default (`ui.enabled=false`). From `0.10.11` enabling it seeds `admin` with a random password (charts `0.9.0` to `0.10.6` seed the well-known `Admin@321` unless `ui.auth.wellKnownDefault=false`, and an upgrade keeps the stored password):
 
 ```bash
-helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.11 -n kairon-system \
+helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.12 -n kairon-system \
   --reset-then-reuse-values --set ui.enabled=true
 ```
 
@@ -155,11 +155,11 @@ Reach the dashboard with `kubectl -n kairon-system port-forward svc/kairon-ui 18
 
 ### Production profile
 
-Add `-f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.11/charts/kairon/values-production.yaml` (or `kaironctl install --profile production`) only after creating its prerequisites. Without them the install stops with a message (webhook values) or `kairon-node` pods stay in `ContainerCreating` (migration Secret).
+Add `-f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.12/charts/kairon/values-production.yaml` (or `kaironctl install --profile production`) only after creating its prerequisites. Without them the install stops with a message (webhook values) or `kairon-node` pods stay in `ContainerCreating` (migration Secret).
 
 1. **Webhook TLS Secret and CA.** `webhook.tlsSecretName` (a `kubernetes.io/tls` Secret in `kairon-system`) and `webhook.caBundle` (the base64 CA). `scripts/gen-webhook-tls-certs.sh` writes both for a lab; use cert-manager or your own CA with rotation in production, because an expired certificate blocks every Machine write under `failurePolicy: Fail`.
 2. **`kairon-migration-tls` Secret** (`ca.crt`, `tls.crt`, `tls.key`; `scripts/gen-migration-mtls-certs.sh`), because the profile sets `migration.enabled: true`. It also sets `migration.dataplaneTls: true`, which only stages certificates for a host-level migration adapter when `migration.adapterHostPath` is set; it does not install the adapter.
-3. **CRDs before every upgrade.** Helm applies `crds/` only on first install. `kaironctl upgrade` applies them for you; with plain Helm run `kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.11/deploy/crd.yaml` first and keep your values (`--reuse-values` or `--reset-then-reuse-values`).
+3. **CRDs before every upgrade.** Helm applies `crds/` only on first install. `kaironctl upgrade` applies them for you; with plain Helm run `kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.12/deploy/crd.yaml` first and keep your values (`--reuse-values` or `--reset-then-reuse-values`).
 
 Run this from a clone of this repository:
 
@@ -173,8 +173,8 @@ kubectl -n kairon-system create secret generic kairon-migration-tls \
   --from-file=tls.crt=./migration-certs/control-plane/cert.pem \
   --from-file=tls.key=./migration-certs/control-plane/key.pem
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.10.11 -n kairon-system \
-  -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.11/charts/kairon/values-production.yaml \
+  --version 0.10.12 -n kairon-system \
+  -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.12/charts/kairon/values-production.yaml \
   --set node.imageCacheDir=/var/lib/kairon-node/image-cache \
   --set webhook.tlsSecretName=kairon-webhook-tls --set webhook.caBundle="$(cat ./webhook-certs/ca-bundle.b64)"
 ```
@@ -310,7 +310,7 @@ Full write-up: [ARCHITECTURE.md](ARCHITECTURE.md) · [docs/architecture.md](docs
 
 ### Tested in December 2026
 
-One node (k3s, Ubuntu 26.04, KVM), running a build of `main`. It is not a production or multi-node certification, and some of it is newer than v0.10.11 ([release notes](RELEASE_NOTES.md), Unreleased).
+One node (k3s, Ubuntu 26.04, KVM), running a build of `main`. It is not a production or multi-node certification, and it is the code released as v0.10.12 ([release notes](RELEASE_NOTES.md)).
 
 | Status | What |
 |---|---|
@@ -358,7 +358,7 @@ Two-host live migration ran on a real lab on 2026-10-14: cold, source failure, c
 
 </details>
 
-**Latest: v0.10.11.** See the [release notes](RELEASE_NOTES.md) for its behaviour changes and known issues. Its published chart and `kaironctl` were installed on a fresh single-node K3s VM and passed `kaironctl selftest --profile standard` (6 passed, 2 skipped). A fresh 0.10.6 install upgraded with `kaironctl upgrade`, with no Machines carried across, passed the `quick` self-test afterwards. Versions 0.10.7 to 0.10.10 were skipped. v0.10.3 fixed the install and upgrade path. v0.10.2's default `helm install` cannot pull its images (it asks for `0.10.2`, the images are tagged `v0.10.2`); upgrade to v0.10.3 or later, or pin the image tags as the [release notes](RELEASE_NOTES.md) describe.
+**Latest: v0.10.12.** See the [release notes](RELEASE_NOTES.md) for its behaviour changes and known issues. Its published chart and `kaironctl` were installed on a fresh single-node K3s VM and passed `kaironctl selftest --profile standard` (6 passed, 2 skipped). A fresh 0.10.6 install upgraded with `kaironctl upgrade`, with no Machines carried across, passed the `quick` self-test afterwards. Versions 0.10.7 to 0.10.10 were skipped. v0.10.3 fixed the install and upgrade path. v0.10.2's default `helm install` cannot pull its images (it asks for `0.10.2`, the images are tagged `v0.10.2`); upgrade to v0.10.3 or later, or pin the image tags as the [release notes](RELEASE_NOTES.md) describe.
 
 ---
 
