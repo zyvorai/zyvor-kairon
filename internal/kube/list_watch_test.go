@@ -70,7 +70,20 @@ func TestWatchMachinesStreamsEvents(t *testing.T) {
 		}
 		cancel()
 	case err := <-errCh:
-		t.Fatal(err)
+		// The server closes the stream after one event, so WatchMachines can return nil as soon as it has
+		// sent that event. Both channels are then ready and select picks one at random: a clean return is
+		// not a failure while the event is waiting in the buffered channel.
+		if err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case ev := <-ch:
+			if ev.Type != "ADDED" {
+				t.Fatalf("type=%s", ev.Type)
+			}
+		default:
+			t.Fatal("watch ended without delivering the event")
+		}
 	case <-ctx.Done():
 		t.Fatal("timeout waiting for watch event")
 	}
