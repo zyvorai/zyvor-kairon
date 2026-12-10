@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestQGAFsfreezeFreeze(t *testing.T) {
@@ -223,5 +224,28 @@ func TestQGAExecPropagatesErrors(t *testing.T) {
 	c.HTTP = s.Client()
 	if _, err := c.QGAExec(context.Background(), "vm-1", QGAExecRequest{Path: "/bin/echo"}); err == nil {
 		t.Fatal("expected an error when the server rejects the request")
+	}
+}
+
+// FluxVM waits up to 30s for an unresponsive guest agent before it answers, so these calls must
+// not be cut off by the client's default timeout, or the caller sees a bare client timeout
+// instead of FluxVM's reason.
+func TestQGAFsfreezeCallsOutlastTheDefaultClientTimeout(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		_ = json.NewEncoder(w).Encode(map[string]any{"frozen": 1, "thawed": 1, "status": "thawed"})
+	}))
+	defer s.Close()
+	c := New(s.URL, "")
+	c.HTTP = &http.Client{Timeout: 50 * time.Millisecond}
+	ctx := context.Background()
+	if _, err := c.QGAFsfreezeFreeze(ctx, "vm-1"); err != nil {
+		t.Fatalf("freeze was cut off by the default timeout: %v", err)
+	}
+	if _, err := c.QGAFsfreezeThaw(ctx, "vm-1"); err != nil {
+		t.Fatalf("thaw was cut off by the default timeout: %v", err)
+	}
+	if _, err := c.QGAFsfreezeStatus(ctx, "vm-1"); err != nil {
+		t.Fatalf("status was cut off by the default timeout: %v", err)
 	}
 }

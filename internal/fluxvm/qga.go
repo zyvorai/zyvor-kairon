@@ -9,7 +9,22 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 )
+
+// qgaTimeout bounds the guest-agent freeze, thaw and status calls. FluxVM first pings the agent
+// and waits up to 30s for it before it reports "not answering"; the default 20s client gave up
+// before that, so a missing agent showed up as "Client.Timeout exceeded while awaiting headers"
+// instead of FluxVM's own reason. 45s leaves FluxVM's 30s plus margin. The freeze runs off the
+// reconcile loop (agent.offLoop), so waiting this long does not hold up other Machines.
+const qgaTimeout = 45 * time.Second
+
+// qgaDo is c.do with qgaTimeout in place of the client's default.
+func (c *Client) qgaDo(ctx context.Context, method, path string) ([]byte, error) {
+	hc := *c.HTTP
+	hc.Timeout = qgaTimeout
+	return c.doWith(ctx, &hc, method, path, nil)
+}
 
 // QGAFsfreezeFreeze calls FluxVM's real qemu-guest-agent
 // guest-fsfreeze-freeze -- flushes and freezes every mounted, writable
@@ -21,7 +36,7 @@ import (
 // doc comment for why a caller must never leave a frozen guest
 // unresolved. Returns the number of filesystems frozen.
 func (c *Client) QGAFsfreezeFreeze(ctx context.Context, id string) (int64, error) {
-	data, err := c.do(ctx, http.MethodPost, "/v1/vms/"+url.PathEscape(id)+"/qga/fsfreeze", nil)
+	data, err := c.qgaDo(ctx, http.MethodPost, "/v1/vms/"+url.PathEscape(id)+"/qga/fsfreeze")
 	if err != nil {
 		return 0, err
 	}
@@ -40,7 +55,7 @@ func (c *Client) QGAFsfreezeFreeze(ctx context.Context, id string) (int64, error
 // safe to retry unconditionally until it succeeds. Returns the number of
 // filesystems thawed.
 func (c *Client) QGAFsfreezeThaw(ctx context.Context, id string) (int64, error) {
-	data, err := c.do(ctx, http.MethodPost, "/v1/vms/"+url.PathEscape(id)+"/qga/fsthaw", nil)
+	data, err := c.qgaDo(ctx, http.MethodPost, "/v1/vms/"+url.PathEscape(id)+"/qga/fsthaw")
 	if err != nil {
 		return 0, err
 	}
@@ -85,7 +100,7 @@ type QGAExecRequest struct {
 // inferring it from Kairon's own quiesce-request/-status annotations
 // (see internal/agent/quiesce.go).
 func (c *Client) QGAFsfreezeStatus(ctx context.Context, id string) (string, error) {
-	data, err := c.do(ctx, http.MethodGet, "/v1/vms/"+url.PathEscape(id)+"/qga/fsfreeze-status", nil)
+	data, err := c.qgaDo(ctx, http.MethodGet, "/v1/vms/"+url.PathEscape(id)+"/qga/fsfreeze-status")
 	if err != nil {
 		return "", err
 	}
