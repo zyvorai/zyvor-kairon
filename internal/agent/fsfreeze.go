@@ -35,8 +35,10 @@ func (a *Agent) reconcileGuestFreeze(ctx context.Context, m model.Machine, rec *
 		}
 		if _, err := a.Flux.QGAFsfreezeFreeze(ctx, rec.ID()); err != nil {
 			a.Log.Warn("guest freeze failed, will retry", "namespace", m.Namespace(), "machine", m.Metadata.Name, "error", err)
+			a.warnFreezeFailed(ctx, m, err, now)
 			return
 		}
+		a.freezeWarned.Delete(m.Namespace() + "/" + m.Metadata.Name)
 		if !frozen {
 			a.patchAnnotations(ctx, m, map[string]any{model.AnnotationFsFrozen: now.UTC().Format(time.RFC3339)})
 			a.recordEvent(ctx, m, "FilesystemsFrozen", "guest filesystems frozen until "+raw, "Normal")
@@ -65,4 +67,28 @@ func (a *Agent) recordEvent(ctx context.Context, m model.Machine, reason, msg, k
 	if err := a.Kube.RecordEvent(ctx, m.Namespace(), "Machine", m.Metadata.Name, m.Metadata.UID, reason, msg, kind); err != nil {
 		a.Log.Debug("record event failed", "machine", m.Metadata.Name, "reason", reason, "error", err)
 	}
+}
+
+type freezeWarning struct {
+	msg string
+	at  time.Time
+}
+
+// freezeWarnEvery bounds how often the same freeze failure is recorded: the freeze is retried
+// every tick, and an Event per tick would bury everything else on the Machine.
+const freezeWarnEvery = 5 * time.Minute
+
+// warnFreezeFailed records why a requested freeze did not happen, where `kaironctl freeze` and
+// `kaironctl events` can show it. Without it the only trace is kairon-node's own log.
+func (a *Agent) warnFreezeFailed(ctx context.Context, m model.Machine, err error, now time.Time) {
+	msg := "guest freeze failed: " + err.Error() +
+		" (spec.guestAgent.enabled needs qemu-guest-agent installed and running in the guest image)"
+	key := m.Namespace() + "/" + m.Metadata.Name
+	if prev, ok := a.freezeWarned.Load(key); ok {
+		if w := prev.(freezeWarning); w.msg == msg && now.Sub(w.at) < freezeWarnEvery {
+			return
+		}
+	}
+	a.freezeWarned.Store(key, freezeWarning{msg: msg, at: now})
+	a.recordEvent(ctx, m, "FreezeFailed", msg, "Warning")
 }

@@ -102,9 +102,9 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 			fatal(err)
 		}
 		items = getFilter(items, selector, names, func(s model.MachineSnapshot) model.ObjectMeta { return s.Metadata })
-		fmt.Printf("NAME\tMACHINE\tPHASE\tREADY\tCONSISTENCY\n")
+		fmt.Printf("NAME\tMACHINE\tPHASE\tREADY\tCONSISTENCY\tMESSAGE\n")
 		for _, s := range items {
-			fmt.Printf("%s\t%s\t%s\t%s\t%s\n", s.Metadata.Name, s.Spec.MachineName, style.Phase(os.Stdout, s.Status.Phase), style.BoolReady(os.Stdout, s.Status.ReadyToUse), dash(s.Status.Consistency))
+			fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\n", s.Metadata.Name, s.Spec.MachineName, style.Phase(os.Stdout, s.Status.Phase), style.BoolReady(os.Stdout, s.Status.ReadyToUse), dash(s.Status.Consistency), dash(shortMessage(s.Status.Message, 100)))
 		}
 	case "restore", "restores", "machinesnapshotrestores":
 		items, err := kc.ListMachineSnapshotRestoresNamespace(ctx, ns)

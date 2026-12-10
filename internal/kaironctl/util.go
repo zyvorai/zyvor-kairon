@@ -54,3 +54,12 @@ func dash(s string) string {
 	}
 	return s
 }
+
+// shortMessage is s on one line, cut to max runes with an ellipsis, for table cells.
+func shortMessage(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > max {
+		return string(r[:max-1]) + "…"
+	}
+	return s
+}

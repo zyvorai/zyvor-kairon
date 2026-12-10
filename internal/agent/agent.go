@@ -38,9 +38,11 @@ var pciBDFPattern = regexp.MustCompile(`(?i)^(?:[0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-
 
 type Agent struct {
 	forwardsUnsupportedLogged sync.Map
-	NodeName                  string
-	Kube                      *kube.Client
-	Flux                      *fluxvm.Client
+	// freezeWarned throttles the FreezeFailed event: key namespace/name, value freezeWarning.
+	freezeWarned sync.Map
+	NodeName     string
+	Kube         *kube.Client
+	Flux         *fluxvm.Client
 	// GuestAgentClient overrides the guest-agent calls spec.healthCheck
 	// probes make; nil uses Flux. Tests set a fake.
 	GuestAgentClient GuestAgentClient
