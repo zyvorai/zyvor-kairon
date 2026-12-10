@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestFork(t *testing.T) {
@@ -45,5 +46,22 @@ func TestForkRejectsShortResponse(t *testing.T) {
 	c.HTTP = s.Client()
 	if _, err := c.Fork(context.Background(), "vm-1", 1, ""); err == nil {
 		t.Fatal("want an error when FluxVM returns fewer children than asked for")
+	}
+}
+
+// A fork snapshots the parent's memory first and can outlast the client's default timeout; the
+// request must not be cut short, or FluxVM rolls every child back.
+func TestForkOutlastsTheDefaultClientTimeout(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"items":[{"id":"c1","name":"kid-1","status":"Running"}]}`))
+	}))
+	defer s.Close()
+	c := New(s.URL, "")
+	c.HTTP = &http.Client{Timeout: 50 * time.Millisecond}
+
+	if _, err := c.Fork(context.Background(), "vm-1", 1, "kid"); err != nil {
+		t.Fatalf("a slow fork was cut off by the default timeout: %v", err)
 	}
 }
