@@ -101,7 +101,7 @@ func newChangePlanCmd() *cobra.Command {
 				return fmt.Errorf("--output is required for apply's durable journal")
 			}
 			if uiBaseURL() == "" {
-				return fmt.Errorf("KAIRON_UI_URL is required for health gates")
+				return fmt.Errorf("KAIRON_UI_URL is required for health gates%s", uiURLHint)
 			}
 			if err := plan.Validate(true); err != nil {
 				return err
@@ -164,7 +164,7 @@ func newOperationalRehearsal(verb, purpose string) *cobra.Command {
 			return err
 		}
 		if uiBaseURL() == "" {
-			return fmt.Errorf("KAIRON_UI_URL is required")
+			return fmt.Errorf("KAIRON_UI_URL is required%s", uiURLHint)
 		}
 		kc, err := newKubeClient()
 		if err != nil {
@@ -279,7 +279,7 @@ func newPlacementCollectCmd() *cobra.Command {
 			return fmt.Errorf("window must be 1..30 seconds")
 		}
 		if uiBaseURL() == "" {
-			return fmt.Errorf("KAIRON_UI_URL is required")
+			return fmt.Errorf("KAIRON_UI_URL is required%s", uiURLHint)
 		}
 		var telemetry scheduler.NetworkTelemetry
 		if err := readOperationJSON(rtts, &telemetry); err != nil {

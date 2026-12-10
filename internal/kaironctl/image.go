@@ -149,7 +149,7 @@ func imageSpecSnippet(img uploadedImage) string {
 func uiBase() (string, error) {
 	base := uiBaseURL()
 	if base == "" {
-		return "", fmt.Errorf("set KAIRON_UI_URL to reach kairon-ui's image store")
+		return "", fmt.Errorf("set KAIRON_UI_URL to reach kairon-ui's image store%s", uiURLHint)
 	}
 	return base, nil
 }

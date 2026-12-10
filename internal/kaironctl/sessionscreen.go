@@ -45,7 +45,7 @@ type sessionScreen struct {
 func sessionScreenshot(ctx context.Context, ns, name string, maxWidth int) (sessionScreen, error) {
 	var out sessionScreen
 	if uiBaseURL() == "" {
-		return out, fmt.Errorf("KAIRON_UI_URL is not set; this command goes through kairon-ui")
+		return out, fmt.Errorf("KAIRON_UI_URL is not set; this command goes through kairon-ui%s", uiURLHint)
 	}
 	verb := "screenshot"
 	if maxWidth > 0 {

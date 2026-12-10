@@ -63,3 +63,8 @@ func shortMessage(s string, max int) string {
 	}
 	return s
 }
+
+// uiURLHint follows every "KAIRON_UI_URL is not set" error: the value to set, and the two companions
+// a newcomer otherwise has to find in the docs.
+const uiURLHint = " (point it at kairon-ui, for example KAIRON_UI_URL=https://127.0.0.1:18082; " +
+	"add KAIRON_UI_CA for a self-signed certificate and KAIRON_UI_TOKEN when kairon-ui requires sign-in)"

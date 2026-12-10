@@ -50,7 +50,7 @@ func newRehearsalCmd() *cobra.Command {
 			return err
 		}
 		if uiBaseURL() == "" {
-			return fmt.Errorf("KAIRON_UI_URL is required for guest execution")
+			return fmt.Errorf("KAIRON_UI_URL is required for guest execution%s", uiURLHint)
 		}
 		kc, err := newKubeClient()
 		if err != nil {

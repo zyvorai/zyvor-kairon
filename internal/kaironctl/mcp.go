@@ -866,7 +866,7 @@ func kaironTools(opts *Options, newKube func() (*kube.Client, error)) []mcp.Tool
 					return "", err
 				}
 				if !posted {
-					return "", fmt.Errorf("set KAIRON_UI_URL to run captures")
+					return "", fmt.Errorf("set KAIRON_UI_URL to run captures%s", uiURLHint)
 				}
 				if a.Output == "" {
 					return mcp.JSON(map[string]any{"token": session.Token, "seconds": session.Seconds, "state": "running"})
