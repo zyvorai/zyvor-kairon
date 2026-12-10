@@ -90,7 +90,7 @@ rejected.`,
 				return nil
 			}
 			if !posted {
-				return fmt.Errorf("--output needs KAIRON_UI_URL")
+				return fmt.Errorf("--output needs KAIRON_UI_URL%s", uiURLHint)
 			}
 			n, err := downloadCapture(cmd.Context(), ns, args[0], session, output)
 			if err != nil {

@@ -58,7 +58,7 @@ func createExport(ctx context.Context, kc *kube.Client, ns, name string, spec mo
 func fetchExport(ctx context.Context, kc *kube.Client, ns, name, output string, timeout time.Duration) error {
 	base := uiBaseURL()
 	if base == "" {
-		return fmt.Errorf("KAIRON_UI_URL is not set; the download goes through kairon-ui")
+		return fmt.Errorf("KAIRON_UI_URL is not set; the download goes through kairon-ui%s", uiURLHint)
 	}
 	e, err := waitExportReady(ctx, kc, ns, name, timeout, 2*time.Second)
 	if err != nil {
@@ -262,7 +262,7 @@ afterwards unless --keep is set.`,
 			}
 			base := uiBaseURL()
 			if base == "" {
-				return fmt.Errorf("KAIRON_UI_URL is not set; the download goes through kairon-ui")
+				return fmt.Errorf("KAIRON_UI_URL is not set; the download goes through kairon-ui%s", uiURLHint)
 			}
 			spec := model.MachineExportSpec{MachineName: machine, Format: format, TTL: ttl}
 			if err := model.ValidateMachineExportSpec(spec); err != nil {

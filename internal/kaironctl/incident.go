@@ -160,7 +160,7 @@ func newDiagnoseMemoryDumpCmd(opts *Options) *cobra.Command {
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if uiBaseURL() == "" {
-				return fmt.Errorf("needs KAIRON_UI_URL")
+				return fmt.Errorf("needs KAIRON_UI_URL%s", uiURLHint)
 			}
 			if output == "" {
 				output = fmt.Sprintf("%s-%s.elf", args[0], args[1])

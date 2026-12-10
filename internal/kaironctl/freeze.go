@@ -90,6 +90,9 @@ it runs; the freeze is restored afterwards.`,
 			if !m.Spec.GuestAgent.Enabled {
 				return fmt.Errorf("machine/%s has no guest agent (spec.guestAgent.enabled)", args[0])
 			}
+			if m.Status.Phase == "" {
+				return fmt.Errorf("machine/%s has no phase yet, so kairon-node has not started it; wait with `kaironctl wait %s --for phase=Running` and retry", args[0], args[0])
+			}
 			if m.Status.Phase != "Running" {
 				return fmt.Errorf("machine/%s is %s; freeze needs Running", args[0], m.Status.Phase)
 			}

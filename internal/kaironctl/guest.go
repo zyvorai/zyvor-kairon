@@ -22,7 +22,7 @@ import (
 // be empty (DELETE).
 func uiRaw(ctx context.Context, method, path string, body any) (json.RawMessage, error) {
 	if uiBaseURL() == "" {
-		return nil, fmt.Errorf("KAIRON_UI_URL is not set; this command goes through kairon-ui")
+		return nil, fmt.Errorf("KAIRON_UI_URL is not set; this command goes through kairon-ui%s", uiURLHint)
 	}
 	var r io.Reader
 	if body != nil {

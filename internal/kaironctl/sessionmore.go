@@ -54,7 +54,7 @@ func (e *approvalRequired) Error() string {
 // a 428 into *approvalRequired. A nil body sends none.
 func sessionSend(ctx context.Context, ns, name, method, verb string, body any) (json.RawMessage, error) {
 	if uiBaseURL() == "" {
-		return nil, fmt.Errorf("KAIRON_UI_URL is not set; this command goes through kairon-ui")
+		return nil, fmt.Errorf("KAIRON_UI_URL is not set; this command goes through kairon-ui%s", uiURLHint)
 	}
 	var r io.Reader
 	if body != nil {

@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/zyvorai/kairon/internal/kube"
+	"github.com/zyvorai/kairon/internal/model"
 )
 
 // waitCond is one --for condition: phase=X, ip, agent, ssh[=PORT],
@@ -144,7 +145,7 @@ func waitProbeFor(c waitCond, ns, name string) (waitProbe, error) {
 			case "delete":
 				return false, "phase " + phase, nil
 			case "ip":
-				return m.Status.GuestIP != "", "phase " + phase + ", no guest IP yet", nil
+				return m.Status.GuestIP != "", "phase " + phase + noIPHint(m), nil
 			}
 			if strings.EqualFold(m.Status.Phase, c.Phase) {
 				return true, phase, nil
@@ -208,7 +209,12 @@ right away when waiting for a phase and the Machine goes Failed.
 		Example: `  $ kaironctl create web-1 --image /img/u.qcow2 && kaironctl wait web-1 --for phase=Running
   $ kaironctl wait web-1 --for ssh --timeout 10m && kaironctl ssh ubuntu@web-1
   $ kaironctl delete machine web-1 && kaironctl wait web-1 --for delete`,
-		Args:              cobra.ExactArgs(1),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 2 && looksLikeWaitCondition(args[1]) {
+				return fmt.Errorf("unexpected argument %q: the condition is a flag, for example `kaironctl wait %s --for %s`", args[1], args[0], args[1])
+			}
+			return cobra.ExactArgs(1)(cmd, args)
+		},
 		ValidArgsFunction: completeMachineNames(&opts.Namespace),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cond, err := parseWaitFor(forFlag)
@@ -273,4 +279,24 @@ through the API server instead.`,
 	}
 	cmd.Flags().BoolVar(&printOnly, "print", false, "print the URL instead of opening it")
 	return cmd
+}
+
+// looksLikeWaitCondition is true for a second positional argument that reads like a --for value
+// (phase=Running, ip, ssh, agent, port=22, delete), the mistake of writing `wait web-1 phase=Running`.
+func looksLikeWaitCondition(s string) bool {
+	switch s {
+	case "ip", "ssh", "agent", "delete":
+		return true
+	}
+	return strings.Contains(s, "=")
+}
+
+// noIPHint is what follows "phase X" while a Machine has no guest IP: a Running user-mode (NAT)
+// guest without the guest agent never reports one, which no amount of waiting fixes.
+func noIPHint(m model.Machine) string {
+	if m.Status.Phase == "Running" && (m.Spec.Network.Mode == "" || m.Spec.Network.Mode == "user") && !m.Spec.GuestAgent.Enabled {
+		return ", no guest IP: a user-mode (NAT) machine reports one only through the guest agent; " +
+			"create it with --guest-agent (the image must run qemu-guest-agent) or use a tap network"
+	}
+	return ", no guest IP yet"
 }

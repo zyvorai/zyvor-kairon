@@ -249,3 +249,13 @@ func TestQGAFsfreezeCallsOutlastTheDefaultClientTimeout(t *testing.T) {
 		t.Fatalf("status was cut off by the default timeout: %v", err)
 	}
 }
+
+func TestQGAExecClientTimeoutOutlastsTheExec(t *testing.T) {
+	if got := qgaExecClientTimeout(nil); got <= 60*time.Second {
+		t.Fatalf("default exec runs up to 60s, client allows only %s", got)
+	}
+	n := uint64(300)
+	if got := qgaExecClientTimeout(&n); got <= 300*time.Second {
+		t.Fatalf("a 300s exec needs more than 300s, got %s", got)
+	}
+}

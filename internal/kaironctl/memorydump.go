@@ -78,7 +78,7 @@ Needs KAIRON_UI_URL and an administrator KAIRON_UI_TOKEN. QEMU runtimes only.`,
 		ValidArgsFunction: completeMachineNames(&opts.Namespace),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if uiBaseURL() == "" {
-				return fmt.Errorf("needs KAIRON_UI_URL")
+				return fmt.Errorf("needs KAIRON_UI_URL%s", uiURLHint)
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), timeout)
 			defer cancel()
@@ -113,7 +113,7 @@ Needs KAIRON_UI_URL and an administrator KAIRON_UI_TOKEN. QEMU runtimes only.`,
 		ValidArgsFunction: completeMachineNames(&opts.Namespace),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if uiBaseURL() == "" {
-				return fmt.Errorf("needs KAIRON_UI_URL")
+				return fmt.Errorf("needs KAIRON_UI_URL%s", uiURLHint)
 			}
 			if dlOutput == "" {
 				dlOutput = fmt.Sprintf("%s-%s.elf", args[0], args[1])

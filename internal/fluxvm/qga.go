@@ -181,7 +181,9 @@ func (c *Client) QGAExec(ctx context.Context, id string, req QGAExecRequest) (*Q
 	if req.TimeoutSeconds != nil {
 		payload["timeout_seconds"] = *req.TimeoutSeconds
 	}
-	data, err := c.do(ctx, http.MethodPost, "/v1/vms/"+url.PathEscape(id)+"/qga/exec", payload)
+	hc := *c.HTTP
+	hc.Timeout = qgaExecClientTimeout(req.TimeoutSeconds)
+	data, err := c.doWith(ctx, &hc, http.MethodPost, "/v1/vms/"+url.PathEscape(id)+"/qga/exec", payload)
 	if err != nil {
 		return nil, err
 	}
@@ -194,4 +196,18 @@ func (c *Client) QGAExec(ctx context.Context, id string, req QGAExecRequest) (*Q
 		return nil, fmt.Errorf("decode qga exec: %w", err)
 	}
 	return &QGAExecResult{ExitCode: out.ExitCode, Stdout: out.Stdout, Stderr: out.Stderr}, nil
+}
+
+// fluxvmExecDefaultSeconds is how long FluxVM lets a guest-exec run when the request names no timeout.
+const fluxvmExecDefaultSeconds = 60
+
+// qgaExecClientTimeout is the client timeout for a guest-exec: the exec's own limit (FluxVM runs it
+// to completion before it answers) plus margin, never the 20s default, which cut off any command
+// that ran longer.
+func qgaExecClientTimeout(timeoutSeconds *uint64) time.Duration {
+	secs := uint64(fluxvmExecDefaultSeconds)
+	if timeoutSeconds != nil {
+		secs = *timeoutSeconds
+	}
+	return time.Duration(secs)*time.Second + qgaTimeout/3 // 15s margin
 }
