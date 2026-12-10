@@ -3,7 +3,7 @@ module github.com/zyvorai/kairon
 go 1.27.4
 
 require (
-	github.com/coder/websocket v1.8.15
+	github.com/coder/websocket v1.8.16
 	github.com/container-storage-interface/spec v1.14.0
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/creack/pty v1.1.24
