@@ -109,3 +109,46 @@ func TestReconcileGuestFreeze(t *testing.T) {
 		})
 	}
 }
+
+func TestFreezeFailureIsRecordedOncePerCause(t *testing.T) {
+	var events []map[string]any
+	ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v1/namespaces/prod/events" {
+			var ev map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&ev)
+			events = append(events, ev)
+			w.WriteHeader(http.StatusCreated)
+			return
+		}
+		http.Error(w, "unexpected "+r.URL.Path, http.StatusNotFound)
+	}))
+	t.Cleanup(ks.Close)
+	fs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "QGA guest-ping: read: connection reset", http.StatusBadGateway)
+	}))
+	t.Cleanup(fs.Close)
+	kc, _ := kube.New(ks.URL, "", "", false)
+	kc.HTTP = ks.Client()
+	fc := fluxvm.New(fs.URL, "")
+	fc.HTTP = fs.Client()
+	a := &Agent{NodeName: "worker-1", Kube: kc, Flux: fc, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	m := model.Machine{
+		Metadata: model.ObjectMeta{Name: "vm-1", Namespace: "prod", Annotations: map[string]string{model.AnnotationFsFreezeUntil: now.Add(time.Hour).Format(time.RFC3339)}},
+		Spec:     model.MachineSpec{GuestAgent: model.GuestAgentSpec{Enabled: true}},
+	}
+	for i := 0; i < 5; i++ { // five ticks, one second apart
+		a.reconcileGuestFreeze(context.Background(), m, &fluxvm.Record{UUID: "vm-123"}, now.Add(time.Duration(i)*time.Second))
+	}
+	if len(events) != 1 {
+		t.Fatalf("recorded %d events for one failure, want 1", len(events))
+	}
+	if events[0]["reason"] != "FreezeFailed" || events[0]["type"] != "Warning" {
+		t.Fatalf("event %v", events[0])
+	}
+	a.reconcileGuestFreeze(context.Background(), m, &fluxvm.Record{UUID: "vm-123"}, now.Add(freezeWarnEvery+time.Second))
+	if len(events) != 2 {
+		t.Fatalf("a persisting failure should be recorded again after %s, got %d events", freezeWarnEvery, len(events))
+	}
+}

@@ -264,6 +264,9 @@ func cmdCreate(ctx context.Context, kc *kube.Client, args []string) {
 		fatal(err)
 	}
 	co.done(out, "machine/%s created", out.Metadata.Name)
+	if out.Spec.GuestAgent.Enabled {
+		fmt.Fprintf(os.Stderr, "note: --guest-agent only works if the image runs qemu-guest-agent. Without it, freeze, quiesced snapshots and guest-IP lookup fail; `kaironctl freeze %s` and `kaironctl events -n %s` show why.\n", out.Metadata.Name, *ns)
+	}
 }
 
 // cmdCreateMachineSet handles `kaironctl create machineset NAME [flags]`,

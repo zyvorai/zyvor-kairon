@@ -31,7 +31,8 @@ func unfreezePatch() map[string]any {
 // waitFrozen polls until kairon-node confirms (want true) or clears (want
 // false) kairon.zyvor.dev/fs-frozen.
 func waitFrozen(ctx context.Context, kc *kube.Client, ns, name string, want bool, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
+	start := time.Now()
+	deadline := start.Add(timeout)
 	for {
 		m, err := kc.GetMachine(ctx, ns, name)
 		if err != nil {
@@ -41,6 +42,11 @@ func waitFrozen(ctx context.Context, kc *kube.Client, ns, name string, want bool
 			return nil
 		}
 		if time.Now().After(deadline) {
+			if evs, err := kc.ListEventsFor(ctx, ns, "Machine", name); err == nil {
+				if why := lastWarningSince(evs, start); why != "" {
+					return fmt.Errorf("kairon-node has not confirmed within %s: %s", timeout, why)
+				}
+			}
 			return fmt.Errorf("kairon-node has not confirmed within %s; check `kaironctl events -n %s`", timeout, ns)
 		}
 		select {
@@ -131,4 +137,20 @@ func newUnfreezeCmd(opts *Options) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "return once the request is recorded, without waiting for kairon-node")
 	return cmd
+}
+
+// lastWarningSince is the message of the newest Warning event recorded at or after since.
+func lastWarningSince(events []model.Event, since time.Time) string {
+	var msg string
+	var newest time.Time
+	for _, e := range events {
+		at := e.LastTimestamp
+		if at.IsZero() {
+			at = e.FirstTimestamp
+		}
+		if e.Type == "Warning" && !at.Before(since.Add(-time.Second)) && !at.Before(newest) {
+			msg, newest = e.Message, at
+		}
+	}
+	return msg
 }
