@@ -1,4 +1,14 @@
-# Unreleased
+# Kairon v0.10.12 (2026-12-10)
+
+The release after v0.10.11, with the changes that went to `main` since: dashboard fixes and forms, sign-in, backups, and a round of command-line and node fixes found by walking `kaironctl` as a first-time user.
+
+**What was run.** No release candidate was installed from published charts for this release. `main` at `129228c` (all five command-line and node fixes below) was built into a `kairon-node` image and run on a single-node cluster with FluxVM, where the new command-line behaviour was exercised. Treat the dashboard changes as tested by CI and the unit tests only.
+
+- **Forking a flux-vm Machine no longer fails after 20 seconds.** FluxVM writes a memory snapshot of the parent before it starts any child, which takes longer than the 20 s default client timeout, and a client that gave up made FluxVM roll the whole fork back. The fork call now waits up to ten minutes. (A guest without FluxVM's own agent still needs `identity=best-effort`, which `kaironctl fork` cannot pass yet.)
+- **Freeze, thaw and status of a guest filesystem wait 45 seconds** instead of 20, so a guest that takes longer to quiesce is no longer reported as failed while FluxVM is still working.
+- **A freeze that fails says why.** `kaironctl freeze` quotes FluxVM's own error, the node records a `FreezeFailed` event (once per cause, every five minutes at most), and `kaironctl get snapshots` shows a MESSAGE column.
+- **`kaironctl` first-run messages:** `wait NAME phase=Running` now says the condition is the `--for` flag; `wait --for ip` on a NAT Machine without the guest agent says why no address appears; `freeze` on a Machine with no phase says it has not started; every command that goes through kairon-ui names `KAIRON_UI_URL`, `KAIRON_UI_CA` and `KAIRON_UI_TOKEN` with an example; `create` mentions the guest agent.
+- **Guest exec longer than 20 seconds works.** The client timeout is now the exec's own limit (default 60 s) plus 15 s.
 
 - **A size the "Will it fit?" box cannot read no longer blanks the Nodes page.** An invalid memory size such as `8 gigs`
   emptied every node's CPU and memory reserved columns. They now keep showing what is reserved, with a note that the
