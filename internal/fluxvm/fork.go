@@ -20,11 +20,16 @@ const forkTimeout = 10 * time.Minute
 // Fork starts count children of running VM id from one memory snapshot
 // (POST /v1/vms/{id}/fork). Children are named "{namePrefix}-{n}", n from
 // 1. FluxVM only forks flux-vm backend VMs whose network is none, user, or
-// a per-VM-netns tap, and creates either every child or none.
-func (c *Client) Fork(ctx context.Context, id string, count int, namePrefix string) ([]Record, error) {
+// a per-VM-netns tap, and creates either every child or none. identity is
+// FluxVM's fork identity mode (unique, best-effort, preserve); empty omits it
+// so FluxVM applies its default, unique.
+func (c *Client) Fork(ctx context.Context, id string, count int, namePrefix, identity string) ([]Record, error) {
 	body := map[string]any{"count": count}
 	if namePrefix != "" {
 		body["namePrefix"] = namePrefix
+	}
+	if identity != "" {
+		body["identity"] = identity
 	}
 	hc := *c.HTTP
 	hc.Timeout = forkTimeout

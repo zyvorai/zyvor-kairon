@@ -483,7 +483,8 @@ const importExamples = `  $ kaironctl import preflight ./web01.vmdk
 
 const forkExamples = `  $ kaironctl fork base
   $ kaironctl fork base --count 8 --prefix trial
-  $ kaironctl fork base --count 4 --no-wait`
+  $ kaironctl fork base --count 4 --no-wait
+  $ kaironctl fork base --identity best-effort   # guest without the FluxVM agent`
 
 const claimExamples = `  $ kaironctl claim agents
   $ kaironctl claim agents job-42 --label team=ml --wait 30s

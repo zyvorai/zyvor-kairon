@@ -21,6 +21,34 @@ kaironctl delete machine trial-3
 The MCP server (`kaironctl mcp serve --allow-write`) exposes the same
 operation as `fork_machine`.
 
+## Identity modes
+
+FluxVM resets each child's identity (hostname, machine-id, entropy, SSH host
+keys, DHCP and network state) so it is not a byte-for-byte twin of the
+parent. `--identity` picks how hard it tries:
+
+| Mode | Behaviour |
+| --- | --- |
+| `unique` | FluxVM's default, and what Kairon sends when you pass nothing. Every reset step must be confirmed, or the whole fork is rolled back. Needs the FluxVM vsock guest agent in the guest (FluxVM may fall back to SSH for some guests). |
+| `best-effort` | Tries the same resets, logs a failure and keeps the child. |
+| `preserve` | No reset: the child is exactly the parent (debugging, deterministic replay). |
+
+```bash
+# a guest without the FluxVM agent cannot be forked with the default
+kaironctl fork base --identity best-effort
+```
+
+`kaironctl fork`, the MCP `fork_machine` tool (`identity` argument) and
+`POST /api/v1/machines/{ns}/{name}/fork` (`identity` field) accept it. Any
+other value is refused before a child is created. Kairon records the choice
+on each child as `kairon.zyvor.dev/fork-identity` and kairon-node passes it
+as `identity` in FluxVM's fork request; without the flag the annotation is
+absent and the request carries no `identity`, so behaviour is unchanged.
+
+Not tested against a live FluxVM guest: the request shape follows FluxVM's
+`ForkSpec` in `crates/fluxvm-scheduler/src/fork.rs` and is covered by unit
+tests against a fake FluxVM API only.
+
 ## How it works
 
 `kaironctl fork` (or `fork_machine`) creates the children as ordinary
@@ -31,6 +59,7 @@ Machines:
 | `spec` | Copy of the parent's spec |
 | `spec.nodeName` | The parent's node |
 | `metadata.annotations["kairon.zyvor.dev/fork-from"]` | Parent name |
+| `metadata.annotations["kairon.zyvor.dev/fork-identity"]` | Only with `--identity`: the mode |
 | `metadata.labels["kairon.zyvor.dev/forked-from"]` | Parent name |
 
 The parent's own labels are not copied, so a child never counts as a
@@ -54,7 +83,8 @@ instead of forking twice.
   extra NICs. FluxVM rejects the fork otherwise.
 - Machines with `spec.volumes`, `spec.disks` or `spec.deviceClaims` can't be
   forked: only the boot disk is copied.
-- Hostname and machine-id are the parent's. Reset them through the guest
+- With `--identity preserve` (or a `best-effort` reset that failed),
+  hostname and machine-id are the parent's. Reset them through the guest
   agent if the children need distinct identities.
 - Children are pinned to the parent's node; migrate them afterwards if
   needed.

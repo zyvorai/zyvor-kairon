@@ -400,8 +400,10 @@ func TestMCPForkMachine(t *testing.T) {
 	got := callMCP(t, true, srv.URL,
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"fork_machine","arguments":{"name":"base","count":2,"prefix":"try","waitSeconds":0}}}`,
 		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"fork_machine","arguments":{"name":"busy","waitSeconds":0}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"fork_machine","arguments":{"name":"base","prefix":"be","identity":"best-effort","waitSeconds":0}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"fork_machine","arguments":{"name":"base","prefix":"bad","identity":"bogus","waitSeconds":0}}}`,
 	)
-	if !strings.Contains(got["1"], `"try-1"`) || !strings.Contains(got["1"], `"try-2"`) || len(created) != 2 {
+	if !strings.Contains(got["1"], `"try-1"`) || !strings.Contains(got["1"], `"try-2"`) || len(created) != 3 {
 		t.Fatalf("fork_machine: %s created=%d", got["1"], len(created))
 	}
 	kid := created[0]
@@ -414,5 +416,17 @@ func TestMCPForkMachine(t *testing.T) {
 	}
 	if !strings.HasPrefix(got["2"], "tool-error:") || !strings.Contains(got["2"], "volumes") {
 		t.Fatalf("forking a Machine with volumes must refuse: %s", got["2"])
+	}
+	for _, c := range created {
+		want := ""
+		if c.Metadata.Name == "be-1" {
+			want = "best-effort"
+		}
+		if got := c.Metadata.Annotations[model.AnnotationForkIdentity]; got != want {
+			t.Fatalf("child %s identity annotation = %q, want %q", c.Metadata.Name, got, want)
+		}
+	}
+	if !strings.HasPrefix(got["4"], "tool-error:") || !strings.Contains(got["4"], "identity must be one of") {
+		t.Fatalf("a bad identity must refuse: %s", got["4"])
 	}
 }
