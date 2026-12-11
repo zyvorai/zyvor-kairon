@@ -70,6 +70,9 @@ nor callable.
 | `list_claims` | `namespace` | read |
 | `describe_claim` | `name`, `namespace` | read |
 | `diagnose` | `ref` (`machine/NAME` or `migration/NAME`), `namespace` | read |
+| `list_gpus` | `node` | read (from NodeTopology; refused when `KAIRON_MCP_TENANT` is set) |
+| `gpu_health` | `node` | read (from NodeTopology; refused when `KAIRON_MCP_TENANT` is set) |
+| `explain_gpu_pending` | `machine`, `namespace` | read (scoped by the Machine tenant label) |
 | `ask` | `question`, `namespace`, `facts` | read (proposal only; needs `KAIRON_LLM_URL`) |
 | `compile_network_policy`, `validate_agent_claim`, `step_agent_claim`, `explain_drops`, `detect_edge_anomalies`, `anomaly_events`, `explain_pending`, `propose_boot_repair`, `project_cpu_label`, `project_confidential`, `bind_gateway`, `migration_claim` | see [agent-plane guide](guides/agent-plane.md) | read (pure compilers, `apply: false`) |
 | `replay_audit` | `claim`, `events` | read |

@@ -31,6 +31,7 @@ Read tools are always offered:
 | `list_claims`, `describe_claim` | MachineClaims with pool, tenant, phase and TTL; `describe_claim` adds the live bind/hold/wait/expire decision | Kubernetes API |
 | `diagnose` | Ranked causes for a stuck or failed `machine/NAME` or `migration/NAME` from phase, conditions and Warning events, with next steps; plus a model summary when `KAIRON_LLM_URL` is set | Kubernetes API (+ model) |
 | `ask` | One validated proposal (egress policy, sealed claim, boot repair or explanation) from the configured model; never applied | `KAIRON_LLM_URL` |
+| `list_gpus`, `gpu_health`, `explain_gpu_pending` | GPUs per node, GPU health, and why a GPU Machine is Pending; see the [agent-plane guide](agent-plane.md#gpu-tools) | Kubernetes API (NodeTopology) |
 | `replay_audit` | Audit events for a claim, read from the server's verified audit log | local file |
 | Agent-plane compilers | `compile_network_policy`, `validate_agent_claim`, `step_agent_claim`, `explain_drops`, `detect_edge_anomalies`, `anomaly_events`, `explain_pending`, `propose_boot_repair`, `project_cpu_label`, `project_confidential`, `bind_gateway`, `migration_claim`: pure functions over the arguments, `apply: false` | computed locally |
 

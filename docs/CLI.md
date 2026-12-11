@@ -427,7 +427,7 @@ kaironctl approve KIND/[NAMESPACE/]NAME ID [--ttl 10m]       # KIND: machine | m
 clients. Read tools: `list_machines`, `get_machine`, `list_network_policies`,
 `machine_network`, `machine_edge_identity`, `machine_volumes`,
 `get_machine_snapshot`, `list_machine_pools`, `list_backups`, `list_claims`,
-`describe_claim`, `diagnose`, `ask`, `replay_audit`, and the agent-plane
+`describe_claim`, `diagnose`, `list_gpus`, `gpu_health`, `explain_gpu_pending`, `ask`, `replay_audit`, and the agent-plane
 compilers (`compile_network_policy`, `validate_agent_claim`, `explain_drops`
 and others; they never apply). Write tools, only with `--allow-write`:
 `set_power_state`, `create_snapshot`, `snapshot_volume`, `network_capture`,
