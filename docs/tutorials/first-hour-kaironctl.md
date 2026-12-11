@@ -108,6 +108,7 @@ Work from the outside in.
 | `wait --for ssh` or `agent` reports a missing UI URL | These conditions go through the UI. | Set `KAIRON_UI_URL`. |
 | `wait --for ip` times out | The Machine has no guest IP: user-mode networking, or no guest agent. | Use a bridged network, or check `describe` for the IP field. |
 | `expose` warns about NAT | A user-mode guest cannot be reached from the cluster. | Use a routable network, or `-forward` plus `kaironctl ssh`. |
+| A `flux-vm` Machine goes to `Error` with `ip failed ... argument "vmbr0" is wrong: Device does not exist` | `--network tap` without `--netns` attaches the tap to the bridge `vmbr0`, and the node has none. | Create the bridge (`scripts/bootstrap-host.sh vmbr0`, see the install guide; not tried here) or create the Machine with `--netns`. |
 | `freeze` is refused | No guest agent on this Machine or backend. | Create with `--guest-agent` on qemu or cloud-hypervisor. |
 | `snapshot` never completes | No snapshot-capable CSI driver. | Install one, or use a Machine backup instead; see the lifecycle tutorial. |
 
