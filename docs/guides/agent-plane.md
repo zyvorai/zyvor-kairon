@@ -45,6 +45,18 @@ Write, `--allow-write` only and audited:
 - `apply_network_policy` — compiles a `PolicyIntent` and creates or updates the MachineNetworkPolicy. A raw policy is never accepted.
 - `apply_claim_step` — applies `expire` by deleting the claim. `bind`, `hold` and `wait` stay with kairon-controller.
 
+### GPU tools
+
+Read-only, no write counterpart, `apply: false`. They read `NodeTopology` (the data kairon-node publishes from FluxVM's `/v1/host/mdev` and `/v1/host/gpus/health`) and add no fields of their own.
+
+- `list_gpus` (`node` optional) lists GPUs per node. Whole devices carry PCI IDs, VRAM, NUMA node, health with reasons, `allocatable` (in kairon-node's allowlist), `allocated` (held by a VM) and `free` (allowed, not held, not Unhealthy). vGPU and MIG parents carry their profiles with `available` instances as FluxVM reports them; instances that scheduled but not yet started Machines will take are not subtracted.
+- `gpu_health` (`node` optional) reports Healthy, Degraded or Unhealthy with FluxVM's reason strings, and whether the scheduler excludes the device (Unhealthy, or outside the allowlist). `NodeTopology` has no ECC, AER or quarantine field: `aer` and `ecc` are true only when a reason string mentions them, and there is no separate quarantine state to report.
+- `explain_gpu_pending` (`machine`, `namespace`) checks each `class: gpu` entry of the Machine's `spec.devices` against every node and counts what excluded devices (vendor or model mismatch, VRAM or profile framebuffer below `minMemory`, not in the allowlist, held, Unhealthy, profile not offered or with no free instance). The scheduler's own message from the Machine status is repeated next to it. It mirrors the scheduler's filters but does not run the scheduler: NUMA alignment, `topology.policy` and other Machines' pending picks are not modeled, and each request is checked on its own. It does not reschedule.
+
+Tenant scoping: `explain_gpu_pending` follows the Machine's `kairon.zyvor.dev/tenant` label, like `diagnose`. `NodeTopology` is cluster-scoped and has no tenant, so `list_gpus` and `gpu_health` are refused when `KAIRON_MCP_TENANT` is set; otherwise they would show other tenants' utilization.
+
+Tested with synthetic topologies only (unit tests and a fake apiserver). No GPU hardware has run these tools yet, so behavior on a real H100 or MIG host is unverified.
+
 The existing `list_machine_pools`, `claim_machine` and `release_claim` tools are unchanged.
 
 ### Audit log
