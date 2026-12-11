@@ -266,6 +266,7 @@ const sidebars: SidebarsConfig = {
         'runbook-migration-cert-rotation',
         'runbook-multi-host-migration-test',
         'runbook-migration-matrix',
+        'runbook-nvidia-gpu-lab',
         'runbook-macos-node',
         'runbook-multi-mac-fabric',
         'runbook-lab-setup',
