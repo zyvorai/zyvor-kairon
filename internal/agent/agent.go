@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"google.golang.org/grpc"
@@ -239,6 +240,25 @@ func (a *Agent) Reconcile(ctx context.Context) error {
 	return err
 }
 
+// backendOutageGrace is how long a machine keeps its phase while the FluxVM
+// daemon refuses connections, so a service restart or upgrade does not flip
+// healthy machines to Error. Past it the machine is reported as failed.
+const backendOutageGrace = 2 * time.Minute
+
+// keepPhaseDuringBackendOutage reports whether a reconcile error should leave
+// the machine's phase alone: the FluxVM daemon refused the connection, the
+// machine has an established phase, and the outage is still inside the grace
+// period (measured from when Ready first went False for that reason).
+func keepPhaseDuringBackendOutage(st model.MachineStatus, err error, now time.Time) bool {
+	if st.Phase == "" || st.Phase == "Error" || !errors.Is(err, syscall.ECONNREFUSED) {
+		return false
+	}
+	if c, ok := model.FindCondition(st.Conditions, "Ready"); ok && c.Status == "False" && c.Reason == "BackendUnavailable" {
+		return now.Sub(c.LastTransitionTime) < backendOutageGrace
+	}
+	return true
+}
+
 func (a *Agent) reconcile(ctx context.Context, t *passTimer) error {
 	selector := model.AssignedNodeLabelSelector(a.NodeName)
 	machines, err := a.Kube.ListMachinesWithSelector(ctx, selector)
@@ -274,12 +294,21 @@ func (a *Agent) reconcile(ctx context.Context, t *passTimer) error {
 				a.Metrics.ObserveReconcileItemError("machine")
 			}
 			status := m.Status
-			status.Phase = "Error"
 			status.NodeName = a.NodeName
 			status.Message = err.Error()
-			status.Conditions = model.SetCondition(status.Conditions, model.Condition{
-				Type: "Ready", Status: "False", Reason: "ReconcileFailed", Message: err.Error(),
-			})
+			if keepPhaseDuringBackendOutage(m.Status, err, time.Now()) {
+				// FluxVM is restarting or briefly down: the guest is very
+				// likely fine, so say the node cannot see it instead of
+				// reporting the machine as failed.
+				status.Conditions = model.SetCondition(status.Conditions, model.Condition{
+					Type: "Ready", Status: "False", Reason: "BackendUnavailable", Message: err.Error(),
+				})
+			} else {
+				status.Phase = "Error"
+				status.Conditions = model.SetCondition(status.Conditions, model.Condition{
+					Type: "Ready", Status: "False", Reason: "ReconcileFailed", Message: err.Error(),
+				})
+			}
 			if statusErr := a.patchMachineStatusIfChanged(ctx, m, status); statusErr != nil {
 				a.Log.Error("machine status patch failed", "namespace", m.Namespace(), "machine", m.Metadata.Name, "error", statusErr)
 			}
