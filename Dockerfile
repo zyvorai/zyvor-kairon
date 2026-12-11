@@ -18,7 +18,7 @@ COPY web/src ./web/src
 COPY web/public ./web/public
 RUN cd web && npm ci && npm run build
 
-FROM golang:1.27-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea AS build
+FROM golang:1.27-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
 WORKDIR /src
 COPY go.mod ./
 COPY . .
@@ -121,7 +121,7 @@ ENTRYPOINT ["/kairon-csi-controller"]
 # server offers read tools only unless the operator appends --allow-write
 # to the container arguments themselves (and then also needs a writable
 # --audit-log, see docs/guides/hermes-mcp.md).
-FROM golang:1.27-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea AS build-mcp
+FROM golang:1.27-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build-mcp
 WORKDIR /src
 COPY go.mod ./
 COPY . .
