@@ -148,6 +148,7 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | [`SUBSCRIPTION-MODEL.md`](SUBSCRIPTION-MODEL.md) | Annual support subscription plans (Standard, Supported, Enterprise) and terms; the software stays source-available |
 | [`OPENSSF_BEST_PRACTICES.md`](OPENSSF_BEST_PRACTICES.md) | OpenSSF Best Practices badge: where the evidence for each criteria area lives |
 | [`design-cluster-api-provider.md`](design-cluster-api-provider.md) | Scoped, not built: what a real Cluster API infrastructure provider would take, and the real `ownerReferences` gap that blocks it today |
+| [`design-nvidia-ai-agents.md`](design-nvidia-ai-agents.md) | Plan, not built: AI agent and NVIDIA GPU work across Kairon, Veyron and FluxVM, what has never run on a real NVIDIA GPU, and the order to close it |
 | [`ROADMAP.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/ROADMAP.md) · [`RELEASE_NOTES.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) | What shipped per version, what's next; per-release changelog |
 | [`SECURITY.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/SECURITY.md) | Threat model, vulnerability reporting |
 | [`CONTRIBUTING.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/CONTRIBUTING.md) | PR checklist, coverage floor, frontend checks |
