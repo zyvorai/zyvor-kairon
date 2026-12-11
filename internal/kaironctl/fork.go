@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"flag"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -23,16 +24,17 @@ const maxForkCount = 32
 func cmdFork(ctx context.Context, kc *kube.Client, args []string) {
 	ns, args := nsFlag(args)
 	if len(args) < 1 || args[0] == "" || args[0][0] == '-' {
-		fatal(fmt.Errorf("usage: kaironctl fork MACHINE [--count N] [--prefix P] [--wait 60s | --no-wait]"))
+		fatal(fmt.Errorf("usage: kaironctl fork MACHINE [--count N] [--prefix P] [--identity unique|best-effort|preserve] [--wait 60s | --no-wait]"))
 	}
 	parent := args[0]
 	fs := flag.NewFlagSet("fork", flag.ExitOnError)
 	count := fs.Int("count", 1, "number of children (1-32)")
 	prefix := fs.String("prefix", "", "child name prefix; children are PREFIX-1..N (default MACHINE-fork-XXXXXX)")
+	identity := fs.String("identity", "", "fork identity mode: unique, best-effort or preserve (default: FluxVM's default, unique, which needs the FluxVM guest agent)")
 	wait := fs.Duration("wait", 60*time.Second, "how long to wait for the children to run")
 	noWait := fs.Bool("no-wait", false, "create the children and return immediately")
 	parseFlags(fs, args[1:])
-	names, err := forkMachine(ctx, kc, ns, parent, *count, *prefix)
+	names, err := forkMachine(ctx, kc, ns, parent, *count, *prefix, *identity)
 	if err != nil {
 		fatal(err)
 	}
@@ -48,9 +50,12 @@ func cmdFork(ctx context.Context, kc *kube.Client, args []string) {
 
 // forkMachine creates count child Machines of running Machine parent. Each
 // child copies the parent's spec, is pinned to the parent's node, and
-// carries AnnotationForkFrom; kairon-node then forks the parent's FluxVM
+// carries AnnotationForkFrom (and AnnotationForkIdentity when identity is set); kairon-node then forks the parent's FluxVM
 // runtime instead of booting the child.
-func forkMachine(ctx context.Context, kc *kube.Client, ns, parent string, count int, prefix string) ([]string, error) {
+func forkMachine(ctx context.Context, kc *kube.Client, ns, parent string, count int, prefix, identity string) ([]string, error) {
+	if err := model.ValidateForkIdentity(identity); err != nil {
+		return nil, err
+	}
 	if count < 1 || count > maxForkCount {
 		return nil, fmt.Errorf("count must be 1-%d", maxForkCount)
 	}
@@ -82,6 +87,10 @@ func forkMachine(ctx context.Context, kc *kube.Client, ns, parent string, count 
 	}
 	spec := src.Spec
 	spec.PowerState = "Running"
+	annotations := map[string]string{model.AnnotationForkFrom: parent}
+	if identity != "" {
+		annotations[model.AnnotationForkIdentity] = identity
+	}
 	for _, name := range names {
 		child := model.Machine{
 			TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachine},
@@ -89,7 +98,7 @@ func forkMachine(ctx context.Context, kc *kube.Client, ns, parent string, count 
 				Name:        name,
 				Namespace:   ns,
 				Labels:      map[string]string{model.LabelForkedFrom: parent, model.AssignedNodeLabel: src.Spec.NodeName},
-				Annotations: map[string]string{model.AnnotationForkFrom: parent},
+				Annotations: maps.Clone(annotations),
 			},
 			Spec: spec,
 		}

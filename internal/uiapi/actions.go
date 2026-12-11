@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -27,6 +28,8 @@ const maxForkCount = 32
 type forkRequest struct {
 	Count  int    `json:"count"`
 	Prefix string `json:"prefix"`
+	// Identity is FluxVM's fork identity mode (unique, best-effort, preserve); empty keeps FluxVM's default.
+	Identity string `json:"identity"`
 }
 
 // handleForkMachine serves POST /api/v1/machines/{ns}/{name}/fork: creates
@@ -44,6 +47,10 @@ func (s *Server) handleForkMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Count < 1 || req.Count > maxForkCount {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("count must be 1-%d", maxForkCount))
+		return
+	}
+	if err := model.ValidateForkIdentity(req.Identity); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	src, err := s.Kube.GetMachine(r.Context(), ns, parent)
@@ -81,13 +88,17 @@ func (s *Server) handleForkMachine(w http.ResponseWriter, r *http.Request) {
 	spec := src.Spec
 	spec.PowerState = "Running"
 	created := make([]string, 0, len(names))
+	annotations := map[string]string{model.AnnotationForkFrom: parent}
+	if req.Identity != "" {
+		annotations[model.AnnotationForkIdentity] = req.Identity
+	}
 	for _, name := range names {
 		child := model.Machine{
 			TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachine},
 			Metadata: model.ObjectMeta{
 				Name: name, Namespace: ns,
 				Labels:      map[string]string{model.LabelForkedFrom: parent, model.AssignedNodeLabel: src.Spec.NodeName},
-				Annotations: map[string]string{model.AnnotationForkFrom: parent},
+				Annotations: maps.Clone(annotations),
 			},
 			Spec: spec,
 		}

@@ -192,3 +192,28 @@ func TestTriggerSnapshotScheduleSetsAnnotation(t *testing.T) {
 		t.Errorf("patch %s missing trigger annotation", patch)
 	}
 }
+
+func TestForkIdentityAnnotationAndValidation(t *testing.T) {
+	fk := newFakeKube()
+	fk.machines["web"] = runningMachine("web")
+	h := newTestServer(t, fk, "").Handler()
+
+	if rr := doJSON(t, h, http.MethodPost, "/api/v1/machines/default/web/fork", "", forkRequest{Count: 1, Prefix: "bad", Identity: "nope"}); rr.Code != http.StatusBadRequest {
+		t.Fatalf("bad identity: status %d", rr.Code)
+	}
+	if _, created := fk.machines["bad-1"]; created {
+		t.Fatal("a bad identity must create nothing")
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/api/v1/machines/default/web/fork", "", forkRequest{Count: 1, Prefix: "pre", Identity: "preserve"}); rr.Code != http.StatusCreated {
+		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+	}
+	if got := fk.machines["pre-1"].Metadata.Annotations[model.AnnotationForkIdentity]; got != "preserve" {
+		t.Fatalf("identity annotation = %q", got)
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/api/v1/machines/default/web/fork", "", forkRequest{Count: 1, Prefix: "dflt"}); rr.Code != http.StatusCreated {
+		t.Fatalf("status %d", rr.Code)
+	}
+	if _, has := fk.machines["dflt-1"].Metadata.Annotations[model.AnnotationForkIdentity]; has {
+		t.Fatal("default fork must not set the identity annotation")
+	}
+}

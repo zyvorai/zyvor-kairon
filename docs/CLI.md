@@ -172,7 +172,7 @@ kaironctl import preflight SOURCE [-o table|json|yaml] [--strict] [--firmware bi
 kaironctl import kubevirt FILE... [--namespace NS] [-o yaml|json] [--strict]   # offline; FILE - reads stdin
 kaironctl export kubevirt FILE... [--namespace NS] [-o yaml|json] [--strict]   # offline; Machine to KubeVirt VirtualMachine; FILE - reads stdin
 kaironctl claim POOL [NAME] [--label k=v] [--retain] [--ttl 1h] [--allow-fqdn H] [--allow-sni N] [--allow-cidr C] [--allow-port P] [--allow-dns N] [--allow-icmp] [--wait 60s | --no-wait]
-kaironctl fork MACHINE [--count N] [--prefix P] [--wait 60s | --no-wait]   # see guides/machine-fork.md
+kaironctl fork MACHINE [--count N] [--prefix P] [--identity unique|best-effort|preserve] [--wait 60s | --no-wait]   # see guides/machine-fork.md
 kaironctl start|stop|pause|resume|halt|hibernate MACHINE [--dry-run]   # hibernate: guides/machine-hibernate.md
 kaironctl start MACHINE --paused                          # boot, then pause at once
 kaironctl edit machine NAME --hibernate=true|false        # powerState Hibernated, or resume a hibernated Machine

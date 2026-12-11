@@ -107,3 +107,34 @@ func TestForkRuntimeRejectsVolumes(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+func TestForkRuntimeSendsIdentity(t *testing.T) {
+	a, forks := forkTestAgent(t, "worker-1", false)
+	kid := forkChild()
+	kid.Metadata.Annotations[model.AnnotationForkIdentity] = "best-effort"
+	if _, err := a.forkRuntime(context.Background(), kid); err != nil {
+		t.Fatal(err)
+	}
+	if len(*forks) != 1 || (*forks)[0]["identity"] != "best-effort" {
+		t.Fatalf("forks=%v", *forks)
+	}
+}
+
+func TestForkRuntimeDefaultOmitsIdentity(t *testing.T) {
+	a, forks := forkTestAgent(t, "worker-1", false)
+	if _, err := a.forkRuntime(context.Background(), forkChild()); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := (*forks)[0]["identity"]; has {
+		t.Fatalf("no annotation must leave FluxVM's default: %v", *forks)
+	}
+}
+
+func TestForkRuntimeRejectsBadIdentity(t *testing.T) {
+	a, forks := forkTestAgent(t, "worker-1", false)
+	kid := forkChild()
+	kid.Metadata.Annotations[model.AnnotationForkIdentity] = "bogus"
+	if _, err := a.forkRuntime(context.Background(), kid); err == nil || !strings.Contains(err.Error(), "identity must be one of") || len(*forks) != 0 {
+		t.Fatalf("err=%v forks=%v", err, *forks)
+	}
+}

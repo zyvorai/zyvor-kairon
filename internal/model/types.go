@@ -60,6 +60,11 @@ const (
 	// forks the parent's FluxVM runtime (POST /v1/vms/{id}/fork) instead
 	// of booting a new one. See docs/guides/machine-fork.md.
 	AnnotationForkFrom = "kairon.zyvor.dev/fork-from"
+	// AnnotationForkIdentity picks FluxVM's fork identity mode for a fork
+	// child: unique, best-effort or preserve. Unset means FluxVM's default
+	// (unique, which needs the vsock guest agent). Only read together with
+	// AnnotationForkFrom.
+	AnnotationForkIdentity = "kairon.zyvor.dev/fork-identity"
 	// AnnotationCloneFrom names a Halted Machine in the same namespace on
 	// the same node. Before first boot, kairon-node flattens that
 	// Machine's disk into its image cache and boots this Machine from the

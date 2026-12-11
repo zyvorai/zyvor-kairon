@@ -719,6 +719,7 @@ func kaironTools(opts *Options, newKube func() (*kube.Client, error)) []mcp.Tool
 				"name":        mcp.String("Machine to fork"),
 				"count":       mcp.Integer("number of children, default 1", 1, maxForkCount),
 				"prefix":      mcp.String("child name prefix; children are PREFIX-1..N (optional)"),
+				"identity":    mcp.String("fork identity mode: unique (default; needs the FluxVM guest agent in the guest), best-effort or preserve (optional)"),
 				"waitSeconds": mcp.Integer("seconds to wait for the children to run, default 60; 0 returns at once", 0, 300),
 			}, "name"),
 			Call: func(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -727,6 +728,7 @@ func kaironTools(opts *Options, newKube func() (*kube.Client, error)) []mcp.Tool
 					Name        string `json:"name"`
 					Count       int    `json:"count"`
 					Prefix      string `json:"prefix"`
+					Identity    string `json:"identity"`
 					WaitSeconds *int   `json:"waitSeconds"`
 				}
 				if err := decodeArgs(raw, &a); err != nil {
@@ -744,7 +746,7 @@ func kaironTools(opts *Options, newKube func() (*kube.Client, error)) []mcp.Tool
 				}
 				return withKube(ctx, time.Duration(wait)*time.Second+mcpCallTimeout, func(ctx context.Context, kc *kube.Client) (string, error) {
 					ns := machineRef{Namespace: a.Namespace}.ns(nsDefault)
-					names, err := forkMachine(ctx, kc, ns, a.Name, a.Count, a.Prefix)
+					names, err := forkMachine(ctx, kc, ns, a.Name, a.Count, a.Prefix, a.Identity)
 					if err != nil {
 						return "", err
 					}

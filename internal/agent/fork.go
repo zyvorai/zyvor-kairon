@@ -38,7 +38,11 @@ func (a *Agent) forkRuntime(ctx context.Context, m model.Machine) (*fluxvm.Recor
 	if src == nil || src.ID() == "" {
 		return nil, fmt.Errorf("fork parent %s/%s has no running FluxVM runtime", m.Namespace(), parentName)
 	}
-	kids, err := a.Flux.Fork(ctx, src.ID(), 1, m.RuntimeName())
+	identity := m.Metadata.Annotations[model.AnnotationForkIdentity]
+	if err := model.ValidateForkIdentity(identity); err != nil {
+		return nil, fmt.Errorf("fork child %s/%s annotation %s: %w", m.Namespace(), m.Metadata.Name, model.AnnotationForkIdentity, err)
+	}
+	kids, err := a.Flux.Fork(ctx, src.ID(), 1, m.RuntimeName(), identity)
 	if err != nil {
 		return nil, fmt.Errorf("fork %s/%s: %w", m.Namespace(), parentName, err)
 	}
