@@ -45,7 +45,28 @@ func friendlyError(err error) string {
 	if msg == ae.Body {
 		return err.Error()
 	}
-	return strings.Replace(err.Error(), ae.Error(), fmt.Sprintf("%s (HTTP %d)", msg, ae.StatusCode), 1)
+	out := strings.Replace(err.Error(), ae.Error(), fmt.Sprintf("%s (HTTP %d)", msg, ae.StatusCode), 1)
+	if h := apiErrorHint(ae.StatusCode, msg); h != "" {
+		out += "\n  " + h
+	}
+	return out
+}
+
+// apiErrorHint is the next step for the API errors a newcomer hits most, or "".
+func apiErrorHint(code int, msg string) string {
+	switch code {
+	case 401:
+		return "The cluster rejected your credentials. Check your kubeconfig (KUBECONFIG, --kubeconfig, --context)."
+	case 403:
+		return "Your kubeconfig user is not allowed to do that. Ask a cluster admin for access."
+	case 404:
+		return "Check the name and the namespace: `kaironctl get machines` lists what exists (add -n NAMESPACE for another namespace)."
+	case 409:
+		if strings.Contains(msg, "already exists") {
+			return "Pick another name, or delete the existing one first."
+		}
+	}
+	return ""
 }
 
 func dash(s string) string {
