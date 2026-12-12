@@ -294,10 +294,10 @@ func (c *Client) SetVMNetworkPolicy(ctx context.Context, id string, policy model
 	}
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity {
-		return fmt.Errorf("fluxvm POST %s: HTTP %d: %s: %w", path, resp.StatusCode, strings.TrimSpace(string(data)), ErrPolicyRejected)
+		return fmt.Errorf("fluxvm POST %s: HTTP %d: %s: %w", path, resp.StatusCode, bodyReason(string(data)), ErrPolicyRejected)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("fluxvm POST %s: HTTP %d: %s", path, resp.StatusCode, strings.TrimSpace(string(data)))
+		return fmt.Errorf("fluxvm POST %s: HTTP %d: %s", path, resp.StatusCode, bodyReason(string(data)))
 	}
 	return nil
 }
@@ -423,7 +423,7 @@ func (c *Client) GetNetworkServiceIfExists(ctx context.Context, name string) (*S
 		return nil, nil
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("fluxvm GET /v1/network/services/%s: HTTP %d: %s", name, resp.StatusCode, strings.TrimSpace(string(data)))
+		return nil, fmt.Errorf("fluxvm GET /v1/network/services/%s: HTTP %d: %s", name, resp.StatusCode, bodyReason(string(data)))
 	}
 	var out ServiceSpec
 	if err := json.Unmarshal(data, &out); err != nil {

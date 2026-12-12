@@ -268,19 +268,30 @@ type StatusError struct {
 }
 
 func (e *StatusError) Error() string {
-	return fmt.Sprintf("fluxvm %s %s: HTTP %d: %s", e.Method, e.Path, e.StatusCode, e.Body)
+	if strings.TrimSpace(e.Body) == "" {
+		return fmt.Sprintf("fluxvm %s %s: HTTP %d", e.Method, e.Path, e.StatusCode)
+	}
+	return fmt.Sprintf("fluxvm %s %s: HTTP %d: %s", e.Method, e.Path, e.StatusCode, bodyReason(e.Body))
+}
+
+// bodyReason is the "error" of a FluxVM JSON body, else the body itself. Errors end up in Machine status
+// messages and kaironctl output, where `{"error":"backend firecracker needs a guest kernel...","code":"BAD_REQUEST"}`
+// was shown to people verbatim.
+func bodyReason(body string) string {
+	body = strings.TrimSpace(body)
+	var parsed struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal([]byte(body), &parsed) == nil && parsed.Error != "" {
+		return parsed.Error
+	}
+	return body
 }
 
 // Reason is what FluxVM said: the "error" of its JSON body, else the body.
 func (e *StatusError) Reason() string {
-	var body struct {
-		Error string `json:"error"`
-	}
-	if json.Unmarshal([]byte(e.Body), &body) == nil && body.Error != "" {
-		return body.Error
-	}
-	if e.Body != "" {
-		return e.Body
+	if r := bodyReason(e.Body); r != "" {
+		return r
 	}
 	return fmt.Sprintf("HTTP %d", e.StatusCode)
 }
@@ -1128,7 +1139,7 @@ func (c *Client) deleteIdempotent(ctx context.Context, path, route, resourceID s
 		return nil
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("fluxvm DELETE %s/%s: HTTP %d: %s", route, resourceID, resp.StatusCode, strings.TrimSpace(string(data)))
+		return fmt.Errorf("fluxvm DELETE %s/%s: HTTP %d: %s", route, resourceID, resp.StatusCode, bodyReason(string(data)))
 	}
 	return nil
 }
