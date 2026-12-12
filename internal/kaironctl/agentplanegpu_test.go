@@ -18,12 +18,12 @@ func TestAgentPlaneGPUTools(t *testing.T) {
 	  {"bdf":"0000:17:00.0","class":"gpu","vendor":"10de","device":"2330","vramGiB":80,"allocatable":true,"health":"Healthy"},
 	  {"bdf":"0000:86:00.0","class":"gpu","vendor":"10de","device":"2330","vramGiB":80,"allocatable":true,"health":"Unhealthy","healthReasons":["1 fatal PCIe AER errors"]}]}}]}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == "/apis/kairon.zyvor.dev/v1/nodetopologies":
+		switch r.URL.Path {
+		case "/apis/kairon.zyvor.dev/v1/nodetopologies":
 			_, _ = io.WriteString(w, topo)
-		case r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/default/machines/mine":
+		case "/apis/kairon.zyvor.dev/v1/namespaces/default/machines/mine":
 			_, _ = io.WriteString(w, `{"metadata":{"name":"mine","namespace":"default","labels":{"kairon.zyvor.dev/tenant":"acme"}},"spec":{"devices":[{"name":"g","class":"gpu","count":2}]},"status":{"phase":"Pending","message":"0/1 nodes fit"}}`)
-		case r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/default/machines/theirs":
+		case "/apis/kairon.zyvor.dev/v1/namespaces/default/machines/theirs":
 			_, _ = io.WriteString(w, `{"metadata":{"name":"theirs","namespace":"default","labels":{"kairon.zyvor.dev/tenant":"other"}},"spec":{"devices":[{"name":"g","class":"gpu"}]}}`)
 		default:
 			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
