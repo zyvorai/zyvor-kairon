@@ -20,11 +20,11 @@ text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,san
 </defs>
 <rect width="960" height="380" rx="20" fill="url(#bg)"/>
 <text x="40" y="44" class="t">Agent sandboxes: CPU only while someone is using it</text>
-<text x="40" y="66" class="s l">Idle Machines pause themselves. The next console, exec or port-forward wakes them up again.</text>
+<text x="40" y="66" class="s l">Idle Machines pause themselves. The next console, ssh or port-forward wakes them up again.</text>
 <g><animate attributeName="opacity" dur="12s" repeatCount="indefinite" values="0;1;1;0" keyTimes="0;0.025;0.975;1"/>
 <rect class="box" x="40" y="150" width="200" height="70" rx="14"/>
-<text x="140" y="180" class="h">kaironctl exec</text>
-<text x="140" y="200" class="s">console · port-forward · files</text>
+<text x="140" y="180" class="h">kaironctl ssh</text>
+<text x="140" y="200" class="s">console · port-forward · scp</text>
 <g opacity="0"><animate attributeName="opacity" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.62;0.632;0.848;0.86;1"/><text x="140" y="246" class="s warnt">wake on connect</text></g>
 <g opacity="0"><animate attributeName="opacity" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.62;0.632;0.848;0.86;1"/><text x="140" y="264" class="s">1.6 s in the lab, resume included</text></g>
 <path class="ln" d="M240 185 L380 185"/>
