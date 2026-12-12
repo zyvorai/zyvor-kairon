@@ -27,11 +27,31 @@ func cmdSnapshot(ctx context.Context, kc *kube.Client, args []string) {
 	var volumes stringSliceFlag
 	fs.Var(&volumes, "volume", "snapshot only this spec.volumes name (repeatable); default all")
 	parseFlags(fs, args[1:])
+	m, err := kc.GetMachine(ctx, *ns, machine)
+	if err != nil {
+		fatal(err)
+	}
+	if why := snapshotRefusal(m); why != "" {
+		fatal(errors.New(why))
+	}
 	out, err := createSnapshot(ctx, kc, *ns, machine, *name, *class, volumes...)
 	if err != nil {
 		fatal(err)
 	}
 	okf("machinesnapshot/%s created", out.Metadata.Name)
+}
+
+// snapshotRefusal says why a machine cannot be snapshotted now, or "" when it can. A machine in Error never
+// ran, so its snapshot would only come back Failed and stay behind as an object to clean up.
+func snapshotRefusal(m model.Machine) string {
+	if m.Status.Phase != "Error" {
+		return ""
+	}
+	why := "machine/" + m.Metadata.Name + " is in phase Error, so a snapshot would fail"
+	if m.Status.Message != "" {
+		why += ": " + shortMessage(m.Status.Message, 200)
+	}
+	return why
 }
 
 // createSnapshot creates a MachineSnapshot; an empty name is generated

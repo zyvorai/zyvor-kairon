@@ -86,6 +86,10 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 			}
 			fmt.Println()
 		}
+		// The table has no room for why a machine is in Error; say so on stderr so scripts reading the table are unaffected.
+		for _, line := range machineErrorReasons(items) {
+			fmt.Fprintln(os.Stderr, line)
+		}
 	case "migration", "migrations", "machinemigrations":
 		items, err := kc.ListMachineMigrationsNamespace(ctx, ns)
 		if err != nil {
@@ -496,4 +500,15 @@ func machineImageColumn(m model.Machine) string {
 		return dash(src.HTTPURL)
 	}
 	return "-"
+}
+
+// machineErrorReasons is one "machine/NAME: Error: MESSAGE" line for each machine in phase Error that carries a status message.
+func machineErrorReasons(items []model.Machine) []string {
+	var out []string
+	for _, m := range items {
+		if m.Status.Phase == "Error" && m.Status.Message != "" {
+			out = append(out, fmt.Sprintf("machine/%s: Error: %s", m.Metadata.Name, shortMessage(m.Status.Message, 300)))
+		}
+	}
+	return out
 }

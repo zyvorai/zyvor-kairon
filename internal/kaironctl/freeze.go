@@ -126,6 +126,16 @@ func newUnfreezeCmd(opts *Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			m, err := kc.GetMachine(cmd.Context(), opts.Namespace, args[0])
+			if err != nil {
+				return err
+			}
+			if !isFreezeRequested(m) {
+				// Nothing to thaw. Saying "thawed" here made a machine with no guest agent look as if
+				// freeze/unfreeze had worked, right after freeze refused it.
+				fmt.Printf("machine/%s is not frozen; nothing to do\n", args[0])
+				return nil
+			}
 			if err := kc.PatchMachine(cmd.Context(), opts.Namespace, args[0], unfreezePatch()); err != nil {
 				return err
 			}
@@ -140,6 +150,11 @@ func newUnfreezeCmd(opts *Options) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "return once the request is recorded, without waiting for kairon-node")
 	return cmd
+}
+
+// isFreezeRequested reports whether the machine is frozen or has a freeze pending (either annotation set).
+func isFreezeRequested(m model.Machine) bool {
+	return m.Metadata.Annotations[model.AnnotationFsFrozen] != "" || m.Metadata.Annotations[model.AnnotationFsFreezeUntil] != ""
 }
 
 // lastWarningSince is the message of the newest Warning event recorded at or after since.
