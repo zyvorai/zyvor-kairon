@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -214,6 +215,9 @@ func runDoctor(ctx context.Context, kc *kube.Client, d *doctorOpts) doctorReport
 	checkWorkload(ctx, kc, &rep, d.Namespace, "Node agent", "kairon-node", "daemonsets", true)
 	checkWorkload(ctx, kc, &rep, d.Namespace, "Dashboard (kairon-ui)", "kairon-ui", "deployments", false)
 
+	// 5b. Reaching kairon-ui from this shell (ssh, scp, port-forward, console, vnc, image, export).
+	checkUIAccess(&rep, os.Getenv)
+
 	// 6. Admission webhook.
 	checkWebhook(ctx, kc, &rep)
 
@@ -410,6 +414,24 @@ func checkWorkload(ctx context.Context, kc *kube.Client, rep *doctorReport, ns, 
 		hint = "kaironctl logs " + strings.TrimPrefix(name, "kairon-") + " --previous; kaironctl events"
 	}
 	rep.add(doctorCheck{Name: label, Status: status, Detail: detail, Hint: hint})
+}
+
+// checkUIAccess reports whether this shell can reach kairon-ui. ssh, scp, port-forward, console, vnc, image
+// and export go through it and fail with "set KAIRON_UI_URL" otherwise; a doctor that said nothing sent a
+// newcomer straight into that error. It is a warning, not a failure: the cluster itself is fine without it.
+func checkUIAccess(rep *doctorReport, getenv func(string) string) {
+	const name = "Dashboard access (this shell)"
+	uiURL := strings.TrimSpace(getenv("KAIRON_UI_URL"))
+	if uiURL == "" {
+		rep.add(doctorCheck{Name: name, Status: checkWarn, Detail: "KAIRON_UI_URL is not set",
+			Hint: "ssh, scp, port-forward, console, vnc, image and export need it: kubectl -n kairon-system port-forward svc/kairon-ui 18082:18082 &  export KAIRON_UI_URL=https://127.0.0.1:18082 (add KAIRON_UI_CA for a self-signed certificate, KAIRON_UI_TOKEN if kairon-ui requires sign-in)"})
+		return
+	}
+	detail := "KAIRON_UI_URL=" + uiURL
+	if strings.TrimSpace(getenv("KAIRON_UI_TOKEN")) == "" {
+		detail += " (KAIRON_UI_TOKEN not set; fine unless kairon-ui requires sign-in)"
+	}
+	rep.add(doctorCheck{Name: name, Status: checkOK, Detail: detail})
 }
 
 func checkWebhook(ctx context.Context, kc *kube.Client, rep *doctorReport) {

@@ -52,3 +52,26 @@ func TestMachineErrorReasons(t *testing.T) {
 		t.Fatalf("got %q, want one single-line reason for the machine in Error that has a message", got)
 	}
 }
+
+func TestCheckUIAccess(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+	var unset doctorReport
+	checkUIAccess(&unset, env(nil))
+	if unset.Warn != 1 || unset.Fail != 0 {
+		t.Fatalf("an unset KAIRON_UI_URL is a warning, not a failure: %+v", unset)
+	}
+	c := unset.Checks[0]
+	if !strings.Contains(c.Detail, "KAIRON_UI_URL") || !strings.Contains(c.Hint, "port-forward") || !strings.Contains(c.Hint, "KAIRON_UI_TOKEN") {
+		t.Fatalf("the check should name the variable and say how to set it: %+v", c)
+	}
+
+	var set doctorReport
+	checkUIAccess(&set, env(map[string]string{"KAIRON_UI_URL": " https://127.0.0.1:18082 "}))
+	if set.OK != 1 || set.Warn != 0 || !strings.Contains(set.Checks[0].Detail, "https://127.0.0.1:18082") {
+		t.Fatalf("a set KAIRON_UI_URL passes: %+v", set)
+	}
+	if !strings.Contains(set.Checks[0].Detail, "KAIRON_UI_TOKEN not set") {
+		t.Fatalf("a missing token is mentioned but does not warn: %+v", set.Checks[0])
+	}
+}
