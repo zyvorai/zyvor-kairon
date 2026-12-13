@@ -996,3 +996,38 @@ func TestNoticesFollowTheSelection(t *testing.T) {
 		t.Errorf("no-VM run: notices = %v", n)
 	}
 }
+
+func TestForkUsesItsOwnImageAndAsksForPreservedIdentity(t *testing.T) {
+	f := newFakeKube()
+	env := baseEnv(f)
+	env.ImagePath = "/images/boot.qcow2"
+	env.ForkImagePath = "/images/fork.raw"
+	Run(context.Background(), env, &recorder{}, Options{Profile: ProfileFull, Only: []string{"control-plane", "boot", "fork"}})
+	var boot, parent, child *model.Machine
+	for i := range f.createdSpecs {
+		m := &f.createdSpecs[i]
+		switch {
+		case strings.HasSuffix(m.Metadata.Name, "-fork-c"):
+			child = m
+		case strings.HasSuffix(m.Metadata.Name, "-fork"):
+			parent = m
+		case strings.HasSuffix(m.Metadata.Name, "-vm"):
+			boot = m
+		}
+	}
+	if boot == nil || parent == nil {
+		t.Fatalf("boot=%v parent=%v", boot, parent)
+	}
+	if boot.Spec.Image.Path != "/images/boot.qcow2" {
+		t.Errorf("the boot machine image = %q, want the --image path", boot.Spec.Image.Path)
+	}
+	if parent.Spec.Image.Path != "/images/fork.raw" {
+		t.Errorf("the fork parent image = %q, want the --fork-image path", parent.Spec.Image.Path)
+	}
+	if child == nil {
+		t.Fatal("the fork scenario never created its child Machine")
+	}
+	if child.Metadata.Annotations[model.AnnotationForkIdentity] != "preserve" {
+		t.Errorf("fork child identity annotation = %q, want preserve (stock images carry no guest agent)", child.Metadata.Annotations[model.AnnotationForkIdentity])
+	}
+}

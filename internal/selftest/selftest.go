@@ -137,7 +137,11 @@ type Env struct {
 	ImagePath   string
 	ImageURL    string
 	ImageDigest string
-	Arch        string // amd64 or arm64; detected from the nodes when empty
+	// ForkImagePath is a node-local raw ext4 image for the fork check. The flux-vm
+	// backend's in-tree KVM engine boots only .raw/.ext4 images, while the other
+	// checks usually need a bootable disk (qcow2); empty uses the same image as them.
+	ForkImagePath string
+	Arch          string // amd64 or arm64; detected from the nodes when empty
 
 	// ControlPlane runs the doctor-style checks. Nil skips that scenario.
 	ControlPlane func(ctx context.Context) []Check
