@@ -34,3 +34,30 @@ func TestShortMessage(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestFreezeFailureSinceOnlyCountsFreezeFailed(t *testing.T) {
+	start := time.Date(2026, 12, 13, 6, 0, 0, 0, time.UTC)
+	evs := []model.Event{
+		{Type: "Warning", Reason: "FreezeFailed", Message: "old attempt", LastTimestamp: start.Add(-time.Hour)},
+		{Type: "Warning", Reason: "SomethingElse", Message: "unrelated", LastTimestamp: start.Add(3 * time.Second)},
+		{Type: "Warning", Reason: "FreezeFailed", Message: "guest freeze failed: QGA not available", LastTimestamp: start.Add(4 * time.Second)},
+	}
+	if got := freezeFailureSince(evs, start); got != "guest freeze failed: QGA not available" {
+		t.Fatalf("got %q", got)
+	}
+	if got := freezeFailureSince(evs[:2], start); got != "" {
+		t.Fatalf("got %q, want none: the only FreezeFailed predates this attempt and the other warning is unrelated", got)
+	}
+}
+
+func TestWaitPhaseDetailShowsWhyAMachineIsInError(t *testing.T) {
+	if got := waitPhaseDetail("Error", "fluxvm POST /v1/vms: HTTP 400: base image does not exist"); got != "phase Error: fluxvm POST /v1/vms: HTTP 400: base image does not exist" {
+		t.Fatalf("got %q", got)
+	}
+	if got := waitPhaseDetail("Starting", "ignored"); got != "phase Starting" {
+		t.Fatalf("got %q", got)
+	}
+	if got := waitPhaseDetail("", ""); got != "phase -" {
+		t.Fatalf("got %q", got)
+	}
+}

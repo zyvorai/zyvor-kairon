@@ -6,6 +6,7 @@ package kaironctl
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -33,13 +34,22 @@ func unfreezePatch() map[string]any {
 func waitFrozen(ctx context.Context, kc *kube.Client, ns, name string, want bool, timeout time.Duration) error {
 	start := time.Now()
 	deadline := start.Add(timeout)
-	for {
+	for tick := 0; ; tick++ {
 		m, err := kc.GetMachine(ctx, ns, name)
 		if err != nil {
 			return err
 		}
 		if (m.Metadata.Annotations[model.AnnotationFsFrozen] != "") == want {
 			return nil
+		}
+		// kairon-node records FreezeFailed as soon as the guest agent refuses (or is not there). Stop on
+		// it instead of waiting out the whole timeout with no output.
+		if want && tick%2 == 1 {
+			if evs, err := kc.ListEventsFor(ctx, ns, "Machine", name); err == nil {
+				if why := freezeFailureSince(evs, start); why != "" {
+					return fmt.Errorf("kairon-node could not freeze machine/%s: %s", name, why)
+				}
+			}
 		}
 		if time.Now().After(deadline) {
 			if evs, err := kc.ListEventsFor(ctx, ns, "Machine", name); err == nil {
@@ -100,6 +110,7 @@ it runs; the freeze is restored afterwards.`,
 				return err
 			}
 			if !noWait {
+				fmt.Fprintf(os.Stderr, "waiting for kairon-node to freeze machine/%s (up to 1m)...\n", args[0])
 				if err := waitFrozen(cmd.Context(), kc, opts.Namespace, args[0], true, time.Minute); err != nil {
 					return err
 				}
@@ -158,6 +169,17 @@ func isFreezeRequested(m model.Machine) bool {
 }
 
 // lastWarningSince is the message of the newest Warning event recorded at or after since.
+// freezeFailureSince is the message of the newest FreezeFailed warning recorded since the wait began.
+func freezeFailureSince(events []model.Event, since time.Time) string {
+	var failed []model.Event
+	for _, e := range events {
+		if e.Reason == "FreezeFailed" {
+			failed = append(failed, e)
+		}
+	}
+	return lastWarningSince(failed, since)
+}
+
 func lastWarningSince(events []model.Event, since time.Time) string {
 	var msg string
 	var newest time.Time

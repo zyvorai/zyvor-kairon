@@ -125,6 +125,17 @@ func sshBanner(r io.Reader) bool {
 	return (err == nil || err == io.EOF) && strings.HasPrefix(line, "SSH-")
 }
 
+// waitPhaseDetail is the progress text for a phase that is not the wanted one. A Machine in Error can
+// recover (the controller retries), so wait keeps waiting; but it says why, instead of printing a bare
+// "phase Error" for the whole timeout while the reason sits in status.message.
+func waitPhaseDetail(phase, message string) string {
+	d := "phase " + orDash(phase)
+	if phase == "Error" && strings.TrimSpace(message) != "" {
+		d += ": " + shortMessage(message, 200)
+	}
+	return d
+}
+
 func waitProbeFor(c waitCond, ns, name string) (waitProbe, error) {
 	switch c.Kind {
 	case "phase", "ip", "delete":
@@ -153,7 +164,7 @@ func waitProbeFor(c waitCond, ns, name string) (waitProbe, error) {
 			if m.Status.Phase == "Failed" {
 				return false, "", fmt.Errorf("%w: machine/%s is Failed: %s", errWaitAbort, name, orDash(m.Status.Message))
 			}
-			return false, "phase " + phase, nil
+			return false, waitPhaseDetail(m.Status.Phase, m.Status.Message), nil
 		}, nil
 	case "agent":
 		return func(ctx context.Context) (bool, string, error) {
@@ -197,7 +208,8 @@ func newWaitCmd(opts *Options) *cobra.Command {
 		Use:   "wait MACHINE --for CONDITION [--timeout 5m]",
 		Short: "Block until a Machine reaches a condition (for scripts and CI)",
 		Long: `Polls until the condition holds, then exits 0. Exits non-zero on timeout, or
-right away when waiting for a phase and the Machine goes Failed.
+right away when waiting for a phase and the Machine goes Failed. A Machine in Error may
+recover, so wait keeps going, but each line shows the reason (status.message).
 
   phase=PHASE   status.phase matches (case-insensitive), e.g. phase=Running
   ip            the Machine reports a guest IP

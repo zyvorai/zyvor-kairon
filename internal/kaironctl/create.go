@@ -124,8 +124,24 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 		if err := model.ValidateTopology(spec); err != nil {
 			fatal(err)
 		}
+		if err := validateBackendNetwork(runtimeBackend, *network); err != nil {
+			fatal(err)
+		}
 		return spec
 	}, image
+}
+
+// validateBackendNetwork stops a combination FluxVM refuses at start. Without it the Machine is created
+// ("machine/x created"), goes to Error a few seconds later, and only status.message says
+// "Firecracker backend requires network.mode=none or tap". Checked here, so it also shows with --dry-run.
+func validateBackendNetwork(backend, network string) error {
+	switch backend {
+	case "flux-vm", "firecracker":
+		if network == "user" {
+			return fmt.Errorf("--backend %s does not support the default --network user: add --network tap (it needs a host bridge such as vmbr0 on the node)", backend)
+		}
+	}
+	return nil
 }
 
 // createImageSpec maps --image to spec.image: "catalog:NAME" and "image:NAME"
