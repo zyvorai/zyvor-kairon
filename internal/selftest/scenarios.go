@@ -716,6 +716,9 @@ func runFork(ctx context.Context, s *session) error {
 	if err != nil {
 		return err
 	}
+	if s.env.ForkImagePath != "" {
+		img = model.ImageSpec{Path: s.env.ForkImagePath}
+	}
 	parent := s.newMachine("fork", img)
 	parent.Spec.Runtime.Backend = "flux-vm"
 	// The flux-vm backend needs tap networking (the CRD does not accept
@@ -737,8 +740,14 @@ func runFork(ctx context.Context, s *session) error {
 		TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachine},
 		Metadata: model.ObjectMeta{
 			Name: parent.Metadata.Name + "-c", Namespace: s.env.Namespace,
-			Labels:      map[string]string{LabelKey: s.runID, model.LabelForkedFrom: parent.Metadata.Name, model.AssignedNodeLabel: cur.Spec.NodeName},
-			Annotations: map[string]string{model.AnnotationForkFrom: parent.Metadata.Name},
+			Labels: map[string]string{LabelKey: s.runID, model.LabelForkedFrom: parent.Metadata.Name, model.AssignedNodeLabel: cur.Spec.NodeName},
+			// identity=preserve: the default (unique) resets hostname, machine-id and
+			// keys through the guest agent, which stock test images do not carry. This
+			// check is about the fork itself, not the identity reset.
+			Annotations: map[string]string{
+				model.AnnotationForkFrom:     parent.Metadata.Name,
+				model.AnnotationForkIdentity: "preserve",
+			},
 		},
 		Spec: cur.Spec,
 	}
