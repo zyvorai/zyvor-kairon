@@ -81,3 +81,20 @@ func TestSelftestVerdictSaysWhenScenariosWereSkipped(t *testing.T) {
 		t.Errorf("an all-pass run must not mention skips:\n%s", clean.String())
 	}
 }
+
+func TestFluxvmAndFirecrackerRejectTheDefaultNetworkUpFront(t *testing.T) {
+	for _, b := range []string{"flux-vm", "firecracker"} {
+		err := validateBackendNetwork(b, "user")
+		if err == nil || !strings.Contains(err.Error(), "--network tap") || !strings.Contains(err.Error(), b) {
+			t.Errorf("%s with user networking: want an error naming --network tap, got %v", b, err)
+		}
+		if err := validateBackendNetwork(b, "tap"); err != nil {
+			t.Errorf("%s with tap must be accepted: %v", b, err)
+		}
+	}
+	for _, b := range []string{"qemu", "cloud-hypervisor", "auto", ""} {
+		if err := validateBackendNetwork(b, "user"); err != nil {
+			t.Errorf("%q with user networking must stay valid: %v", b, err)
+		}
+	}
+}
