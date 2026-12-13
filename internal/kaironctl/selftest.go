@@ -36,6 +36,7 @@ type selftestOpts struct {
 	ImageURL      string
 	ImageDigest   string
 	ForkImage     string
+	NodeAddress   string
 	Arch          string
 	InstallNS     string
 	TestNS        string
@@ -100,6 +101,7 @@ API: set --ui-url and --ui-token (or KAIRON_UI_URL / KAIRON_UI_TOKEN).`,
 	f.StringVar(&o.Image, "image", "", "boot this node-local image path instead of downloading CirrOS")
 	f.StringVar(&o.ImageURL, "image-url", "", "download this image URL instead of the pinned CirrOS (needs --image-digest)")
 	f.StringVar(&o.ImageDigest, "image-digest", "", "sha256:... of --image-url")
+	f.StringVar(&o.NodeAddress, "node-address", "", "address the network check dials instead of the node's own (for example 127.0.0.1 when run on the node)")
 	f.StringVar(&o.ForkImage, "fork-image", "", "node-local raw ext4 image for the fork check (the flux-vm KVM engine cannot boot a qcow2)")
 	f.StringVar(&o.Arch, "arch", "", "amd64|arm64 (default: detected from a capable node)")
 	f.StringVarP(&o.InstallNS, "namespace", "n", o.InstallNS, "namespace where Kairon is installed")
@@ -163,7 +165,7 @@ func runSelftest(cmd *cobra.Command, o *selftestOpts, version string) error {
 	runID := newRunID()
 	env := selftest.Env{
 		Kube: kc, Namespace: o.TestNS,
-		ImagePath: o.Image, ImageURL: o.ImageURL, ImageDigest: o.ImageDigest, ForkImagePath: o.ForkImage, Arch: o.Arch,
+		ImagePath: o.Image, ImageURL: o.ImageURL, ImageDigest: o.ImageDigest, ForkImagePath: o.ForkImage, NodeAddress: o.NodeAddress, Arch: o.Arch,
 		Bridge: o.Bridge, PVC: o.PVC, NoVM: o.NoVM, Keep: o.Keep, BootTimeout: o.BootTimeout, RunID: runID,
 		ControlPlane: func(ctx context.Context) []selftest.Check {
 			return doctorAsChecks(runDoctor(ctx, kc, &doctorOpts{Namespace: o.InstallNS, ReleaseName: "kairon"}))

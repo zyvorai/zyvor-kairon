@@ -1031,3 +1031,18 @@ func TestForkUsesItsOwnImageAndAsksForPreservedIdentity(t *testing.T) {
 		t.Errorf("fork child identity annotation = %q, want preserve (stock images carry no guest agent)", child.Metadata.Annotations[model.AnnotationForkIdentity])
 	}
 }
+
+func TestNodeAddressOverridesTheNodesOwn(t *testing.T) {
+	f := newFakeKube()
+	env := baseEnv(f)
+	env.NodeAddress = "127.0.0.1"
+	var dialed string
+	env.Dial = func(_ context.Context, addr string) (string, error) {
+		dialed = addr
+		return "SSH-2.0-test", nil
+	}
+	Run(context.Background(), env, &recorder{}, Options{Profile: ProfileStandard, Only: []string{"control-plane", "boot", "network"}, ExposeNetwork: true})
+	if !strings.HasPrefix(dialed, "127.0.0.1:") {
+		t.Errorf("dialed %q, want the --node-address override", dialed)
+	}
+}

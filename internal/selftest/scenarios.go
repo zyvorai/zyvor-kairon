@@ -851,6 +851,9 @@ func (s *session) dumpEvidence(ctx context.Context) {
 }
 
 func (s *session) nodeAddress(ctx context.Context, name string) (string, error) {
+	if s.env.NodeAddress != "" {
+		return s.env.NodeAddress, nil
+	}
 	nodes, err := s.env.Kube.ListNodes(ctx)
 	if err != nil {
 		return "", err

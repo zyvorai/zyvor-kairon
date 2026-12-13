@@ -188,7 +188,11 @@ func (s *session) newMachine(role string, img model.ImageSpec) model.Machine {
 			Labels: map[string]string{LabelKey: s.runID, "kairon.zyvor.dev/selftest-role": role},
 		},
 		Spec: model.MachineSpec{
-			Image:      img,
+			Image: img,
+			// A NoCloud seed carries the hostname. CirrOS starts SSH only after it has found a
+			// datasource; without a seed it retries a metadata service for about 17 minutes and
+			// the network check never sees a banner.
+			CloudInit:  model.CloudInitSpec{Hostname: name},
 			Resources:  model.ResourceSpec{CPU: "1", Memory: "256Mi"},
 			Runtime:    model.RuntimeSpec{Backend: "qemu"},
 			Network:    model.NetworkSpec{Mode: "user"},

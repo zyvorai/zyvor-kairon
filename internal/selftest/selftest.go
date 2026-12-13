@@ -141,7 +141,10 @@ type Env struct {
 	// backend's in-tree KVM engine boots only .raw/.ext4 images, while the other
 	// checks usually need a bootable disk (qcow2); empty uses the same image as them.
 	ForkImagePath string
-	Arch          string // amd64 or arm64; detected from the nodes when empty
+	// NodeAddress overrides the address the network check dials, for a host whose own
+	// firewall blocks its public address (use 127.0.0.1 when running on the node).
+	NodeAddress string
+	Arch        string // amd64 or arm64; detected from the nodes when empty
 
 	// ControlPlane runs the doctor-style checks. Nil skips that scenario.
 	ControlPlane func(ctx context.Context) []Check
