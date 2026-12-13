@@ -22,7 +22,7 @@ func resourceKindAndName(verb string, args []string) (kind, name string) {
 	case 1:
 		return "machine", args[0]
 	case 2:
-		return strings.ToLower(args[0]), args[1]
+		return normalizeKind(args[0]), args[1]
 	default:
 		fatal(fmt.Errorf("usage: kaironctl %s [RESOURCE] NAME", verb))
 		return "", ""

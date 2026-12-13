@@ -299,6 +299,16 @@ func runTool(name string, args []string) error {
 	return nil
 }
 
+// requireUIForTunnel fails before the system ssh/scp starts when there is no kairon-ui to tunnel
+// through. Without this, ssh launches, its ProxyCommand fails, and the real reason is buried under
+// "Connection to UNKNOWN port 65535: Broken pipe".
+func requireUIForTunnel(tool string) error {
+	if uiBaseURL() == "" {
+		return fmt.Errorf("kaironctl %s tunnels through kairon-ui, so KAIRON_UI_URL must be set%s", tool, uiURLHint)
+	}
+	return nil
+}
+
 func newSSHCmd(opts *Options) *cobra.Command {
 	var port int
 	cmd := &cobra.Command{
@@ -314,6 +324,9 @@ port-forward.`,
   $ kaironctl ssh -n prod root@db-1 -- -i ~/.ssh/lab -L 5432:localhost:5432`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := requireUIForTunnel("ssh"); err != nil {
+				return err
+			}
 			sargs, err := sshArgs(opts.Namespace, args[0], port, args[1:])
 			if err != nil {
 				return err
@@ -337,6 +350,9 @@ func newSCPCmd(opts *Options) *cobra.Command {
   $ kaironctl scp -r ubuntu@web-1:/var/log/app ./logs`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := requireUIForTunnel("scp"); err != nil {
+				return err
+			}
 			sargs, err := scpArgs(opts.Namespace, port, args)
 			if err != nil {
 				return err

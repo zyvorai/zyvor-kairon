@@ -58,6 +58,19 @@ func resourceError(kind string, exclude map[string]bool) error {
 	return fmt.Errorf("%s; run `kaironctl explain` to list resource kinds", msg)
 }
 
+// normalizeKind lets every verb take the names the CLI itself prints. `kaironctl snapshot` says
+// "machinesnapshot/x created", but get, describe and delete listed only the plural
+// "machinesnapshots"; the singular CRD kind ("machinesnapshot", "machinebackup") was rejected.
+func normalizeKind(kind string) string {
+	k := strings.ToLower(strings.TrimSpace(kind))
+	if strings.HasPrefix(k, "machine") {
+		if c := canonicalName(k); c != "" {
+			return c
+		}
+	}
+	return k
+}
+
 // canonicalName is the entry of knownKinds naming the same resource as kind,
 // which may be a spelling (a singular CRD name) that some verbs do not take.
 func canonicalName(kind string) string {
