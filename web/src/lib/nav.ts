@@ -36,7 +36,7 @@ export const NAV = [
       { id: 'nodes', label: 'Nodes', blurb: 'FluxVM hosts, capacity and usage' },
       { id: 'topology', label: 'Topology', blurb: 'Where every VM and pod runs, live' },
       { id: 'storage', label: 'Storage', blurb: 'Atlas volumes, pools, backups and health' },
-      { id: 'pools', label: 'Pools & claims', blurb: 'Warm machine pools and bound claims' },
+      { id: 'pools', label: 'Warm pools and claims', blurb: 'Warm machine pools and bound claims' },
       { id: 'agent-sessions', label: 'Agent sessions', blurb: 'FluxVM agent sandboxes with checkpoints, forks and a ledger' },
       { id: 'images', label: 'Images', blurb: 'Upload and serve VM images to nodes' },
     ],

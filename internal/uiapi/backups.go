@@ -5,7 +5,7 @@ package uiapi
 
 import "net/http"
 
-// Read-only list routes for the Pools & claims and Backups pages. They mirror
+// Read-only list routes for the Warm pools and claims and Backups pages. They mirror
 // the other dashboard list pages (fleet.go): namespace-scoped through
 // requireNamespace, list-only; kaironctl and kubectl remain how these are
 // created and changed.
