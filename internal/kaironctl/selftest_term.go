@@ -249,6 +249,11 @@ func (t *termReporter) Summary(results []selftest.Result, strict bool) {
 		fmt.Fprintf(&b, " %s  %s\n", t.paint(style.BrightYel, "! SKIPPED CHECKS (--strict)"), t.paint(style.Grey, counts))
 	case s.Pass == 0:
 		fmt.Fprintf(&b, " %s  %s\n", t.paint(style.BrightYel, "! NOTHING RAN"), t.paint(style.Grey, counts))
+	case s.Skip > 0:
+		// Passing is not the whole story when scenarios could not run (no dashboard URL, node not reachable):
+		// say so here, where the verdict is read, instead of only in the DETAIL column above.
+		fmt.Fprintf(&b, " %s  %s\n", t.paint(style.BrightGrn, "✓ KAIRON IS WORKING"), t.paint(style.Grey, counts))
+		fmt.Fprintf(&b, " %s\n", t.paint(style.BrightYel, fmt.Sprintf("  %d scenario(s) were skipped, so they are not covered by this result. Fix what DETAIL says and re-run, or add --strict to fail when anything is skipped.", s.Skip)))
 	default:
 		fmt.Fprintf(&b, " %s  %s\n", t.paint(style.BrightGrn, "✓ KAIRON IS WORKING"), t.paint(style.Grey, counts))
 	}

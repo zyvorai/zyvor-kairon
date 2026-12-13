@@ -371,7 +371,7 @@ func cmdDeleteSelector(ctx context.Context, kc *kube.Client, ns string, args []s
 	if len(args) < 1 {
 		fatal(fmt.Errorf("usage: kaironctl delete RESOURCE --selector k=v [--selector k2=v2] [--dry-run]"))
 	}
-	kind := strings.ToLower(args[0])
+	kind := normalizeKind(args[0])
 	canonical, err := canonicalKind(kind)
 	if err != nil {
 		fatal(err)

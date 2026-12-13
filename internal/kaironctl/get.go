@@ -26,7 +26,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 	ns, args := nsFlag(args)
 	resource := "machines"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		resource = strings.ToLower(args[0])
+		resource = normalizeKind(args[0])
 		args = args[1:]
 	}
 	fs := flag.NewFlagSet("get", flag.ExitOnError)
