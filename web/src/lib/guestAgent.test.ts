@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MachineOps from '../components/MachineOps';
 import type { Machine } from '../types';
-import { agentExecBlock, portError, qgaBlock, ruleNameError } from './guestAgent';
+import { agentExecBlock, guestFamily, portError, qgaBlock, ruleNameError } from './guestAgent';
 
 const vm = (guestAgent?: Machine['spec']['guestAgent'], phase = 'Running'): Machine => ({
   metadata: { name: 'a' },
@@ -44,5 +44,16 @@ describe('guest firewall form', () => {
     expect(html).toContain('not turned on');
     expect(html).toContain('<fieldset class="plainfieldset" disabled="">');
     expect(render('')).toContain('<fieldset class="plainfieldset">');
+  });
+});
+
+describe('guestFamily', () => {
+  const img = (image: Partial<Machine['spec']['image']>) => ({ ...vm(), spec: { ...vm().spec, image: { path: '', ...image } } });
+  it('reads the OS from the image names, and says unknown otherwise', () => {
+    expect(guestFamily(img({ catalogName: 'ubuntu-24.04' }))).toBe('linux');
+    expect(guestFamily(img({ path: '/images/ubuntu-noble.qcow2' }))).toBe('linux');
+    expect(guestFamily(img({ imageRef: 'windows-server-2022' }))).toBe('windows');
+    expect(guestFamily(img({ path: '/images/win11.qcow2' }))).toBe('windows');
+    expect(guestFamily(img({ path: '/images/disk1.img' }))).toBe('unknown');
   });
 });

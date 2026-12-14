@@ -18,6 +18,20 @@ export function agentExecBlock(m: Machine): string {
   return m.spec.guestAgent?.console ? '' : 'The guest agent console is not turned on for this Machine (spec.guestAgent.console).';
 }
 
+// guestFamily is what the Machine's image names say about its guest OS. A
+// Machine does not record its OS, so this only answers 'windows' or 'linux'
+// when an image name, path or URL says so, and 'unknown' otherwise.
+export function guestFamily(m: Machine): 'windows' | 'linux' | 'unknown' {
+  const i = m.spec.image;
+  const text = [i?.imageRef, i?.catalogName, i?.path, i?.source?.oci, i?.source?.httpURL]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  if (/windows|\bwin(dows)?[-_ .]?\d|\bwin(10|11|2k\d+)|server[-_]?20\d\d/.test(text)) return 'windows';
+  if (/ubuntu|debian|fedora|alma|rocky|centos|rhel|alpine|suse|arch|linux|flatcar|talos|nixos|cirros/.test(text)) return 'linux';
+  return 'unknown';
+}
+
 // Same rules as firewallRuleNameRE and the port check on the server.
 const RULE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,63}$/;
 
