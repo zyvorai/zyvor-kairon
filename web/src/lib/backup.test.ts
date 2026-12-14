@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Machine } from '../types';
-import { Backup, BackupRestore, backupKind, backupNowBlock, backupNowHelp, consistency, offerHalt, onNodeOnly, restoreNote, restoreWarning, storedIn } from './backup';
+import { Backup, BackupRestore, backupKind, backupNowBlock, backupNowHelp, consistency, offerHalt, onNodeOnly, restoreOffered, restoreNote, restoreWarning, storedIn } from './backup';
 
 const backup = (status: Backup['status'], spec: Partial<Backup['spec']> = {}): Backup => ({
   metadata: { name: 'b' },
@@ -76,5 +76,13 @@ describe('pending restore', () => {
     expect(offerHalt(pending, vm('Halted', 'Halted'))).toBe(false);
     expect(restoreNote(pending, vm('Halted', 'Halted'))).toBe('waiting for kairon-node on n1');
     expect(offerHalt({ ...pending, status: { phase: 'Succeeded', disk: { phase: 'Succeeded' } } }, vm('Running'))).toBe(false);
+  });
+});
+
+describe('restoreOffered', () => {
+  it('does not offer Restore for a Failed backup, which made no usable copy', () => {
+    expect(restoreOffered(backup({ phase: 'Failed', message: 'No usable copy was made' }))).toBe(false);
+    expect(restoreOffered(local)).toBe(true);
+    expect(restoreOffered(backup({ phase: 'Running' }))).toBe(true);
   });
 });
