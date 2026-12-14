@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { api, apiErrorText, apiJSON, downloadFile, isAdmin } from '../api';
 import JsonTerminal, { Field } from './JsonTerminal';
+import PressureTable from './PressureTable';
 import { Section } from './Tabs';
 import { portError, ruleNameError } from '../lib/guestAgent';
 import { MAX_CAPTURE_SECONDS, secondsError } from '../lib/capture';
@@ -163,7 +164,11 @@ export default function MachineOps({
 
       {show('capture') && <PacketCapture namespace={namespace} name={name} />}
       {busy && <p className="usageHint">Running {busy}…</p>}
-      <JsonTerminal title={out?.title ?? ''} value={out?.value} error={out?.error} />
+      {out?.title === 'pressure (PSI)' && !out.error ? (
+        <PressureTable title={out.title} value={out.value} />
+      ) : (
+        <JsonTerminal title={out?.title ?? ''} value={out?.value} error={out?.error} />
+      )}
     </>
   );
 }
