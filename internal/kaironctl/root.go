@@ -167,14 +167,14 @@ migrations, snapshots, and more. Same command tree as kubectl-kairon.`,
 		newCdromCmd(opts),
 		newSoftRebootCmd(opts),
 		powerCmd(opts, "hibernate", "Hibernated"),
-		legacyCmd(opts, "migrate", "Create a MachineMigration", migrateExamples, cmdMigrate),
+		legacyCmd(opts, "migrate MACHINE", "Create a MachineMigration", migrateExamples, cmdMigrate),
 		legacyCmd(opts, "evacuate", "Migrate all Machines off a node", evacuateExamples, cmdEvacuate),
 		legacyCmd(opts, "recover", "Attest recovery for a NeedsRecovery migration", recoverExamples, cmdRecover),
 		legacyCmd(opts, "cancel-migration", "Cancel an in-flight live migration", cancelExamples, cmdCancelMigration),
 		legacyCmd(opts, "fence", "Fence a Machine on a dead node for reschedule", fenceExamples, cmdFence),
 		legacyCmd(opts, "snapshot MACHINE", "Create a MachineSnapshot", snapshotExamples, cmdSnapshot),
 		legacyCmd(opts, "restore", "Restore a MachineSnapshot to a PVC", restoreExamples, cmdRestore),
-		legacyCmd(opts, "backup create|list|restore|delete [MACHINE|BACKUP]", "Back up a Machine's disks or restore a MachineBackup", backupExamples, cmdBackup),
+		legacyCmd(opts, "backup create|list|restore|delete|chain [MACHINE|BACKUP]", "Back up a Machine's disks or restore a MachineBackup", backupExamples, cmdBackup),
 		legacyCmd(opts, "backuppolicy", "Schedule incremental S3 backups with GFS retention", backupPolicyExamples, cmdBackupPolicy),
 		legacyCmd(opts, "dr", "Cross-cluster disaster recovery: plan status, failover, DR tests", drExamples, cmdDR),
 		legacyCmd(opts, "mac", "Mac nodes' Apple capabilities and the MacNetworks between them", macExamples, cmdMac),
@@ -182,7 +182,63 @@ migrations, snapshots, and more. Same command tree as kubectl-kairon.`,
 		legacyCmd(opts, "disk attach|detach|list MACHINE [DISK]", "Hot-attach or detach a PVC-backed disk on a Machine", diskExamples, cmdDisk),
 		legacyCmd(opts, "nic add|remove|list MACHINE [NIC]", "Hot-add or remove an extra NIC on a Machine", nicExamples, cmdNIC),
 	)
+	assignCommandGroups(root)
 	return root
+}
+
+// Command groups for `kaironctl --help`. Grouping changes only how the list is
+// printed; every command keeps its name and stays reachable.
+const (
+	groupEveryday = "everyday"
+	groupMachine  = "machine"
+	groupStorage  = "storage"
+	groupFleet    = "fleet"
+	groupInstall  = "install"
+	groupAgents   = "agents"
+	groupOther    = "other"
+)
+
+var commandGroups = map[string][]string{
+	groupEveryday: {"create", "get", "describe", "delete", "edit", "start", "stop", "restart", "console", "ssh", "scp", "status", "doctor", "wait"},
+	groupMachine: {"pause", "resume", "halt", "hibernate", "soft-reboot", "freeze", "unfreeze", "fork", "claim", "expand", "scale", "machineset",
+		"migrate", "evacuate", "recover", "cancel-migration", "fence", "cdrom", "disk", "nic", "volumes", "guest", "guestfs", "credentials",
+		"expose", "port-forward", "vnc", "open", "ui", "access", "memory-dump", "objectgraph", "diagnose", "top", "events", "logs", "network",
+		"permitted-devices", "mac"},
+	groupStorage: {"snapshot", "restore", "backup", "backuppolicy", "trigger", "export", "import", "image"},
+	groupFleet:   {"fleet", "dr", "drs", "recovery", "rehearsal", "incident", "changeplan", "placement", "node", "adm", "audit"},
+	groupInstall: {"install", "upgrade", "uninstall", "rollback", "history", "config", "version", "sysdump", "connectivity", "selftest", "preflight", "new", "explain", "completion"},
+	groupAgents:  {"agent", "session", "mcp", "approve", "container", "runtime"},
+}
+
+// assignCommandGroups files every top-level command under a help group. A
+// command not listed above lands in "Other commands" rather than vanishing.
+func assignCommandGroups(root *cobra.Command) {
+	root.AddGroup(
+		&cobra.Group{ID: groupEveryday, Title: "Everyday commands:"},
+		&cobra.Group{ID: groupMachine, Title: "Machine operations:"},
+		&cobra.Group{ID: groupStorage, Title: "Storage, backup and images:"},
+		&cobra.Group{ID: groupFleet, Title: "Fleet, DR and node administration:"},
+		&cobra.Group{ID: groupInstall, Title: "Install, upgrade and tooling:"},
+		&cobra.Group{ID: groupAgents, Title: "AI agents, sandboxes and MCP:"},
+		&cobra.Group{ID: groupOther, Title: "Other commands:"},
+	)
+	byName := map[string]string{}
+	for g, names := range commandGroups {
+		for _, n := range names {
+			byName[n] = g
+		}
+	}
+	for _, c := range root.Commands() {
+		if c.Name() == "help" {
+			continue
+		}
+		if g, ok := byName[c.Name()]; ok {
+			c.GroupID = g
+		} else {
+			c.GroupID = groupOther
+		}
+	}
+	root.SetHelpCommandGroupID(groupOther)
 }
 
 func newCompletionCmd(root *cobra.Command) *cobra.Command {
@@ -292,10 +348,58 @@ func powerCmd(opts *Options, use, state string) *cobra.Command {
 // flags themselves (DisableFlagParsing), so cobra's generated help cannot list
 // them and `kaironctl get --help` would otherwise show none.
 var legacyFlagHelp = map[string]string{
-	"get": `Flags:
+	"get": `KIND defaults to machines when omitted.
+
+Kinds (singular, plural and short names are accepted):
+  machine (vm), migration, snapshot, restore, export, backup, backuprestore,
+  quota, budget, machineset, machinepool, machineclaim (claim), agentsession (asess),
+  instancetype, clusterinstancetype (mcit), preference (mpref), clusterpreference (mcpref),
+  migrationpolicy, snapshotschedule, backuppolicy, protectionplan (kmpp),
+  acceleratorprofile (kmap), macnetwork (kmn), networkpolicy, securitygroup,
+  virtualnetwork (vnet), nodetopology (knt), node
+
+Flags:
   -n, --namespace NS     namespace (default "default")
   -o, --output FORMAT    json|yaml|name, or wide (adds AGE, INSTANCETYPE and IMAGE for Machines)
-      --selector K=V     only resources carrying this label (repeatable; every pair must match)`,
+      --selector K=V     only resources carrying this label (repeatable; every pair must match)
+
+These flags are parsed by kaironctl itself, not cobra, so they are not listed under "Flags:" below.`,
+	"describe": `Kinds: the same as get (see "kaironctl get --help").
+
+Flags:
+  -n, --namespace NS     namespace (default "default")
+  -o, --output FORMAT    json|yaml|name (default: a human-readable summary where the kind has one)
+
+These flags are parsed by kaironctl itself, not cobra, so they are not listed under "Flags:" below.`,
+	"edit": `Only the flags you pass are patched. Kinds and their flags:
+  machine NAME         [--priority N] [--hibernate=true|false]
+  machineset NAME      [--strategy RollingUpdate|Recreate] [--max-unavailable X] [--paused=true|false]
+  migrationpolicy NAME [--bandwidth-mbps N] [--max-concurrent N] [--strategy static|adaptive] and tuning flags
+  snapshotschedule NAME [--suspend true|false] [--interval-seconds N] [--keep-last N] [--starting-deadline-seconds N]
+  quota NAME           [--max-machines N] [--max-total-cpu N] [--max-total-memory SIZE]
+  budget NAME          [--selector k=v] [--min-available X] [--max-unavailable X]
+  networkpolicy NAME   [--machine-name X] [--selector k=v] [--allow-cidr CIDR] [--deny-cidr CIDR] [--allow-port proto/port]
+                       [--default-allow BOOL] [--audit-mode BOOL] [--max-egress-mbps N] [--max-egress-pps N]
+  securitygroup NAME   [--group-label k=v] [--priority N] [--description TEXT] and the networkpolicy flags
+
+Flags:
+  -n, --namespace NS     namespace (default "default")
+
+These flags are parsed by kaironctl itself, not cobra, so they are not listed under "Flags:" below.`,
+	"snapshot": `Flags:
+  -n, --namespace NS     namespace (default "default")
+      --name NAME        MachineSnapshot name
+      --class CLASS      VolumeSnapshotClass name
+      --volume NAME      snapshot only this spec.volumes name (repeatable; default all)`,
+	"migrate": `Common flags:
+  -n, --namespace NS         namespace (default "default")
+      --name NAME            MachineMigration name
+      --strategy S           auto|live|cold|adaptive (default auto)
+      --target-node NODE     target node; empty lets the scheduler choose
+      --mode M               pre-copy|post-copy (default pre-copy)
+      --bandwidth-mbps N     bandwidth limit
+      --max-downtime-ms N    maximum requested downtime
+  Adaptive tuning flags (--post-copy, --auto-converge, --compression, ...) are listed in docs/CLI.md.`,
 	"scale": `Flags:
   -n, --namespace NS     namespace (default "default")
       --replicas N       desired replica count (required)
@@ -304,7 +408,15 @@ var legacyFlagHelp = map[string]string{
 	"delete": `Flags:
   -n, --namespace NS     namespace (default "default")
       --selector K=V     delete every resource carrying this label (repeatable; required for bulk delete)
-      --dry-run          with --selector, print what would be deleted`,
+      --dry-run          with --selector, print what would be deleted
+
+delete does not ask for confirmation: the object is removed as soon as the command
+runs. Use --selector ... --dry-run to preview a bulk delete first.
+
+Kinds: machine (vm), migration, snapshot, restore, export, backup, backuprestore, quota, budget,
+  machineset, machinepool, machineclaim, agentsession, instancetype, clusterinstancetype,
+  preference, clusterpreference, migrationpolicy, snapshotschedule, backuppolicy, networkpolicy,
+  securitygroup, virtualnetwork`,
 }
 
 func legacyLongHelp(use, short string) string {
