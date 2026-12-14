@@ -205,6 +205,10 @@ func (a *Agent) reconcileDiskBackup(ctx context.Context, b model.MachineBackup, 
 		disk.Phase, disk.Message = model.BackupFailed, fmt.Sprintf("find the FluxVM VM: %v", err)
 		return a.patchDiskBackup(ctx, b, disk)
 	}
+	if rec == nil || rec.ID() == "" {
+		disk.Phase, disk.Message = model.BackupFailed, "the Machine has no FluxVM VM to back up (powerState Stopped deletes it; use Halted)"
+		return a.patchDiskBackup(ctx, b, disk)
+	}
 	quiesce := b.Spec.Quiesce
 	if quiesce == "" {
 		quiesce = model.BackupQuiesceAuto

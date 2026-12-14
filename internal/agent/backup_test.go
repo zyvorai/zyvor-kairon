@@ -28,6 +28,8 @@ type fakeBackupFlux struct {
 	bodies   []map[string]any
 	// hang, when set, keeps the backup request unanswered until it closes.
 	hang chan struct{}
+	// noVM makes FluxVM answer as if it had no VM for the Machine.
+	noVM bool
 }
 
 func (f *fakeBackupFlux) handler(w http.ResponseWriter, r *http.Request) {
@@ -40,6 +42,10 @@ func (f *fakeBackupFlux) handler(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	switch {
+	case f.noVM && r.Method == http.MethodGet && r.URL.Path == "/v1/vms/vm-1":
+		http.NotFound(w, r)
+	case f.noVM && r.Method == http.MethodGet && r.URL.Path == "/v1/vms":
+		_, _ = w.Write([]byte("[]"))
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/vms/vm-1":
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": "vm-1", "status": f.vmStatus})
 	case r.Method == http.MethodPost && r.URL.Path == "/v1/vms/vm-1/backup":
@@ -201,6 +207,30 @@ func TestDiskBackupRunsInBackgroundWithDeterministicName(t *testing.T) {
 	body := ff.bodies[0]
 	if body["name"] != "kairon-prod-b1-01234567" || body["all_disks"] != true || body["quiesce"] != "required" {
 		t.Fatalf("backup request = %v", body)
+	}
+}
+
+// A Stopped Machine without spec.volumes has no FluxVM VM (stop deletes it), so the
+// lookup returns no record and no error. Starting the copy then used to dereference
+// the nil record and crash kairon-node.
+func TestDiskBackupOfAMachineWithNoVMFailsInsteadOfCrashing(t *testing.T) {
+	ff := &fakeBackupFlux{noVM: true}
+	fk := &fakeBackupKube{}
+	a := newBackupAgent(t, ff, fk)
+	b := model.MachineBackup{
+		Metadata: model.ObjectMeta{Name: "b1", Namespace: "prod", UID: "0123456789"},
+		Spec:     model.MachineBackupSpec{MachineName: "web"},
+		Status:   model.MachineBackupStatus{NodeName: "n1", Disk: &model.DiskBackupStatus{Phase: model.BackupPending}},
+	}
+	if err := a.reconcileDiskBackup(context.Background(), b, backupTestMachine("")); err != nil {
+		t.Fatal(err)
+	}
+	got := fk.lastDisk()
+	if got.Phase != model.BackupFailed || !strings.Contains(got.Message, "no FluxVM VM") {
+		t.Fatalf("patch = %+v, want Failed saying there is no FluxVM VM", got)
+	}
+	if len(ff.calls) != 0 {
+		t.Fatalf("asked FluxVM for a backup of a missing VM: %v", ff.calls)
 	}
 }
 
