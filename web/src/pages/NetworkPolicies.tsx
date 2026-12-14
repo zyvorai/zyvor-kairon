@@ -44,7 +44,7 @@ export default function NetworkPolicies() {
           failed={!!msg}
           items={items}
           keyFn={(p) => p.metadata.name}
-          emptyText={<EmptyHint what="network policies" hint="See docs/guides/network-policy.md." />}
+          emptyText={<EmptyHint what="network policies" hint="A policy limits what traffic a Machine may send; create one with kubectl or kaironctl, using the YAML shown below." />}
           columns={[
             { header: 'Name', render: (p) => p.metadata.name },
             { header: 'Target', render: (p) => formatTarget(p) },

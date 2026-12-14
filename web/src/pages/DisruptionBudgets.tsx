@@ -39,7 +39,7 @@ export default function DisruptionBudgets() {
           failed={!!msg}
           items={items}
           keyFn={(b) => b.metadata.name}
-          emptyText={<EmptyHint what="MachineDisruptionBudgets" hint="Budgets limit concurrent voluntary disruptions; see docs/guides/machine-disruption-budgets.md." />}
+          emptyText={<EmptyHint what="MachineDisruptionBudgets" hint="Budgets limit concurrent voluntary disruptions; create one with kubectl or kaironctl, using the YAML shown below." />}
           columns={[
             { header: 'Name', render: (b) => b.metadata.name },
             { header: 'Selector', render: (b) => formatSelector(b.spec.selector) },
