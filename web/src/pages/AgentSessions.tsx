@@ -12,6 +12,8 @@ import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
 import { useLoadError } from '../lib/loadErrors';
 import { ttlError, ttlSeconds } from '../lib/sessionTtl';
+import { sessionBlock } from '../lib/agentNodes';
+import type { KaironNode } from '../types';
 
 interface Session {
   metadata: { name: string; namespace?: string };
@@ -98,6 +100,9 @@ export default function AgentSessions() {
   const [form, setForm] = useState({ name: '', agent: '', git: '', preset: '', ttl: '60' });
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState('');
+  // undefined until the node list is read; a failed read leaves the form enabled.
+  const [nodes, setNodes] = useState<KaironNode[]>();
+  const block = sessionBlock(nodes);
 
   const refresh = () =>
     api<Session[]>('/api/v1/agentsessions').then((r) => (setItems(r ?? []), poll.ok())).catch((e) => poll.fail(e));
@@ -105,6 +110,12 @@ export default function AgentSessions() {
   useEffect(() => {
     refresh();
     const t = setInterval(refresh, 5000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    const load = () => api<KaironNode[]>('/api/v1/nodes').then((r) => setNodes(r ?? [])).catch(() => setNodes(undefined));
+    load();
+    const t = setInterval(load, 15000);
     return () => clearInterval(t);
   }, []);
 
@@ -151,7 +162,9 @@ export default function AgentSessions() {
         <span className="eyebrow">NEW SESSION</span>
         <h3>Start a FluxVM agent session</h3>
         <p className="muted">A sandbox VM with a workspace, policy, checkpoints and an event ledger. Placed on a node that serves sessions (a Mac on FluxVM 0.4.8+).</p>
+        {block && <p className="msg" role="status">{block}</p>}
         <form onSubmit={create}>
+          <fieldset className="plainfieldset" disabled={!!block}>
           <div className="formgrid">
             <label>
               Name
@@ -179,8 +192,9 @@ export default function AgentSessions() {
               <input value={form.ttl} onChange={(e) => setForm({ ...form, ttl: e.target.value })} inputMode="numeric" placeholder="empty = no expiry" aria-invalid={ttlBad !== ''} />
             </label>
           </div>
+          </fieldset>
           <div className="formactions">
-            <button className="primary" type="submit" disabled={busy || ttlBad !== ''}>
+            <button className="primary" type="submit" disabled={busy || ttlBad !== '' || !!block} title={block || undefined}>
               {busy ? 'Creating...' : 'Create session'}
             </button>
             {poll.error && <span role="alert" className="msg error">{poll.error}</span>}

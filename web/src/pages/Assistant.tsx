@@ -91,6 +91,7 @@ export default function Assistant() {
           </>
         )}
         <form onSubmit={ask}>
+          <fieldset className="plainfieldset" disabled={noModel}>
           <div className="formgrid">
             <label className="full">
               Question
@@ -115,8 +116,9 @@ export default function Assistant() {
               <textarea rows={4} value={form.facts} onChange={(e) => setForm({ ...form, facts: e.target.value })} placeholder="paste drops, status or events" />
             </label>
           </div>
+          </fieldset>
           <div className="formactions">
-            <button className="primary" type="submit" disabled={busy || noModel}>
+            <button className="primary" type="submit" disabled={busy || noModel} title={noModel ? 'No model is configured on this install' : undefined}>
               {busy ? 'Asking...' : 'Ask'}
             </button>
           </div>
