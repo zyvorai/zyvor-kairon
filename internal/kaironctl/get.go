@@ -410,7 +410,13 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		items = getFilter(items, selector, names, func(n model.MacNetwork) model.ObjectMeta { return n.Metadata })
 		printMacNetworks(os.Stdout, items)
 	default:
-		fatal(unknownResource(resource))
+		k, ok := lookupRawKind(resource)
+		if !ok {
+			fatal(unknownResource(resource))
+		}
+		if err := getRawKind(ctx, kc, os.Stdout, k, ns, selector, names); err != nil {
+			fatal(err)
+		}
 	}
 }
 

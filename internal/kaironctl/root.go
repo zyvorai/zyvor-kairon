@@ -416,7 +416,9 @@ runs. Use --selector ... --dry-run to preview a bulk delete first.
 Kinds: machine (vm), migration, snapshot, restore, export, backup, backuprestore, quota, budget,
   machineset, machinepool, machineclaim, agentsession, instancetype, clusterinstancetype,
   preference, clusterpreference, migrationpolicy, snapshotschedule, backuppolicy, networkpolicy,
-  securitygroup, virtualnetwork`,
+  securitygroup, virtualnetwork
+
+` + deleteHelpKinds(),
 }
 
 func legacyLongHelp(use, short string) string {

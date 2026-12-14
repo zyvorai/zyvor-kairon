@@ -132,7 +132,14 @@ func cmdDescribe(ctx context.Context, kc *kube.Client, args []string) {
 	case "acceleratorprofile", "acceleratorprofiles", "machineacceleratorprofile", "machineacceleratorprofiles", "kmap":
 		out, err = kc.GetMachineAcceleratorProfile(ctx, name)
 	default:
-		fatal(unknownResource(kind))
+		k, ok := lookupRawKind(kind)
+		if !ok {
+			fatal(unknownResource(kind))
+			return
+		}
+		if err := describeRawKind(ctx, kc, k, ns, name); err != nil {
+			fatal(err)
+		}
 		return
 	}
 	if err != nil {

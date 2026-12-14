@@ -140,7 +140,7 @@ Starts a proxy on `127.0.0.1` that forwards to the `kairon-ui` Service through t
 ## Resources & power
 
 ```text
-kaironctl get [machines|migrations|snapshots|restores|quotas|budgets|machinesets|machinepools|machineclaims|instancetypes|clusterinstancetypes|preferences|clusterpreferences|migrationpolicies|snapshotschedules|networkpolicies|securitygroups|backups|backuprestores|protectionplans|macnetworks|nodes|nodetopologies|acceleratorprofiles] [NAME... | --selector k=v] [-o json|yaml|name]
+kaironctl get [machines|migrations|snapshots|restores|quotas|budgets|machinesets|machinepools|machineclaims|instancetypes|clusterinstancetypes|preferences|clusterpreferences|migrationpolicies|snapshotschedules|networkpolicies|securitygroups|backups|backuprestores|protectionplans|macnetworks|nodes|nodetopologies|acceleratorprofiles|machineimages|workloadcontainments|autoscalers|balancepolicies|haprofiles|actionapprovals|backupgroups|importplans|recoveryplans|nodefencerequests|networkclaims|machinevirtualnetworks|templateclaims|templateversions|usageledgers] [NAME... | --selector k=v] [-o json|yaml|name]
 kaironctl describe [RESOURCE] NAME   # machine: adds an elastic-memory line from status.memory
 kaironctl create [machine] NAME --image PATH [--cpu N] [--memory SIZE] [--backend qemu|…]
 kaironctl create NAME --image PATH --cpu-pinning [--hugepages --hugepage-size 2Mi|1Gi] [--topology-policy none|best-effort|restricted|single-numa-node] [--device class=nic,count=2,vf,same-numa]...   # spec.topology, spec.devices; see guides/machine-topology.md
@@ -212,6 +212,30 @@ kaironctl network capture MACHINE [--seconds 1-30] [--filter EXPR] [--output FIL
 kaironctl network captures MACHINE
 kaironctl network observe [-A] [--by reason|policy|machine] [--top N] [--limit N] [--follow] [--interval 5s] [-o json|yaml]
 ```
+
+### Resource kinds
+
+`get`, `describe` and `delete` take the kind name, its plural, the CRD kind (`machineautoscaler`) or a short name. `describe` prints the stored object as JSON for these kinds; `edit` and `create` do not cover them. Kinds cluster-scoped in the API ignore `-n`. The kinds below were added for `get`/`describe`; the typed kinds listed at the top of this section are unchanged.
+
+| Kind | API group | Scope | get | describe | delete | Why not delete |
+|---|---|---|---|---|---|---|
+| `autoscaler` | fleet.kairon.zyvor.dev | namespaced | yes | yes | yes | removes only the object; Machines it created stay |
+| `balancepolicy` | fleet.kairon.zyvor.dev | namespaced | yes | yes | yes | removes only the object; nothing is moved back |
+| `haprofile` | fleet.kairon.zyvor.dev | namespaced | yes | yes | yes | removes only the object; covered Machines lose automatic recovery |
+| `actionapproval` | fleet.kairon.zyvor.dev | namespaced | yes | yes | no | audit evidence that gates a fleet action |
+| `backupgroup` | fleet.kairon.zyvor.dev | namespaced | yes | yes | no | removes the policy that creates and prunes backups |
+| `importplan` | fleet.kairon.zyvor.dev | namespaced | yes | yes | no | an import may be in flight and creates Machines |
+| `recoveryplan` | fleet.kairon.zyvor.dev | namespaced | yes | yes | no | a recovery may be in flight and restores Machines from backups |
+| `nodefencerequest` | fleet.kairon.zyvor.dev | namespaced | yes | yes | no | a fence may be in flight; it records an attested decision |
+| `networkclaim` | fleet.kairon.zyvor.dev | namespaced | yes | yes | no | releases an allocated IP address |
+| `machinevirtualnetwork` | fleet.kairon.zyvor.dev | namespaced | yes | yes | no | removes the IP pool Machines and claims allocate from |
+| `templateclaim` | fleet.kairon.zyvor.dev | namespaced | yes | yes | no | a claim provisions Machines from a template version |
+| `templateversion` | fleet.kairon.zyvor.dev | namespaced | yes | yes | no | claims reference a version by name |
+| `usageledger` | fleet.kairon.zyvor.dev | namespaced | yes | yes | no | accumulated usage record that cannot be rebuilt |
+| `machineimage` (`mimg`) | kairon.zyvor.dev | cluster | yes | yes | no | Machines reference it by name; use `kaironctl image delete` |
+| `workloadcontainment` (`wc`) | packetwolf.zyvor.dev | namespaced | yes | yes | no | deleting it lifts the containment on the target workload |
+
+`delete` of an `autoscaler`, `balancepolicy` or `haprofile` is a plain object delete (it also takes `--selector` and `--dry-run`); `kaironctl delete --help` says what each removes. Fleet kinds can also be listed and deleted with `kaironctl fleet get|delete`.
 
 `get RESOURCE`, `describe RESOURCE NAME` and `top` accept `-o json|yaml` (`get` also `-o name`); without `-o` the output is unchanged. With `-o`, `describe` prints the stored object for every kind, including those whose default `describe` is a derived view.
 

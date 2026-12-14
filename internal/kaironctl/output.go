@@ -108,6 +108,9 @@ func resourcePlural(resource string) (plural string, core bool, ok bool) {
 	case "nodetopology", "nodetopologies", "knt":
 		return "nodetopologies", false, true
 	}
+	if k, ok := lookupRawKind(resource); ok {
+		return k.plural, false, true
+	}
 	return "", false, false
 }
 
@@ -115,6 +118,9 @@ func resourcePlural(resource string) (plural string, core bool, ok bool) {
 func listPath(plural string, core bool, ns string) string {
 	if core {
 		return "/api/v1/" + plural
+	}
+	if k, ok := rawKindByPlural(plural); ok {
+		return rawKindPath(k, ns)
 	}
 	if plural == "nodetopologies" || plural == "machineclusterinstancetypes" || plural == "machineclusterpreferences" || plural == "machineacceleratorprofiles" {
 		return fmt.Sprintf("/apis/%s/v1/%s", crdGroup, plural)
@@ -185,7 +191,7 @@ func getStructured(ctx context.Context, kc *kube.Client, w io.Writer, resource, 
 	if err := json.Unmarshal(raw, &list); err != nil {
 		return err
 	}
-	prefix := plural + "." + crdGroup
+	prefix := qualifiedPlural(plural)
 	if core {
 		prefix = "node"
 	}
@@ -217,7 +223,7 @@ func getNamed(ctx context.Context, kc *kube.Client, resource, ns string, names [
 func printNamed(w io.Writer, resource string, objects []json.RawMessage, format string) error {
 	if format == "name" {
 		plural, core, _ := resourcePlural(resource)
-		prefix := plural + "." + crdGroup
+		prefix := qualifiedPlural(plural)
 		if core {
 			prefix = "node"
 		}
