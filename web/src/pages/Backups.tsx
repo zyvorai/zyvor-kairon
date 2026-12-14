@@ -17,7 +17,7 @@ import type { Machine } from '../types';
 import { Checkpoint } from '../lib/checkpoint';
 import { absoluteTime } from '../lib/time';
 import { deleteBackupBody } from '../lib/dataLoss';
-import { awaitsDisks, Backup, BackupRestore, backupKind, consistency, NODE_LOCAL_WARNING, offerHalt, onNodeOnly, restoreNote, restoreTarget, restoreWarning, storedIn } from '../lib/backup';
+import { awaitsDisks, Backup, restoreOffered, BackupRestore, backupKind, consistency, NODE_LOCAL_WARNING, offerHalt, onNodeOnly, restoreNote, restoreTarget, restoreWarning, storedIn } from '../lib/backup';
 
 const machinePath = (ns: string, name: string) => `/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`;
 
@@ -253,7 +253,9 @@ export default function Backups() {
               header: '',
               render: (b) => (
                 <span className="rowactions">
-                  <button disabled={shownPhase(b) !== 'Succeeded'} title="Restore into the backed-up Machine (it must be halted)" onClick={() => restore(nsOf(b), b.metadata.name, b)}>Restore</button>
+                  {restoreOffered(b) && (
+                    <button disabled={shownPhase(b) !== 'Succeeded'} title={shownPhase(b) === 'Succeeded' ? 'Restore into the backed-up Machine (it must be halted)' : `Restore is available once the backup has Succeeded (now ${shownPhase(b)})`} onClick={() => restore(nsOf(b), b.metadata.name, b)}>Restore</button>
+                  )}
                   {b.status?.phase === 'Failed' && !b.metadata.deletionTimestamp && !isViewer() && backupRetry(b) && (
                     <>
                       <button onClick={() => retry(b, backupRetry(b)!)}>Retry</button>

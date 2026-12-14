@@ -45,6 +45,10 @@ const isS3 = (b: Backup) => !!b.spec.target?.s3;
 const hasAtlas = (b: Backup) => !!b.spec.atlas || !!b.status?.volumes?.length;
 
 /** Whether the backup's disk half stays on the node that wrote it (no spec.target, see controller startMachineBackup). */
+// A Failed backup made no usable copy, so Restore is not offered for it at all
+// (Retry and Delete remain). Other unfinished phases show Restore disabled.
+export const restoreOffered = (b: Backup): boolean => b.status?.phase !== 'Failed';
+
 export const onNodeOnly = (b: Backup): boolean => !isS3(b) && !!b.status?.disk;
 
 export function backupKind(b: Backup): string {

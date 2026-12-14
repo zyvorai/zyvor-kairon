@@ -45,7 +45,7 @@ export const FLEET_SETUP: Setup = {
   title: 'Enable fleet operations',
   steps: [
     { text: 'Helm does not upgrade CRDs: on an existing release apply the fleet CRDs from the matching source tag.', code: 'kubectl apply -f deploy/fleet-crds.yaml' },
-    { text: 'Create a webhook serving certificate and Secret (docs/guides/admission-webhook.md). The chart refuses fleet.enabled without it.' },
+    { text: 'Create a webhook serving certificate and Secret (see the admission webhook guide in the Kairon docs shipped with the release). The chart refuses fleet.enabled without it.' },
     findVersion,
     { text: 'Enable the webhook and fleet together.', code: upgrade('webhook.enabled=true', 'webhook.tlsSecretName=SECRET', 'webhook.caBundle=BASE64_CA', 'webhook.failurePolicy=Fail', 'fleet.enabled=true') },
   ],

@@ -493,3 +493,21 @@ button.rowlink:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .badge-progress::before { animation: pulse 1.4s ease-in-out infinite; }
 .notenabled .setupsteps { max-width: 760px; margin: 0 auto; }
 .notenabled .setupsteps:not([open]) { text-align: center; }
+
+/* A table wider than its card scrolls sideways. Overlay scrollbars hide
+   themselves, so show a shadow on each edge that still has more to scroll to
+   and keep a visible scrollbar. */
+.table-wrap {
+  background:
+    linear-gradient(to right, var(--bg-elevated) 30%, transparent) left center / 40px 100% no-repeat local,
+    linear-gradient(to left, var(--bg-elevated) 30%, transparent) right center / 40px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.22), transparent) left center / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.22), transparent) right center / 12px 100% no-repeat scroll;
+  scrollbar-width: thin;
+  scrollbar-color: var(--text-2) transparent;
+}
+.table-wrap::-webkit-scrollbar { height: 10px; }
+.table-wrap::-webkit-scrollbar-thumb { background: var(--text-2); border-radius: 5px; border: 2px solid transparent; background-clip: content-box; }
+/* Wide tables (Nodes has a dozen columns) use less padding so more fits before it scrolls. */
+table.datatable.wide th { padding: 12px 12px; }
+table.datatable.wide td { padding: 14px 12px; }

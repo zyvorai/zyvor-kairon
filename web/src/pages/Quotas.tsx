@@ -32,7 +32,7 @@ export default function Quotas() {
           failed={!!msg}
           items={items}
           keyFn={(q) => q.metadata.name}
-          emptyText={<EmptyHint what="MachineQuotas" hint="Quotas cap CPU, memory and Machine count per namespace; see docs/guides/machine-quotas.md." />}
+          emptyText={<EmptyHint what="MachineQuotas" hint="Quotas cap CPU, memory and Machine count per namespace; create one with kubectl or kaironctl, using the YAML shown below." />}
           columns={[
             { header: 'Name', render: (q) => q.metadata.name },
             { header: 'Max machines', render: (q) => q.spec.maxMachines ?? '-' },

@@ -48,7 +48,7 @@ export default function MigrationPolicies() {
           failed={!!msg}
           items={items}
           keyFn={(p) => p.metadata.name}
-          emptyText={<EmptyHint what="migration policies" hint="See docs/guides/migration-policies.md." />}
+          emptyText={<EmptyHint what="migration policies" hint="Create a policy with kubectl or kaironctl, using the YAML shown below." />}
           columns={[
             { header: 'Name', render: (p) => p.metadata.name },
             { header: 'Selector', render: (p) => formatSelector(p.spec.selector) },
