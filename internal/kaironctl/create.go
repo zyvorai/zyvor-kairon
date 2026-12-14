@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/zyvorai/kairon/internal/kube"
@@ -16,7 +17,7 @@ import (
 )
 
 func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, image *string) {
-	image = fs.String("image", "", "FluxVM host-local image path, catalog:NAME (FluxVM image catalog) or image:NAME (a MachineImage)")
+	image = fs.String("image", "", "FluxVM host-local image path, catalog:NAME (FluxVM image catalog entry) or image:NAME (a MachineImage)")
 	cpu := fs.String("cpu", "2", "vCPU quantity")
 	memory := fs.String("memory", "2Gi", "memory quantity")
 	backend := fs.String("backend", "qemu", "qemu|cloud-hypervisor|firecracker|flux-vm|auto")
@@ -194,6 +195,8 @@ func looksLikeSSHPublicKey(v string) bool {
 
 // createMachineFlagHelp lists the flags of `kaironctl create NAME`. The verb
 // parses them itself (DisableFlagParsing), so cobra's help cannot show them.
+var longFlagDash = regexp.MustCompile(`(?m)^  -([a-z][a-z0-9-]+)`)
+
 func createMachineFlagHelp() string {
 	fs := flag.NewFlagSet("create", flag.ContinueOnError)
 	fs.String("namespace", "default", "namespace")
@@ -202,7 +205,9 @@ func createMachineFlagHelp() string {
 	var b strings.Builder
 	fs.SetOutput(&b)
 	fs.PrintDefaults()
-	return b.String()
+	// Go's flag package prints single dashes; the docs and every other
+	// command use --flag, and both are accepted.
+	return longFlagDash.ReplaceAllString(b.String(), "  --$1")
 }
 
 // cmdCreate handles both `kaironctl create NAME --image PATH [flags]` (a

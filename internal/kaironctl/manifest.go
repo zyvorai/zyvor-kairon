@@ -120,7 +120,11 @@ func argsDryRun(args []string) bool {
 
 func newCreateCmd(opts *Options) *cobra.Command {
 	cmd := legacyCmd(opts, "create", "Create a Machine or other Kairon resource", createExamples, cmdCreate)
-	cmd.Long = "Create a Machine (kaironctl create NAME --image PATH) or, with a kind before\nthe name, another Kairon resource. Other kinds' flags are listed in docs/CLI.md.\n\nMachine flags:\n" + createMachineFlagHelp()
+	cmd.Use = "create NAME --image IMAGE [flags] | create KIND NAME [flags]"
+	cmd.Long = "Create a Machine (kaironctl create NAME --image IMAGE) or, with a kind before\nthe name, another Kairon resource. Other kinds' flags are listed in docs/CLI.md.\n\n" +
+		"KIND is one of: machine, machineset, machinepool, instancetype, migrationpolicy, snapshotschedule,\nquota, budget, networkpolicy, securitygroup, clone.\n\n" +
+		"--image takes a host-local FluxVM image path, catalog:NAME (a FluxVM image catalog entry)\nor image:NAME (a MachineImage).\n\n" +
+		"Flags may be written --flag or -flag; both forms are accepted.\n\nMachine flags:\n" + createMachineFlagHelp()
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if wantsHelp(args) {
 			return cmd.Help()
