@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { api, apiErrorText } from '../api';
 import { Machine } from '../types';
-import { egressSummary, isUserMode, netHealth, netReason, summarizeNetwork } from '../lib/network';
+import { egressNote, egressSummary, isUserMode, netHealth, netReason, summarizeNetwork } from '../lib/network';
 import { useLiveChanges } from '../lib/live';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
@@ -73,7 +73,15 @@ export default function NetworkOverview() {
                 return isUserMode(m) ? `${name} (not enforced on user-mode)` : name;
               },
             },
-            { header: 'Egress (user-mode)', render: egressSummary },
+            {
+              header: 'Egress (user-mode)',
+              render: (m) => (
+                <>
+                  {egressSummary(m)}
+                  {egressNote(m) && <div className="snapshot-note">{egressNote(m)}</div>}
+                </>
+              ),
+            },
             { header: 'Identity', render: (m) => m.status?.network?.edge?.identity ?? m.status?.network?.dataplane?.identity ?? '-' },
             { header: 'Guest IP', render: (m) => (m.status?.network?.guestIPs ?? (m.status?.guestIP ? [m.status.guestIP] : [])).join(', ') || '-' },
             { header: 'IP source', render: (m) => m.status?.network?.edge?.guestIPSource ?? '-' },

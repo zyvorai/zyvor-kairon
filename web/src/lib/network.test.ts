@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { describe, it, expect } from 'vitest';
-import { egressSummary, netHealth, netReason, summarizeNetwork, parseFlows, parseDrops, parseStats, formatMicros, formatProcess, processBadge } from './network';
+import { egressNote, egressSummary, netHealth, netReason, summarizeNetwork, parseFlows, parseDrops, parseStats, formatMicros, formatProcess, processBadge } from './network';
 import { Machine } from '../types';
 
 function vm(name: string, network?: NonNullable<Machine['status']>['network']): Machine {
@@ -98,5 +98,17 @@ describe('flow and drop parsers', () => {
       { process: '-', hostProcess: 'host:vhost[pid=9]' },
     ]);
     expect(mixed).toEqual({ label: 'guest:nginx[pid=142] +1', kind: 'mixed' });
+  });
+});
+
+describe('egressNote', () => {
+  const user = (network?: Machine['spec']['network']): Machine => ({
+    ...vm('u', { dataplane: { attached: false }, edge: { policyName: 'web' } }),
+    spec: { image: { path: '' }, resources: { cpu: '1', memory: '1Gi' }, network },
+  });
+  it('explains a policy set on the Machine, and only then', () => {
+    expect(egressNote(user({ egress: { rules: [{ cidr: '10.0.0.0/8' }] } }))).toContain('spec.network.egress');
+    expect(egressNote(user())).toBe('');
+    expect(egressNote(vm('t'))).toBe('');
   });
 });

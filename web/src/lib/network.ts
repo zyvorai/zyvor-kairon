@@ -45,6 +45,13 @@ export function egressSummary(m: Machine): string {
   return `${mode}${count}${failed ? ' (last change not applied)' : ''}`;
 }
 
+// egressNote explains an egress value that is set on the Machine itself: it is
+// not a MachineNetworkPolicy, so Network policies stays empty.
+export function egressNote(m: Machine): string {
+  if (!isUserMode(m) || !m.spec.network?.egress) return '';
+  return 'Set on the Machine itself (spec.network.egress). It limits what this user-mode guest can reach, and is separate from Network policies.';
+}
+
 export interface NetSummary {
   total: number;
   // Machines the dataplane can apply to, and the user-mode ones it cannot.
