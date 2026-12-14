@@ -5,6 +5,7 @@ package kaironctl
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -22,6 +23,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/zyvorai/kairon/internal/kaironctl/style"
+	"github.com/zyvorai/kairon/internal/kube"
+	"github.com/zyvorai/kairon/internal/model"
 )
 
 // dialPortForward opens one TCP stream to port in a Machine's guest through
@@ -111,6 +114,48 @@ func parsePortSpec(spec string) (local, remote int, err error) {
 	return local, remote, nil
 }
 
+// portForwardUIPreflight fails when no route to the guest can exist: the relay is kairon-ui.
+func portForwardUIPreflight() error {
+	if uiBaseURL() == "" {
+		return fmt.Errorf("KAIRON_UI_URL is not set; port-forward goes through kairon-ui%s", uiURLHint)
+	}
+	return nil
+}
+
+// portForwardNotReady says why m cannot be forwarded to now, or "".
+func portForwardNotReady(m model.Machine) string {
+	if m.Status.Phase != "Running" {
+		phase := m.Status.Phase
+		if phase == "" {
+			phase = "not started yet (no phase)"
+		}
+		return fmt.Sprintf("machine/%s is %s; port-forward needs Running (kaironctl wait %s --for phase=Running)", m.Metadata.Name, phase, m.Metadata.Name)
+	}
+	return ""
+}
+
+// portForwardMachineCheck verifies the Machine exists and is Running before any "Forwarding" line is
+// printed. When the cluster cannot be queried it only warns: the relay may still work.
+func portForwardMachineCheck(ctx context.Context, ns, machine string) error {
+	kc, err := newKubeClient()
+	if err != nil {
+		style.Warnf("could not check machine/%s: %v", machine, err)
+		return nil
+	}
+	m, err := kc.GetMachine(ctx, ns, machine)
+	if err != nil {
+		if kube.IsNotFound(err) {
+			return fmt.Errorf("machine/%s not found in namespace %s (-n to change)", machine, ns)
+		}
+		style.Warnf("could not check machine/%s: %v", machine, err)
+		return nil
+	}
+	if why := portForwardNotReady(m); why != "" {
+		return errors.New(why)
+	}
+	return nil
+}
+
 func newPortForwardCmd(opts *Options) *cobra.Command {
 	var address string
 	var useStdio bool
@@ -137,6 +182,14 @@ restricts who may connect.
 			local, remote, err := parsePortSpec(args[1])
 			if err != nil {
 				return err
+			}
+			if err := portForwardUIPreflight(); err != nil {
+				return err
+			}
+			if !useStdio {
+				if err := portForwardMachineCheck(cmd.Context(), opts.Namespace, machine); err != nil {
+					return err
+				}
 			}
 			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer cancel()

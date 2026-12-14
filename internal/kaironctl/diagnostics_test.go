@@ -261,14 +261,14 @@ func TestLogsPrefixesAndFilters(t *testing.T) {
 func TestEventsFilterAndOrder(t *testing.T) {
 	c := newFakeCluster()
 	c.start(t)
-	out, err := runRoot(t, "events")
+	out, err := runRoot(t, "-n", "kairon-system", "events")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Index(out, "Pulled") > strings.Index(out, "BackOff") {
 		t.Fatalf("events must be oldest first:\n%s", out)
 	}
-	out, err = runRoot(t, "events", "--warnings", "-o", "json")
+	out, err = runRoot(t, "-n", "kairon-system", "events", "--warnings", "-o", "json")
 	if err != nil {
 		t.Fatal(err)
 	}

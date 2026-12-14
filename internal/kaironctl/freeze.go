@@ -142,6 +142,9 @@ func newUnfreezeCmd(opts *Options) *cobra.Command {
 				return err
 			}
 			if !isFreezeRequested(m) {
+				if !m.Spec.GuestAgent.Enabled {
+					return fmt.Errorf("machine/%s has no guest agent (spec.guestAgent.enabled), so it cannot be frozen or thawed", args[0])
+				}
 				// Nothing to thaw. Saying "thawed" here made a machine with no guest agent look as if
 				// freeze/unfreeze had worked, right after freeze refused it.
 				fmt.Printf("machine/%s is not frozen; nothing to do\n", args[0])
