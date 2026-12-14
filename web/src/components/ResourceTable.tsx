@@ -157,7 +157,7 @@ export default function ResourceTable<T>({
           )}
         </div>
       )}
-      <table className="datatable">
+      <table className={columns.length > 9 ? 'datatable wide' : 'datatable'}>
         <thead>
           <tr>
             {selectable && (
