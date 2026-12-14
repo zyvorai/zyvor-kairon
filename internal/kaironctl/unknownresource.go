@@ -5,25 +5,36 @@ package kaironctl
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 )
 
 // knownKinds are the canonical resource names `get` accepts (plural and short
 // forms are aliases of these). Sorted, so ties resolve alphabetically.
-var knownKinds = []string{
+var knownKinds = sortedKinds(append(rawKindNames(), []string{
 	"acceleratorprofile", "agentsession", "backup", "backuppolicy", "backuprestore",
 	"budget", "clusterinstancetype", "clusterpreference", "export", "instancetype",
 	"machine", "machineclaim", "machinepool", "machineset", "macnetwork", "migration",
 	"migrationpolicy", "networkpolicy", "node", "nodetopology", "preference",
 	"protectionplan", "quota", "restore", "securitygroup", "snapshot",
 	"snapshotschedule", "virtualnetwork",
-}
+}...))
+
+func sortedKinds(k []string) []string { sort.Strings(k); return k }
 
 // readOnlyKinds can be read but not deleted, so `delete` never suggests them.
-var readOnlyKinds = map[string]bool{
-	"acceleratorprofile": true, "macnetwork": true, "node": true,
-	"nodetopology": true, "protectionplan": true,
-}
+var readOnlyKinds = func() map[string]bool {
+	m := map[string]bool{
+		"acceleratorprofile": true, "macnetwork": true, "node": true,
+		"nodetopology": true, "protectionplan": true,
+	}
+	for _, k := range rawKinds {
+		if !rawKindDeletable(k) {
+			m[k.name] = true
+		}
+	}
+	return m
+}()
 
 // unknownResource is the error for a RESOURCE argument `get` or `describe`
 // does not recognise. It names the likeliest intended kind and where to list

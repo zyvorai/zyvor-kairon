@@ -99,6 +99,9 @@ func canonicalKind(kind string) (string, error) {
 	case "virtualnetwork", "virtualnetworks", "vnet", "vnets":
 		return "virtualnetwork", nil
 	default:
+		if k, ok := lookupRawKind(kind); ok && rawKindDeletable(k) {
+			return k.name, nil
+		}
 		return "", undeletableResource(kind)
 	}
 }
@@ -159,6 +162,9 @@ func deleteByKindName(ctx context.Context, kc *kube.Client, ns, kind, name strin
 	case "securitygroup":
 		return canonical, kc.DeleteNetworkSecurityGroup(ctx, ns, name)
 	default:
+		if k, ok := lookupRawKind(canonical); ok {
+			return canonical, deleteRawKind(ctx, kc, k, ns, name)
+		}
 		return "", undeletableResource(kind) // unreachable: canonicalKind above already rejected anything else
 	}
 }
@@ -347,7 +353,17 @@ func matchingNames(ctx context.Context, kc *kube.Client, ns, kind string, select
 			names = appendIfMatch(names, it.Metadata.Name, it.Metadata.Labels, selector)
 		}
 	default:
-		return nil, undeletableResource(kind)
+		k, ok := lookupRawKind(kind)
+		if !ok || !rawKindDeletable(k) {
+			return nil, undeletableResource(kind)
+		}
+		items, err := kc.ListFleet(ctx, ns, k.plural)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range items {
+			names = appendIfMatch(names, it.Metadata.Name, it.Metadata.Labels, selector)
+		}
 	}
 	return names, nil
 }
