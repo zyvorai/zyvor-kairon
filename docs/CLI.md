@@ -195,10 +195,10 @@ kaironctl permitted-devices [NODE] [-o table|json|yaml]
 kaironctl adm log-verbosity [--component controller|ui|node|all] [--node N] [--level debug|info|warn|error | --reset]
 kaironctl export manifest MACHINE [-o yaml|json] [--keep-node]
 kaironctl open MACHINE [--print]                          # dashboard inspector (KAIRON_UI_URL)
-kaironctl disk attach|detach MACHINE NAME [--claim PVC]   # live, see guides/machine-hotplug.md
-kaironctl disk list MACHINE
-kaironctl nic add|remove MACHINE NAME [--bridge BR] [--mac MAC]
-kaironctl nic list MACHINE
+kaironctl disk attach|detach MACHINE NAME [--claim PVC] [--dry-run]   # live, see guides/machine-hotplug.md
+kaironctl disk list MACHINE [-o json|yaml]
+kaironctl nic add|remove MACHINE NAME [--bridge BR] [--mac MAC] [--dry-run]
+kaironctl nic list MACHINE [-o json|yaml]
 kaironctl port-forward MACHINE [LOCAL:]REMOTE [--address 127.0.0.1] [--stdio]   # guides/machine-port-forward.md
 kaironctl ssh [USER@]MACHINE [-p PORT] [-- SSH-ARGS...]
 kaironctl scp [-r] [-P PORT] SRC... DST   # remote operands: [USER@]MACHINE:PATH
@@ -214,6 +214,10 @@ kaironctl network observe [-A] [--by reason|policy|machine] [--top N] [--limit N
 ```
 
 `get RESOURCE`, `describe RESOURCE NAME` and `top` accept `-o json|yaml` (`get` also `-o name`); without `-o` the output is unchanged. With `-o`, `describe` prints the stored object for every kind, including those whose default `describe` is a derived view.
+
+`volumes`, `disk list`, `nic list` and `backup list` also accept `-o json|yaml` (`volumes` keeps `-o table`); without `-o` the table is unchanged. `volumes`, `disk list` and `nic list` print an array of rows; `backup list` prints a `v1 List` of the MachineBackup objects. Machine-readable output goes to stdout only.
+
+`--dry-run` on `snapshot`, `backup create`, `disk attach|detach`, `nic add|remove` and `edit` (every kind) sends the request with `dryRun=All`, as `start --dry-run` does: admission webhooks and schema validation run and nothing is stored. It needs cluster access, and reports `would be created|attached|updated ... (server dry run: ...)`. `snapshot` and `backup create` still read the Machine first, and the client-side refusals (a Machine in Error, no `spec.volumes`) apply. `edit machine --hibernate` still reads the Machine to pick the target state.
 
 `network observe` ranks the attributed drops of every Running Machine (reason, policy or Machine) from kairon-ui; it needs `KAIRON_UI_URL` (and `KAIRON_UI_TOKEN` when kairon-ui authenticates). It defaults to `--by reason --top 10 --limit 200` (`--limit` is the drop records requested per Machine); `--follow` repeats every `--interval` until interrupted. The drop payload is FluxVM's: `reason`, `policy` and `count`/`packets` fields are recognised, anything else counts as one drop with an unknown reason. Use `network drops MACHINE` for the raw records.
 
@@ -311,9 +315,9 @@ kaironctl cancel-migration MIGRATION
 kaironctl fence MACHINE --reason REASON
 kaironctl node fence NODE --reason REASON | --clear   # attestation for --stale-evacuation
 kaironctl node topology NODE [-o json|yaml]           # NUMA nodes (free CPUs, hugepages, VFs), devices and the Machines holding them
-kaironctl snapshot MACHINE [--name NAME] [--class CLASS] [--volume NAME]...
+kaironctl snapshot MACHINE [--name NAME] [--class CLASS] [--volume NAME]... [--dry-run]
 kaironctl restore SNAPSHOT --target-claim NAME [--machine NAME [--start]]   # --machine also creates a Machine booting from the claim
-kaironctl volumes MACHINE [-n NS] [-o table|json]
+kaironctl volumes MACHINE [-n NS] [-o table|json|yaml]
 kaironctl export machine MACHINE -o FILE|- [--format qcow2|raw] [--ttl 2h] [--name NAME] [--keep]   # Machine must be Stopped or Halted; via kairon-ui
 kaironctl export create MACHINE [--format qcow2|raw] [--ttl 2h] [--name NAME] [--wait] [--timeout D]   # prints the export name
 kaironctl export list [-o json|yaml]
@@ -338,12 +342,13 @@ kaironctl runtime catalog add NODE NAME SOURCE [--format] | delete|rename|clone|
 kaironctl runtime pools create NODE NAME --size N --template FILE.json | claim NODE POOL [--name] [--ttl S] | get|delete NODE NAME
 kaironctl runtime egress-check NODE HOST
 kaironctl backup create MACHINE [--name NAME] [--quiesce auto|required|never] [--atlas] [--atlas-bucket ID] [--keep N]
-kaironctl backup list
+kaironctl backup list [-o json|yaml]
 kaironctl backup restore BACKUP [--machine NAME] [--storage-class NAME]   # Machine must be halted
 kaironctl backup delete NAME
 kaironctl backup create MACHINE --s3-endpoint URL --s3-bucket NAME --s3-credentials SECRET [--encryption-key SECRET] [--immutable-for 30d]
 kaironctl backup create MACHINE --parent BACKUP [--mode incremental|synthetic-full]   # S3 settings from the parent
 kaironctl backup create MACHINE --policy POLICY [--mode full|incremental]
+kaironctl backup create MACHINE ... --dry-run                # any form: dryRun=All, nothing is stored
 kaironctl backup chain MACHINE
 kaironctl backuppolicy create NAME --selector k=v --incremental-every 1h --s3-endpoint URL --s3-bucket NAME --s3-credentials SECRET [--hourly N] [--daily N] [--monthly N]
 kaironctl backuppolicy get [NAME] | describe NAME | suspend NAME | resume NAME | delete NAME

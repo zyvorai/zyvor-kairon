@@ -162,6 +162,21 @@ func NewWithCA(baseURL, token string, caPEM []byte, insecure bool) (*Client, err
 	return &Client{BaseURL: strings.TrimRight(baseURL, "/"), Token: token, HTTP: &http.Client{Transport: tr, Timeout: 20 * time.Second}}, nil
 }
 
+type dryRunKey struct{}
+
+// WithDryRun returns a context whose every non-GET request is sent with
+// dryRun=All: admission and schema validation run, nothing is stored. It lets
+// a command preview a mutation through the same code path as the real one.
+func WithDryRun(ctx context.Context) context.Context {
+	return context.WithValue(ctx, dryRunKey{}, true)
+}
+
+// IsDryRun reports whether ctx came from WithDryRun.
+func IsDryRun(ctx context.Context) bool {
+	v, _ := ctx.Value(dryRunKey{}).(bool)
+	return v
+}
+
 func (c *Client) request(ctx context.Context, method, path string, body any, out any, contentType string) error {
 	start := time.Now()
 	err := c.doRequest(ctx, method, path, body, out, contentType)
@@ -179,6 +194,13 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body any, o
 			return err
 		}
 		r = bytes.NewReader(b)
+	}
+	if method != http.MethodGet && IsDryRun(ctx) && !strings.Contains(path, "dryRun=") {
+		sep := "?"
+		if strings.Contains(path, "?") {
+			sep = "&"
+		}
+		path += sep + "dryRun=All"
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, r)
 	if err != nil {

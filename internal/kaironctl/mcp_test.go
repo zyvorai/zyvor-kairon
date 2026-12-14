@@ -279,7 +279,7 @@ func TestWriteVolumesTable(t *testing.T) {
 	if !strings.Contains(b.String(), "NAME") || !strings.Contains(b.String(), "atlas-pvc") {
 		t.Fatalf("table: %s", b.String())
 	}
-	if err := writeVolumes(&b, nil, "yaml"); err == nil {
+	if err := writeVolumes(&b, nil, "xml"); err == nil {
 		t.Fatal("expected error for unknown output")
 	}
 }

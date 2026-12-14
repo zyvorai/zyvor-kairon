@@ -58,11 +58,11 @@ func machineVolumes(m model.Machine) []volumeInfo {
 
 func cmdVolumes(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 1 {
-		fatal(fmt.Errorf("usage: kaironctl volumes MACHINE [--namespace NS] [--output table|json]"))
+		fatal(fmt.Errorf("usage: kaironctl volumes MACHINE [--namespace NS] [--output table|json|yaml]"))
 	}
 	fs := flag.NewFlagSet("volumes", flag.ExitOnError)
 	ns := fs.String("namespace", "default", "namespace")
-	output := fs.String("output", "table", "table or json")
+	output := fs.String("output", "table", "table, json or yaml")
 	fs.StringVar(ns, "n", "default", "namespace (shorthand)")
 	fs.StringVar(output, "o", "table", "output (shorthand)")
 	parseFlags(fs, args[1:])
@@ -81,9 +81,11 @@ func writeVolumes(w io.Writer, vols []volumeInfo, output string) error {
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		return enc.Encode(vols)
+	case "yaml":
+		return writeStructured(w, vols, "yaml")
 	case "table", "":
 	default:
-		return fmt.Errorf("--output must be table or json")
+		return fmt.Errorf("--output must be table, json or yaml")
 	}
 	if len(vols) == 0 {
 		_, err := fmt.Fprintln(w, "no spec.volumes (boots from spec.image)")

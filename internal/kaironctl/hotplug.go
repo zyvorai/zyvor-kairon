@@ -7,6 +7,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"text/tabwriter"
@@ -67,12 +68,15 @@ func requireClaim(ctx context.Context, kc *kube.Client, ns, claim string) error 
 
 func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 2 {
-		fatal(fmt.Errorf("usage: kaironctl disk attach|detach|list MACHINE [NAME] [--claim PVC]"))
+		fatal(fmt.Errorf("usage: kaironctl disk attach|detach|list MACHINE [NAME] [--claim PVC] [--dry-run] [-o json|yaml]"))
 	}
 	verb, machine := args[0], args[1]
 	fs := flag.NewFlagSet("disk", flag.ExitOnError)
 	ns := fs.String("namespace", "default", "namespace")
 	claim := fs.String("claim", "", "PersistentVolumeClaim to attach (attach only)")
+	output := fs.String("output", "", "list only: json or yaml (default: table)")
+	fs.StringVar(output, "o", "", "output (shorthand)")
+	dryRun := fs.Bool("dry-run", false, "attach/detach only: send the change with dryRun=All, nothing is stored")
 	rest := args[2:]
 	name := ""
 	if verb != "list" {
@@ -82,6 +86,16 @@ func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 		name, rest = rest[0], rest[1:]
 	}
 	parseFlags(fs, rest)
+	if err := checkListOutput(*output); err != nil {
+		fatal(err)
+	}
+	if verb != "list" && *output != "" {
+		fatal(fmt.Errorf("-o applies to disk list only"))
+	}
+	if verb == "list" && *dryRun {
+		fatal(fmt.Errorf("--dry-run applies to disk attach|detach only"))
+	}
+	ctx = withDryRun(ctx, *dryRun)
 	m, err := kc.GetMachine(ctx, *ns, machine)
 	if err != nil {
 		fatal(err)
@@ -89,12 +103,9 @@ func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 	var disks []model.MachineDisk
 	switch verb {
 	case "list":
-		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-		_, _ = fmt.Fprintln(w, "NAME\tCLAIM\tATTACHED")
-		for _, d := range m.Spec.Disks {
-			_, _ = fmt.Fprintf(w, "%s\t%s\t%v\n", d.Name, d.ClaimName, slices.Contains(m.Status.AttachedDisks, d.Name))
+		if err := writeDiskList(os.Stdout, m, *output); err != nil {
+			fatal(err)
 		}
-		_ = w.Flush()
 		return
 	case "attach":
 		if *claim == "" {
@@ -118,18 +129,76 @@ func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 	}); err != nil {
 		fatal(err)
 	}
-	okf("machine/%s: disk %s %s (kairon-node applies it live)", machine, name, map[string]string{"attach": "attached", "detach": "detached"}[verb])
+	past := map[string]string{"attach": "attached", "detach": "detached"}[verb]
+	if *dryRun {
+		doneMsg(ctx, fmt.Sprintf("machine/%s: disk %s", machine, name), past)
+		return
+	}
+	okf("machine/%s: disk %s %s (kairon-node applies it live)", machine, name, past)
+}
+
+type diskRow struct {
+	Name      string `json:"name"`
+	ClaimName string `json:"claimName"`
+	Attached  bool   `json:"attached"`
+}
+
+// writeDiskList prints `disk list`: the table by default, a JSON or YAML array
+// for -o json|yaml.
+func writeDiskList(w io.Writer, m model.Machine, format string) error {
+	rows := make([]diskRow, 0, len(m.Spec.Disks))
+	for _, d := range m.Spec.Disks {
+		rows = append(rows, diskRow{d.Name, d.ClaimName, slices.Contains(m.Status.AttachedDisks, d.Name)})
+	}
+	if done, err := writeList(w, rows, format); done {
+		return err
+	}
+	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "NAME\tCLAIM\tATTACHED")
+	for _, r := range rows {
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%v\n", r.Name, r.ClaimName, r.Attached)
+	}
+	return tw.Flush()
+}
+
+type nicRow struct {
+	Name     string `json:"name"`
+	Bridge   string `json:"bridge"`
+	MAC      string `json:"mac"`
+	Attached bool   `json:"attached"`
+}
+
+// writeNICList is writeDiskList for spec.network.extraInterfaces.
+func writeNICList(w io.Writer, m model.Machine, format string) error {
+	rows := make([]nicRow, 0, len(m.Spec.Network.ExtraInterfaces))
+	for _, iface := range m.Spec.Network.ExtraInterfaces {
+		mac := model.ExtraInterfaceMAC(m.Metadata.UID, iface)
+		attached := slices.ContainsFunc(m.Status.AttachedInterfaces, func(a model.AttachedInterface) bool { return a.MAC == mac })
+		rows = append(rows, nicRow{iface.Name, iface.Bridge, mac, attached})
+	}
+	if done, err := writeList(w, rows, format); done {
+		return err
+	}
+	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "NAME\tBRIDGE\tMAC\tATTACHED")
+	for _, r := range rows {
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%v\n", r.Name, r.Bridge, r.MAC, r.Attached)
+	}
+	return tw.Flush()
 }
 
 func cmdNIC(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 2 {
-		fatal(fmt.Errorf("usage: kaironctl nic add|remove|list MACHINE [NAME] [--bridge BR] [--mac MAC]"))
+		fatal(fmt.Errorf("usage: kaironctl nic add|remove|list MACHINE [NAME] [--bridge BR] [--mac MAC] [--dry-run] [-o json|yaml]"))
 	}
 	verb, machine := args[0], args[1]
 	fs := flag.NewFlagSet("nic", flag.ExitOnError)
 	ns := fs.String("namespace", "default", "namespace")
 	bridge := fs.String("bridge", "", "host bridge (add only)")
 	mac := fs.String("mac", "", "MAC address (add only; default derived from the Machine)")
+	output := fs.String("output", "", "list only: json or yaml (default: table)")
+	fs.StringVar(output, "o", "", "output (shorthand)")
+	dryRun := fs.Bool("dry-run", false, "add/remove only: send the change with dryRun=All, nothing is stored")
 	rest := args[2:]
 	name := ""
 	if verb != "list" {
@@ -139,6 +208,16 @@ func cmdNIC(ctx context.Context, kc *kube.Client, args []string) {
 		name, rest = rest[0], rest[1:]
 	}
 	parseFlags(fs, rest)
+	if err := checkListOutput(*output); err != nil {
+		fatal(err)
+	}
+	if verb != "list" && *output != "" {
+		fatal(fmt.Errorf("-o applies to nic list only"))
+	}
+	if verb == "list" && *dryRun {
+		fatal(fmt.Errorf("--dry-run applies to nic add|remove only"))
+	}
+	ctx = withDryRun(ctx, *dryRun)
 	m, err := kc.GetMachine(ctx, *ns, machine)
 	if err != nil {
 		fatal(err)
@@ -146,14 +225,9 @@ func cmdNIC(ctx context.Context, kc *kube.Client, args []string) {
 	var list []model.ExtraInterface
 	switch verb {
 	case "list":
-		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-		_, _ = fmt.Fprintln(w, "NAME\tBRIDGE\tMAC\tATTACHED")
-		for _, iface := range m.Spec.Network.ExtraInterfaces {
-			mac := model.ExtraInterfaceMAC(m.Metadata.UID, iface)
-			attached := slices.ContainsFunc(m.Status.AttachedInterfaces, func(a model.AttachedInterface) bool { return a.MAC == mac })
-			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%v\n", iface.Name, iface.Bridge, mac, attached)
+		if err := writeNICList(os.Stdout, m, *output); err != nil {
+			fatal(err)
 		}
-		_ = w.Flush()
 		return
 	case "add":
 		if *bridge == "" {
@@ -175,5 +249,9 @@ func cmdNIC(ctx context.Context, kc *kube.Client, args []string) {
 		fatal(err)
 	}
 	past := map[string]string{"add": "added", "remove": "removed"}[verb]
+	if *dryRun {
+		doneMsg(ctx, fmt.Sprintf("machine/%s: interface %s", machine, name), past)
+		return
+	}
 	okf("machine/%s: interface %s %s (kairon-node applies it live)", machine, name, past)
 }

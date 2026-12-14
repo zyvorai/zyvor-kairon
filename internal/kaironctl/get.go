@@ -136,7 +136,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 			fatal(err)
 		}
 		items = getFilter(items, selector, names, func(b model.MachineBackup) model.ObjectMeta { return b.Metadata })
-		printBackups(items)
+		printBackups(os.Stdout, items)
 	case "backuprestore", "backuprestores", "machinebackuprestores":
 		items, err := kc.ListMachineBackupRestoresNamespace(ctx, ns)
 		if err != nil {
