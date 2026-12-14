@@ -38,12 +38,16 @@ func cmdSnapshot(ctx context.Context, kc *kube.Client, args []string) {
 	if err != nil {
 		fatal(err)
 	}
-	okf("machinesnapshot/%s created", out.Metadata.Name)
+	okf("machinesnapshot/%s created (the node works on it now; watch with `kaironctl get snapshots`)", out.Metadata.Name)
 }
 
 // snapshotRefusal says why a machine cannot be snapshotted now, or "" when it can. A machine in Error never
 // ran, so its snapshot would only come back Failed and stay behind as an object to clean up.
 func snapshotRefusal(m model.Machine) string {
+	if len(m.Spec.Volumes) == 0 {
+		// kairon-controller fails the snapshot with this same reason a moment after it is created.
+		return "machine/" + m.Metadata.Name + " has no PVC-backed spec.volumes, so a disk snapshot would fail"
+	}
 	if m.Status.Phase != "Error" {
 		return ""
 	}

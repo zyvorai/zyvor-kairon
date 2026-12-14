@@ -32,10 +32,14 @@ func TestIsFreezeRequested(t *testing.T) {
 }
 
 func TestSnapshotRefusal(t *testing.T) {
-	if got := snapshotRefusal(machineNamed("a", "Running", "", nil)); got != "" {
+	withVolume := func(m model.Machine) model.Machine {
+		m.Spec.Volumes = []model.MachineVolume{{Name: "boot", ClaimName: "c"}}
+		return m
+	}
+	if got := snapshotRefusal(withVolume(machineNamed("a", "Running", "", nil))); got != "" {
 		t.Fatalf("a running machine can be snapshotted, got %q", got)
 	}
-	got := snapshotRefusal(machineNamed("nc-fv", "Error", "backend flux-vm needs a guest kernel", nil))
+	got := snapshotRefusal(withVolume(machineNamed("nc-fv", "Error", "backend flux-vm needs a guest kernel", nil)))
 	if !strings.Contains(got, "machine/nc-fv") || !strings.Contains(got, "guest kernel") {
 		t.Fatalf("the refusal should name the machine and why it errored, got %q", got)
 	}

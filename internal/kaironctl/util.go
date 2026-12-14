@@ -87,5 +87,7 @@ func shortMessage(s string, max int) string {
 
 // uiURLHint follows every "KAIRON_UI_URL is not set" error: the value to set, and the two companions
 // a newcomer otherwise has to find in the docs.
-const uiURLHint = " (point it at kairon-ui, for example KAIRON_UI_URL=https://127.0.0.1:18082; " +
-	"add KAIRON_UI_CA for a self-signed certificate and KAIRON_UI_TOKEN when kairon-ui requires sign-in)"
+const uiURLHint = " (set it to the address of kairon-ui, for example `kubectl -n kairon-system port-forward svc/kairon-ui 18082:18082` " +
+	"and KAIRON_UI_URL=https://127.0.0.1:18082, or the dashboard URL your administrator gave you; " +
+	"add KAIRON_UI_CA for a self-signed certificate, and KAIRON_UI_TOKEN when kairon-ui requires sign-in: " +
+	"ask your administrator for a token, kaironctl never prints it; see docs/CLI.md, \"Through kairon-ui\")"

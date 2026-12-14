@@ -25,13 +25,14 @@ type eventsOpts struct {
 	Limit     int
 }
 
-func newEventsCmd() *cobra.Command {
-	o := &eventsOpts{Namespace: "kairon-system", Interval: 2 * time.Second}
+func newEventsCmd(opts *Options) *cobra.Command {
+	o := &eventsOpts{Interval: 2 * time.Second}
 	cmd := &cobra.Command{
 		Use:   "events",
-		Short: "Show Kubernetes events for Kairon (default namespace kairon-system)",
-		Long: `List core/v1 events, oldest first. Use -n for another namespace (for example where
-Machines live), -A for every namespace, --warnings to hide Normal events and -w to keep
+		Short: "Show Kubernetes events (current namespace; -n NS or -A to change)",
+		Long: `List core/v1 events, oldest first, from the namespace selected by -n (default
+"default", where Machines usually live). Use -n kairon-system for the controller's
+own events, -A for every namespace, --warnings to hide Normal events and -w to keep
 printing new events as they arrive.`,
 		Example: `  $ kaironctl events --warnings
   $ kaironctl events -n default -w
@@ -39,6 +40,7 @@ printing new events as they arrive.`,
   $ kaironctl events --limit 20`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			o.Namespace = opts.Namespace
 			if o.Limit < 0 {
 				return fmt.Errorf("--limit must be 0 or greater, got %d", o.Limit)
 			}
@@ -53,7 +55,6 @@ printing new events as they arrive.`,
 			return runEvents(ctx, kc, cmd.OutOrStdout(), o)
 		},
 	}
-	cmd.Flags().StringVarP(&o.Namespace, "namespace", "n", o.Namespace, "namespace")
 	cmd.Flags().BoolVarP(&o.All, "all-namespaces", "A", false, "events from every namespace")
 	cmd.Flags().BoolVar(&o.Warnings, "warnings", false, "only Warning events")
 	cmd.Flags().BoolVarP(&o.Watch, "watch", "w", false, "keep printing new events")
@@ -103,7 +104,7 @@ func runEvents(ctx context.Context, kc *kube.Client, out io.Writer, o *eventsOpt
 		} else {
 			writeEvents(out, fresh, o.All || o.Namespace == "", first)
 			if first && len(fresh) == 0 && !o.All {
-				_, _ = fmt.Fprintf(out, "No events in namespace %q. Machine events are recorded in the Machine's namespace: try -n <namespace> or -A.\n", ns)
+				_, _ = fmt.Fprintf(out, "No events in namespace %q (set with -n <namespace>; -A for every namespace; controller events are in kairon-system).\n", ns)
 			}
 		}
 		first = false

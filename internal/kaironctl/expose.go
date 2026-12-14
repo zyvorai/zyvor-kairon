@@ -94,6 +94,11 @@ func exposeWarning(m model.Machine) string {
 		"use a tap or macvtap network, or `kaironctl port-forward` for ad-hoc access", m.Metadata.Name)
 }
 
+// exposeRefusal is the error for a Service that would be created with no way to reach the guest.
+func exposeRefusal(warning string) error {
+	return fmt.Errorf("not creating the Service: %s; pass --force to create it anyway", warning)
+}
+
 // validDNSLabel returns why s is not an RFC 1123 label (a Service name), or "".
 func validDNSLabel(s string) string {
 	if len(s) == 0 || len(s) > 63 {
@@ -132,7 +137,7 @@ func writeExposed(w io.Writer, svc kube.Service, slice kube.EndpointSlice) {
 
 func newExposeCmd(opts *Options) *cobra.Command {
 	var o exposeOptions
-	var dryRun bool
+	var dryRun, force bool
 	var output string
 	cmd := &cobra.Command{
 		Use:   "expose MACHINE --port PORT [--target-port PORT] [--type ClusterIP|NodePort|LoadBalancer] [--name NAME]",
@@ -145,7 +150,8 @@ Deleting the Machine deletes the Service.
 
 The guest IP has to be routable from the cluster's nodes (bridged or routed
 networks); a NAT-only guest network is reachable from its own node alone. A
-user-mode (QEMU NAT) guest is not reachable at all, and expose warns about it.`,
+user-mode (QEMU NAT) guest is not reachable at all, so expose refuses it unless
+--force is given (a --dry-run only warns).`,
 		Example: `  $ kaironctl expose web-1 --port 80
   $ kaironctl expose web-1 --name web-ssh --port 22 --type NodePort
   $ kaironctl expose db-1 --port 5432 --target-port 5432 --type LoadBalancer --dry-run -o yaml`,
@@ -169,6 +175,9 @@ user-mode (QEMU NAT) guest is not reachable at all, and expose warns about it.`,
 				return err
 			}
 			if w := exposeWarning(m); w != "" {
+				if !dryRun && !force {
+					return exposeRefusal(w)
+				}
 				fmt.Fprintln(os.Stderr, "warning: "+w)
 			}
 			if dryRun {
@@ -204,6 +213,7 @@ user-mode (QEMU NAT) guest is not reachable at all, and expose warns about it.`,
 	f.StringVar(&o.Name, "name", "", "Service name; defaults to the Machine name")
 	f.StringVar(&o.Protocol, "protocol", "TCP", "TCP, UDP or SCTP")
 	f.Int32Var(&o.NodePort, "node-port", 0, "fixed node port for NodePort/LoadBalancer")
+	f.BoolVar(&force, "force", false, "create the Service even though it cannot reach the guest (user-mode networking)")
 	f.BoolVar(&dryRun, "dry-run", false, "print the Service instead of creating it")
 	f.StringVarP(&output, "output", "o", "", "json or yaml")
 	_ = cmd.MarkFlagRequired("port")

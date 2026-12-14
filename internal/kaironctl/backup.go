@@ -66,11 +66,18 @@ func cmdBackup(ctx context.Context, kc *kube.Client, args []string) {
 		if err := inheritCBTTarget(ctx, kc, &b, *policy); err != nil {
 			fatal(err)
 		}
+		if mach, err := kc.GetMachine(ctx, *ns, args[1]); err != nil {
+			if kube.IsNotFound(err) {
+				fatal(fmt.Errorf("machine/%s: %w", args[1], err))
+			}
+		} else if w := backupWarning(mach); w != "" {
+			fmt.Fprintln(os.Stderr, "warning: "+w)
+		}
 		out, err := submitBackup(ctx, kc, b)
 		if err != nil {
 			fatal(err)
 		}
-		okf("machinebackup/%s created", out.Metadata.Name)
+		okf("machinebackup/%s created (the node works on it now; watch with `kaironctl backup list`)", out.Metadata.Name)
 	case "chain":
 		if len(args) < 2 {
 			fatal(fmt.Errorf("%s", backupUsage))
@@ -242,6 +249,14 @@ func inheritCBTTarget(ctx context.Context, kc *kube.Client, b *model.MachineBack
 		parent = &p
 	}
 	return model.InheritBackupTarget(b, pol, parent)
+}
+
+// backupWarning says why a disk backup of m is likely to fail on the node, or "".
+func backupWarning(m model.Machine) string {
+	if m.Spec.PowerState == "Stopped" {
+		return "machine/" + m.Metadata.Name + " has powerState Stopped, which deletes its FluxVM VM, so a disk backup has nothing to copy (use Halted)"
+	}
+	return ""
 }
 
 func submitBackup(ctx context.Context, kc *kube.Client, b model.MachineBackup) (model.MachineBackup, error) {
