@@ -35,7 +35,7 @@ import MachineTimeline from '../components/MachineTimeline';
 import MachineMetrics from '../components/MachineMetrics';
 import MachineActions from '../components/MachineActions';
 import DeviceList from '../components/DeviceList';
-import { agentExecBlock, qgaBlock } from '../lib/guestAgent';
+import { agentExecBlock, guestFamily, qgaBlock } from '../lib/guestAgent';
 import { diskRows, nicRows, runtimeConfigError } from '../lib/hotplug';
 import MachineProblems from '../components/MachineProblems';
 import PowerCycle from '../components/PowerCycle';
@@ -924,6 +924,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                       ['Memory', m.spec.resources.memory],
                       ['Elastic memory', m.spec.resources.elasticMemory ? (m.status?.memory ? `${formatBalloon(m.status.memory)}${m.status.memory.reason ? ` (${m.status.memory.reason})` : ''}` : `min ${m.spec.resources.elasticMemory.min}`) : undefined],
                       ['Image', bootDisk(m)],
+              ['Disk size', m.spec.image.diskSize],
                       ['Backend', m.spec.runtime?.backend],
                       ['Network mode', m.spec.network?.mode],
                       ['Created', <Time ts={m.metadata.creationTimestamp} />],
@@ -1037,7 +1038,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                   <PortForwards key={`forwards ${refOf(m)}`} machine={m} onChanged={refresh} />
                   <DeviceList key={`nics ${refOf(m)}`} kind="nics" namespace={nsOf(m)} name={m.metadata.name} rows={nicRows(m)} onChanged={refresh} control={controlBlock(m)} />
                   <MachineActions key={`add ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} onChanged={refresh} part="nics" control={controlBlock(m)} />
-                  {consoleEnabled && hasBeenPlaced(m) && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="network" qga={qgaBlock(m)} />}
+                  {consoleEnabled && hasBeenPlaced(m) && guestFamily(m) !== 'linux' && <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="network" qga={qgaBlock(m)} />}
                 </>
               )}
 
@@ -1146,6 +1147,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
               ['CPU', m.spec.resources.cpu],
               ['Memory', m.spec.resources.memory],
               ['Image', bootDisk(m)],
+              ['Disk size', m.spec.image.diskSize],
               ['Created', <Time ts={m.metadata.creationTimestamp} />],
             ]}
           />
