@@ -17,7 +17,7 @@ import (
 
 func cmdSnapshot(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 1 {
-		fatal(errors.New("usage: kaironctl snapshot MACHINE [--name NAME] [--class CSI_CLASS] [--volume NAME ...]"))
+		fatal(errors.New("usage: kaironctl snapshot MACHINE [--name NAME] [--class CSI_CLASS] [--volume NAME ...] [--dry-run]"))
 	}
 	machine := args[0]
 	fs := flag.NewFlagSet("snapshot", flag.ExitOnError)
@@ -26,7 +26,9 @@ func cmdSnapshot(ctx context.Context, kc *kube.Client, args []string) {
 	class := fs.String("class", "", "VolumeSnapshotClass name")
 	var volumes stringSliceFlag
 	fs.Var(&volumes, "volume", "snapshot only this spec.volumes name (repeatable); default all")
+	dryRun := fs.Bool("dry-run", false, "send the MachineSnapshot with dryRun=All: admission runs, nothing is stored")
 	parseFlags(fs, args[1:])
+	ctx = withDryRun(ctx, *dryRun)
 	m, err := kc.GetMachine(ctx, *ns, machine)
 	if err != nil {
 		fatal(err)
@@ -37,6 +39,10 @@ func cmdSnapshot(ctx context.Context, kc *kube.Client, args []string) {
 	out, err := createSnapshot(ctx, kc, *ns, machine, *name, *class, volumes...)
 	if err != nil {
 		fatal(err)
+	}
+	if *dryRun {
+		doneMsg(ctx, "machinesnapshot/"+out.Metadata.Name, "created")
+		return
 	}
 	okf("machinesnapshot/%s created (the node works on it now; watch with `kaironctl get snapshots`)", out.Metadata.Name)
 }

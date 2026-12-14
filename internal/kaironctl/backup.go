@@ -22,10 +22,11 @@ const backupUsage = `usage:
   kaironctl backup create MACHINE [--name NAME] [--quiesce auto|required|never] [--atlas] [--atlas-bucket ID] [--atlas-volume NAME]... [--keep N] [--max-age-seconds N]
   kaironctl backup create MACHINE --s3-endpoint URL --s3-bucket NAME --s3-credentials SECRET [--s3-prefix P] [--s3-region R] [--s3-virtual-host]
       [--mode full|incremental|synthetic-full] [--parent BACKUP] [--encryption-key SECRET] [--immutable-for 30d]
+      (any backup create: [--dry-run] sends the MachineBackup with dryRun=All and stores nothing)
   kaironctl backup create MACHINE --mode incremental|synthetic-full --parent BACKUP   (S3 settings from the parent)
   kaironctl backup create MACHINE --policy POLICY [--mode ...]                       (S3 settings from a MachineBackupPolicy)
   kaironctl backup chain MACHINE
-  kaironctl backup list
+  kaironctl backup list [-o json|yaml]
   kaironctl backup restore BACKUP [--machine NAME] [--storage-class NAME] [--name NAME]
   kaironctl backup delete NAME`
 
@@ -53,7 +54,9 @@ func cmdBackup(ctx context.Context, kc *kube.Client, args []string) {
 		mode := fs.String("mode", "", "S3 backups: full (default), incremental or synthetic-full")
 		parent := fs.String("parent", "", "S3 backups: the MachineBackup an incremental builds on, or the chain point a synthetic full consolidates")
 		policy := fs.String("policy", "", "S3 backups: take the target from this MachineBackupPolicy (an incremental without --parent builds on its newest backup)")
+		dryRun := fs.Bool("dry-run", false, "send the MachineBackup with dryRun=All: admission runs, nothing is stored")
 		parseFlags(fs, args[2:])
+		ctx = withDryRun(ctx, *dryRun)
 		var atlasSpec *model.MachineBackupAtlas
 		if *useAtlas || *bucket != "" || len(volumes) > 0 || *keep > 0 || *maxAge > 0 {
 			atlasSpec = &model.MachineBackupAtlas{BucketID: *bucket, VolumeNames: volumes, Keep: *keep, MaxAgeSeconds: *maxAge}
@@ -77,6 +80,10 @@ func cmdBackup(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
+		if *dryRun {
+			doneMsg(ctx, "machinebackup/"+dashOr(out.Metadata.Name, b.Metadata.Name), "created")
+			return
+		}
 		okf("machinebackup/%s created (the node works on it now; watch with `kaironctl backup list`)", out.Metadata.Name)
 	case "chain":
 		if len(args) < 2 {
@@ -89,12 +96,19 @@ func cmdBackup(ctx context.Context, kc *kube.Client, args []string) {
 		}
 		printBackupChains(os.Stdout, model.BackupChains(items, args[1]))
 	case "list":
+		output := fs.String("output", "", "json or yaml (default: table)")
+		fs.StringVar(output, "o", "", "output (shorthand)")
 		parseFlags(fs, args[1:])
+		if err := checkListOutput(*output); err != nil {
+			fatal(err)
+		}
 		items, err := kc.ListMachineBackupsNamespace(ctx, *ns)
 		if err != nil {
 			fatal(err)
 		}
-		printBackups(items)
+		if err := writeBackups(os.Stdout, items, *output); err != nil {
+			fatal(err)
+		}
 	case "restore":
 		if len(args) < 2 {
 			fatal(fmt.Errorf("%s", backupUsage))
@@ -123,8 +137,28 @@ func cmdBackup(ctx context.Context, kc *kube.Client, args []string) {
 	}
 }
 
-func printBackups(items []model.MachineBackup) {
-	fmt.Printf("NAME\tMACHINE\tNODE\tPHASE\tKIND\tSIZE\tCHANGED\tQUIESCED\tMESSAGE\n")
+// writeBackups prints `backup list`: the table by default, a v1 List for
+// -o json|yaml.
+func writeBackups(w io.Writer, items []model.MachineBackup, format string) error {
+	if items == nil {
+		items = []model.MachineBackup{}
+	}
+	if done, err := writeList(w, map[string]any{"apiVersion": "v1", "kind": "List", "items": items}, format); done {
+		return err
+	}
+	printBackups(w, items)
+	return nil
+}
+
+func dashOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+func printBackups(w io.Writer, items []model.MachineBackup) {
+	fmt.Fprintf(w, "NAME\tMACHINE\tNODE\tPHASE\tKIND\tSIZE\tCHANGED\tQUIESCED\tMESSAGE\n")
 	for _, b := range items {
 		kind, size, changed, quiesced := "local", "-", "-", "-"
 		if b.IsCBT() {
@@ -137,7 +171,7 @@ func printBackups(items []model.MachineBackup) {
 				changed = fmt.Sprintf("%dMiB", b.Status.Disk.ChangedBytes>>20)
 			}
 		}
-		fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", b.Metadata.Name, b.Spec.MachineName, dash(b.Status.NodeName), style.Phase(os.Stdout, b.Status.Phase), kind, size, changed, quiesced, dash(b.Status.Message))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", b.Metadata.Name, b.Spec.MachineName, dash(b.Status.NodeName), style.Phase(w, b.Status.Phase), kind, size, changed, quiesced, dash(b.Status.Message))
 	}
 }
 

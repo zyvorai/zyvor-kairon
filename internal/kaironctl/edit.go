@@ -16,8 +16,16 @@ import (
 
 func cmdEdit(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 2 {
-		fatal(fmt.Errorf("usage: kaironctl edit migrationpolicy NAME [--bandwidth-mbps N] [--max-concurrent N] [--strategy static|adaptive] [tuning flags] | edit snapshotschedule NAME [--suspend true|false] [--interval-seconds N] [--keep-last N] [--starting-deadline-seconds N] | edit quota NAME [--max-machines N] [--max-total-cpu N] [--max-total-memory SIZE] | edit budget NAME [--selector k=v] [--min-available X] [--max-unavailable X] | edit machine NAME [--priority N] [--hibernate=true|false] | edit machineset NAME [--strategy RollingUpdate|Recreate] [--max-unavailable X] [--paused=true|false] | edit networkpolicy NAME [--machine-name X] [--selector k=v] [--allow-cidr CIDR] [--deny-cidr CIDR] [--allow-port proto/port] [--default-allow BOOL] [--audit-mode BOOL] [--max-egress-mbps N] [--max-egress-pps N] | edit securitygroup NAME [--group-label k=v] [--priority N] [--description TEXT] [policy flags as above]"))
+		fatal(fmt.Errorf("usage (any kind also takes --dry-run, which sends the patch with dryRun=All and stores nothing): kaironctl edit migrationpolicy NAME [--bandwidth-mbps N] [--max-concurrent N] [--strategy static|adaptive] [tuning flags] | edit snapshotschedule NAME [--suspend true|false] [--interval-seconds N] [--keep-last N] [--starting-deadline-seconds N] | edit quota NAME [--max-machines N] [--max-total-cpu N] [--max-total-memory SIZE] | edit budget NAME [--selector k=v] [--min-available X] [--max-unavailable X] | edit machine NAME [--priority N] [--hibernate=true|false] | edit machineset NAME [--strategy RollingUpdate|Recreate] [--max-unavailable X] [--paused=true|false] | edit networkpolicy NAME [--machine-name X] [--selector k=v] [--allow-cidr CIDR] [--deny-cidr CIDR] [--allow-port proto/port] [--default-allow BOOL] [--audit-mode BOOL] [--max-egress-mbps N] [--max-egress-pps N] | edit securitygroup NAME [--group-label k=v] [--priority N] [--description TEXT] [policy flags as above]"))
 	}
+	dryRun, args, err := stripDryRun(args)
+	if err != nil {
+		fatal(err)
+	}
+	if len(args) < 2 {
+		fatal(fmt.Errorf("usage: kaironctl edit RESOURCE NAME [flags] [--dry-run]"))
+	}
+	ctx = withDryRun(ctx, dryRun)
 	kind, name := strings.ToLower(args[0]), args[1]
 	switch kind {
 	case "migrationpolicy", "migrationpolicies":
@@ -97,7 +105,7 @@ func cmdEditMachine(ctx context.Context, kc *kube.Client, name string, args []st
 	if err := kc.PatchMachine(ctx, *ns, name, patch); err != nil {
 		fatal(err)
 	}
-	okf("machine/%s updated", name)
+	doneMsg(ctx, "machine/"+name, "updated")
 }
 
 // hibernatePowerState maps `edit machine --hibernate=want` onto the
@@ -144,7 +152,7 @@ func hibernatePowerState(current string, want bool) (string, error) {
 // caller's closure captured), emptyErr is the "nothing to edit: ..."
 // detail used when no flag was passed, and patch applies the resulting
 // spec (the caller wraps it as {"spec": spec}) via kube.Client.
-func editSpecFromFlags(fs *flag.FlagSet, args []string, setField func(spec map[string]any, flagName string), emptyErr string, patch func(spec map[string]any) error, kind, resourceName string) {
+func editSpecFromFlags(ctx context.Context, fs *flag.FlagSet, args []string, setField func(spec map[string]any, flagName string), emptyErr string, patch func(spec map[string]any) error, kind, resourceName string) {
 	parseFlags(fs, args)
 	spec := map[string]any{}
 	fs.Visit(func(f *flag.Flag) { setField(spec, f.Name) })
@@ -154,7 +162,7 @@ func editSpecFromFlags(fs *flag.FlagSet, args []string, setField func(spec map[s
 	if err := patch(spec); err != nil {
 		fatal(err)
 	}
-	okf("%s/%s updated", kind, resourceName)
+	doneMsg(ctx, kind+"/"+resourceName, "updated")
 }
 
 // checkIntOrPercent exits with a usage error unless v is a non-negative
@@ -174,7 +182,7 @@ func cmdEditMachineSet(ctx context.Context, kc *kube.Client, name string, args [
 	maxUnavailable := fs.String("max-unavailable", "", "new integer or percentage bound on simultaneously-missing/outdated replicas during RollingUpdate")
 	maxSurge := fs.String("max-surge", "", "new integer or percentage bound on extra replicas during RollingUpdate (0 = no surge)")
 	paused := fs.Bool("paused", false, "freeze (true) or resume (false) every replica create and delete")
-	editSpecFromFlags(fs, args, func(spec map[string]any, flagName string) {
+	editSpecFromFlags(ctx, fs, args, func(spec map[string]any, flagName string) {
 		switch flagName {
 		case "strategy":
 			spec["strategy"] = *strategy
@@ -199,7 +207,7 @@ func cmdEditMigrationPolicy(ctx context.Context, kc *kube.Client, name string, a
 	maxConcurrent := fs.Int("max-concurrent", 0, "new cap on simultaneous non-terminal migrations")
 	var tuning policyTuningFlags
 	tuning.register(fs)
-	editSpecFromFlags(fs, args, func(spec map[string]any, flagName string) {
+	editSpecFromFlags(ctx, fs, args, func(spec map[string]any, flagName string) {
 		switch flagName {
 		case "bandwidth-mbps":
 			spec["bandwidthMbps"] = *bandwidth
@@ -257,7 +265,7 @@ func cmdEditSnapshotSchedule(ctx context.Context, kc *kube.Client, name string, 
 	if err := kc.PatchMachineSnapshotSchedule(ctx, *ns, name, map[string]any{"spec": spec}); err != nil {
 		fatal(err)
 	}
-	okf("snapshotschedule/%s updated", name)
+	doneMsg(ctx, "snapshotschedule/"+name, "updated")
 }
 
 // cmdEditQuota patches only the MachineQuota dimensions an explicit flag
@@ -294,7 +302,7 @@ func cmdEditQuota(ctx context.Context, kc *kube.Client, name string, args []stri
 	if err := kc.PatchMachineQuota(ctx, *ns, name, map[string]any{"spec": spec}); err != nil {
 		fatal(err)
 	}
-	okf("quota/%s updated", name)
+	doneMsg(ctx, "quota/"+name, "updated")
 }
 
 // cmdEditBudget patches only the MachineDisruptionBudget fields an explicit
@@ -341,7 +349,7 @@ func cmdEditBudget(ctx context.Context, kc *kube.Client, name string, args []str
 	if err := kc.PatchMachineDisruptionBudget(ctx, *ns, name, map[string]any{"spec": spec}); err != nil {
 		fatal(err)
 	}
-	okf("budget/%s updated", name)
+	doneMsg(ctx, "budget/"+name, "updated")
 }
 
 // editableVmNetworkPolicyFlags registers the subset of model.VmNetworkPolicy
@@ -430,7 +438,7 @@ func cmdEditNetworkPolicy(ctx context.Context, kc *kube.Client, name string, arg
 	if err := kc.PatchMachineNetworkPolicy(ctx, *ns, name, map[string]any{"spec": spec}); err != nil {
 		fatal(err)
 	}
-	okf("networkpolicy/%s updated", name)
+	doneMsg(ctx, "networkpolicy/"+name, "updated")
 }
 
 // cmdEditSecurityGroup is cmdEditNetworkPolicy's exact counterpart for
@@ -466,7 +474,7 @@ func cmdEditSecurityGroup(ctx context.Context, kc *kube.Client, name string, arg
 	if err := kc.PatchNetworkSecurityGroup(ctx, *ns, name, map[string]any{"spec": spec}); err != nil {
 		fatal(err)
 	}
-	okf("securitygroup/%s updated", name)
+	doneMsg(ctx, "securitygroup/"+name, "updated")
 }
 
 // cmdDelete deletes either a single named resource (`delete [RESOURCE]
