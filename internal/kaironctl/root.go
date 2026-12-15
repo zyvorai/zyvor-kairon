@@ -661,7 +661,8 @@ const migrateExamples = `  $ kaironctl migrate demo --strategy cold --target-nod
 const evacuateExamples = `  $ kaironctl evacuate worker-1 --dry-run
   $ kaironctl evacuate worker-1 --strategy cold --wait --yes`
 
-const recoverExamples = `  $ kaironctl recover demo-mig --action confirm-committed --diagnosis "..." --reason "..."`
+const recoverExamples = `  $ kaironctl recover demo-mig --action ConfirmDestinationCommitted --diagnosis DestinationCommitted --reason "destination VM running on worker-2 (virsh/QMP checked)"
+  $ kaironctl recover demo-mig --action ForceAbort --diagnosis Unknown --reason "..." --dry-run`
 
 const cancelExamples = `  $ kaironctl cancel-migration demo-mig`
 

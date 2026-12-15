@@ -124,7 +124,7 @@ func (c *fakeCluster) start(t *testing.T) {
 		case p == "/api/v1/namespaces/kairon-system/events":
 			write(`{"items":[
 {"metadata":{"namespace":"kairon-system"},"type":"Warning","reason":"BackOff","message":"restarting","involvedObject":{"kind":"Pod","name":"kairon-node-1"},"lastTimestamp":"2026-10-11T10:05:00Z"},
-{"metadata":{"namespace":"kairon-system"},"type":"Normal","reason":"Pulled","message":"pulled image","involvedObject":{"kind":"Pod","name":"kairon-node-1"},"lastTimestamp":"2026-10-11T10:00:00Z"}]}`)
+{"metadata":{"namespace":"kairon-system"},"type":"Normal","reason":"Pulled","message":"pulled image from https://u:evt-leak-pw@reg.example/x","involvedObject":{"kind":"Pod","name":"kairon-node-1"},"lastTimestamp":"2026-10-11T10:00:00Z"}]}`)
 		case strings.HasSuffix(p, "/log"):
 			pod := p[strings.LastIndex(p[:strings.LastIndex(p, "/log")], "/")+1 : strings.LastIndex(p, "/log")]
 			for _, line := range strings.Split(strings.TrimSpace(c.logTail), "\n") {
@@ -333,7 +333,7 @@ func TestSysdumpCollectsAndRedacts(t *testing.T) {
 		}
 	}
 	for name, body := range files {
-		for _, secret := range []string{"supersecret-ui-token", "manifest-secret-pw", "hunter2", "tok-123"} {
+		for _, secret := range []string{"supersecret-ui-token", "manifest-secret-pw", "hunter2", "tok-123", "evt-leak-pw"} {
 			if strings.Contains(body, secret) {
 				t.Errorf("%s leaks %q", name, secret)
 			}

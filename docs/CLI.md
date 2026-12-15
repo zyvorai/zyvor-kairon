@@ -102,8 +102,10 @@ kaironctl version [--server] [-o text|json|yaml]
 kaironctl doctor [--pre-install | --telecom [--node-ssh TARGET|local [--node NAME]]] [--strict] [-o json|yaml]
 kaironctl selftest [--profile quick|standard|full] [--only IDS] [--skip IDS] [--list] [--no-vm] [--expose-network]
                  [--image PATH | --image-url URL --image-digest sha256:...] [--bridge NAME] [--pvc NAME]
-                 [--ui-url URL --ui-token TOKEN] [--keep] [--cleanup] [--strict] [--log-file PATH] [-o json]
+                 [--ui-url URL] [--keep] [--cleanup [--yes] [--test-namespace NS]] [--strict] [--log-file PATH] [-o json]
                  # boots a CirrOS VM and checks it end to end: guides/selftest.md
+                 # --cleanup lists the self-test Machines (cluster-wide), then needs --yes or an interactive yes; --test-namespace NS limits it to NS and skips the question
+                 # give the dashboard token as KAIRON_UI_TOKEN; --ui-token works but warns (argv is visible to other users)
 kaironctl connectivity test [-n kairon-system] [--timeout 30s] [-o json|yaml]
 kaironctl connectivity test --machine --image PATH [--test-namespace default] [--cpu 1] [--memory 512Mi]
                  [--backend qemu] [--network user] [--machine-timeout 3m] [--keep]
@@ -120,7 +122,7 @@ kaironctl diagnose memory-dump MACHINE TOKEN [-o FILE]
 - **`audit`** is a read-only summary of the MachineMigrations the API server still holds: a count per phase, then one line per migration, newest first (age, Machine, strategy, phase, source and target node, downtime, last message). It covers every namespace unless `-n` is given; `--since` filters by creation time, `--machine` narrows to one Machine and `--limit` caps the lines (the counts always cover every match). Deleted migrations are not shown, so it is a view of current objects, not a durable audit trail. `-o json|yaml` emits the counts and entries.
 - **`logs`** streams every pod of a component; with several pods (the node agent runs one per node) lines are prefixed with the pod name.
 - **Binary/systemd installs** (`scripts/deploy-remote.sh`) have no controller Deployment or node DaemonSet in the namespace, so `doctor` reports those components as warnings ("cannot verify from the API", with a `systemctl status` hint) rather than failures, and `connectivity test` skips pod probes. Machine lifecycle Events (`PhaseRunning`, `PhaseStopped`, ...) are recorded in the Machine's own namespace: read them with `kaironctl events -n <namespace>` or `-A`.
-- **`sysdump`** writes a tar.gz with Helm values and manifest, workload and pod specs, events, nodes, Kairon resources, doctor output and recent logs. Values under credential-like keys, Secret data, container env values whose name looks secret, and Machine `spec.cloudInit` are replaced or omitted, and Secret documents are dropped from the manifest. Pod logs are included as written; review the bundle before sharing. It never overwrites an existing file.
+- **`sysdump`** writes a tar.gz with Helm values and manifest, workload and pod specs, events, nodes, Kairon resources, doctor output and recent logs. Values under credential-like keys, Secret data, container env values whose name looks secret, and Machine `spec.cloudInit` are replaced or omitted, and Secret documents are dropped from the manifest. Events are redacted like the other objects; keys named authorization, bearer or ending in `key`, URL userinfo (`https://user:pw@host`) and `Bearer` tokens in text are masked too. Pod logs are included as written; review the bundle before sharing. When sections could not be collected it lists each one and ends with an "N section(s) missing" warning (also in the bundle's README.txt). It never overwrites an existing file.
 - **`diagnose machine`** prints the Machine's ranked causes. With `--deep` it writes an incident bundle: the Machine, its events, migrations, Node and NodeTopology, plus FluxVM's bundle from the node (QMP state, cgroup and pressure, console log, dataplane, optional pcap) fetched through kairon-ui. `--memory-dump` also dumps guest memory on the node (QEMU; pauses the guest); `diagnose memory-dump` downloads it and checks its sha256. Needs `KAIRON_UI_URL` and an administrator token; secrets are redacted unless `--no-redact`. See [guides/machine-incident-bundle.md](guides/machine-incident-bundle.md).
 
 ## Dashboard
@@ -334,8 +336,11 @@ kaironctl migrate MACHINE --strategy auto|cold|live --target-node NODE [--fallba
 kaironctl evacuate NODE [--strategy cold|auto] [--dry-run] [--wait] [--timeout 15m] [--poll-interval 10s] [--yes]
 kaironctl node maintenance enter NODE [--fallback wait|stop|hibernate] [--strategy live|auto|cold] [--wait]   # also: status, exit NODE; see guides/node-maintenance-drs.md
 kaironctl drs plan [--threshold-percent N] [--max-moves N] [--signal reserved|pressure] [-o json]   # read-only DRS preview
-kaironctl recover MIGRATION --action ACTION --diagnosis DIAGNOSIS --reason REASON
-kaironctl cancel-migration MIGRATION
+kaironctl recover MIGRATION --action ConfirmDestinationCommitted|ConfirmDestinationNotCommitted|ForceAbort --diagnosis DestinationCommitted|DestinationNotCommitted|Unknown --reason TEXT [--dry-run] [--yes] [-n NS]
+                 # attests a NeedsRecovery migration (unrelated to `recovery`); reports ACCEPTED, not completed: the source agent applies it on its next reconcile
+                 # --action/--diagnosis are validated first and must match (ForceAbort accepts any); --dry-run is a server-side dry run
+                 # ForceAbort asks for confirmation; without a terminal it needs --yes
+kaironctl cancel-migration MIGRATION   # live migrations only; uses spec.strategy while status.effectiveStrategy is still unset
 kaironctl fence MACHINE --reason REASON [--dry-run] [--yes] [--liveness-lease-namespace NS] [--force-ignore-liveness]
 kaironctl node fence NODE --reason REASON | --clear   # attestation for --stale-evacuation
 kaironctl node topology NODE [-o json|yaml]           # NUMA nodes (free CPUs, hugepages, VFs), devices and the Machines holding them
@@ -394,9 +399,10 @@ for incremental S3 backups,
 ```text
 kaironctl dr get [PLAN] [-n NS]
 kaironctl dr status PLAN [-n NS]                 # restore points, runs, last/next test, DNS, conditions
-kaironctl dr failover PLAN [--planned] [-n NS]   # on the standby; --planned also fails back
-kaironctl dr test PLAN [-n NS]                   # copies on the isolated test bridge
-kaironctl dr test-end PLAN [-n NS]
+kaironctl dr failover [--planned] [--dry-run] [--yes] [--force] PLAN [-n NS]   # on the standby; --planned also fails back
+                                                  # refuses a plan that is active or not Secondary unless --force; asks to confirm (--yes without a terminal)
+kaironctl dr test [--dry-run] PLAN [-n NS]        # copies on the isolated test bridge
+kaironctl dr test-end [--dry-run] PLAN [-n NS]
 ```
 
 See [guides/cross-cluster-dr.md](guides/cross-cluster-dr.md).

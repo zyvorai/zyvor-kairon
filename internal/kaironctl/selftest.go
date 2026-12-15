@@ -24,6 +24,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/zyvorai/kairon/internal/kube"
+	"github.com/zyvorai/kairon/internal/model"
 	"github.com/zyvorai/kairon/internal/selftest"
 )
 
@@ -32,6 +33,7 @@ type selftestOpts struct {
 	Only, Skip    []string
 	List          bool
 	Cleanup       bool
+	Yes           bool
 	Image         string
 	ImageURL      string
 	ImageDigest   string
@@ -97,7 +99,8 @@ API: set --ui-url and --ui-token (or KAIRON_UI_URL / KAIRON_UI_TOKEN).`,
 	f.StringSliceVar(&o.Only, "only", nil, "run only these scenario ids (see --list)")
 	f.StringSliceVar(&o.Skip, "skip", nil, "skip these scenario ids")
 	f.BoolVar(&o.List, "list", false, "list scenarios and exit")
-	f.BoolVar(&o.Cleanup, "cleanup", false, "delete leftover self-test Machines and exit")
+	f.BoolVar(&o.Cleanup, "cleanup", false, "delete leftover self-test Machines and exit (lists them first; needs --yes, or --test-namespace to limit it to one namespace)")
+	f.BoolVar(&o.Yes, "yes", false, "with --cleanup: delete the listed Machines without asking")
 	f.StringVar(&o.Image, "image", "", "boot this node-local image path instead of downloading CirrOS")
 	f.StringVar(&o.ImageURL, "image-url", "", "download this image URL instead of the pinned CirrOS (needs --image-digest)")
 	f.StringVar(&o.ImageDigest, "image-digest", "", "sha256:... of --image-url")
@@ -107,7 +110,7 @@ API: set --ui-url and --ui-token (or KAIRON_UI_URL / KAIRON_UI_TOKEN).`,
 	f.StringVarP(&o.InstallNS, "namespace", "n", o.InstallNS, "namespace where Kairon is installed")
 	f.StringVar(&o.TestNS, "test-namespace", o.TestNS, "namespace for the test Machines")
 	f.StringVar(&o.UIURL, "ui-url", "", "kairon-ui base URL (default $KAIRON_UI_URL)")
-	f.StringVar(&o.UIToken, "ui-token", "", "kairon-ui bearer token (default $KAIRON_UI_TOKEN)")
+	f.StringVar(&o.UIToken, "ui-token", "", "kairon-ui bearer token (default $KAIRON_UI_TOKEN; prefer the variable, an argument is visible in the process list)")
 	f.StringVar(&o.Bridge, "bridge", "", "host bridge to enable the NIC hotplug check (full)")
 	f.StringVar(&o.PVC, "pvc", "", "existing PVC to enable the disk hotplug check (full)")
 	f.BoolVar(&o.Keep, "keep", false, "do not delete the test Machines (debugging)")
@@ -142,6 +145,9 @@ func runSelftest(cmd *cobra.Command, o *selftestOpts, version string) error {
 		_ = os.Setenv("KAIRON_UI_URL", o.UIURL)
 	}
 	if o.UIToken != "" {
+		if os.Getenv("KAIRON_UI_TOKEN") == "" {
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "warning: --ui-token is visible to other users in the process list and shell history; set KAIRON_UI_TOKEN instead")
+		}
 		_ = os.Setenv("KAIRON_UI_TOKEN", o.UIToken)
 	}
 
@@ -159,7 +165,11 @@ func runSelftest(cmd *cobra.Command, o *selftestOpts, version string) error {
 	defer cancel()
 
 	if o.Cleanup {
-		return cleanupSelftest(ctx, kc, out)
+		ns := ""
+		if cmd.Flags().Changed("test-namespace") {
+			ns = o.TestNS
+		}
+		return cleanupSelftest(ctx, kc, out, os.Stdin, stdinIsTTY(), ns, o.Yes)
 	}
 
 	runID := newRunID()
@@ -271,14 +281,36 @@ func isForbidden(detail string) bool {
 	return strings.Contains(detail, "HTTP 403") || strings.Contains(strings.ToLower(detail), "is forbidden")
 }
 
-func cleanupSelftest(ctx context.Context, kc *kube.Client, w io.Writer) error {
-	machines, err := kc.ListMachinesWithSelector(ctx, selftest.LabelKey)
+// cleanupSelftest lists the self-test Machines (only those in ns when it is
+// set) and deletes them after confirmation. An explicit --test-namespace
+// limits the blast radius and is treated as consent; otherwise the deletion
+// needs --yes or an interactive "yes".
+func cleanupSelftest(ctx context.Context, kc *kube.Client, w io.Writer, in io.Reader, interactive bool, ns string, yes bool) error {
+	all, err := kc.ListMachinesWithSelector(ctx, selftest.LabelKey)
 	if err != nil {
 		return err
+	}
+	var machines []model.Machine
+	for _, m := range all {
+		if ns == "" || m.Namespace() == ns {
+			machines = append(machines, m)
+		}
 	}
 	if len(machines) == 0 {
 		_, _ = fmt.Fprintln(w, "no self-test Machines found")
 		return nil
+	}
+	_, _ = fmt.Fprintf(w, "self-test Machines to delete (%d):\n", len(machines))
+	for _, m := range machines {
+		_, _ = fmt.Fprintf(w, "  %s/%s\n", m.Namespace(), m.Metadata.Name)
+	}
+	if ns == "" && !yes {
+		if err := confirmDestructive(w, in, interactive, false, fmt.Sprintf("Deleting %d Machine(s) across all namespaces (nothing deleted; pass --test-namespace NS to limit it to one namespace)", len(machines))); err != nil {
+			return err
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = promptContext(ctx)
+		defer cancel()
 	}
 	var firstErr error
 	for _, m := range machines {

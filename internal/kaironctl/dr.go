@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zyvorai/kairon/internal/kaironctl/style"
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
 )
@@ -20,16 +21,19 @@ import (
 const drUsage = `usage:
   kaironctl dr get [PLAN]
   kaironctl dr status PLAN
-  kaironctl dr failover PLAN [--planned]
-  kaironctl dr test PLAN
-  kaironctl dr test-end PLAN
-Run failover and test on the site that should take over: the standby.`
+  kaironctl dr failover [--planned] [--dry-run] [--yes] [--force] PLAN
+  kaironctl dr test [--dry-run] PLAN
+  kaironctl dr test-end [--dry-run] PLAN
+Run failover and test on the site that should take over: the standby. failover
+refuses a plan that is active or not Secondary unless --force, and asks for
+confirmation (--yes is required when stdin is not a terminal).`
 
 const drExamples = `  $ kaironctl dr status shop -n prod
   $ kaironctl dr test shop -n prod
   $ kaironctl dr test-end shop -n prod
   $ kaironctl dr failover shop -n prod --planned
-  $ kaironctl dr failover shop -n prod`
+  $ kaironctl dr failover shop -n prod --dry-run
+  $ kaironctl dr failover shop -n prod --yes`
 
 func cmdDR(ctx context.Context, kc *kube.Client, args []string) {
 	namespace, args := nsFlag(args)
@@ -37,14 +41,23 @@ func cmdDR(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 1 {
 		fatal(fmt.Errorf("%s", drUsage))
 	}
-	fs := flag.NewFlagSet("dr "+args[0], flag.ExitOnError)
+	fs := flag.NewFlagSet("dr "+args[0], flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
 	planned := fs.Bool("planned", false, "failover only: have the reachable active site halt its Machines and take a final backup first")
+	dryRun := fs.Bool("dry-run", false, "server-side dry run of failover/test/test-end: nothing changes")
+	yes := fs.Bool("yes", false, "failover only: do not ask for confirmation (required when stdin is not a terminal)")
+	force := fs.Bool("force", false, "failover only: proceed although the plan is not on the standby")
+	// need parses the flags and returns the plan name; flags may come before
+	// or after it.
 	need := func() string {
-		if len(args) < 2 || strings.HasPrefix(args[1], "-") {
+		pos, err := parseInterspersed(fs, args[1:])
+		if err != nil {
+			fatal(err)
+		}
+		if len(pos) != 1 {
 			fatal(fmt.Errorf("%s", drUsage))
 		}
-		parseFlags(fs, args[2:])
-		return args[1]
+		return pos[0]
 	}
 	switch args[0] {
 	case "get", "list":
@@ -77,23 +90,91 @@ func cmdDR(ctx context.Context, kc *kube.Client, args []string) {
 		printProtectionStatus(os.Stdout, p)
 	case "failover", "test", "test-end":
 		name := need()
-		action := model.ProtectionAction{Type: model.ProtectionActionFailover, ID: drActionID(), Planned: *planned}
-		switch args[0] {
-		case "test":
-			action.Type = model.ProtectionActionTest
-		case "test-end":
-			action.Type = model.ProtectionActionEndTest
-		}
-		if *planned && action.Type != model.ProtectionActionFailover {
-			fatal(fmt.Errorf("--planned applies to failover only"))
-		}
-		if err := kc.PatchMachineProtectionPlan(ctx, *ns, name, map[string]any{"spec": map[string]any{"action": action}}); err != nil {
+		if err := runDRAction(ctx, kc, os.Stdout, os.Stdin, stdinIsTTY(), *ns, name, args[0], *planned, *dryRun, *yes, *force); err != nil {
 			fatal(err)
 		}
-		okf("machineprotectionplan/%s: %s %s requested; follow with `kaironctl dr status %s -n %s`", name, strings.ToLower(action.Type), action.ID, name, *ns)
 	default:
 		fatal(fmt.Errorf("unknown dr action %q\n%s", args[0], drUsage))
 	}
+}
+
+// parseInterspersed parses fs from args allowing flags before and after the
+// positional arguments, and returns the positionals.
+func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
+	var pos []string
+	for len(args) > 0 {
+		if err := fs.Parse(joinBoolValues(fs, args)); err != nil {
+			return nil, err
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		pos = append(pos, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
+	return pos, nil
+}
+
+// drNotStandby explains why plan is not safe to fail over to, or "" when it is
+// the inactive standby.
+func drNotStandby(p model.MachineProtectionPlan) string {
+	switch {
+	case p.Status.Active:
+		return "it is the active site (status.active is true)"
+	case p.Spec.Role != model.ProtectionRoleSecondary:
+		return fmt.Sprintf("its role is %s, not the standby (Secondary)", dash(p.Spec.Role))
+	}
+	return ""
+}
+
+func runDRAction(ctx context.Context, kc *kube.Client, w io.Writer, in io.Reader, interactive bool, ns, name, verb string, planned, dryRun, yes, force bool) error {
+	action := model.ProtectionAction{Type: model.ProtectionActionFailover, ID: drActionID(), Planned: planned}
+	switch verb {
+	case "test":
+		action.Type = model.ProtectionActionTest
+	case "test-end":
+		action.Type = model.ProtectionActionEndTest
+	}
+	if action.Type != model.ProtectionActionFailover {
+		switch {
+		case planned:
+			return fmt.Errorf("--planned applies to failover only")
+		case force:
+			return fmt.Errorf("--force applies to failover only")
+		}
+	} else {
+		p, err := kc.GetMachineProtectionPlan(ctx, ns, name)
+		if err != nil {
+			return err
+		}
+		if why := drNotStandby(p); why != "" {
+			if !force {
+				return fmt.Errorf("refusing to fail over plan %s/%s: %s. Run failover on the standby site, or pass --force to override", ns, name, why)
+			}
+			_, _ = fmt.Fprintf(w, "warning: --force: plan %s/%s is not the standby: %s\n", ns, name, why)
+		}
+		if !dryRun {
+			what := fmt.Sprintf("Failing over plan %s/%s makes this site active", ns, name)
+			if planned {
+				what += " and halts the peer's Machines"
+			}
+			if err := confirmDestructive(w, in, interactive, yes, what); err != nil {
+				return err
+			}
+			var cancel context.CancelFunc
+			ctx, cancel = promptContext(ctx)
+			defer cancel()
+		}
+	}
+	if err := kc.PatchMachineProtectionPlan(withDryRun(ctx, dryRun), ns, name, map[string]any{"spec": map[string]any{"action": action}}); err != nil {
+		return err
+	}
+	if dryRun {
+		_, _ = fmt.Fprintln(w, style.Success(w, "machineprotectionplan/%s: %s would be requested %s", name, strings.ToLower(action.Type), dryRunNote))
+		return nil
+	}
+	_, _ = fmt.Fprintln(w, style.Success(w, "machineprotectionplan/%s: %s %s requested; follow with `kaironctl dr status %s -n %s`", name, strings.ToLower(action.Type), action.ID, name, ns))
+	return nil
 }
 
 func drActionID() string {
