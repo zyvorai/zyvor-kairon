@@ -100,7 +100,7 @@ func runFence(ctx context.Context, kc *kube.Client, args []string) error {
 	if refusal != nil {
 		return refusal
 	}
-	if err := confirmAction(fmt.Sprintf("Fence machine %s/%s off node %q? This clears spec.nodeName and cannot be undone; if the node is still running the VM, two copies can write the same disk.", *ns, name, fencedNode), *yes); err != nil {
+	if err := confirmPrompt(fmt.Sprintf("Fence machine %s/%s off node %q? This clears spec.nodeName and cannot be undone; if the node is still running the VM, two copies can write the same disk.", *ns, name, fencedNode), *yes); err != nil {
 		return err
 	}
 

@@ -14,23 +14,15 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/term"
-
 	"github.com/zyvorai/kairon/internal/controller"
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
 )
 
-// Seams replaced in tests.
-var (
-	confirmStdin io.Reader = os.Stdin
-	confirmIsTTY           = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
-)
-
-// confirmAction asks the operator to approve a destructive action. yes (from
+// confirmPrompt asks the operator to approve a destructive action. yes (from
 // --yes) skips the question. Without a terminal there is nobody to ask, so it
 // refuses and names --yes rather than guessing.
-func confirmAction(prompt string, yes bool) error {
+func confirmPrompt(prompt string, yes bool) error {
 	if yes {
 		return nil
 	}
@@ -38,7 +30,7 @@ func confirmAction(prompt string, yes bool) error {
 		return fmt.Errorf("refusing to proceed without confirmation: stdin is not a terminal; pass --yes to confirm")
 	}
 	fmt.Fprintf(os.Stderr, "%s [y/N]: ", prompt)
-	line, _ := bufio.NewReader(confirmStdin).ReadString('\n')
+	line, _ := bufio.NewReader(confirmIn).ReadString('\n')
 	switch strings.ToLower(strings.TrimSpace(line)) {
 	case "y", "yes":
 		return nil
@@ -140,7 +132,7 @@ func runEvacuate(ctx context.Context, kc *kube.Client, args []string) error {
 	if *strategy == "cold" {
 		prompt += " Each Machine is stopped, moved and restarted, so its guest is down meanwhile."
 	}
-	if err := confirmAction(prompt, *yes); err != nil {
+	if err := confirmPrompt(prompt, *yes); err != nil {
 		return err
 	}
 
