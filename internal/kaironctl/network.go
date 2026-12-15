@@ -13,6 +13,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -61,12 +62,16 @@ const networkPoliciesExamples = `  $ kaironctl network policies
   $ kaironctl -n default network policies`
 
 func newNetworkPoliciesCmd(opts *Options) *cobra.Command {
-	return &cobra.Command{
+	var output string
+	cmd := &cobra.Command{
 		Use:     "policies",
 		Aliases: []string{"get", "networkpolicies", "networkpolicy"},
 		Short:   "List MachineNetworkPolicies",
 		Example: networkPoliciesExamples,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkListOutput(output); err != nil {
+				return err
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			kc, err := newKubeClient()
@@ -77,7 +82,15 @@ func newNetworkPoliciesCmd(opts *Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("NAME\tTARGET\tDEFAULT-ALLOW\tPHASE\tSYNCED\n")
+			if items == nil {
+				items = []model.MachineNetworkPolicy{}
+			}
+			if done, err := writeList(cmd.OutOrStdout(), map[string]any{"apiVersion": "v1", "kind": "List", "items": items}, output); done || err != nil {
+				return err
+			}
+			tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+			var cnps []string
+			fmt.Fprintf(tw, "NAME\tTARGET\tDEFAULT-ALLOW\tPHASE\tSYNCED\n")
 			for _, p := range items {
 				target := p.Spec.MachineName
 				if target == "" && len(p.Spec.Selector) > 0 {
@@ -91,7 +104,7 @@ func newNetworkPoliciesCmd(opts *Options) *cobra.Command {
 				if target == "" {
 					target = "-"
 				}
-				fmt.Printf("%s\t%s\t%t\t%s\t%s\n",
+				fmt.Fprintf(tw, "%s\t%s\t%t\t%s\t%s\n",
 					p.Metadata.Name,
 					target,
 					p.Spec.Policy.DefaultAllow,
@@ -99,12 +112,18 @@ func newNetworkPoliciesCmd(opts *Options) *cobra.Command {
 					style.BoolReady(os.Stdout, p.Status.EffectiveSynced),
 				)
 				if p.Status.CiliumNetworkPolicyRef != "" {
-					style.Log(style.EmojiOK, "%s CNP → %s", p.Metadata.Name, p.Status.CiliumNetworkPolicyRef)
+					cnps = append(cnps, fmt.Sprintf("%s CNP → %s", p.Metadata.Name, p.Status.CiliumNetworkPolicyRef))
 				}
+			}
+			_ = tw.Flush()
+			for _, c := range cnps {
+				style.Log(style.EmojiOK, "%s", c)
 			}
 			return nil
 		},
 	}
+	cmd.Flags().StringVarP(&output, "output", "o", "", "output format: json|yaml (default: table)")
+	return cmd
 }
 
 func newNetworkStatusCmd(opts *Options) *cobra.Command {

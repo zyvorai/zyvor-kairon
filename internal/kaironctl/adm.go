@@ -96,7 +96,7 @@ func applyLogLevels(ctx context.Context, kc *kube.Client, ns string, patch map[s
 }
 
 func newLogVerbosityCmd() *cobra.Command {
-	var component, node, level, systemNS string
+	var component, node, level, systemNS, output string
 	var reset bool
 	cmd := &cobra.Command{
 		Use:   "log-verbosity",
@@ -111,6 +111,9 @@ change to one node. With no --level or --reset, prints the current levels.`,
   $ kaironctl adm log-verbosity --component all --reset`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkListOutput(output); err != nil {
+				return err
+			}
 			kc, err := newKubeClient()
 			if err != nil {
 				return err
@@ -118,6 +121,19 @@ change to one node. With no --level or --reset, prints the current levels.`,
 			if level == "" && !reset {
 				cm, err := kc.GetConfigMap(cmd.Context(), systemNS, loglevel.ConfigMapName)
 				if err != nil && !kube.IsNotFound(err) {
+					return err
+				}
+				if output != "" && output != "table" {
+					levels := map[string]string{}
+					for _, c := range loglevel.Components {
+						levels[c] = "info"
+					}
+					for k, v := range cm.Data {
+						if v != "" {
+							levels[k] = v
+						}
+					}
+					_, err := writeList(cmd.OutOrStdout(), levels, output)
 					return err
 				}
 				return writeLogLevels(cmd.OutOrStdout(), cm.Data)
@@ -159,5 +175,6 @@ change to one node. With no --level or --reset, prints the current levels.`,
 	cmd.Flags().StringVar(&level, "level", "", "debug|info|warn|error")
 	cmd.Flags().BoolVar(&reset, "reset", false, "remove the override so the component logs at info")
 	cmd.Flags().StringVar(&systemNS, "system-namespace", "kairon-system", "namespace Kairon is installed in")
+	cmd.Flags().StringVarP(&output, "output", "o", "", "output format when showing levels: json|yaml (default: table)")
 	return cmd
 }

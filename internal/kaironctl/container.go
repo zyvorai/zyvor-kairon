@@ -280,12 +280,16 @@ func containerState(m model.Machine) string {
 
 func newContainerPsCmd(opts *Options) *cobra.Command {
 	var all bool
+	var output string
 	cmd := &cobra.Command{
 		Use:     "ps",
 		Short:   "List container Machines",
 		Example: `  $ kaironctl container ps`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := checkListOutput(output); err != nil {
+				return err
+			}
 			kc, err := newKubeClient()
 			if err != nil {
 				return err
@@ -296,11 +300,30 @@ func newContainerPsCmd(opts *Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return writeContainerTable(cmd.OutOrStdout(), containerMachines(ms), all)
+			return writeContainerList(cmd.OutOrStdout(), containerMachines(ms), all, output)
 		},
 	}
 	cmd.Flags().BoolVarP(&all, "all", "a", false, "include containers that have exited")
+	cmd.Flags().StringVarP(&output, "output", "o", "", "output format: json|yaml (default: table)")
 	return cmd
+}
+
+// writeContainerList prints `container ps`: the table, or a v1 List of the
+// container Machines for -o json|yaml (the same rows the table would show).
+func writeContainerList(out io.Writer, ms []model.Machine, all bool, format string) error {
+	if err := checkListOutput(format); err != nil {
+		return err
+	}
+	if format != "" && format != "table" {
+		items := []model.Machine{}
+		for _, m := range ms {
+			if all || m.Status.Container == nil || m.Status.Container.ExitCode == nil {
+				items = append(items, m)
+			}
+		}
+		return writeStructured(out, map[string]any{"apiVersion": "v1", "kind": "List", "items": items}, format)
+	}
+	return writeContainerTable(out, ms, all)
 }
 
 func writeContainerTable(out io.Writer, ms []model.Machine, all bool) error {
@@ -317,12 +340,16 @@ func writeContainerTable(out io.Writer, ms []model.Machine, all bool) error {
 }
 
 func newContainerInspectCmd(opts *Options) *cobra.Command {
-	return &cobra.Command{
+	var output string
+	cmd := &cobra.Command{
 		Use:     "inspect NAME",
 		Short:   "Show a container's spec and process state as JSON",
 		Example: `  $ kaironctl container inspect web`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkListOutput(output); err != nil {
+				return err
+			}
 			kc, err := newKubeClient()
 			if err != nil {
 				return err
@@ -336,10 +363,14 @@ func newContainerInspectCmd(opts *Options) *cobra.Command {
 			if m.Spec.Sandbox == nil || m.Spec.Sandbox.OCI == nil {
 				return fmt.Errorf("machine %s/%s is not a container (no spec.sandbox.oci)", opts.Namespace, args[0])
 			}
-			b, err := json.MarshalIndent(map[string]any{
+			view := map[string]any{
 				"name": m.Metadata.Name, "namespace": opts.Namespace, "phase": m.Status.Phase, "node": m.Status.NodeName,
 				"message": m.Status.Message, "oci": m.Spec.Sandbox.OCI, "container": m.Status.Container,
-			}, "", "  ")
+			}
+			if output == "yaml" {
+				return writeStructured(cmd.OutOrStdout(), view, "yaml")
+			}
+			b, err := json.MarshalIndent(view, "", "  ")
 			if err != nil {
 				return err
 			}
@@ -347,6 +378,8 @@ func newContainerInspectCmd(opts *Options) *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().StringVarP(&output, "output", "o", "", "output format: json|yaml (default: json)")
+	return cmd
 }
 
 func newContainerRmCmd(opts *Options) *cobra.Command {

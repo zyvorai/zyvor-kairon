@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -112,40 +113,8 @@ named operator when ui.auth.sandboxOperatorExec is on.`,
 	}
 	cmd.AddCommand(
 		newSessionRunCmd(opts),
-		&cobra.Command{
-			Use:   "list",
-			Short: "List AgentSessions in the namespace",
-			Args:  cobra.NoArgs,
-			RunE: func(cmd *cobra.Command, _ []string) error {
-				kc, err := newKubeClient()
-				if err != nil {
-					return err
-				}
-				items, err := kc.ListAgentSessionsNamespace(cmd.Context(), opts.Namespace)
-				if err != nil {
-					return err
-				}
-				printAgentSessions(items)
-				return nil
-			},
-		},
-		&cobra.Command{
-			Use:   "get NAME",
-			Short: "Print an AgentSession as JSON",
-			Args:  cobra.ExactArgs(1),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				kc, err := newKubeClient()
-				if err != nil {
-					return err
-				}
-				s, err := kc.GetAgentSession(cmd.Context(), opts.Namespace, args[0])
-				if err != nil {
-					return err
-				}
-				fmt.Println(string(jsonIndent(s)))
-				return nil
-			},
-		},
+		sessionListCmd(opts),
+		sessionGetCmd(opts),
 		newSessionRmCmd(opts),
 		newSessionExecCmd(opts),
 		newSessionCheckpointCmd(opts),
@@ -217,14 +186,81 @@ named operator when ui.auth.sandboxOperatorExec is on.`,
 }
 
 func printAgentSessions(items []model.AgentSession) {
+	writeAgentSessions(os.Stdout, items)
+}
+
+func sessionListCmd(opts *Options) *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: "List AgentSessions in the namespace",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := checkListOutput(output); err != nil {
+				return err
+			}
+			kc, err := newKubeClient()
+			if err != nil {
+				return err
+			}
+			items, err := kc.ListAgentSessionsNamespace(cmd.Context(), opts.Namespace)
+			if err != nil {
+				return err
+			}
+			if items == nil {
+				items = []model.AgentSession{}
+			}
+			if done, err := writeList(cmd.OutOrStdout(), map[string]any{"apiVersion": "v1", "kind": "List", "items": items}, output); done || err != nil {
+				return err
+			}
+			writeAgentSessions(cmd.OutOrStdout(), items)
+			return nil
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "", "output format: json|yaml (default: table)")
+	return cmd
+}
+
+func sessionGetCmd(opts *Options) *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:   "get NAME",
+		Short: "Print an AgentSession as JSON (or -o yaml)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkListOutput(output); err != nil {
+				return err
+			}
+			kc, err := newKubeClient()
+			if err != nil {
+				return err
+			}
+			s, err := kc.GetAgentSession(cmd.Context(), opts.Namespace, args[0])
+			if err != nil {
+				return err
+			}
+			if output == "yaml" {
+				return writeStructured(cmd.OutOrStdout(), s, "yaml")
+			}
+			_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(jsonIndent(s)))
+			return nil
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "", "output format: json|yaml (default: json)")
+	return cmd
+}
+
+func writeAgentSessions(w io.Writer, items []model.AgentSession) {
 	sort.Slice(items, func(i, j int) bool { return items[i].Metadata.Name < items[j].Metadata.Name })
-	fmt.Printf("NAME\tPHASE\tNODE\tAGENT\tBACKEND\tEXPIRES\tSESSION\n")
+	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+	defer func() { _ = tw.Flush() }()
+	fmt.Fprintf(tw, "NAME\tPHASE\tNODE\tAGENT\tBACKEND\tEXPIRES\tSESSION\n")
 	for _, s := range items {
 		expires := "-"
 		if s.Status.ExpiresAt != nil {
 			expires = time.Until(*s.Status.ExpiresAt).Round(time.Second).String()
 		}
-		fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Metadata.Name, style.Phase(os.Stdout, dash(s.Status.Phase)),
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Metadata.Name, style.Phase(w, dash(s.Status.Phase)),
 			dash(s.Spec.NodeName), dash(s.Spec.Agent), dash(s.Status.Backend), expires, dash(s.Status.SessionID))
 	}
 }
