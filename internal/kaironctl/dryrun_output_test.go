@@ -207,7 +207,7 @@ func TestBackupListOutput(t *testing.T) {
 	if err := writeBackups(&b, items, ""); err != nil {
 		t.Fatal(err)
 	}
-	want := "NAME\tMACHINE\tNODE\tPHASE\tKIND\tSIZE\tCHANGED\tQUIESCED\tMESSAGE\nb1\tweb-1\t-\tSucceeded\tlocal\t-\t-\t-\t-\n"
+	want := "NAME  MACHINE  NODE  PHASE      KIND   SIZE  CHANGED  QUIESCED  MESSAGE\nb1    web-1    -     Succeeded  local  -     -        -         -\n"
 	if b.String() != want {
 		t.Fatalf("table changed:\n%q\nwant\n%q", b.String(), want)
 	}
