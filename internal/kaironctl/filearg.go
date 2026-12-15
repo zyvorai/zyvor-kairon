@@ -16,8 +16,9 @@ import (
 // FILE. It writes to the same variable as --file and prints a one-line
 // warning to stderr when used.
 type deprecatedFileAlias struct {
-	cmd *cobra.Command
-	dst *string
+	cmd  *cobra.Command
+	dst  *string
+	long string
 }
 
 func (a *deprecatedFileAlias) String() string {
@@ -28,7 +29,7 @@ func (a *deprecatedFileAlias) String() string {
 }
 
 func (a *deprecatedFileAlias) Set(v string) error {
-	_, _ = fmt.Fprintf(a.cmd.ErrOrStderr(), "warning: -o/--output is deprecated for this command (it names a file); use --file\n")
+	_, _ = fmt.Fprintf(a.cmd.ErrOrStderr(), "warning: -o/--%s is deprecated for this command (it names a file); use --file\n", a.long)
 	*a.dst = v
 	return nil
 }
@@ -38,9 +39,15 @@ func (a *deprecatedFileAlias) Type() string { return "string" }
 // addFileFlag registers --file FILE on cmd and keeps -o/--output working as a
 // hidden, deprecated alias for it.
 func addFileFlag(cmd *cobra.Command, dst *string, usage string) {
+	addFileFlagAs(cmd, dst, usage, "output")
+}
+
+// addFileFlagAs is addFileFlag for a command whose old long flag was not
+// --output (session cat and export used --out).
+func addFileFlagAs(cmd *cobra.Command, dst *string, usage, oldLong string) {
 	cmd.Flags().StringVar(dst, "file", "", usage)
-	cmd.Flags().VarP(&deprecatedFileAlias{cmd: cmd, dst: dst}, "output", "o", "deprecated alias of --file")
-	_ = cmd.Flags().MarkHidden("output")
+	cmd.Flags().VarP(&deprecatedFileAlias{cmd: cmd, dst: dst, long: oldLong}, oldLong, "o", "deprecated alias of --file")
+	_ = cmd.Flags().MarkHidden(oldLong)
 }
 
 // createNewFile creates path for writing and refuses to replace a file.

@@ -737,7 +737,7 @@ func newSessionCatCmd(opts *Options) *cobra.Command {
 	c := &cobra.Command{
 		Use:     "cat NAME PATH",
 		Aliases: []string{"pull"},
-		Short:   "Print a guest file (or save it with --out)",
+		Short:   "Print a guest file (or save it with --file)",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			raw, err := uiRaw(cmd.Context(), http.MethodGet, filesQuery(opts.Namespace, args[0], "files/content", args[1], nil), nil)
@@ -766,7 +766,7 @@ func newSessionCatCmd(opts *Options) *cobra.Command {
 			return os.WriteFile(out, data, perm)
 		},
 	}
-	c.Flags().StringVarP(&out, "out", "o", "", "write to this local file")
+	addFileFlagAs(c, &out, "write to this local file", "out")
 	return c
 }
 
@@ -984,7 +984,7 @@ func newSessionExportCmd(opts *Options) *cobra.Command {
 		Long: `JSONL: a first line {"type":"session",...} then one step per line. With --otlp
 the trajectory becomes one trace (trace id = the FluxVM session id, one span per
 step) POSTed to the collector's /v1/traces as OTLP/JSON.`,
-		Example: `  $ kaironctl session export demo --out demo.jsonl
+		Example: `  $ kaironctl session export demo --file demo.jsonl
   $ kaironctl session export demo --otlp http://otel-collector:4318 --otlp-header x-tenant=team-a`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1015,7 +1015,7 @@ step) POSTed to the collector's /v1/traces as OTLP/JSON.`,
 			return trajectoryJSONL(raw, w)
 		},
 	}
-	c.Flags().StringVarP(&out, "out", "o", "", "write JSONL to this file")
+	addFileFlagAs(c, &out, "write JSONL to this file", "out")
 	c.Flags().StringVar(&otlp, "otlp", "", "OTLP/HTTP collector endpoint")
 	c.Flags().StringArrayVar(&headers, "otlp-header", nil, "KEY=VALUE header for the collector (repeatable)")
 	return c

@@ -697,11 +697,11 @@ const cancelExamples = `  $ kaironctl cancel-migration demo-mig`
 
 const diskExamples = `  $ kaironctl disk attach db data --claim db-data
   $ kaironctl disk list db
-  $ kaironctl disk detach db data`
+  $ kaironctl disk detach db data --wait --timeout 2m`
 
 const nicExamples = `  $ kaironctl nic add fw lan --bridge br-lan
   $ kaironctl nic list fw
-  $ kaironctl nic remove fw lan`
+  $ kaironctl nic remove fw lan --wait`
 
 const fenceExamples = `  $ kaironctl fence demo --dry-run
   $ kaironctl fence demo --reason "node worker-1 confirmed dead"`

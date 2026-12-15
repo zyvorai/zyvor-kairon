@@ -688,7 +688,7 @@ func TestMachineSetHistoryAndStatusOutput(t *testing.T) {
 	}
 	// The default stays the table.
 	b.Reset()
-	if err := machineSetHistory(context.Background(), kc, "default", "web", &b); err != nil || !strings.HasPrefix(b.String(), "NAME\tNAMESPACE\tCURRENT") {
+	if err := machineSetHistory(context.Background(), kc, "default", "web", &b); err != nil || !strings.HasPrefix(squashCols(b.String()), "NAME\tNAMESPACE\tCURRENT") {
 		t.Fatalf("default output changed: %q %v", b.String(), err)
 	}
 }

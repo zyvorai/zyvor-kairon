@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/zyvorai/kairon/internal/kaironctl/style"
@@ -204,7 +205,9 @@ func drActionID() string {
 	return strconv.FormatInt(time.Now().UnixNano(), 36)
 }
 
-func printProtectionPlans(w io.Writer, items []model.MachineProtectionPlan) {
+func printProtectionPlans(out io.Writer, items []model.MachineProtectionPlan) {
+	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	defer func() { _ = w.Flush() }()
 	_, _ = fmt.Fprintf(w, "NAME\tROLE\tPHASE\tACTIVE\tEPOCH\tRPO\tPEER\tMACHINES\n")
 	for _, p := range items {
 		peer := "-"
@@ -216,7 +219,9 @@ func printProtectionPlans(w io.Writer, items []model.MachineProtectionPlan) {
 	}
 }
 
-func printProtectionStatus(w io.Writer, p model.MachineProtectionPlan) {
+func printProtectionStatus(out io.Writer, p model.MachineProtectionPlan) {
+	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	defer func() { _ = w.Flush() }()
 	st := p.Status
 	_, _ = fmt.Fprintf(w, "Plan:\t%s/%s (%s)\nPhase:\t%s\nActive:\t%v (epoch %d)\nRPO:\t%s (objective %s)\n",
 		p.Metadata.Namespace, p.Metadata.Name, p.Spec.Role, dash(st.Phase), st.Active, st.Epoch, seconds(st.RPOSeconds), dash(p.Spec.Objectives.RPO))
@@ -226,7 +231,7 @@ func printProtectionStatus(w io.Writer, p model.MachineProtectionPlan) {
 	if pr := st.Peer; pr != nil {
 		_, _ = fmt.Fprintf(w, "Peer:\t%s reachable=%v active=%v epoch=%d %s\n", p.Spec.Peer.Server, pr.Reachable, pr.Active, pr.Epoch, pr.Message)
 	}
-	_, _ = fmt.Fprintln(w, "\nMachines:")
+	_, _ = fmt.Fprint(w, "\nMachines:\n")
 	_, _ = fmt.Fprintf(w, "  NAME\tRESTOREPOINT\tPOINTINTIME\tNOTE\n")
 	for _, m := range st.Machines {
 		pit := "-"

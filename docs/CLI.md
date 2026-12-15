@@ -189,7 +189,7 @@ kaironctl wait MACHINE [--for phase=Running|ip|agent|ssh[=PORT]|port=PORT|delete
 kaironctl expose MACHINE --port P [--target-port T] [--type ClusterIP|NodePort|LoadBalancer] [--name N] [--protocol TCP|UDP|SCTP] [--node-port N] [--dry-run] [--force] [-o json|yaml]
 kaironctl console MACHINE [--log FILE] [--no-frame]       # Ctrl+] detaches
 kaironctl vnc MACHINE [--proxy-only] [--address 127.0.0.1] [--port N]
-kaironctl vnc screenshot MACHINE [-o FILE.png] [--timeout 30s]
+kaironctl vnc screenshot MACHINE [--file FILE.png] [--timeout 30s]
 kaironctl guestfs MACHINE [--rw]                          # guestfish on the disk; admin; --rw needs Halted
 kaironctl cdrom list MACHINE
 kaironctl cdrom insert MACHINE NAME (--image ISO-IMAGE | --url URL --sha256 HEX)   # Stopped Machines only
@@ -199,9 +199,9 @@ kaironctl permitted-devices [NODE] [-o table|json|yaml]
 kaironctl adm log-verbosity [--component controller|ui|node|all] [--node N] [--level debug|info|warn|error | --reset] [-o json|yaml]
 kaironctl export manifest MACHINE [-o yaml|json] [--keep-node]
 kaironctl open MACHINE [--print]                          # dashboard inspector (KAIRON_UI_URL)
-kaironctl disk attach|detach MACHINE NAME [--claim PVC] [--dry-run]   # "requested"; confirm with disk list, see guides/machine-hotplug.md
+kaironctl disk attach|detach MACHINE NAME [--claim PVC] [--dry-run] [--wait [--timeout 2m]]   # "requested"; --wait polls status.attachedDisks; see guides/machine-hotplug.md
 kaironctl disk list MACHINE [-o json|yaml]
-kaironctl nic add|remove MACHINE NAME [--bridge BR] [--mac MAC] [--dry-run]
+kaironctl nic add|remove MACHINE NAME [--bridge BR] [--mac MAC] [--dry-run] [--wait [--timeout 2m]]   # --wait polls status.attachedInterfaces
 kaironctl nic list MACHINE [-o json|yaml]
 kaironctl port-forward MACHINE [LOCAL:]REMOTE [--address 127.0.0.1] [--stdio]   # guides/machine-port-forward.md
 kaironctl ssh [USER@]MACHINE [-p PORT] [-- SSH-ARGS...]
@@ -538,20 +538,20 @@ kaironctl session run NAME [--agent codex] [--git URL] [--preset offline|develop
 kaironctl session list [-o json|yaml] | get NAME [-o json|yaml] | rm NAME... [--dry-run]
 kaironctl session exec NAME [--approval-id ID] [--approval-wait 2m] -- COMMAND   # exits with the command's code
 kaironctl session shell NAME [--plain] [-- COMMAND]  # interactive terminal
-kaironctl session screenshot NAME [-o F.png] [--max-width W]   # Mac guest display
+kaironctl session screenshot NAME [--file F.png] [--max-width W]   # Mac guest display
 kaironctl session input NAME type TEXT | key KEY [--mod M] | click X Y [--screen-width W] | drag X Y TO_X TO_Y | scroll DY [DX] [--screenshot F.png]
 kaironctl session approvals NAME [--all] ; approve NAME ID [--note T] ; deny NAME ID   # approve/deny: admin only
 kaironctl session checkpoint NAME [--tag T] [--disk-only] ; session restore NAME TAG
 kaironctl session fork NAME [--count N] ; session promote CHILD [--dry-run]
 kaironctl session rollout NAME --count N [--keep] -- COMMAND
 kaironctl session bg NAME [--approval-id ID] -- COMMAND ; jobs NAME ; logs NAME JOB [-f] ; kill NAME JOB
-kaironctl session ls NAME [PATH] ; cat NAME PATH [-o F] ; put NAME LOCAL GUEST-PATH ; rm-file NAME PATH [-r]
+kaironctl session ls NAME [PATH] ; cat NAME PATH [--file F] ; put NAME LOCAL GUEST-PATH ; rm-file NAME PATH [-r]
 kaironctl session probe NAME
 kaironctl session grant NAME REF --host H... [--value-env VAR | --value-from-secret S/KEY] [--ttl 1h] ; grants NAME ; revoke-grant NAME [ID|--all]
 kaironctl session git NAME status|diff|log|commit MESSAGE|branch NAME
 kaironctl session expose NAME PORT ; previews NAME ; unexpose NAME TOKEN
 kaironctl session timeline NAME [--trajectory] ; artifacts NAME
-kaironctl session export NAME [--out F.jsonl] [--otlp URL [--otlp-header K=V]...]
+kaironctl session export NAME [--file F.jsonl] [--otlp URL [--otlp-header K=V]...]
 ```
 
 An `AgentSession` is a FluxVM agent session with its own sandbox VM
@@ -654,7 +654,7 @@ examples, recovery semantics and measurement limitations.
 
 ## Output flags
 
-- **`-o` is a format on list and inspect commands** (`json`, `yaml`; `get` and `describe` also take `name`, `get` also `wide`). The default is a table, and a table's columns do not change. Commands whose output is a file take **`--file FILE`** instead: `sysdump`, `diagnose machine --deep`, `diagnose memory-dump`, `memory-dump get|download`, `export machine|download` (`-` writes to stdout for the exports). On those commands `-o`/`--output` still works as a deprecated alias of `--file` and prints a warning on stderr. `diagnose machine` without `--deep` takes `-o json|yaml`; `--file` without `--deep` is an error.
+- **`-o` is a format on list and inspect commands** (`json`, `yaml`; `get` and `describe` also take `name`, `get` also `wide`). The default is a table, and a table's columns do not change. Commands whose output is a file take **`--file FILE`** instead: `sysdump`, `diagnose machine --deep`, `diagnose memory-dump`, `memory-dump get|download`, `export machine|download` (`-` writes to stdout for the exports), `vnc screenshot`, `session screenshot|cat|export`. On those commands `-o`/`--output` still works as a deprecated alias of `--file` and prints a warning on stderr (`session cat` and `session export` took `--out`; that spelling is the deprecated alias there). `diagnose machine` without `--deep` takes `-o json|yaml`; `--file` without `--deep` is an error.
 - A bundle or dump never overwrites a file: an existing path fails with "file exists; choose another path or remove it" (`export` resumes a partial file instead).
 - **Hand-parsed verbs.** `get`, `describe`, `delete`, `edit`, `scale`, `top`, `trigger`, `volumes`, `start`, `pause`, `resume`, `recover`, `evacuate`, `fence`, `migrate` and a few more parse their own flags. An unknown flag is reported as `unknown flag "--x" for VERB`. `kaironctl VERB --help` lists their flags.
 - **Time limits.** Most hand-parsed verbs give up after 30 s (the exceptions: `evacuate --wait` runs for `--timeout`, default 15m). `import ova` has no deadline, because it downloads and scans the OVA; press Ctrl-C to stop it. With `--sha256` **and** `--cpu` **and** `--memory` all given, `import ova` skips reading the OVA (nothing is downloaded or checked; the digest is taken as given). If any of the three is missing the OVA is read, `--sha256` is checked against it, and a mismatch is an error.
@@ -674,3 +674,6 @@ These verbs ask `<action>? [y/N]` on a terminal. **Without a terminal on stdin (
 | `backuppolicy create`, `suspend`, `resume`, `fleet create`, `restore` (snapshot), `scale machineset NAME`, `scale machinepool NAME`, `session rm` | no (create, reversible or non-destructive; `session rm` deletes but only the sessions you name) | server-side `dryRun=All` |
 
 A bulk `delete --selector` and `session rm NAME...` try every name even when one fails, print one result line per name and exit 1 if any failed. `container run --rm --detach` is rejected: `--rm` has to wait for the process to exit, so a detached run would leave the Machine behind.
+
+- **`disk attach|detach` and `nic add|remove` `--wait`** polls the Machine every 2s until kairon-node's status shows the change (`status.attachedDisks` lists the disk, or no longer lists it; `status.attachedInterfaces` has the NIC's MAC, or no longer has it), then prints `disk NAME attached|detached` (`interface NAME added|removed`). It gives up after `--timeout` (default 2m), prints an error and exits 1; the spec change stays stored. Without `--wait` the output still says "requested". `--wait` cannot be combined with `--dry-run` or `list`; `--timeout` needs `--wait`. A Machine that is not Running usually times out, because kairon-node only hot-plugs into a running VM.
+- **Tables**: `dr status|list` and `machineset history|status` now align their columns with spaces instead of raw tabs (same fields, same order). Scripts that split these tables on a tab character must use `-o json|yaml` or split on whitespace.

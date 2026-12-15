@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"text/tabwriter"
 
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
@@ -49,8 +50,10 @@ func machineSetHistoryOut(ctx context.Context, kc *kube.Client, ns, name string,
 	}, format); done || err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(w, "NAME\tNAMESPACE\tCURRENT\tPREVIOUS\tSTORED\n")
-	_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", ms.Metadata.Name, ms.Namespace(), current, shortHash(prev), stored)
+	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+	_, _ = fmt.Fprintf(tw, "NAME\tNAMESPACE\tCURRENT\tPREVIOUS\tSTORED\n")
+	_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", ms.Metadata.Name, ms.Namespace(), current, shortHash(prev), stored)
+	_ = tw.Flush()
 	if prev == "" {
 		_, _ = fmt.Fprintln(w, "\nno previous template hash recorded yet")
 	}

@@ -263,7 +263,7 @@ func newSessionScreenshotCmd(opts *Options) *cobra.Command {
 		Long: `Reads the guest display of a session on a Mac node (FluxVM's vz backend)
 through kairon-ui. Needs a FluxVM newer than 0.4.8.`,
 		Example: `  $ kaironctl session screenshot demo
-  $ kaironctl session screenshot demo -o screen.png --max-width 1280`,
+  $ kaironctl session screenshot demo --file screen.png --max-width 1280`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, cancel := context.WithTimeout(cmd.Context(), time.Minute)
@@ -282,7 +282,7 @@ through kairon-ui. Needs a FluxVM newer than 0.4.8.`,
 			return nil
 		},
 	}
-	c.Flags().StringVarP(&file, "file", "o", "", "output PNG (default NAME-TIMESTAMP.png)")
+	addFileFlag(c, &file, "output PNG (default NAME-TIMESTAMP.png)")
 	c.Flags().IntVar(&maxWidth, "max-width", 0, "scale the image down to this width")
 	return c
 }

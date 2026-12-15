@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -269,7 +270,7 @@ func TestMachineSetHistoryShowsStoredTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "web\tprod\t" + model.MachineSetTemplateHash(v2) + "\t" + model.MachineSetTemplateHash(v1) + "\tyes\n"
-	if !strings.Contains(out.String(), want) {
+	if !strings.Contains(squashCols(out.String()), want) {
 		t.Fatalf("history output = %q, want a row %q", out.String(), want)
 	}
 }
@@ -353,7 +354,7 @@ func TestWriteMachineSetStatusListsKnownConditionsEvenWhenAbsent(t *testing.T) {
 	ms.Status.Message = "add machineset finalizer: conflict"
 	var out strings.Builder
 	writeMachineSetStatus(&out, ms, now)
-	got := out.String()
+	got := squashCols(out.String())
 	header := "web\tprod\t3\t2\t2\t5\t4\ttrue\n"
 	if !strings.Contains(got, "NAME\tNAMESPACE\tDESIRED\tREADY\tUPDATED\tGENERATION\tOBSERVED\tPAUSED\n") || !strings.Contains(got, header) {
 		t.Fatalf("header missing:\n%s", got)
@@ -380,7 +381,7 @@ func TestWriteMachineSetStatusPrintsConditionsAndAge(t *testing.T) {
 	})
 	var out strings.Builder
 	writeMachineSetStatus(&out, ms, now)
-	got := out.String()
+	got := squashCols(out.String())
 	if !strings.Contains(got, "web\tprod\t3\t2\t2\t5\t5\tfalse\n") {
 		t.Fatalf("header missing:\n%s", got)
 	}
@@ -411,7 +412,7 @@ func TestMachineSetStatusFetchesFromAPI(t *testing.T) {
 	if err := machineSetStatus(context.Background(), kc, "prod", "web", &out, now); err != nil {
 		t.Fatal(err)
 	}
-	got := out.String()
+	got := squashCols(out.String())
 	if !strings.Contains(got, "web\tprod\t3\t3\t3\t5\t5\tfalse\n") {
 		t.Fatalf("header missing:\n%s", got)
 	}
@@ -438,7 +439,7 @@ func TestMachineSetStatusCommandUsesRootNamespace(t *testing.T) {
 	if err := root.Execute(); err != nil {
 		t.Fatalf("execute: %v (%s)", err, out.String())
 	}
-	if !strings.Contains(out.String(), "web\tprod\t3\t2\t2\t5\t5\tfalse\n") {
+	if !strings.Contains(squashCols(out.String()), "web\tprod\t3\t2\t2\t5\t5\tfalse\n") {
 		t.Fatalf("command output = %q", out.String())
 	}
 }
@@ -477,4 +478,10 @@ func machineSetStatusRowHas(out, typ, status, reason, msg, age string) bool {
 		return gotStatus == status && gotReason == reason && gotMsg == msg && gotAge == age
 	}
 	return false
+}
+
+// squashCols turns the 2+ space column gaps of a tabwriter table back into
+// single tabs so assertions can name the cells.
+func squashCols(s string) string {
+	return regexp.MustCompile(` {2,}`).ReplaceAllString(s, "\t")
 }

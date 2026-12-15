@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"text/tabwriter"
+	"time"
 
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
@@ -77,6 +78,62 @@ func hotplugRequested(kind, machine, name, verb string) string {
 	return fmt.Sprintf("machine/%s: %s %s %s requested; kairon-node applies it asynchronously (check `kaironctl %s list %s`, ATTACHED column)", machine, what, name, verb, kind, machine)
 }
 
+// hotplugPollInterval is how often --wait re-reads the Machine.
+var hotplugPollInterval = 2 * time.Second
+
+// hotplugSettled reports whether kairon-node has applied the change: the disk
+// name is in status.attachedDisks (attach) or gone from it (detach); the NIC
+// MAC is in status.attachedInterfaces (add) or gone from it (remove).
+func hotplugSettled(m model.Machine, kind, name, mac string, present bool) bool {
+	var has bool
+	if kind == "nic" {
+		has = slices.ContainsFunc(m.Status.AttachedInterfaces, func(a model.AttachedInterface) bool { return a.MAC == mac })
+	} else {
+		has = slices.Contains(m.Status.AttachedDisks, name)
+	}
+	return has == present
+}
+
+// waitHotplug polls the Machine until hotplugSettled or timeout. It returns a
+// non-nil error on timeout, so the command exits non-zero.
+func waitHotplug(ctx context.Context, kc *kube.Client, ns, machine, kind, name, mac, verb string, present bool, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	for {
+		m, err := kc.GetMachine(ctx, ns, machine)
+		if err == nil && hotplugSettled(m, kind, name, mac, present) {
+			return nil
+		}
+		if err != nil && ctx.Err() == nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			what := "disk"
+			if kind == "nic" {
+				what = "interface"
+			}
+			return fmt.Errorf("machine/%s: %s %s %s was requested but status did not show it within %s; the Machine may not be Running, or kairon-node has not applied it yet (check `kaironctl %s list %s`)", machine, what, name, verb, timeout, kind, machine)
+		case <-time.After(hotplugPollInterval):
+		}
+	}
+}
+
+// hotplugWaitFlags validates --wait/--timeout for a hotplug verb.
+func hotplugWaitFlags(fs *flag.FlagSet, wait, dryRun, list bool) error {
+	timeoutSet := false
+	fs.Visit(func(f *flag.Flag) { timeoutSet = timeoutSet || f.Name == "timeout" })
+	switch {
+	case wait && list:
+		return fmt.Errorf("--wait applies to attach/detach (add/remove) only")
+	case wait && dryRun:
+		return fmt.Errorf("--wait cannot be combined with --dry-run: nothing is stored to wait for")
+	case timeoutSet && !wait:
+		return fmt.Errorf("--timeout needs --wait")
+	}
+	return nil
+}
+
 func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 2 {
 		fatal(fmt.Errorf("usage: kaironctl disk attach|detach|list MACHINE [NAME] [--claim PVC] [--dry-run] [-o json|yaml]"))
@@ -88,6 +145,8 @@ func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 	output := fs.String("output", "", "list only: json or yaml (default: table)")
 	fs.StringVar(output, "o", "", "output (shorthand)")
 	dryRun := fs.Bool("dry-run", false, "attach/detach only: send the change with dryRun=All, nothing is stored")
+	wait := fs.Bool("wait", false, "attach/detach only: wait until status.attachedDisks shows the change")
+	timeout := fs.Duration("timeout", 2*time.Minute, "with --wait: give up after this long (exit non-zero)")
 	rest := args[2:]
 	name := ""
 	if verb != "list" {
@@ -105,6 +164,9 @@ func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 	}
 	if verb == "list" && *dryRun {
 		fatal(fmt.Errorf("--dry-run applies to disk attach|detach only"))
+	}
+	if err := hotplugWaitFlags(fs, *wait, *dryRun, verb == "list"); err != nil {
+		fatal(err)
 	}
 	ctx = withDryRun(ctx, *dryRun)
 	m, err := kc.GetMachine(ctx, *ns, machine)
@@ -143,6 +205,13 @@ func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 	past := map[string]string{"attach": "attached", "detach": "detached"}[verb]
 	if *dryRun {
 		doneMsg(ctx, fmt.Sprintf("machine/%s: disk %s", machine, name), past)
+		return
+	}
+	if *wait {
+		if err := waitHotplug(ctx, kc, *ns, machine, "disk", name, "", verb, verb == "attach", *timeout); err != nil {
+			fatal(err)
+		}
+		okf("machine/%s: disk %s %s", machine, name, past)
 		return
 	}
 	okf("%s", hotplugRequested("disk", machine, name, verb))
@@ -210,6 +279,8 @@ func cmdNIC(ctx context.Context, kc *kube.Client, args []string) {
 	output := fs.String("output", "", "list only: json or yaml (default: table)")
 	fs.StringVar(output, "o", "", "output (shorthand)")
 	dryRun := fs.Bool("dry-run", false, "add/remove only: send the change with dryRun=All, nothing is stored")
+	wait := fs.Bool("wait", false, "add/remove only: wait until status.attachedInterfaces shows the change")
+	timeout := fs.Duration("timeout", 2*time.Minute, "with --wait: give up after this long (exit non-zero)")
 	rest := args[2:]
 	name := ""
 	if verb != "list" {
@@ -228,12 +299,16 @@ func cmdNIC(ctx context.Context, kc *kube.Client, args []string) {
 	if verb == "list" && *dryRun {
 		fatal(fmt.Errorf("--dry-run applies to nic add|remove only"))
 	}
+	if err := hotplugWaitFlags(fs, *wait, *dryRun, verb == "list"); err != nil {
+		fatal(err)
+	}
 	ctx = withDryRun(ctx, *dryRun)
 	m, err := kc.GetMachine(ctx, *ns, machine)
 	if err != nil {
 		fatal(err)
 	}
 	var list []model.ExtraInterface
+	nicMAC := ""
 	switch verb {
 	case "list":
 		if err := writeNICList(os.Stdout, m, *output); err != nil {
@@ -244,8 +319,15 @@ func cmdNIC(ctx context.Context, kc *kube.Client, args []string) {
 		if *bridge == "" {
 			fatal(fmt.Errorf("--bridge is required"))
 		}
-		list, err = withInterface(m.Spec.Network, model.ExtraInterface{Name: name, Bridge: *bridge, MAC: *mac}, true)
+		iface := model.ExtraInterface{Name: name, Bridge: *bridge, MAC: *mac}
+		nicMAC = model.ExtraInterfaceMAC(m.Metadata.UID, iface)
+		list, err = withInterface(m.Spec.Network, iface, true)
 	case "remove":
+		for _, x := range m.Spec.Network.ExtraInterfaces {
+			if x.Name == name {
+				nicMAC = model.ExtraInterfaceMAC(m.Metadata.UID, x)
+			}
+		}
 		list, err = withInterface(m.Spec.Network, model.ExtraInterface{Name: name}, false)
 	default:
 		fatal(fmt.Errorf("unknown nic verb %q (add, remove, list)", verb))
@@ -262,6 +344,13 @@ func cmdNIC(ctx context.Context, kc *kube.Client, args []string) {
 	past := map[string]string{"add": "added", "remove": "removed"}[verb]
 	if *dryRun {
 		doneMsg(ctx, fmt.Sprintf("machine/%s: interface %s", machine, name), past)
+		return
+	}
+	if *wait {
+		if err := waitHotplug(ctx, kc, *ns, machine, "nic", name, nicMAC, verb, verb == "add", *timeout); err != nil {
+			fatal(err)
+		}
+		okf("machine/%s: interface %s %s", machine, name, past)
 		return
 	}
 	okf("%s", hotplugRequested("nic", machine, name, verb))
