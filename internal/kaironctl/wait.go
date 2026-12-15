@@ -80,6 +80,10 @@ func parseWaitFor(s string) (waitCond, error) {
 	return waitCond{}, fmt.Errorf("--for %q: want phase=PHASE, ip, agent, ssh[=PORT], port=PORT or delete", s)
 }
 
+// waitNotFoundLimit is how many consecutive not-found answers end a wait for
+// phase or ip with "not found".
+const waitNotFoundLimit = 3
+
 // errWaitAbort wraps a probe result that can never turn into success.
 var errWaitAbort = errors.New("giving up")
 
@@ -143,14 +147,25 @@ func waitProbeFor(c waitCond, ns, name string) (waitProbe, error) {
 		if err != nil {
 			return nil, err
 		}
+		missing := 0
 		return func(ctx context.Context) (bool, string, error) {
 			m, err := kc.GetMachine(ctx, ns, name)
 			if kube.IsNotFound(err) {
-				return c.Kind == "delete", "not found", nil
+				if c.Kind == "delete" {
+					return true, "not found", nil
+				}
+				// A Machine created a moment ago may not be visible yet, so tolerate a
+				// few misses; after that it is a typo or already deleted, not a wait.
+				missing++
+				if missing >= waitNotFoundLimit {
+					return false, "", fmt.Errorf("%w: machine/%s not found in namespace %s", errWaitAbort, name, ns)
+				}
+				return false, "not found", nil
 			}
 			if err != nil {
 				return false, "", err
 			}
+			missing = 0
 			phase := orDash(m.Status.Phase)
 			switch c.Kind {
 			case "delete":
@@ -217,7 +232,10 @@ recover, so wait keeps going, but each line shows the reason (status.message).
   ssh[=PORT]    an SSH server greets through the port-forward tunnel
                 (default port 22; needs KAIRON_UI_URL)
   port=PORT     a TCP port in the guest accepts connections (KAIRON_UI_URL)
-  delete        the Machine no longer exists`,
+  delete        the Machine no longer exists
+
+If the Machine does not exist (three checks in a row), a phase or ip wait stops with
+"machine/NAME not found" instead of polling until the timeout.`,
 		Example: `  $ kaironctl create web-1 --image /img/u.qcow2 && kaironctl wait web-1 --for phase=Running
   $ kaironctl wait web-1 --for ssh --timeout 10m && kaironctl ssh ubuntu@web-1
   $ kaironctl delete machine web-1 && kaironctl wait web-1 --for delete`,

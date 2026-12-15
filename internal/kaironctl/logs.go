@@ -6,6 +6,7 @@ package kaironctl
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -131,15 +132,21 @@ func runLogs(ctx context.Context, kc *kube.Client, out io.Writer, label string, 
 				}
 				mu.Unlock()
 			}
+			// A read error mid-stream (line over 1 MiB, connection reset) must not
+			// look like a complete log. Ctrl-C while following is not an error.
+			if err := sc.Err(); err != nil && ctx.Err() == nil {
+				errs <- fmt.Errorf("%s: log stream ended early: %w", p.Name, err)
+			}
 		}()
 	}
 	wg.Wait()
 	close(errs)
-	var first error
+	// Report every pod that failed, not just the first: a pod that cannot be
+	// opened is an error, not "no logs".
+	var all []error
 	for e := range errs {
-		if first == nil {
-			first = e
-		}
+		all = append(all, e)
 	}
-	return first
+	sort.Slice(all, func(i, j int) bool { return all[i].Error() < all[j].Error() })
+	return errors.Join(all...)
 }

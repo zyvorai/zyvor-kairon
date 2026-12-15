@@ -65,10 +65,18 @@ on the Machine's node (the guest pauses while it is written); download it with
 "memory-dump download" and open it with crash or gdb. The node keeps the last
 5 bundles per VM; "memory-dump remove" frees the space sooner.
 
+Dumping pauses a running guest, so "get" asks for confirmation on a terminal and needs
+--yes without one; --dry-run prints what it would do and changes nothing.
+
+SENSITIVE: the diagnostics bundle around the dump is redacted, but the memory dump
+itself (the raw ELF core) is NOT. It holds everything in guest RAM: keys, passwords,
+tokens and user data. Store, transfer and delete it like a secret ("memory-dump remove").
+
 Needs KAIRON_UI_URL and an administrator KAIRON_UI_TOKEN. QEMU runtimes only.`,
 	}
 	var timeout time.Duration
 	var output string
+	var yes, dry bool
 	get := &cobra.Command{
 		Use:   "get MACHINE",
 		Short: "Dump guest memory on the node and print the token to download it",
@@ -80,6 +88,13 @@ Needs KAIRON_UI_URL and an administrator KAIRON_UI_TOKEN. QEMU runtimes only.`,
 			if uiBaseURL() == "" {
 				return fmt.Errorf("needs KAIRON_UI_URL%s", uiURLHint)
 			}
+			if dry {
+				okf("dry run: would pause %s/%s and dump its guest memory on the node (raw ELF core, NOT redacted)%s; nothing was changed", opts.Namespace, args[0], map[bool]string{true: ", then download it to " + output, false: ""}[output != ""])
+				return nil
+			}
+			if err := confirmAction(yes, fmt.Sprintf("pause %s/%s while its guest memory is dumped", opts.Namespace, args[0])); err != nil {
+				return err
+			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), timeout)
 			defer cancel()
 			style.Log(style.EmojiWait, "dumping %s/%s guest memory (the guest pauses while it is written)", opts.Namespace, args[0])
@@ -89,6 +104,7 @@ Needs KAIRON_UI_URL and an administrator KAIRON_UI_TOKEN. QEMU runtimes only.`,
 			}
 			d := job.MemoryDump
 			style.Log(style.EmojiOK, "memory dump %s: %s on the node (%d MiB, guest paused %dms, sha256 %s)", job.Token, d.Path, d.SizeBytes>>20, d.PausedMs, d.SHA256)
+			style.Log(style.EmojiWarn, "the bundle is redacted but this memory dump (raw ELF core) is NOT: it contains guest secrets; handle it as sensitive and remove it when done")
 			if output == "" {
 				fmt.Printf("download: kaironctl memory-dump download %s %s -n %s -o %s.elf\n", args[0], job.Token, opts.Namespace, args[0])
 				return nil
@@ -103,6 +119,7 @@ Needs KAIRON_UI_URL and an administrator KAIRON_UI_TOKEN. QEMU runtimes only.`,
 	}
 	get.Flags().DurationVar(&timeout, "timeout", 20*time.Minute, "give up after this long")
 	get.Flags().StringVarP(&output, "output", "o", "", "also download the dump to FILE")
+	guardFlags(get, &yes, &dry)
 
 	var dlOutput string
 	download := &cobra.Command{
@@ -135,6 +152,9 @@ Needs KAIRON_UI_URL and an administrator KAIRON_UI_TOKEN. QEMU runtimes only.`,
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeMachineNames(&opts.Namespace),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if uiBaseURL() == "" {
+				return fmt.Errorf("needs KAIRON_UI_URL%s", uiURLHint)
+			}
 			if _, err := uiRaw(cmd.Context(), http.MethodDelete, diagnosticsPath(opts.Namespace, args[0], args[1]), nil); err != nil {
 				return err
 			}

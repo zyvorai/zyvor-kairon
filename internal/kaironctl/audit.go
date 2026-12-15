@@ -162,7 +162,10 @@ func runAudit(ctx context.Context, kc *kube.Client, out io.Writer, ns, machine s
 	} else {
 		migs, err = kc.ListMachineMigrationsNamespace(ctx, ns)
 	}
-	if err != nil && !kube.IsNotFound(err) {
+	if kube.IsNotFound(err) {
+		return fmt.Errorf("could not list MachineMigrations: %w (is the Kairon CRD installed? try kaironctl doctor)", err)
+	}
+	if err != nil {
 		return err
 	}
 	var cutoff time.Time

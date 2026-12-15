@@ -41,6 +41,7 @@ type helmInstallOpts struct {
 	DryRun      bool
 	CreateNS    bool
 	Force       bool // uninstall only
+	Yes         bool // uninstall only: skip the confirmation
 	HelmCLI     bool // shell out to helm instead of the embedded SDK
 
 	// Profile selects a values-<profile>.yaml shipped in the chart.
@@ -130,9 +131,17 @@ func newUninstallCmd(opts *Options) *cobra.Command {
 		Short: "Uninstall Kairon from a Kubernetes cluster",
 		Long: `Uninstall the Kairon Helm release (embedded Helm SDK, or --helm-cli).
 
-Refuses to proceed while any Machine objects still exist unless --force is set.`,
-		Example: `  $ kaironctl uninstall
-  $ kaironctl uninstall --force --wait`,
+Refuses to proceed while any Machine objects still exist unless --force is set.
+On a terminal it names the release and namespace and asks for confirmation; without a
+terminal it refuses unless --yes is given. --dry-run changes nothing: it lists the
+Machines, says whether the real run would refuse, and prints what Helm would delete.
+
+What stays: helm uninstall removes the chart's resources only. The CRDs (and so every
+Machine and other Kairon object), PersistentVolumeClaims and the namespace itself are
+not removed.`,
+		Example: `  $ kaironctl uninstall --dry-run
+  $ kaironctl uninstall --yes
+  $ kaironctl uninstall --force --wait --yes`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runHelmUninstall(cmd.Context(), h)
@@ -144,6 +153,7 @@ Refuses to proceed while any Machine objects still exist unless --force is set.`
 	cmd.Flags().DurationVar(&h.Timeout, "timeout", h.Timeout, "time to wait for uninstall")
 	cmd.Flags().BoolVar(&h.DryRun, "dry-run", false, "simulate uninstall without deleting")
 	cmd.Flags().BoolVar(&h.Force, "force", false, "uninstall even if Machine objects still exist")
+	cmd.Flags().BoolVarP(&h.Yes, "yes", "y", false, "do not ask for confirmation (required when stdin is not a terminal)")
 	cmd.Flags().BoolVar(&h.HelmCLI, "helm-cli", false, "shell out to helm on PATH instead of the embedded SDK")
 	return cmd
 }
@@ -323,6 +333,9 @@ func cloneHelmOpts(h *helmInstallOpts) *helmInstallOpts {
 
 func runHelmUninstall(ctx context.Context, h *helmInstallOpts) error {
 	style.SetQuiet(h.DryRun)
+	if h.DryRun {
+		uninstallDryRunReport(ctx, h)
+	}
 	if !h.Force && !h.DryRun {
 		kc, err := newKubeClient()
 		if err != nil {
@@ -343,6 +356,12 @@ func runHelmUninstall(ctx context.Context, h *helmInstallOpts) error {
 		style.Log(style.EmojiWarn, "Forcing uninstall (--force); Machines may be left orphaned")
 	}
 
+	if !h.DryRun {
+		fmt.Fprintf(os.Stderr, "release %s in namespace %s will be removed; CRDs, PersistentVolumeClaims, the namespace and any Machine objects stay in the cluster\n", h.ReleaseName, h.Namespace)
+		if err := confirmAction(h.Yes, fmt.Sprintf("uninstall release %s from namespace %s", h.ReleaseName, h.Namespace)); err != nil {
+			return err
+		}
+	}
 	style.Log(style.EmojiFire, "Uninstalling release %s from %s", h.ReleaseName, h.Namespace)
 	if h.HelmCLI {
 		if _, err := exec.LookPath("helm"); err != nil && !h.DryRun {
@@ -364,6 +383,35 @@ func runHelmUninstall(ctx context.Context, h *helmInstallOpts) error {
 	}
 	style.Log(style.EmojiOK, "Kairon uninstalled")
 	return nil
+}
+
+// uninstallDryRunReport prints, even though --dry-run silences the usual log
+// lines, the Machines a real run would see and whether it would refuse.
+func uninstallDryRunReport(ctx context.Context, h *helmInstallOpts) {
+	fmt.Printf("dry run: release %s in namespace %s\n", h.ReleaseName, h.Namespace)
+	fmt.Println("dry run: CRDs, PersistentVolumeClaims, the namespace and Machine objects are not removed by uninstall")
+	kc, err := newKubeClient()
+	if err != nil {
+		fmt.Printf("dry run: could not connect to the cluster to list Machines: %v\n", err)
+		return
+	}
+	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	machines, err := kc.ListMachines(cctx)
+	if err != nil {
+		fmt.Printf("dry run: could not list Machines: %v\n", err)
+		return
+	}
+	fmt.Printf("dry run: %d Machine(s) exist\n", len(machines))
+	for _, m := range machines {
+		fmt.Printf("  machine/%s/%s\n", m.Metadata.Namespace, m.Metadata.Name)
+	}
+	switch {
+	case len(machines) > 0 && !h.Force:
+		fmt.Println("dry run: WARNING: the real uninstall would refuse without --force while these Machines exist")
+	case len(machines) > 0:
+		fmt.Println("dry run: --force given: the real uninstall would go ahead and leave these Machines orphaned")
+	}
 }
 
 func fileExists(path string) bool {

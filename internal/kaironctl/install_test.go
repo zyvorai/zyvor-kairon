@@ -227,7 +227,7 @@ func TestUninstallForceSkipsMachineGate(t *testing.T) {
 		}
 		return nil
 	}
-	h := &helmInstallOpts{ReleaseName: "kairon", Namespace: "kairon-system", Force: true}
+	h := &helmInstallOpts{ReleaseName: "kairon", Namespace: "kairon-system", Force: true, Yes: true}
 	if err := runHelmUninstall(context.Background(), h); err != nil {
 		t.Fatal(err)
 	}

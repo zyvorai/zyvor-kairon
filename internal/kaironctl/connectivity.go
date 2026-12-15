@@ -81,7 +81,7 @@ object disappears if kaironctl is killed.`,
 			rep := runConnectivity(probeCtx, kc, o.Namespace)
 			if o.Machine {
 				runMachineLifecycle(ctx, kc, o, &rep)
-				rep.Healthy = rep.Fail == 0
+				rep.Healthy = rep.Fail == 0 && (rep.Probed > 0 || o.Machine)
 			}
 			out := cmd.OutOrStdout()
 			if o.Output != "" {
@@ -93,6 +93,9 @@ object disappears if kaironctl is killed.`,
 			}
 			if rep.Fail > 0 {
 				return fmt.Errorf("connectivity test: %d probe(s) failed", rep.Fail)
+			}
+			if rep.Probed == 0 && !o.Machine {
+				return fmt.Errorf("connectivity test: nothing was probed (no Kairon pods with a health port in namespace %q; pass -n, or --machine --image PATH for an end-to-end check)", o.Namespace)
 			}
 			return nil
 		},
@@ -164,6 +167,7 @@ func runConnectivity(ctx context.Context, kc *kube.Client, ns string) doctorRepo
 		rep.add(doctorCheck{Name: "dashboard service", Status: checkWarn, Detail: err.Error(),
 			Hint: "the Service may use a different port (ui.service.port) or the dashboard is disabled"})
 	}
+	rep.Probed = probed
 	rep.Healthy = rep.Fail == 0 && probed > 0
 	return rep
 }
