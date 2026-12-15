@@ -28,7 +28,25 @@ const redacted = "<redacted>"
 
 // secretKey matches map keys whose values must never leave the cluster in a
 // support bundle: credentials, tokens, key material, password hashes.
-var secretKey = regexp.MustCompile(`(?i)(password|passwd|token|api[-_]?key|private[-_]?key|credential|secret(?:key|data)?$|hash|cabundle|client[-_]?secret)`)
+var secretKey = regexp.MustCompile(`(?i)(password|passwd|token|api[-_]?key|private[-_]?key|credential|secret(?:key|data)?$|hash|cabundle|client[-_]?secret|authorization|bearer|key$)`)
+
+// urlUserinfo matches the user[:password]@ part of a URL; bearerValue a
+// "Bearer <token>" credential embedded in free text (event and log messages).
+var (
+	urlUserinfo = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^/\s@]+@`)
+	bearerValue = regexp.MustCompile(`(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]{8,}`)
+)
+
+// redactString masks URL userinfo and bearer tokens inside a string value.
+func redactString(s string) string {
+	if strings.Contains(s, "@") {
+		s = urlUserinfo.ReplaceAllString(s, "${1}"+redacted+"@")
+	}
+	if len(s) > 8 && strings.Contains(strings.ToLower(s), "bearer") {
+		s = bearerValue.ReplaceAllString(s, "${1} "+redacted)
+	}
+	return s
+}
 
 // redactValue returns v with sensitive values replaced. It never mutates v.
 //   - any value under a key matching secretKey becomes "<redacted>";
@@ -77,6 +95,8 @@ func redactValue(v any) any {
 			out[i] = redactValue(e)
 		}
 		return out
+	case string:
+		return redactString(x)
 	}
 	return v
 }
@@ -207,6 +227,9 @@ before sharing it: logs are included as written by the components.`,
 			for _, s := range skipped {
 				style.Warnf("skipped %s", s)
 			}
+			if len(skipped) > 0 {
+				style.Warnf("%s", missingSummary(len(skipped)))
+			}
 			return nil
 		},
 	}
@@ -217,6 +240,11 @@ before sharing it: logs are included as written by the components.`,
 	cmd.Flags().BoolVar(&o.NoLogs, "no-logs", false, "do not collect pod logs")
 	cmd.Flags().BoolVar(&o.NoCRs, "no-crs", false, "do not collect Kairon custom resources")
 	return cmd
+}
+
+// missingSummary is the closing warning when sections could not be collected.
+func missingSummary(n int) string {
+	return fmt.Sprintf("%d section(s) missing from the bundle (listed above and in README.txt); it may not be enough for support", n)
 }
 
 func writeSysdump(ctx context.Context, kc *kube.Client, w io.Writer, o *sysdumpOpts, clientVersion string) (int, []string, error) {
@@ -256,6 +284,8 @@ func writeSysdump(ctx context.Context, kc *kube.Client, w io.Writer, o *sysdumpO
 		if err := b.add("helm/manifest.yaml", []byte(redactManifest(rel.Manifest))); err != nil {
 			return fail(err)
 		}
+	} else if err != nil {
+		b.skip = append(b.skip, fmt.Sprintf("helm/manifest.yaml: %v", err))
 	}
 	if revs, err := releaseHistoryFn(ref); err == nil {
 		var buf bytes.Buffer
@@ -263,6 +293,8 @@ func writeSysdump(ctx context.Context, kc *kube.Client, w io.Writer, o *sysdumpO
 		if err := b.add("helm/history.txt", buf.Bytes()); err != nil {
 			return fail(err)
 		}
+	} else {
+		b.skip = append(b.skip, fmt.Sprintf("helm/history.txt: %v", err))
 	}
 
 	// Namespace objects.
@@ -277,7 +309,7 @@ func writeSysdump(ctx context.Context, kc *kube.Client, w io.Writer, o *sysdumpO
 		}
 	}
 	rawEv, err := kubeGetObject(ctx, kc, fmt.Sprintf("/api/v1/namespaces/%s/events", o.Namespace))
-	if err := b.addOptional("k8s/events.json", rawEv, err); err != nil {
+	if err := b.addOptional("k8s/events.json", redactJSON(rawEv), err); err != nil {
 		return fail(err)
 	}
 	rawNodes, err := kubeGetObject(ctx, kc, "/api/v1/nodes")
