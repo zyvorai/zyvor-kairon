@@ -24,7 +24,8 @@ func newMachineSetCmd(opts *Options) *cobra.Command {
 
 // MachineSet subcommands take the namespace from the root -n/--namespace flag.
 func newMachineSetHistoryCmd(opts *Options) *cobra.Command {
-	return &cobra.Command{
+	var output string
+	cmd := &cobra.Command{
 		Use:     "history NAME",
 		Short:   "Show the template revisions recorded on a MachineSet",
 		Example: machinesetHistoryExamples,
@@ -34,9 +35,11 @@ func newMachineSetHistoryCmd(opts *Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return machineSetHistory(cmd.Context(), kc, opts.Namespace, args[0], cmd.OutOrStdout())
+			return machineSetHistoryOut(cmd.Context(), kc, opts.Namespace, args[0], cmd.OutOrStdout(), output)
 		},
 	}
+	cmd.Flags().StringVarP(&output, "output", "o", "", "output format: json|yaml (default: table)")
+	return cmd
 }
 
 func newMachineSetRollbackCmd(opts *Options) *cobra.Command {
@@ -72,7 +75,8 @@ replaced by the normal rollout (strategy, maxUnavailable, maxSurge).`,
 }
 
 func newMachineSetStatusCmd(opts *Options) *cobra.Command {
-	return &cobra.Command{
+	var output string
+	cmd := &cobra.Command{
 		Use:     "status NAME",
 		Short:   "Show a MachineSet's replica counts and conditions",
 		Example: machinesetStatusExamples,
@@ -82,7 +86,9 @@ func newMachineSetStatusCmd(opts *Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return machineSetStatus(cmd.Context(), kc, opts.Namespace, args[0], cmd.OutOrStdout(), time.Now())
+			return machineSetStatusOut(cmd.Context(), kc, opts.Namespace, args[0], cmd.OutOrStdout(), time.Now(), output)
 		},
 	}
+	cmd.Flags().StringVarP(&output, "output", "o", "", "output format: json|yaml (default: table)")
+	return cmd
 }

@@ -72,6 +72,7 @@ func newDiagnoseCmd(opts *Options) *cobra.Command {
 
 func newDiagnoseMachineCmd(opts *Options) *cobra.Command {
 	o := &incidentOpts{}
+	var format string
 	c := &cobra.Command{
 		Use:   "machine NAME",
 		Short: "Rank likely causes for a Machine; --deep writes an incident bundle (tar.gz)",
@@ -92,7 +93,7 @@ its size and sha256, and "kaironctl diagnose memory-dump" downloads it.
 Secrets are fingerprinted or dropped by default: cloud-init, tokens,
 passwords and secret env. --no-redact keeps them.`,
 		Example: `  kaironctl diagnose machine web
-  kaironctl diagnose machine web --deep --pcap 10s -o web-incident.tar.gz
+  kaironctl diagnose machine web --deep --pcap 10s --file web-incident.tar.gz
   kaironctl diagnose machine db --deep --memory-dump`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -102,10 +103,25 @@ passwords and secret env. --no-redact keeps them.`,
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), o.Timeout)
 			defer cancel()
+			if o.Deep && format != "" {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "warning: -o/--output is deprecated with --deep (it names a file); use --file")
+				if o.Output == "" {
+					o.Output = format
+				}
+			}
 			if !o.Deep {
+				if o.Output != "" {
+					return fmt.Errorf("--file needs --deep (it names the incident bundle)")
+				}
+				if format != "" && format != "json" && format != "yaml" {
+					return fmt.Errorf("unknown output %q (want json or yaml)", format)
+				}
 				d, err := diagnoseRef(ctx, kc, opts.Namespace, "machine/"+args[0], false)
 				if err != nil {
 					return err
+				}
+				if format == "yaml" {
+					return writeStructured(cmd.OutOrStdout(), d, "yaml")
 				}
 				enc := json.NewEncoder(cmd.OutOrStdout())
 				enc.SetIndent("", "  ")
@@ -117,7 +133,7 @@ passwords and secret env. --no-redact keeps them.`,
 			if o.Output == "" {
 				o.Output = fmt.Sprintf("kairon-incident-%s-%s-%s.tar.gz", opts.Namespace, args[0], time.Now().UTC().Format("20060102T150405Z"))
 			}
-			f, err := os.OpenFile(o.Output, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+			f, err := createNewFile(o.Output)
 			if err != nil {
 				return err
 			}
@@ -146,7 +162,8 @@ passwords and secret env. --no-redact keeps them.`,
 	c.Flags().BoolVar(&o.MemoryDump, "memory-dump", false, "dump guest memory on the node (QEMU; pauses the guest while it is written)")
 	c.Flags().BoolVar(&o.NoRedact, "no-redact", false, "keep secrets (cloud-init, tokens, passwords) in the bundle")
 	c.Flags().IntVar(&o.LogLines, "log-lines", 0, "console log lines from the node (default 2000, at most 20000)")
-	c.Flags().StringVarP(&o.Output, "output", "o", "", "bundle file (default kairon-incident-<ns>-<name>-<UTC time>.tar.gz)")
+	c.Flags().StringVar(&o.Output, "file", "", "with --deep: bundle file (default kairon-incident-<ns>-<name>-<UTC time>.tar.gz)")
+	c.Flags().StringVarP(&format, "output", "o", "", "without --deep: json (default) or yaml; with --deep a deprecated alias of --file")
 	c.Flags().DurationVar(&o.Timeout, "timeout", 20*time.Minute, "give up after this long")
 	return c
 }
@@ -156,7 +173,7 @@ func newDiagnoseMemoryDumpCmd(opts *Options) *cobra.Command {
 	c := &cobra.Command{
 		Use:     "memory-dump MACHINE TOKEN",
 		Short:   "Download the guest memory dump of an incident bundle and check its sha256",
-		Example: `  kaironctl diagnose memory-dump db 3f9c0a1b2c3d4e5f -o db.elf`,
+		Example: `  kaironctl diagnose memory-dump db 3f9c0a1b2c3d4e5f --file db.elf`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if uiBaseURL() == "" {
@@ -173,7 +190,7 @@ func newDiagnoseMemoryDumpCmd(opts *Options) *cobra.Command {
 			return nil
 		},
 	}
-	c.Flags().StringVarP(&output, "output", "o", "", "dump file (default MACHINE-TOKEN.elf)")
+	addFileFlag(c, &output, "dump file (default MACHINE-TOKEN.elf)")
 	return c
 }
 
@@ -419,7 +436,7 @@ func downloadMemoryDump(ctx context.Context, ns, name, token, output string) (in
 	if resp.StatusCode != http.StatusOK {
 		return 0, "", fmt.Errorf("download: %w", uiError(resp))
 	}
-	f, err := os.OpenFile(output, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	f, err := createNewFile(output)
 	if err != nil {
 		return 0, "", err
 	}

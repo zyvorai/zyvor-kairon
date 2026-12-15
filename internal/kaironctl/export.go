@@ -116,7 +116,7 @@ func newExportCreateCmd(opts *Options) *cobra.Command {
 it later with "kaironctl export download NAME", from this machine or another,
 until its TTL runs out. --wait blocks until the node is serving the disk.`,
 		Example: `  $ kaironctl export create web-1 --format qcow2 --ttl 24h --name web-1-golden
-  $ kaironctl export download web-1-golden -o web-1.qcow2`,
+  $ kaironctl export download web-1-golden --file web-1.qcow2`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeMachineNames(&opts.Namespace),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -217,15 +217,15 @@ func newExportDownloadCmd(opts *Options) *cobra.Command {
 	var output string
 	var timeout time.Duration
 	cmd := &cobra.Command{
-		Use:   "download NAME -o FILE",
+		Use:   "download NAME --file FILE",
 		Short: "Download an existing MachineExport",
 		Long: `Wait for a MachineExport to be Ready and download it through kairon-ui. A partial
 FILE is resumed. The export is left in place; delete it with "export delete".`,
-		Example: `  $ kaironctl export download web-1-golden -o web-1.qcow2`,
+		Example: `  $ kaironctl export download web-1-golden --file web-1.qcow2`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if output == "" {
-				return fmt.Errorf("-o FILE is required (use - for stdout)")
+				return fmt.Errorf("--file FILE is required (use - for stdout)")
 			}
 			kc, err := newKubeClient()
 			if err != nil {
@@ -236,7 +236,7 @@ FILE is resumed. The export is left in place; delete it with "export delete".`,
 			return fetchExport(ctx, kc, opts.Namespace, args[0], output, timeout)
 		},
 	}
-	cmd.Flags().StringVarP(&output, "output", "o", "", "file to write, or - for stdout")
+	addFileFlag(cmd, &output, "file to write, or - for stdout")
 	cmd.Flags().DurationVar(&timeout, "timeout", 30*time.Minute, "how long to wait for the export to become Ready")
 	return cmd
 }
@@ -269,7 +269,7 @@ func newExportMachineCmd(opts *Options) *cobra.Command {
 	var keep bool
 	var timeout time.Duration
 	cmd := &cobra.Command{
-		Use:   "machine NAME -o FILE",
+		Use:   "machine NAME --file FILE",
 		Short: "Download a Stopped or Halted Machine's boot disk",
 		Long: `Create a MachineExport, wait until the node holding the disk is serving it,
 and download it through kairon-ui. The Machine must be Stopped or Halted; a
@@ -281,13 +281,13 @@ console relay on the nodes. If FILE already holds part of the disk, the
 download resumes from where it stopped. The MachineExport is deleted
 afterwards unless --keep is set.`,
 		Example: `  $ kaironctl stop web-1
-  $ kaironctl export machine web-1 -o web-1.qcow2 --format qcow2
-  $ kaironctl export machine db-1 -o - --format raw | gzip > db-1.raw.gz`,
+  $ kaironctl export machine web-1 --file web-1.qcow2 --format qcow2
+  $ kaironctl export machine db-1 --file - --format raw | gzip > db-1.raw.gz`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			machine := args[0]
 			if output == "" {
-				return fmt.Errorf("-o FILE is required (use - for stdout)")
+				return fmt.Errorf("--file FILE is required (use - for stdout)")
 			}
 			base := uiBaseURL()
 			if base == "" {
@@ -323,7 +323,7 @@ afterwards unless --keep is set.`,
 			return fetchExport(ctx, kc, ns, name, output, timeout)
 		},
 	}
-	cmd.Flags().StringVarP(&output, "output", "o", "", "file to write, or - for stdout")
+	addFileFlag(cmd, &output, "file to write, or - for stdout")
 	cmd.Flags().StringVar(&format, "format", "", "qcow2 or raw; empty keeps the disk's own format")
 	cmd.Flags().StringVar(&ttl, "ttl", "", "how long the export stays downloadable (default 2h)")
 	cmd.Flags().StringVar(&name, "name", "", "MachineExport name")

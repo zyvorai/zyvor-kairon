@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/zyvorai/kairon/internal/kaironctl/style"
@@ -89,15 +90,28 @@ func cmdBackup(ctx context.Context, kc *kube.Client, args []string) {
 		if len(args) < 2 {
 			fatal(fmt.Errorf("%s", backupUsage))
 		}
+		output := outputFlag(fs)
 		parseFlags(fs, args[2:])
+		if err := checkListOutput(*output); err != nil {
+			fatal(err)
+		}
 		items, err := kc.ListMachineBackupsNamespace(ctx, *ns)
 		if err != nil {
 			fatal(err)
 		}
-		printBackupChains(os.Stdout, model.BackupChains(items, args[1]))
+		chains := model.BackupChains(items, args[1])
+		if chains == nil {
+			chains = []model.BackupChainView{}
+		}
+		if done, err := writeList(os.Stdout, chains, *output); done || err != nil {
+			if err != nil {
+				fatal(err)
+			}
+			return
+		}
+		printBackupChains(os.Stdout, chains)
 	case "list":
-		output := fs.String("output", "", "json or yaml (default: table)")
-		fs.StringVar(output, "o", "", "output (shorthand)")
+		output := outputFlag(fs)
 		parseFlags(fs, args[1:])
 		if err := checkListOutput(*output); err != nil {
 			fatal(err)
@@ -166,7 +180,9 @@ func dashOr(a, b string) string {
 }
 
 func printBackups(w io.Writer, items []model.MachineBackup) {
-	fmt.Fprintf(w, "NAME\tMACHINE\tNODE\tPHASE\tKIND\tSIZE\tCHANGED\tQUIESCED\tMESSAGE\n")
+	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+	defer func() { _ = tw.Flush() }()
+	fmt.Fprintf(tw, "NAME\tMACHINE\tNODE\tPHASE\tKIND\tSIZE\tCHANGED\tQUIESCED\tMESSAGE\n")
 	for _, b := range items {
 		kind, size, changed, quiesced := "local", "-", "-", "-"
 		if b.IsCBT() {
@@ -179,7 +195,7 @@ func printBackups(w io.Writer, items []model.MachineBackup) {
 				changed = fmt.Sprintf("%dMiB", b.Status.Disk.ChangedBytes>>20)
 			}
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", b.Metadata.Name, b.Spec.MachineName, dash(b.Status.NodeName), style.Phase(w, b.Status.Phase), kind, size, changed, quiesced, dash(b.Status.Message))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", b.Metadata.Name, b.Spec.MachineName, dash(b.Status.NodeName), style.Phase(w, b.Status.Phase), kind, size, changed, quiesced, dash(b.Status.Message))
 	}
 }
 

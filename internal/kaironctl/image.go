@@ -80,14 +80,21 @@ func newImageUploadCmd() *cobra.Command {
 }
 
 func newImageListCmd() *cobra.Command {
-	return &cobra.Command{
+	var output string
+	cmd := &cobra.Command{
 		Use:     "list",
 		Short:   "List uploaded images",
 		Example: `  $ kaironctl image list`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			var imgs []uploadedImage
+			if err := checkListOutput(output); err != nil {
+				return err
+			}
+			imgs := []uploadedImage{}
 			if err := uiJSON(cmd.Context(), http.MethodGet, "/api/v1/images", &imgs); err != nil {
+				return err
+			}
+			if done, err := writeList(cmd.OutOrStdout(), imgs, output); done || err != nil {
 				return err
 			}
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
@@ -98,6 +105,8 @@ func newImageListCmd() *cobra.Command {
 			return tw.Flush()
 		},
 	}
+	cmd.Flags().StringVarP(&output, "output", "o", "", "output format: json|yaml (default: table)")
+	return cmd
 }
 
 func newImageDeleteCmd() *cobra.Command {

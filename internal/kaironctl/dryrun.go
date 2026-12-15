@@ -5,6 +5,7 @@ package kaironctl
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -70,4 +71,12 @@ func writeList(w io.Writer, v any, format string) (bool, error) {
 		return false, nil
 	}
 	return true, writeStructured(w, v, format)
+}
+
+// outputFlag registers -o/--output on a legacy flag set. The value is checked
+// with checkListOutput; "" keeps the default table.
+func outputFlag(fs *flag.FlagSet) *string {
+	v := fs.String("output", "", "json or yaml (default: table)")
+	fs.StringVar(v, "o", "", "output (shorthand)")
+	return v
 }

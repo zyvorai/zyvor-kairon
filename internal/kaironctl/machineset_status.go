@@ -36,8 +36,22 @@ var machineSetStatusKnownConditions = []string{
 // ScaleDownBlocked (Unknown/- when absent) so an operator can see the
 // same set regardless of how far the controller has got.
 func machineSetStatus(ctx context.Context, kc *kube.Client, ns, name string, w io.Writer, now time.Time) error {
+	return machineSetStatusOut(ctx, kc, ns, name, w, now, "")
+}
+
+// machineSetStatusOut is machineSetStatus with -o json|yaml.
+func machineSetStatusOut(ctx context.Context, kc *kube.Client, ns, name string, w io.Writer, now time.Time, format string) error {
+	if err := checkListOutput(format); err != nil {
+		return err
+	}
 	ms, err := kc.GetMachineSet(ctx, ns, name)
 	if err != nil {
+		return err
+	}
+	if done, err := writeList(w, map[string]any{
+		"name": ms.Metadata.Name, "namespace": ms.Namespace(), "desired": ms.Spec.Replicas,
+		"generation": ms.Metadata.Generation, "status": ms.Status,
+	}, format); done || err != nil {
 		return err
 	}
 	writeMachineSetStatus(w, ms, now)

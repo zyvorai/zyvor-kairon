@@ -196,7 +196,7 @@ caBundle) and Secret data are replaced with "<redacted>"; Machine spec.cloudInit
 omitted; Secret documents are dropped from the rendered manifest. Review the bundle
 before sharing it: logs are included as written by the components.`,
 		Example: `  $ kaironctl sysdump
-  $ kaironctl sysdump -o /tmp/kairon.tar.gz --tail 5000
+  $ kaironctl sysdump --file kairon.tar.gz --tail 5000
   $ kaironctl sysdump --no-logs --no-crs`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -211,7 +211,7 @@ before sharing it: logs are included as written by the components.`,
 			if o.Output == "" {
 				o.Output = "kairon-sysdump-" + time.Now().UTC().Format("20060102T150405Z") + ".tar.gz"
 			}
-			f, err := os.OpenFile(o.Output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+			f, err := createNewFile(o.Output)
 			if err != nil {
 				return err
 			}
@@ -235,7 +235,7 @@ before sharing it: logs are included as written by the components.`,
 	}
 	cmd.Flags().StringVarP(&o.Namespace, "namespace", "n", o.Namespace, "namespace where Kairon is installed")
 	cmd.Flags().StringVar(&o.ReleaseName, "helm-release-name", o.ReleaseName, "Helm release name")
-	cmd.Flags().StringVarP(&o.Output, "output", "o", "", "output file (default kairon-sysdump-<UTC time>.tar.gz)")
+	addFileFlag(cmd, &o.Output, "output file (default kairon-sysdump-<UTC time>.tar.gz)")
 	cmd.Flags().IntVar(&o.Tail, "tail", o.Tail, "log lines per container")
 	cmd.Flags().BoolVar(&o.NoLogs, "no-logs", false, "do not collect pod logs")
 	cmd.Flags().BoolVar(&o.NoCRs, "no-crs", false, "do not collect Kairon custom resources")

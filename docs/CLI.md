@@ -113,12 +113,12 @@ kaironctl connectivity test --machine --image PATH [--test-namespace default] [-
 kaironctl logs controller|node|ui|csi-node|csi-controller [--node N] [--pod P] [-c C] [--tail N] [--since 15m] [--previous] [-f]
 kaironctl events [-n NS | -A]   # default: the current namespace (default); -n kairon-system for controller events [--warnings] [-w] [--limit N] [-o json|yaml]
 kaironctl audit [-n NS] [--machine NAME] [--since 24h] [--limit 50] [-o table|json|yaml]
-kaironctl sysdump [-o FILE] [--tail N] [--no-logs] [--no-crs]
-kaironctl diagnose machine NAME [--deep [--pcap 10s] [--pcap-filter F] [--memory-dump] [--no-redact] [--log-lines N] [-o FILE] [--timeout 20m]]
-kaironctl diagnose memory-dump MACHINE TOKEN [-o FILE]
+kaironctl sysdump [--file FILE] [--tail N] [--no-logs] [--no-crs]
+kaironctl diagnose machine NAME [--deep [--pcap 10s] [--pcap-filter F] [--memory-dump] [--no-redact] [--log-lines N] [--file FILE] [--timeout 20m]] [-o json|yaml]
+kaironctl diagnose memory-dump MACHINE TOKEN [--file FILE]
 ```
 
-- **`doctor`** is read-only and prints a hint for every problem: API server, capable nodes (`kairon.zyvor.dev/capable=true`), the 19 core CRDs (present, `v1` storage), the Helm release, controller / node agent / dashboard workloads with `/readyz` probed on every pod through the API server proxy, the admission webhook (CA bundle, `failurePolicy`) and migrations parked in `NeedsRecovery`. It exits non-zero on any failure (`--strict`: on warnings too, and then `healthy` in `-o json` is false when there are warnings). `--pre-install` runs only the checks that apply before Kairon exists. `--telecom` (opt-in, not with `--pre-install`) adds per-node telecom-readiness checks read only from NodeTopology, Node labels and Machines: `numaBinding`, the `pinnable-cpus` label against the node's NUMA CPUs, 2Mi/1Gi hugepages per NUMA node, allocatable SR-IOV VFs, NICs and GPUs, and Machines using `spec.devices` or `spec.topology`. Besides `ok`/`warn`/`fail`/`skip` it prints `info` lines (counted separately, never failing). The API cannot see the kernel command line (`isolcpus`, `nohz_full`, IOMMU), a real-time kernel or PTP, and an `info` line says so. `--node-ssh TARGET` (or `local` on the node itself) also reads the node's host with the system `ssh -o BatchMode=yes` (read-only: `/proc/cmdline`, `/sys` hugepages, IOMMU groups, cpufreq governor, `/dev/ptp*`) and warns, never fails, on: no `isolcpus`/`nohz_full`, or `pinnable-cpus` CPUs missing from `isolcpus`, `nohz_full` or `rcu_nocbs`; no IOMMU groups; no 1Gi hugepages; a governor other than `performance`; no `/dev/ptp*`. The RT kernel is reported as `info`. `--node NAME` says which capable node that host is and is required when there is more than one. See [`telecom-qualification.md`](telecom-qualification.md).
+- **`doctor`** is read-only and prints a hint for every problem: API server, capable nodes (`kairon.zyvor.dev/capable=true`), the 27 core CRDs (present, `v1` storage), the Helm release, controller / node agent / dashboard workloads with `/readyz` probed on every pod through the API server proxy, the admission webhook (CA bundle, `failurePolicy`) and migrations parked in `NeedsRecovery`. It exits non-zero on any failure (`--strict`: on warnings too, and then `healthy` in `-o json` is false when there are warnings). `--pre-install` runs only the checks that apply before Kairon exists. `--telecom` (opt-in, not with `--pre-install`) adds per-node telecom-readiness checks read only from NodeTopology, Node labels and Machines: `numaBinding`, the `pinnable-cpus` label against the node's NUMA CPUs, 2Mi/1Gi hugepages per NUMA node, allocatable SR-IOV VFs, NICs and GPUs, and Machines using `spec.devices` or `spec.topology`. Besides `ok`/`warn`/`fail`/`skip` it prints `info` lines (counted separately, never failing). The API cannot see the kernel command line (`isolcpus`, `nohz_full`, IOMMU), a real-time kernel or PTP, and an `info` line says so. `--node-ssh TARGET` (or `local` on the node itself) also reads the node's host with the system `ssh -o BatchMode=yes` (read-only: `/proc/cmdline`, `/sys` hugepages, IOMMU groups, cpufreq governor, `/dev/ptp*`) and warns, never fails, on: no `isolcpus`/`nohz_full`, or `pinnable-cpus` CPUs missing from `isolcpus`, `nohz_full` or `rcu_nocbs`; no IOMMU groups; no 1Gi hugepages; a governor other than `performance`; no `/dev/ptp*`. The RT kernel is reported as `info`. `--node NAME` says which capable node that host is and is required when there is more than one. See [`telecom-qualification.md`](telecom-qualification.md).
 - **`connectivity test`** requests `/healthz` and `/readyz` of every Kairon pod (and the dashboard Service) through the API server, so it needs no port-forward. It does not exercise live migration. It exits non-zero with "nothing was probed" when no pod with a health port was found (for example a systemd install, or a wrong `-n`); with `--machine`, zero probes is accepted and the Machine lifecycle is the verdict. With `--machine --image PATH` it also runs an opt-in, **disruptive** end-to-end check: create a small Machine labelled `kairon.zyvor.dev/connectivity-test=true`, wait for `Running`, delete it and wait for the deletion. It schedules a real VM and counts against quotas; the Machine is deleted even when the check fails (`--keep` leaves it). `spec.ttlSeconds` is set as a best-effort safety net that FluxVM enforces on the node, so look for leftovers with `kaironctl get machines --selector kairon.zyvor.dev/connectivity-test=true`.
 - **`audit`** is a read-only summary of the MachineMigrations the API server still holds: a count per phase, then one line per migration, newest first (age, Machine, strategy, phase, source and target node, downtime, last message). It covers every namespace unless `-n` is given; `--since` filters by creation time, `--machine` narrows to one Machine and `--limit` caps the lines (the counts always cover every match). Deleted migrations are not shown, so it is a view of current objects, not a durable audit trail. A failed list (for example the MachineMigration CRD is not installed) is an error, not "no migrations". `-o json|yaml` emits the counts and entries.
 - **`logs`** streams every pod of a component; with several pods (the node agent runs one per node) lines are prefixed with the pod name. A pod whose log cannot be opened, or whose stream ends with a read error (a line over 1 MiB), is reported by name and the command exits non-zero; the other pods' logs are still printed.
@@ -166,17 +166,17 @@ kaironctl edit [machine|machineset|migrationpolicy|snapshotschedule|quota|budget
 kaironctl scale machineset NAME --replicas N [--dry-run]
 kaironctl scale machineset --selector k=v --replicas N [--dry-run] [--yes]   # bulk to 0 asks first
 kaironctl scale machinepool NAME --replicas N [--dry-run]
-kaironctl machineset history NAME [-n NS]                # current/previous template hash and whether a copy is stored
+kaironctl machineset history NAME [-n NS] [-o json|yaml]   # current/previous template hash and whether a copy is stored
 kaironctl machineset rollback NAME [-n NS] [--dry-run]   # restore the previous spec.template; see guides/machineset-history.md
-kaironctl machineset status NAME [-n NS]                  # replica counts and Progressing/Available/ReplicaFailure/Paused/ScaleDownBlocked; see guides/machineset-conditions.md
-kaironctl import ova SOURCE [--url URL] [--name NAME] [--no-repair] [--dry-run] [create flags]
+kaironctl machineset status NAME [-n NS] [-o json|yaml]    # replica counts and Progressing/Available/ReplicaFailure/Paused/ScaleDownBlocked; see guides/machineset-conditions.md
+kaironctl import ova SOURCE [--url URL] [--name NAME] [--sha256 DIGEST] [--no-repair] [--dry-run] [create flags]
                     # multi-VM OVF: prints one Machine per VM as multi-doc YAML (no create), warnings on stderr; see guides/migrate-from-vmware.md
 kaironctl import preflight SOURCE [-o table|json|yaml] [--strict] [--firmware bios|efi] [--from-json PATH] [--audit] [--audit-scope SCOPE] [--audit-rules FILE] [--audit-waivers FILE]
                     # offline GuestKit doctor + OVF/format checks; exit 1 on FAIL (--strict: on WARN too)
 kaironctl import kubevirt FILE... [--namespace NS] [-o yaml|json] [--strict]   # offline; FILE - reads stdin
 kaironctl export kubevirt FILE... [--namespace NS] [-o yaml|json] [--strict]   # offline; Machine to KubeVirt VirtualMachine; FILE - reads stdin
 kaironctl claim POOL [NAME] [--label k=v] [--retain] [--ttl 1h] [--allow-fqdn H] [--allow-sni N] [--allow-cidr C] [--allow-port P] [--allow-dns N] [--allow-icmp] [--wait 60s | --no-wait]
-kaironctl fork MACHINE [--count N] [--prefix P] [--identity unique|best-effort|preserve] [--wait 60s | --no-wait]   # see guides/machine-fork.md
+kaironctl fork MACHINE [--count N] [--prefix P] [--identity unique|best-effort|preserve] [--wait 60s | --no-wait]   # --count 1-32; --wait is how long to wait for the children to run; see guides/machine-fork.md
 kaironctl start|stop|pause|resume|halt|hibernate MACHINE [--dry-run]   # hibernate: guides/machine-hibernate.md; refused on a Stopped or Halted Machine (start it first)
 kaironctl start MACHINE --paused                          # boot, then pause at once
 kaironctl edit machine NAME --hibernate=true|false        # powerState Hibernated, or resume a hibernated Machine
@@ -186,7 +186,7 @@ kaironctl stop|halt MACHINE [--grace-period N | --force]   # N seconds for the g
 kaironctl restart|reset MACHINE [--dry-run]               # power-cycle a Running Machine on the same node
 kaironctl soft-reboot MACHINE [--dry-run]                   # guest OS reboots itself (Running + guest agent, admin); reports "requested"
 kaironctl wait MACHINE [--for phase=Running|ip|agent|ssh[=PORT]|port=PORT|delete] [--timeout 5m]
-kaironctl expose MACHINE --port P [--target-port T] [--type ClusterIP|NodePort|LoadBalancer] [--name N] [--protocol TCP|UDP|SCTP] [--node-port N] [--dry-run]
+kaironctl expose MACHINE --port P [--target-port T] [--type ClusterIP|NodePort|LoadBalancer] [--name N] [--protocol TCP|UDP|SCTP] [--node-port N] [--dry-run] [--force] [-o json|yaml]
 kaironctl console MACHINE [--log FILE] [--no-frame]       # Ctrl+] detaches
 kaironctl vnc MACHINE [--proxy-only] [--address 127.0.0.1] [--port N]
 kaironctl vnc screenshot MACHINE [-o FILE.png] [--timeout 30s]
@@ -196,7 +196,7 @@ kaironctl cdrom insert MACHINE NAME (--image ISO-IMAGE | --url URL --sha256 HEX)
 kaironctl cdrom eject MACHINE NAME                        # "eject requested"; kairon-node ejects it
 kaironctl objectgraph MACHINE [-o tree|json|yaml|dot]
 kaironctl permitted-devices [NODE] [-o table|json|yaml]
-kaironctl adm log-verbosity [--component controller|ui|node|all] [--node N] [--level debug|info|warn|error | --reset]
+kaironctl adm log-verbosity [--component controller|ui|node|all] [--node N] [--level debug|info|warn|error | --reset] [-o json|yaml]
 kaironctl export manifest MACHINE [-o yaml|json] [--keep-node]
 kaironctl open MACHINE [--print]                          # dashboard inspector (KAIRON_UI_URL)
 kaironctl disk attach|detach MACHINE NAME [--claim PVC] [--dry-run]   # "requested"; confirm with disk list, see guides/machine-hotplug.md
@@ -209,7 +209,7 @@ kaironctl scp [-r] [-P PORT] SRC... DST   # remote operands: [USER@]MACHINE:PATH
 kaironctl top [machines|nodes] [--selector k=v] [-o json|yaml]
 kaironctl trigger snapshotschedule NAME                    # "requested"; see status with get snapshotschedule NAME
 kaironctl network status MACHINE [--flows] [--drop-reasons] [--limit N]   # exits non-zero when the dataplane is not attached
-kaironctl network policies   # same as get networkpolicies
+kaironctl network policies [-o json|yaml]   # same as get networkpolicies
 kaironctl network flows|drop-reasons|drops|stats|effective MACHINE [--limit N]
 kaironctl network identity MACHINE
 kaironctl network capture MACHINE [--seconds 1-30] [--filter EXPR] [--output FILE]
@@ -311,7 +311,7 @@ Presets are starting points, not tuned for any workload: the sizes are plausible
 - **`vnc`** first reads the Machine and fails with a hint (`kaironctl status`) when it is missing or not running; `--address` other than loopback prints a warning because the proxy has no password. It listens on `127.0.0.1` by default and starts a viewer: Screen Sharing on macOS, `remote-viewer` or `vncviewer` elsewhere. `--proxy-only` just prints the address. Each viewer connection gets its own single-use ticket. It needs the qemu backend.
 - **Restart and reset are the same.** FluxVM has no reset, and its stop is already an immediate power-off. `restart` sets `kairon.zyvor.dev/restart-requested`, kairon-node stops and starts the runtime on the same node and records the request in `status.lastRestartRequest`, and it waits while a migration is in flight. It does not rebuild the VM from the current spec: settings fixed when the runtime is created, such as `spec.network.forwards`, apply only after `stop` and `start`, which also resets a Machine without `spec.volumes` to its image. `soft-reboot` reboots only the guest OS; it needs a Running Machine with `spec.guestAgent.enabled`, supports `--dry-run` (checks only, nothing is sent) and reports only that the request was sent.
 - **Graceful stop.** `stop --grace-period N` (at most 600) stores `kairon.zyvor.dev/stop-grace-period-seconds`. Later stops then ask the guest agent to power off and stop the runtime once the guest is down or the period ends; `status.shutdownDeadline` shows the deadline. Without `spec.guestAgent.enabled` the stop is immediate. `--force` stops at once and clears the stored period.
-- **`expose`** creates a Service without a selector, because Machines are VMs rather than pods, plus an EndpointSlice with the guest IP. kairon-controller keeps that slice current when the IP changes (restart, migration) and marks it ready only while the Machine is Running. The Machine owns the Service, so deleting the Machine deletes it. The guest IP must be routable from the cluster's nodes; a NAT-only guest network is reachable from its own node alone. A guest that has only an unroutable address (link-local such as `169.254.x.x`, loopback or unspecified) gets a Service with no endpoints and `expose` warns about it; the controller fills the slice in once the Machine reports a routable IP.
+- **`expose`** creates a Service without a selector, because Machines are VMs rather than pods, plus an EndpointSlice with the guest IP. kairon-controller keeps that slice current when the IP changes (restart, migration) and marks it ready only while the Machine is Running. The Machine owns the Service, so deleting the Machine deletes it. The guest IP must be routable from the cluster's nodes; a NAT-only guest network is reachable from its own node alone. `--force` creates the Service anyway when the Machine uses user-mode networking and cannot be reached from the cluster (without it `expose` refuses; with `--dry-run` it only warns). A guest that has only an unroutable address (link-local such as `169.254.x.x`, loopback or unspecified) gets a Service with no endpoints and `expose` warns about it; the controller fills the slice in once the Machine reports a routable IP.
 - **`credentials`** changes a running Linux guest in place. SSH keys are edited through the guest agent (`spec.guestAgent.enabled`): adding skips keys already present and matches on the key data, not the comment. `set-password` writes `USER:PASSWORD` to a root-only file through the FluxVM guest agent (`spec.guestAgent.console`) and pipes it into `chpasswd`, which removes the file, so the password never appears on a command line. It prompts twice without echo, or reads one line with `--password-stdin`.
 - **`guest osinfo|fslist|userlist`** run `/etc/os-release`/`uname`, `df -PT` and `who` in the guest, falling back to PowerShell on Windows guests. `fslist` hides pseudo filesystems unless `--all` is given.
 - **`start --paused`** boots the guest and pauses it at once, so it runs briefly first (QEMU `-S` is not used). **`--dry-run`** (or `--dry-run=server`) sends the change with `dryRun=All`: admission and schema validation run, nothing is stored.
@@ -333,14 +333,24 @@ Presets are starting points, not tuned for any workload: the sizes are plausible
 ## Migrate / recover / fence / snapshot
 
 ```text
-kaironctl container run [--wait] [--rm] [-p H:C] [-e K=V] IMAGE [CMD...]   # experimental; see guides/container-sandboxes.md
-kaironctl container ps|inspect|rm
-kaironctl migrate MACHINE --strategy auto|cold|live --target-node NODE [--fallback-to-cold]
+kaironctl container run [--name N] [--wait | --rm | --detach] [--timeout 10m] [--restart no|on-failure|always] [--max-restarts N]
+                 [--node-selector K=V]... [--ttl-seconds N] [-p H:C] [-e K=V] [--cpu N] [--memory SIZE] IMAGE [CMD...]   # experimental; see guides/container-sandboxes.md
+                 # --wait waits for the process and exits with its code; --rm implies --wait and deletes the Machine afterwards; --detach (-d) returns at once; --timeout bounds the wait
+kaironctl container ps [-a] [-o json|yaml]   # -a includes containers that have exited
+kaironctl container inspect NAME [-o json|yaml]
+kaironctl container rm NAME...
+kaironctl migrate MACHINE --strategy auto|cold|live|adaptive --target-node NODE [--fallback-to-cold] [--dry-run]
+                 [--mode pre-copy|post-copy] [--bandwidth-mbps N] [--max-downtime-ms N] [--multifd-channels N] [--migration-network NAME]
+                 # --dry-run creates the MachineMigration with dryRun=All: admission runs, nothing is stored
+                 # --strategy adaptive is a live migration steered by kairon-node (experimental) and is the only strategy that accepts:
+                 #   [--progress-timeout D] [--completion-timeout-per-gib D] [--auto-converge] [--dirty-rate-threshold-mbps N]
+                 #   [--post-copy] [--post-copy-after D] [--compression none|zlib|zstd] [--compression-level N]
+                 #   [--max-bandwidth-mbps N] [--adaptive-bandwidth]
 kaironctl evacuate NODE [--strategy cold|auto] [--dry-run] [--wait] [--timeout 15m] [--poll-interval 10s] [--yes]
 kaironctl node maintenance enter NODE [--fallback wait|stop|hibernate] [--strategy live|auto|cold] [--wait]   # also: status, exit NODE; see guides/node-maintenance-drs.md
 kaironctl drs plan [--threshold-percent N] [--max-moves N] [--signal reserved|pressure] [-o json]   # read-only DRS preview
 kaironctl recover MIGRATION --action ConfirmDestinationCommitted|ConfirmDestinationNotCommitted|ForceAbort --diagnosis DestinationCommitted|DestinationNotCommitted|Unknown --reason TEXT [--dry-run] [--yes] [-n NS]
-                 # attests a NeedsRecovery migration (unrelated to `recovery`); reports ACCEPTED, not completed: the source agent applies it on its next reconcile
+                 # `recover` attests a NeedsRecovery migration; `recovery` is the separate command that verifies application recovery from snapshots (recovery verify); reports ACCEPTED, not completed: the source agent applies it on its next reconcile
                  # --action/--diagnosis are validated first and must match (ForceAbort accepts any); --dry-run is a server-side dry run
                  # ForceAbort asks for confirmation; without a terminal it needs --yes
 kaironctl cancel-migration MIGRATION   # live migrations only; uses spec.strategy while status.effectiveStrategy is still unset
@@ -350,13 +360,13 @@ kaironctl node topology NODE [-o json|yaml]           # NUMA nodes (free CPUs, h
 kaironctl snapshot MACHINE [--name NAME] [--class CLASS] [--volume NAME]... [--dry-run]
 kaironctl restore SNAPSHOT --target-claim NAME [--machine NAME [--start]] [--dry-run]   # --machine also creates a Machine booting from the claim
 kaironctl volumes MACHINE [-n NS] [-o table|json|yaml]
-kaironctl export machine MACHINE -o FILE|- [--format qcow2|raw] [--ttl 2h] [--name NAME] [--keep]   # Machine must be Stopped or Halted; via kairon-ui
+kaironctl export machine MACHINE --file FILE|- [--format qcow2|raw] [--ttl 2h] [--name NAME] [--keep]   # Machine must be Stopped or Halted; via kairon-ui
 kaironctl export create MACHINE [--format qcow2|raw] [--ttl 2h] [--name NAME] [--wait] [--timeout D]   # prints the export name
 kaironctl export list [-o json|yaml]
-kaironctl export download NAME -o FILE|- [--timeout D]
+kaironctl export download NAME --file FILE|- [--timeout D]
 kaironctl export delete NAME...
-kaironctl memory-dump get MACHINE [-o FILE] [--timeout D]   # QEMU; pauses the guest while it dumps
-kaironctl memory-dump download MACHINE TOKEN [-o FILE]
+kaironctl memory-dump get MACHINE [--file FILE] [--timeout D]   # QEMU; pauses the guest while it dumps
+kaironctl memory-dump download MACHINE TOKEN [--file FILE]
 kaironctl memory-dump remove MACHINE TOKEN
 kaironctl guest exec MACHINE [--agent] [--timeout 30] -- COMMAND [ARGS...]   # via kairon-ui; exits with the guest's code
 kaironctl guest osinfo|fslist [--all]|userlist MACHINE [-o json|yaml]   # guest agent; Linux and Windows
@@ -401,8 +411,8 @@ for incremental S3 backups,
 ### Cross-cluster DR (experimental)
 
 ```text
-kaironctl dr get [PLAN] [-n NS]
-kaironctl dr status PLAN [-n NS]                 # restore points, runs, last/next test, DNS, conditions
+kaironctl dr get [PLAN] [-n NS] [-o json|yaml]
+kaironctl dr status PLAN [-n NS] [-o json|yaml]                # restore points, runs, last/next test, DNS, conditions
 kaironctl dr failover [--planned] [--dry-run] [--yes] [--force] PLAN [-n NS]   # on the standby; --planned also fails back
                                                   # refuses a plan that is active or not Secondary unless --force; asks to confirm (--yes without a terminal)
 kaironctl dr test [--dry-run] PLAN [-n NS]        # copies on the isolated test bridge
@@ -414,9 +424,9 @@ See [guides/cross-cluster-dr.md](guides/cross-cluster-dr.md).
 ### Macs (experimental)
 
 ```text
-kaironctl mac nodes                       # chip, cores, memory, macOS, Rosetta, nested, Thunderbolt, fabric
-kaironctl mac networks [-n NS]            # MacNetworks: subnet, port, MTU, key epoch, members
-kaironctl mac network NAME [-n NS]        # each member's host slice, address and underlay
+kaironctl mac nodes [-o json|yaml]         # chip, cores, memory, macOS, Rosetta, nested, Thunderbolt, fabric
+kaironctl mac networks [-n NS] [-o json|yaml]   # MacNetworks: subnet, port, MTU, key epoch, members
+kaironctl mac network NAME [-n NS] [-o json|yaml]   # each member's host slice, address and underlay
 ```
 
 See [guides/mac-fabric.md](guides/mac-fabric.md).
@@ -425,7 +435,7 @@ See [guides/mac-fabric.md](guides/mac-fabric.md).
 
 ```bash
 kaironctl image upload FILE [--name NAME] [--format qcow2|raw|ova|vmdk|vhd|vhdx] [--replace]
-kaironctl image list
+kaironctl image list [-o json|yaml]
 kaironctl image delete NAME [--yes] [--dry-run]   # lists Machines using its digest first
 ```
 
@@ -525,7 +535,7 @@ rest (`migration-claim`, `cpu-label`, `gateway`). The MCP server also offers the
 kaironctl session run NAME [--agent codex] [--git URL] [--preset offline|developer-safe|open]
         [--network-default deny|allow] [--allow-host H]... [--process-deny GLOB]... [--process-ask GLOB]...
         [--fs-read P]... [--fs-write P]... [--image I] [--engine agent] [--cpu N] [--memory 4Gi] [--ttl 2h] [--max-execs N] [--no-wait]
-kaironctl session list | get NAME | rm NAME... [--dry-run]
+kaironctl session list [-o json|yaml] | get NAME [-o json|yaml] | rm NAME... [--dry-run]
 kaironctl session exec NAME [--approval-id ID] [--approval-wait 2m] -- COMMAND   # exits with the command's code
 kaironctl session shell NAME [--plain] [-- COMMAND]  # interactive terminal
 kaironctl session screenshot NAME [-o F.png] [--max-width W]   # Mac guest display
@@ -641,6 +651,13 @@ examples, recovery semantics and measurement limitations.
 - **`agent compile-policy|explain-drops|migration-claim|step-claim`** need `--file FILE` or `--file -` (stdin) and no longer wait on stdin when it is omitted; `--help` shows a sample document. **`agent diagnose`** uses the global `-n` unless `--ns` is given.
 - **`changeplan recover`** updates the journal given by `--file` in place and rejects `--output`.
 - **`memory-dump get`**: the diagnostics bundle is redacted, but the memory dump (raw ELF core) is not and holds guest secrets. Because it pauses the guest it asks for confirmation (`--yes` without a terminal) and supports `--dry-run`. `memory-dump remove` checks `KAIRON_UI_URL` first.
+
+## Output flags
+
+- **`-o` is a format on list and inspect commands** (`json`, `yaml`; `get` and `describe` also take `name`, `get` also `wide`). The default is a table, and a table's columns do not change. Commands whose output is a file take **`--file FILE`** instead: `sysdump`, `diagnose machine --deep`, `diagnose memory-dump`, `memory-dump get|download`, `export machine|download` (`-` writes to stdout for the exports). On those commands `-o`/`--output` still works as a deprecated alias of `--file` and prints a warning on stderr. `diagnose machine` without `--deep` takes `-o json|yaml`; `--file` without `--deep` is an error.
+- A bundle or dump never overwrites a file: an existing path fails with "file exists; choose another path or remove it" (`export` resumes a partial file instead).
+- **Hand-parsed verbs.** `get`, `describe`, `delete`, `edit`, `scale`, `top`, `trigger`, `volumes`, `start`, `pause`, `resume`, `recover`, `evacuate`, `fence`, `migrate` and a few more parse their own flags. An unknown flag is reported as `unknown flag "--x" for VERB`. `kaironctl VERB --help` lists their flags.
+- **Time limits.** Most hand-parsed verbs give up after 30 s (the exceptions: `evacuate --wait` runs for `--timeout`, default 15m). `import ova` has no deadline, because it downloads and scans the OVA; press Ctrl-C to stop it. With `--sha256` **and** `--cpu` **and** `--memory` all given, `import ova` skips reading the OVA (nothing is downloaded or checked; the digest is taken as given). If any of the three is missing the OVA is read, `--sha256` is checked against it, and a mismatch is an error.
 
 ## Confirmation and --dry-run on destructive verbs
 
