@@ -59,14 +59,16 @@ func machineSetStatusOut(ctx context.Context, kc *kube.Client, ns, name string, 
 }
 
 func writeMachineSetStatus(w io.Writer, ms model.MachineSet, now time.Time) {
-	_, _ = fmt.Fprintf(w, "NAME\tNAMESPACE\tDESIRED\tREADY\tUPDATED\tGENERATION\tOBSERVED\tPAUSED\n")
-	_, _ = fmt.Fprintf(w, "%s\t%s\t%d\t%d\t%d\t%d\t%d\t%t\n",
+	top := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+	_, _ = fmt.Fprintf(top, "NAME\tNAMESPACE\tDESIRED\tREADY\tUPDATED\tGENERATION\tOBSERVED\tPAUSED\n")
+	_, _ = fmt.Fprintf(top, "%s\t%s\t%d\t%d\t%d\t%d\t%d\t%t\n",
 		ms.Metadata.Name, ms.Namespace(),
 		ms.Spec.Replicas, ms.Status.ReadyReplicas, ms.Status.UpdatedReplicas,
 		ms.Metadata.Generation, ms.Status.ObservedGeneration, ms.Status.Paused)
 	if ms.Status.Message != "" {
-		_, _ = fmt.Fprintf(w, "MESSAGE\t%s\n", ms.Status.Message)
+		_, _ = fmt.Fprintf(top, "MESSAGE\t%s\n", ms.Status.Message)
 	}
+	_ = top.Flush()
 	_, _ = fmt.Fprintln(w)
 
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)

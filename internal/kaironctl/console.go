@@ -502,7 +502,7 @@ func newVNCScreenshotCmd(opts *Options) *cobra.Command {
 console relay and save it as PNG, like virtctl vnc screenshot. Needs
 KAIRON_UI_URL (and KAIRON_UI_TOKEN); the display must not require a VNC password.`,
 		Example: `  $ kaironctl vnc screenshot win-1
-  $ kaironctl vnc screenshot win-1 -o boot.png`,
+  $ kaironctl vnc screenshot win-1 --file boot.png`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeMachineNames(&opts.Namespace),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -536,7 +536,7 @@ KAIRON_UI_URL (and KAIRON_UI_TOKEN); the display must not require a VNC password
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&file, "file", "o", "", "output PNG (default MACHINE-TIMESTAMP.png)")
+	addFileFlag(cmd, &file, "output PNG (default MACHINE-TIMESTAMP.png)")
 	cmd.Flags().DurationVar(&timeout, "timeout", 30*time.Second, "give up after this long")
 	return cmd
 }
