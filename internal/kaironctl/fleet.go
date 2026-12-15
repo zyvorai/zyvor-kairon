@@ -34,7 +34,11 @@ func newFleetCmd(opts *Options) *cobra.Command {
 		}
 		return nil
 	}})
-	cmd.AddCommand(&cobra.Command{Use: "get RESOURCE", Short: "List fleet objects of one kind as JSON", Long: "List fleet objects of one kind as JSON.\n\n" + fleetKindsHelp, Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	var getOut string
+	getCmd := &cobra.Command{Use: "get RESOURCE", Short: "List fleet objects of one kind as JSON", Long: "List fleet objects of one kind as JSON (compact; -o json indents it, -o yaml prints YAML).\n\n" + fleetKindsHelp, Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		if err := checkListOutput(getOut); err != nil {
+			return err
+		}
 		r, err := fleet.ResourceForKind(args[0])
 		if err != nil {
 			return err
@@ -47,8 +51,13 @@ func newFleetCmd(opts *Options) *cobra.Command {
 		if err != nil {
 			return err
 		}
+		if done, err := writeList(cmd.OutOrStdout(), items, getOut); done || err != nil {
+			return err
+		}
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(items)
-	}})
+	}}
+	getCmd.Flags().StringVarP(&getOut, "output", "o", "", "output format: json (indented) or yaml (default: compact JSON)")
+	cmd.AddCommand(getCmd)
 	var createDry bool
 	create := &cobra.Command{Use: "create FILE.json", Short: "Create a fleet object from a JSON file", Long: "Create a fleet object from a JSON file; its \"kind\" must be one of the fleet kinds.\nMachineActionApproval cannot be created this way: use approve-action.\n\n" + fleetKindsHelp, Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		b, err := os.ReadFile(args[0])

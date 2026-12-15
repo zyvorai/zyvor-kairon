@@ -23,6 +23,14 @@ import (
 // (no previous revision yet). CURRENT falls back to the live template's hash,
 // marked "(unrecorded)", until the controller has caught up.
 func machineSetHistory(ctx context.Context, kc *kube.Client, ns, name string, w io.Writer) error {
+	return machineSetHistoryOut(ctx, kc, ns, name, w, "")
+}
+
+// machineSetHistoryOut is machineSetHistory with -o json|yaml.
+func machineSetHistoryOut(ctx context.Context, kc *kube.Client, ns, name string, w io.Writer, format string) error {
+	if err := checkListOutput(format); err != nil {
+		return err
+	}
 	ms, err := kc.GetMachineSet(ctx, ns, name)
 	if err != nil {
 		return err
@@ -35,6 +43,12 @@ func machineSetHistory(ctx context.Context, kc *kube.Client, ns, name string, w 
 	}
 	prev := annotation(ann, model.AnnotationMachineSetPreviousTemplateHash)
 	stored := previousTemplateState(prev, annotation(ann, model.AnnotationMachineSetPreviousTemplate))
+	if done, err := writeList(w, map[string]string{
+		"name": ms.Metadata.Name, "namespace": ms.Namespace(), "current": current,
+		"previous": prev, "stored": stored,
+	}, format); done || err != nil {
+		return err
+	}
 	_, _ = fmt.Fprintf(w, "NAME\tNAMESPACE\tCURRENT\tPREVIOUS\tSTORED\n")
 	_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", ms.Metadata.Name, ms.Namespace(), current, shortHash(prev), stored)
 	if prev == "" {

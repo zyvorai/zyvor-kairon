@@ -65,7 +65,11 @@ func cmdDR(ctx context.Context, kc *kube.Client, args []string) {
 		if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 			name, rest = rest[0], rest[1:]
 		}
+		output := outputFlag(fs)
 		parseFlags(fs, rest)
+		if err := checkListOutput(*output); err != nil {
+			fatal(err)
+		}
 		var items []model.MachineProtectionPlan
 		if name != "" {
 			p, err := kc.GetMachineProtectionPlan(ctx, *ns, name)
@@ -80,12 +84,31 @@ func cmdDR(ctx context.Context, kc *kube.Client, args []string) {
 			}
 			items = list
 		}
+		if items == nil {
+			items = []model.MachineProtectionPlan{}
+		}
+		if done, err := writeList(os.Stdout, map[string]any{"apiVersion": "v1", "kind": "List", "items": items}, *output); done || err != nil {
+			if err != nil {
+				fatal(err)
+			}
+			break
+		}
 		printProtectionPlans(os.Stdout, items)
 	case "status", "describe":
+		output := outputFlag(fs)
 		name := need()
+		if err := checkListOutput(*output); err != nil {
+			fatal(err)
+		}
 		p, err := kc.GetMachineProtectionPlan(ctx, *ns, name)
 		if err != nil {
 			fatal(err)
+		}
+		if done, err := writeList(os.Stdout, p, *output); done || err != nil {
+			if err != nil {
+				fatal(err)
+			}
+			break
 		}
 		printProtectionStatus(os.Stdout, p)
 	case "failover", "test", "test-end":

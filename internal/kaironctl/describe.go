@@ -70,7 +70,7 @@ func cmdDescribe(ctx context.Context, kc *kube.Client, args []string) {
 		describeMigration(ctx, kc, ns, name)
 		return
 	case "backuppolicy", "backuppolicies", "machinebackuppolicies":
-		describeBackupPolicy(ctx, kc, ns, name)
+		describeBackupPolicy(ctx, kc, ns, name, "")
 		return
 	case "virtualnetwork", "virtualnetworks", "vnet", "vnets":
 		describeVirtualNetwork(ctx, kc, ns, name)

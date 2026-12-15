@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/zyvorai/kairon/internal/kube"
@@ -92,7 +93,11 @@ func cmdBackupPolicy(ctx context.Context, kc *kube.Client, args []string) {
 		if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 			name, rest = rest[0], rest[1:]
 		}
+		output := outputFlag(fs)
 		parseFlags(fs, rest)
+		if err := checkListOutput(*output); err != nil {
+			fatal(err)
+		}
 		var items []model.MachineBackupPolicy
 		if name != "" {
 			p, err := kc.GetMachineBackupPolicy(ctx, *ns, name)
@@ -107,11 +112,24 @@ func cmdBackupPolicy(ctx context.Context, kc *kube.Client, args []string) {
 			}
 			items = list
 		}
+		if items == nil {
+			items = []model.MachineBackupPolicy{}
+		}
+		if done, err := writeList(os.Stdout, map[string]any{"apiVersion": "v1", "kind": "List", "items": items}, *output); done || err != nil {
+			if err != nil {
+				fatal(err)
+			}
+			break
+		}
 		printBackupPolicies(os.Stdout, items)
 	case "describe":
 		name := need()
+		output := outputFlag(fs)
 		parseFlags(fs, args[2:])
-		describeBackupPolicy(ctx, kc, *ns, name)
+		if err := checkListOutput(*output); err != nil {
+			fatal(err)
+		}
+		describeBackupPolicy(ctx, kc, *ns, name, *output)
 	case "suspend", "resume":
 		name := need()
 		dryRun := fs.Bool("dry-run", false, "send the change with dryRun=All: admission runs, nothing is stored")
@@ -146,14 +164,16 @@ func cmdBackupPolicy(ctx context.Context, kc *kube.Client, args []string) {
 }
 
 func printBackupPolicies(w io.Writer, items []model.MachineBackupPolicy) {
-	_, _ = fmt.Fprintf(w, "NAME\tMODE\tINCREMENTAL\tFULL\tRETENTION\tSUSPEND\tMACHINES\n")
+	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+	defer func() { _ = tw.Flush() }()
+	_, _ = fmt.Fprintf(tw, "NAME\tMODE\tINCREMENTAL\tFULL\tRETENTION\tSUSPEND\tMACHINES\n")
 	for _, p := range items {
 		mode := p.Spec.Mode
 		if mode == "" {
 			mode = model.BackupModeIncremental
 		}
 		r := p.Spec.Retention
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%dh/%dd/%dm\t%v\t%d\n", p.Metadata.Name, mode, dash(p.Spec.IncrementalEvery), dash(p.Spec.FullEvery),
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%dh/%dd/%dm\t%v\t%d\n", p.Metadata.Name, mode, dash(p.Spec.IncrementalEvery), dash(p.Spec.FullEvery),
 			r.Hourly, r.Daily, r.Monthly, p.Spec.Suspend, len(p.Status.Machines))
 	}
 }
@@ -161,10 +181,16 @@ func printBackupPolicies(w io.Writer, items []model.MachineBackupPolicy) {
 // describeBackupPolicy prints the policy as JSON, then one line per
 // selected Machine: its chain, last full and incremental, next run and
 // anything skipped, failing or held under Object Lock.
-func describeBackupPolicy(ctx context.Context, kc *kube.Client, ns, name string) {
+func describeBackupPolicy(ctx context.Context, kc *kube.Client, ns, name, format string) {
 	p, err := kc.GetMachineBackupPolicy(ctx, ns, name)
 	if err != nil {
 		fatal(err)
+	}
+	if done, err := writeList(os.Stdout, p, format); done || err != nil {
+		if err != nil {
+			fatal(err)
+		}
+		return
 	}
 	b, _ := json.MarshalIndent(p, "", "  ")
 	fmt.Println(string(b))
@@ -183,7 +209,9 @@ func printPolicyMachines(w io.Writer, machines []model.PolicyMachineStatus) {
 		}
 		return t.UTC().Format(time.RFC3339)
 	}
-	_, _ = fmt.Fprintf(w, "  MACHINE\tCHAIN\tLASTFULL\tLASTINCREMENTAL\tNEXTRUN\tNOTE\n")
+	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+	defer func() { _ = tw.Flush() }()
+	_, _ = fmt.Fprintf(tw, "  MACHINE\tCHAIN\tLASTFULL\tLASTINCREMENTAL\tNEXTRUN\tNOTE\n")
 	for _, m := range machines {
 		note := m.Skipped
 		if m.LastError != "" {
@@ -192,6 +220,6 @@ func printPolicyMachines(w io.Writer, machines []model.PolicyMachineStatus) {
 		if len(m.RetentionHeld) > 0 {
 			note = fmt.Sprintf("%s held by Object Lock: %v", note, m.RetentionHeld)
 		}
-		_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\t%s\t%s\t%s\n", m.MachineName, dash(m.ChainID), ts(m.LastFull), ts(m.LastIncremental), ts(m.NextRun), dash(note))
+		_, _ = fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\t%s\n", m.MachineName, dash(m.ChainID), ts(m.LastFull), ts(m.LastIncremental), ts(m.NextRun), dash(note))
 	}
 }
