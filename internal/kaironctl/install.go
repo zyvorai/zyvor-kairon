@@ -98,7 +98,9 @@ func newUpgradeCmd(opts *Options) *cobra.Command {
 		Use:   "upgrade",
 		Short: "Upgrade an existing Kairon Helm release",
 		Long:  `Upgrade the Kairon Helm release in-place (embedded Helm SDK, or --helm-cli).`,
-		Example: `  $ kaironctl upgrade --set controller.replicaCount=2 --wait
+		Example: `  $ kaironctl upgrade --check
+  $ kaironctl upgrade --dry-run
+  $ kaironctl upgrade --set controller.replicaCount=2 --wait
   $ kaironctl upgrade --chart ./charts/kairon`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -259,8 +261,12 @@ func runHelmInstall(ctx context.Context, h *helmInstallOpts, upgradeOnly bool) e
 	if upgradeOnly {
 		action = "upgrade"
 	}
-	if h.DryRun && rel != nil {
-		fmt.Print(rel.Manifest)
+	if h.DryRun {
+		if rel != nil {
+			fmt.Print(rel.Manifest)
+		}
+		fmt.Println("dry run: no changes applied")
+		return nil
 	}
 	style.Log(style.EmojiOK, "Kairon %s complete", action)
 	selftestHint()
@@ -291,6 +297,7 @@ func runHelmCLIInstall(ctx context.Context, h *helmInstallOpts, upgradeOnly bool
 	args := buildHelmUpgradeArgs(h, upgradeOnly)
 	if h.DryRun {
 		fmt.Println("helm", strings.Join(args, " "))
+		fmt.Println("dry run: no changes applied")
 		return nil
 	}
 	style.Log(style.EmojiRocket, "Running helm %s…", args[0])

@@ -115,6 +115,10 @@ it runs; the freeze is restored afterwards.`,
 					return err
 				}
 			}
+			if noWait {
+				okf("machine/%s freeze requested; kairon-node will confirm (check the %s annotation or `kaironctl events`)", args[0], model.AnnotationFsFrozen)
+				return nil
+			}
 			okf("machine/%s filesystems frozen (auto-thaw in %s)", args[0], timeout)
 			return nil
 		},
@@ -157,6 +161,10 @@ func newUnfreezeCmd(opts *Options) *cobra.Command {
 				if err := waitFrozen(cmd.Context(), kc, opts.Namespace, args[0], false, time.Minute); err != nil {
 					return err
 				}
+			}
+			if noWait {
+				okf("machine/%s unfreeze requested; kairon-node will confirm (check the %s annotation or `kaironctl events`)", args[0], model.AnnotationFsFrozen)
+				return nil
 			}
 			okf("machine/%s filesystems thawed", args[0])
 			return nil

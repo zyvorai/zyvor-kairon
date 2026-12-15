@@ -67,7 +67,7 @@ func cmdTriggerSnapshotSchedule(ctx context.Context, kc *kube.Client, ns, name s
 	if err := kc.PatchMachineSnapshotSchedule(ctx, ns, name, patch); err != nil {
 		fatal(fmt.Errorf("patch machinesnapshotschedule %s/%s: %w", ns, name, err))
 	}
-	okf("snapshotschedule/%s: manual run requested; kairon-controller will snapshot every matching Machine on its next reconcile tick, regardless of spec.suspend or the normal interval", name)
+	okf("snapshotschedule/%s: manual run requested; kairon-controller will snapshot every matching Machine on its next reconcile tick, regardless of spec.suspend or the normal interval (check `kaironctl get snapshotschedule %s -n %s`, status.lastRunTime)", name, name, ns)
 }
 
 // machineSpecFromFlags registers the Machine-spec-shaped flags shared by a

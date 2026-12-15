@@ -66,6 +66,17 @@ func requireClaim(ctx context.Context, kc *kube.Client, ns, claim string) error 
 	return nil
 }
 
+// hotplugRequested is the confirmation after the spec change was stored. The
+// change is only a request: kairon-node applies it later, so the message does
+// not claim the device is attached or detached yet.
+func hotplugRequested(kind, machine, name, verb string) string {
+	what := "disk"
+	if kind == "nic" {
+		what = "interface"
+	}
+	return fmt.Sprintf("machine/%s: %s %s %s requested; kairon-node applies it asynchronously (check `kaironctl %s list %s`, ATTACHED column)", machine, what, name, verb, kind, machine)
+}
+
 func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 2 {
 		fatal(fmt.Errorf("usage: kaironctl disk attach|detach|list MACHINE [NAME] [--claim PVC] [--dry-run] [-o json|yaml]"))
@@ -134,7 +145,7 @@ func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 		doneMsg(ctx, fmt.Sprintf("machine/%s: disk %s", machine, name), past)
 		return
 	}
-	okf("machine/%s: disk %s %s (kairon-node applies it live)", machine, name, past)
+	okf("%s", hotplugRequested("disk", machine, name, verb))
 }
 
 type diskRow struct {
@@ -253,5 +264,5 @@ func cmdNIC(ctx context.Context, kc *kube.Client, args []string) {
 		doneMsg(ctx, fmt.Sprintf("machine/%s: interface %s", machine, name), past)
 		return
 	}
-	okf("machine/%s: interface %s %s (kairon-node applies it live)", machine, name, past)
+	okf("%s", hotplugRequested("nic", machine, name, verb))
 }

@@ -66,6 +66,12 @@ No port-forward, Ingress or cluster-internal address is needed. Stop with Ctrl+C
 			}
 			ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 			defer cancel()
+			if _, err := kc.GetService(ctx, o.Namespace, o.Service); err != nil {
+				if kube.IsNotFound(err) {
+					return fmt.Errorf("Service %s/%s not found; is Kairon installed in that namespace? check `kaironctl status` (or pass -n / --service)", o.Namespace, o.Service)
+				}
+				return fmt.Errorf("get Service %s/%s: %w (check `kaironctl status`)", o.Namespace, o.Service, err)
+			}
 			addr, stop, err := startUIProxy(ctx, kc, o)
 			if err != nil {
 				return err

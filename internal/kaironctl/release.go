@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -345,9 +346,11 @@ chart and values of that revision; it does not downgrade CRD versions already ap
 		RunE: func(cmd *cobra.Command, args []string) error {
 			rev := 0
 			if len(args) == 1 {
-				if _, err := fmt.Sscanf(args[0], "%d", &rev); err != nil || rev < 1 {
+				n, err := strconv.Atoi(args[0])
+				if err != nil || n < 1 {
 					return fmt.Errorf("REVISION must be a positive integer, got %q", args[0])
 				}
+				rev = n
 			}
 			if err := rollbackFn(ref, rev, wait, timeout, dryRun); err != nil {
 				return fmt.Errorf("rollback %s/%s: %w", ref.Namespace, ref.Name, err)
@@ -355,6 +358,10 @@ chart and values of that revision; it does not downgrade CRD versions already ap
 			target := "the previous revision"
 			if rev > 0 {
 				target = fmt.Sprintf("revision %d", rev)
+			}
+			if dryRun {
+				fmt.Fprintf(cmd.OutOrStdout(), "dry run: would roll back to %s (nothing changed)\n", target)
+				return nil
 			}
 			style.Log(style.EmojiOK, "Rolled %s back to %s", ref.Name, target)
 			return nil

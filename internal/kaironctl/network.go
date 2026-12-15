@@ -193,8 +193,15 @@ func runNetworkStatus(ctx context.Context, kc *kube.Client, ns, name string, flo
 		}
 	}
 
-	style.Log(style.EmojiOK, "Network status complete")
+	if !networkAttached(net) {
+		return fmt.Errorf("machine/%s: network dataplane is not attached (see the lines above)", name)
+	}
 	return nil
+}
+
+// networkAttached reports whether the dataplane is attached.
+func networkAttached(net *model.MachineNetworkStatus) bool {
+	return net != nil && net.Dataplane != nil && net.Dataplane.Attached
 }
 
 func printEdgeApply(net *model.MachineNetworkStatus) {
