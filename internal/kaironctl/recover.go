@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/term"
+
 	"github.com/zyvorai/kairon/internal/kaironctl/style"
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
@@ -84,9 +86,10 @@ func validateRecovery(action, diagnosis string) error {
 }
 
 // stdinIsTTY reports whether standard input is an interactive terminal.
+// A character-device check is not enough: /dev/null is one, and a script
+// run with </dev/null must be refused, not shown a prompt.
 func stdinIsTTY() bool {
-	fi, err := os.Stdin.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return term.IsTerminal(int(os.Stdin.Fd()))
 }
 
 // confirmDestructive asks the operator to type "yes" on in. With yes set it

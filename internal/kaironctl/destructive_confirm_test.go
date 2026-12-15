@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -368,5 +369,25 @@ func TestSetPasswordDryRunReadsNoPassword(t *testing.T) {
 	}
 	if len(*got) != 0 {
 		t.Fatalf("sent %v", *got)
+	}
+}
+
+// /dev/null is a character device but not a terminal: a script run with
+// </dev/null must be refused (naming --yes), not shown a prompt.
+func TestStdinIsTTYFalseForDevNull(t *testing.T) {
+	f, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Skip(err)
+	}
+	defer f.Close()
+	old := os.Stdin
+	os.Stdin = f
+	defer func() { os.Stdin = old }()
+	if stdinIsTTY() {
+		t.Fatal("/dev/null must not count as an interactive terminal")
+	}
+	err = confirmDestructive(io.Discard, strings.NewReader(""), stdinIsTTY(), false, "Failing over plan x")
+	if err == nil || !strings.Contains(err.Error(), "--yes") {
+		t.Fatalf("want a refusal naming --yes, got %v", err)
 	}
 }
