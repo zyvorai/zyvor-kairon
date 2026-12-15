@@ -1765,7 +1765,7 @@ func TestCmdDeleteSelectorDeletesOnlyMatchingMachines(t *testing.T) {
 	kc := &kube.Client{BaseURL: srv.URL, HTTP: srv.Client()}
 
 	out := captureStdout(t, func() {
-		cmdDelete(context.Background(), kc, []string{"machine", "--selector", "tier=web"})
+		cmdDelete(context.Background(), kc, []string{"machine", "--selector", "tier=web", "--yes"})
 	})
 	if got, want := s.deleted, []string{"machine:web-1", "machine:web-2"}; !equalStrings(got, want) {
 		t.Fatalf("deleted = %v, want %v (sorted, web-only)", got, want)
@@ -1864,7 +1864,7 @@ func TestCmdDeleteSelectorRespectsNamespaceFlag(t *testing.T) {
 	kc := &kube.Client{BaseURL: srv.URL, HTTP: srv.Client()}
 
 	captureStdout(t, func() {
-		cmdDelete(context.Background(), kc, []string{"-n", "staging", "machine", "--selector", "tier=web"})
+		cmdDelete(context.Background(), kc, []string{"-n", "staging", "machine", "--selector", "tier=web", "--yes"})
 	})
 	if !called {
 		t.Fatal("expected the bulk list to be scoped to the -n staging namespace")
@@ -1933,7 +1933,7 @@ func TestCmdScaleSelectorScalesOnlyMatching(t *testing.T) {
 	kc := &kube.Client{BaseURL: srv.URL, HTTP: srv.Client()}
 
 	out := captureStdout(t, func() {
-		cmdScale(context.Background(), kc, []string{"machineset", "--selector", "tier=web", "--replicas", "0"})
+		cmdScale(context.Background(), kc, []string{"machineset", "--selector", "tier=web", "--replicas", "0", "--yes"})
 	})
 	if got, want := s.scaled, []string{"web-1:0", "web-2:0"}; !equalStrings(got, want) {
 		t.Fatalf("scaled = %v, want %v (sorted, web-only)", got, want)

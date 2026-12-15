@@ -404,7 +404,8 @@ These flags are parsed by kaironctl itself, not cobra, so they are not listed un
   -n, --namespace NS     namespace (default "default")
       --replicas N       desired replica count (required)
       --selector K=V     scale every MachineSet carrying this label (repeatable)
-      --dry-run          with --selector, print what would be scaled`,
+      --dry-run          preview: server-side for one object, a listing with --selector
+  -y, --yes              with --selector and --replicas 0, skip the confirmation (required without a terminal)`,
 	"evacuate": `Usage: kaironctl evacuate NODE [flags]
 
 Queues a MachineMigration for every Machine on NODE that MachineDisruptionBudget allows
@@ -450,10 +451,13 @@ These flags are parsed by kaironctl itself, not cobra, so they are not listed un
 	"delete": `Flags:
   -n, --namespace NS     namespace (default "default")
       --selector K=V     delete every resource carrying this label (repeatable; required for bulk delete)
-      --dry-run          with --selector, print what would be deleted
+      --dry-run          preview: a server-side dry run for one object, a listing with --selector
+  -y, --yes              do not ask for confirmation (see below)
 
-delete does not ask for confirmation: the object is removed as soon as the command
-runs. Use --selector ... --dry-run to preview a bulk delete first.
+delete of a Machine (one or several via --selector) asks for confirmation; without a
+terminal it refuses unless --yes is given. Other kinds are deleted without a question.
+A bulk delete tries every match, prints one line each and a summary, and exits non-zero
+if any failed. Use --dry-run to preview first.
 
 Kinds: machine (vm), migration, snapshot, restore, export, backup, backuprestore, quota, budget,
   machineset, machinepool, machineclaim, agentsession, instancetype, clusterinstancetype,

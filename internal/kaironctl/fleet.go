@@ -49,7 +49,8 @@ func newFleetCmd(opts *Options) *cobra.Command {
 		}
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(items)
 	}})
-	cmd.AddCommand(&cobra.Command{Use: "create FILE.json", Short: "Create a fleet object from a JSON file", Long: "Create a fleet object from a JSON file; its \"kind\" must be one of the fleet kinds.\nMachineActionApproval cannot be created this way: use approve-action.\n\n" + fleetKindsHelp, Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	var createDry bool
+	create := &cobra.Command{Use: "create FILE.json", Short: "Create a fleet object from a JSON file", Long: "Create a fleet object from a JSON file; its \"kind\" must be one of the fleet kinds.\nMachineActionApproval cannot be created this way: use approve-action.\n\n" + fleetKindsHelp, Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		b, err := os.ReadFile(args[0])
 		if err != nil {
 			return err
@@ -74,23 +75,42 @@ func newFleetCmd(opts *Options) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		out, err := client.CreateFleet(cmd.Context(), opts.Namespace, r, o)
+		out, err := client.CreateFleet(withDryRun(cmd.Context(), createDry), opts.Namespace, r, o)
 		if err != nil {
 			return err
 		}
+		if createDry {
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "dry run: admission accepted it, nothing was stored")
+		}
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
-	}})
-	cmd.AddCommand(&cobra.Command{Use: "delete RESOURCE NAME", Short: "Delete a fleet object (no confirmation is asked)", Long: "Delete a fleet object. It does not ask for confirmation.\n\n" + fleetKindsHelp, Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
+	}}
+	create.Flags().BoolVar(&createDry, "dry-run", false, "send the object with dryRun=All: validation and admission run, nothing is stored")
+	cmd.AddCommand(create)
+	var delYes, delDry bool
+	del := &cobra.Command{Use: "delete RESOURCE NAME", Short: "Delete a fleet object (asks first; --yes in scripts)", Long: "Delete a fleet object. It asks for confirmation; without a terminal pass --yes.\n--dry-run sends the delete with dryRun=All and stores nothing.\n\n" + fleetKindsHelp, Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
 		r, err := fleet.ResourceForKind(args[0])
 		if err != nil {
 			return err
+		}
+		if !delDry {
+			if err := confirmAction(delYes, fmt.Sprintf("delete %s/%s in namespace %s", r, args[1], opts.Namespace)); err != nil {
+				return err
+			}
 		}
 		client, err := newKubeClient()
 		if err != nil {
 			return err
 		}
-		return client.DeleteFleet(cmd.Context(), opts.Namespace, r, args[1])
-	}})
+		ctx := withDryRun(cmd.Context(), delDry)
+		if err := client.DeleteFleet(ctx, opts.Namespace, r, args[1]); err != nil {
+			return err
+		}
+		doneMsg(ctx, r+"/"+args[1], "deleted")
+		return nil
+	}}
+	del.Flags().BoolVarP(&delYes, "yes", "y", false, "do not ask for confirmation (required when stdin is not a terminal)")
+	del.Flags().BoolVar(&delDry, "dry-run", false, "send the delete with dryRun=All: admission runs, nothing is deleted")
+	cmd.AddCommand(del)
 	cmd.AddCommand(&cobra.Command{Use: "approve-action REQUEST.json", Short: "Approve an exact MCP action using your Kubernetes identity", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		b, err := os.ReadFile(args[0])
 		if err != nil {
@@ -123,13 +143,27 @@ func newFleetCmd(opts *Options) *cobra.Command {
 		}
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
 	}})
-	cmd.AddCommand(&cobra.Command{Use: "release-address NETWORK CLAIM-UID", Short: "Release an IP allocation held by a MachineNetworkClaim UID", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
+	var relYes, relDry bool
+	rel := &cobra.Command{Use: "release-address NETWORK CLAIM-UID", Short: "Release an IP allocation held by a MachineNetworkClaim UID (asks first; --yes in scripts)", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
+		if !relDry {
+			if err := confirmAction(relYes, fmt.Sprintf("release the address held by claim %s on network %s (a Machine still using it may collide with the next holder)", args[1], args[0])); err != nil {
+				return err
+			}
+		}
 		client, err := newKubeClient()
 		if err != nil {
 			return err
 		}
+		ctx := withDryRun(cmd.Context(), relDry)
 		e := fleet.Engine{Kube: client}
-		return e.ReleaseAddress(cmd.Context(), opts.Namespace, args[0], args[1])
-	}})
+		if err := e.ReleaseAddress(ctx, opts.Namespace, args[0], args[1]); err != nil {
+			return err
+		}
+		doneMsg(ctx, "address of claim "+args[1]+" on network "+args[0], "released")
+		return nil
+	}}
+	rel.Flags().BoolVarP(&relYes, "yes", "y", false, "do not ask for confirmation (required when stdin is not a terminal)")
+	rel.Flags().BoolVar(&relDry, "dry-run", false, "send the change with dryRun=All: nothing is released")
+	cmd.AddCommand(rel)
 	return cmd
 }

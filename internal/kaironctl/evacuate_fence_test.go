@@ -68,10 +68,10 @@ func (s *ctlServer) client(t *testing.T) *kube.Client {
 
 func setConfirm(t *testing.T, tty bool, input string) {
 	t.Helper()
-	oldTTY, oldIn := confirmIsTTY, confirmStdin
+	oldTTY, oldIn := confirmIsTTY, confirmIn
 	confirmIsTTY = func() bool { return tty }
-	confirmStdin = strings.NewReader(input)
-	t.Cleanup(func() { confirmIsTTY, confirmStdin = oldTTY, oldIn })
+	confirmIn = strings.NewReader(input)
+	t.Cleanup(func() { confirmIsTTY, confirmIn = oldTTY, oldIn })
 }
 
 func TestEvacuateUnknownNodeIsAnError(t *testing.T) {

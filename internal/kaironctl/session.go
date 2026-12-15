@@ -146,25 +146,7 @@ named operator when ui.auth.sandboxOperatorExec is on.`,
 				return nil
 			},
 		},
-		&cobra.Command{
-			Use:     "rm NAME...",
-			Aliases: []string{"delete"},
-			Short:   "Delete AgentSessions (and their FluxVM sessions)",
-			Args:    cobra.MinimumNArgs(1),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				kc, err := newKubeClient()
-				if err != nil {
-					return err
-				}
-				for _, name := range args {
-					if err := kc.DeleteAgentSession(cmd.Context(), opts.Namespace, name); err != nil {
-						return err
-					}
-					okf("agentsession/%s deleted", name)
-				}
-				return nil
-			},
-		},
+		newSessionRmCmd(opts),
 		newSessionExecCmd(opts),
 		newSessionCheckpointCmd(opts),
 		&cobra.Command{
@@ -1214,6 +1196,56 @@ func sendOTLP(ctx context.Context, endpoint string, headers []string, doc any) e
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("collector answered %s for %s", resp.Status, u)
+	}
+	return nil
+}
+
+func newSessionRmCmd(opts *Options) *cobra.Command {
+	var dryRun bool
+	cmd := &cobra.Command{
+		Use:     "rm NAME...",
+		Aliases: []string{"delete"},
+		Short:   "Delete AgentSessions (and their FluxVM sessions)",
+		Long: `Delete AgentSessions. Every name is tried even when an earlier one fails; each
+gets its own result line and the exit status is non-zero if any failed.
+--dry-run sends the deletes with dryRun=All and stores nothing.`,
+		Example: `  $ kaironctl session rm s1 s2
+  $ kaironctl session rm s1 --dry-run`,
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			kc, err := newKubeClient()
+			if err != nil {
+				return err
+			}
+			return removeSessions(withDryRun(cmd.Context(), dryRun), cmd.OutOrStdout(), kc, opts.Namespace, args)
+		},
+	}
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "send the deletes with dryRun=All: admission runs, nothing is deleted")
+	return cmd
+}
+
+// sessionDeleter is the slice of the kube client session rm uses.
+type sessionDeleter interface {
+	DeleteAgentSession(ctx context.Context, ns, name string) error
+}
+
+// removeSessions deletes every named AgentSession, continuing past failures.
+func removeSessions(ctx context.Context, out io.Writer, api sessionDeleter, ns string, names []string) error {
+	var failed []string
+	for _, name := range names {
+		if err := api.DeleteAgentSession(ctx, ns, name); err != nil {
+			failed = append(failed, name)
+			_, _ = fmt.Fprintf(out, "FAILED agentsession/%s: %s\n", name, friendlyError(err))
+			continue
+		}
+		msg := "agentsession/" + name + " deleted"
+		if kube.IsDryRun(ctx) {
+			msg = "agentsession/" + name + " would be deleted " + dryRunNote
+		}
+		_, _ = fmt.Fprintln(out, style.Success(out, "%s", msg))
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("%d of %d session(s) could not be deleted: %s", len(failed), len(names), strings.Join(failed, ", "))
 	}
 	return nil
 }

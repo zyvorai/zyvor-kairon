@@ -7,25 +7,73 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
+	"os"
 	"sort"
 	"strings"
 
+	"github.com/zyvorai/kairon/internal/kaironctl/style"
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
 )
 
 func cmdDelete(ctx context.Context, kc *kube.Client, args []string) {
 	ns, args := nsFlag(args)
-	if hasFlag(args, "selector") {
-		cmdDeleteSelector(ctx, kc, ns, args)
-		return
-	}
-	kind, name := resourceKindAndName("delete", args)
-	canonical, err := deleteByKindName(ctx, kc, ns, kind, name)
+	dryRun, args, err := stripDryRun(args)
 	if err != nil {
 		fatal(err)
 	}
-	okf("%s/%s deleted", canonical, name)
+	yes, args := stripBoolFlag(args, "--yes", "-y")
+	if hasFlag(args, "selector") {
+		cmdDeleteSelector(ctx, kc, ns, args, dryRun, yes)
+		return
+	}
+	kind, name := resourceKindAndName("delete", args)
+	canonical, err := canonicalKind(kind)
+	if err != nil {
+		fatal(err)
+	}
+	// A Machine takes its VM and disks' runtime state with it, so it asks first.
+	// Every other kind keeps deleting without a question, as scripts expect.
+	if canonical == "machine" && !dryRun {
+		if err := confirmAction(yes, "delete machine/"+name); err != nil {
+			fatal(err)
+		}
+	}
+	ctx = withDryRun(ctx, dryRun)
+	if _, err := deleteByKindName(ctx, kc, ns, kind, name); err != nil {
+		fatal(err)
+	}
+	doneMsg(ctx, canonical+"/"+name, "deleted")
+}
+
+// bulkDelete deletes every name, one at a time, and keeps going past an error.
+// It prints one line per object and a summary, and returns an error when any
+// failed. With dryRun it lists the objects and deletes nothing.
+func bulkDelete(ctx context.Context, kc *kube.Client, w io.Writer, ns, kind, canonical string, names []string, dryRun bool) error {
+	deleted, failed := 0, 0
+	for _, name := range names {
+		if dryRun {
+			_, _ = fmt.Fprintln(w, style.Success(w, "%s/%s (dry-run, not deleted)", canonical, name))
+			continue
+		}
+		if _, err := deleteByKindName(ctx, kc, ns, kind, name); err != nil {
+			failed++
+			_, _ = fmt.Fprintf(w, "FAILED %s/%s: %v\n", canonical, name, friendlyError(err))
+			continue
+		}
+		deleted++
+		_, _ = fmt.Fprintln(w, style.Success(w, "%s/%s deleted", canonical, name))
+	}
+	if dryRun {
+		_, _ = fmt.Fprintf(w, "dry-run: %d %s object(s) would be deleted; nothing changed\n", len(names), canonical)
+		return nil
+	}
+	_, _ = fmt.Fprintf(w, "%d deleted, %d failed\n", deleted, failed)
+	if failed > 0 {
+		return fmt.Errorf("%d of %d %s object(s) could not be deleted", failed, len(names), canonical)
+	}
+	return nil
 }
 
 // hasFlag reports whether args contains --name or --name=value anywhere
@@ -383,9 +431,9 @@ func matchingNames(ctx context.Context, kc *kube.Client, ns, kind string, select
 // exactly the same audit trail (individual DELETE calls, individual
 // finalizer/reconcile handling) as running `delete NAME` in a loop by
 // hand -- there is no separate bulk-delete API call to reason about.
-func cmdDeleteSelector(ctx context.Context, kc *kube.Client, ns string, args []string) {
+func cmdDeleteSelector(ctx context.Context, kc *kube.Client, ns string, args []string, dryRun, yes bool) {
 	if len(args) < 1 {
-		fatal(fmt.Errorf("usage: kaironctl delete RESOURCE --selector k=v [--selector k2=v2] [--dry-run]"))
+		fatal(fmt.Errorf("usage: kaironctl delete RESOURCE --selector k=v [--selector k2=v2] [--dry-run] [--yes]"))
 	}
 	kind := normalizeKind(args[0])
 	canonical, err := canonicalKind(kind)
@@ -395,7 +443,6 @@ func cmdDeleteSelector(ctx context.Context, kc *kube.Client, ns string, args []s
 	fs := flag.NewFlagSet("delete", flag.ExitOnError)
 	var selector stringSliceFlag
 	fs.Var(&selector, "selector", "label key=value every matching resource must carry (repeatable -- every pair must match; required and must be non-empty)")
-	dryRun := fs.Bool("dry-run", false, "print what would be deleted without deleting anything")
 	parseFlags(fs, args[1:])
 	sel, err := parseKeyValues(selector)
 	if err != nil {
@@ -413,15 +460,14 @@ func cmdDeleteSelector(ctx context.Context, kc *kube.Client, ns string, args []s
 		return
 	}
 	sort.Strings(names) // deterministic order for a repeatable dry-run/real-run diff
-	for _, name := range names {
-		if *dryRun {
-			okf("%s/%s (dry-run, not deleted)", canonical, name)
-			continue
+	if canonical == "machine" && !dryRun {
+		_, _ = fmt.Fprintf(confirmOut, "matched: %s\n", strings.Join(names, ", "))
+		if err := confirmAction(yes, fmt.Sprintf("delete %d machine(s)", len(names))); err != nil {
+			fatal(err)
 		}
-		if _, err := deleteByKindName(ctx, kc, ns, kind, name); err != nil {
-			fatal(fmt.Errorf("deleting %s/%s: %w", canonical, name, err))
-		}
-		okf("%s/%s deleted", canonical, name)
+	}
+	if err := bulkDelete(ctx, kc, os.Stdout, ns, kind, canonical, names, dryRun); err != nil {
+		fatal(err)
 	}
 }
 

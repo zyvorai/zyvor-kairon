@@ -158,12 +158,12 @@ kaironctl create clone SOURCE [--name NEW] [--label-filter GLOB]... [--annotatio
 kaironctl expand (MACHINE | -f FILE|-) [-o yaml|json]   # spec with instance type and preference applied
 kaironctl create snapshotschedule NAME --selector k=v (--interval-seconds N | --daily-at HH:MM)
                  [--jitter-seconds N] [--max-age-seconds N]   # exactly one of interval / daily-at
-kaironctl delete [RESOURCE] NAME
-kaironctl delete RESOURCE --selector k=v [--dry-run]
+kaironctl delete [RESOURCE] NAME [--dry-run] [--yes]   # a Machine asks first; --yes without a terminal
+kaironctl delete RESOURCE --selector k=v [--dry-run] [--yes]   # tries every match, prints a summary, exits 1 if any failed
 kaironctl edit [machine|machineset|migrationpolicy|snapshotschedule|quota|budget|networkpolicy|securitygroup] NAME …
-kaironctl scale machineset NAME --replicas N
-kaironctl scale machineset --selector k=v --replicas N
-kaironctl scale machinepool NAME --replicas N
+kaironctl scale machineset NAME --replicas N [--dry-run]
+kaironctl scale machineset --selector k=v --replicas N [--dry-run] [--yes]   # bulk to 0 asks first
+kaironctl scale machinepool NAME --replicas N [--dry-run]
 kaironctl machineset history NAME [-n NS]                # current/previous template hash and whether a copy is stored
 kaironctl machineset rollback NAME [-n NS] [--dry-run]   # restore the previous spec.template; see guides/machineset-history.md
 kaironctl machineset status NAME [-n NS]                  # replica counts and Progressing/Available/ReplicaFailure/Paused/ScaleDownBlocked; see guides/machineset-conditions.md
@@ -345,7 +345,7 @@ kaironctl fence MACHINE --reason REASON [--dry-run] [--yes] [--liveness-lease-na
 kaironctl node fence NODE --reason REASON | --clear   # attestation for --stale-evacuation
 kaironctl node topology NODE [-o json|yaml]           # NUMA nodes (free CPUs, hugepages, VFs), devices and the Machines holding them
 kaironctl snapshot MACHINE [--name NAME] [--class CLASS] [--volume NAME]... [--dry-run]
-kaironctl restore SNAPSHOT --target-claim NAME [--machine NAME [--start]]   # --machine also creates a Machine booting from the claim
+kaironctl restore SNAPSHOT --target-claim NAME [--machine NAME [--start]] [--dry-run]   # --machine also creates a Machine booting from the claim
 kaironctl volumes MACHINE [-n NS] [-o table|json|yaml]
 kaironctl export machine MACHINE -o FILE|- [--format qcow2|raw] [--ttl 2h] [--name NAME] [--keep]   # Machine must be Stopped or Halted; via kairon-ui
 kaironctl export create MACHINE [--format qcow2|raw] [--ttl 2h] [--name NAME] [--wait] [--timeout D]   # prints the export name
@@ -357,30 +357,31 @@ kaironctl memory-dump download MACHINE TOKEN [-o FILE]
 kaironctl memory-dump remove MACHINE TOKEN
 kaironctl guest exec MACHINE [--agent] [--timeout 30] -- COMMAND [ARGS...]   # via kairon-ui; exits with the guest's code
 kaironctl guest osinfo|fslist [--all]|userlist MACHINE [-o json|yaml]   # guest agent; Linux and Windows
-kaironctl credentials add-ssh-key|remove-ssh-key MACHINE --user U (--key KEY | --file FILE|-)
-kaironctl credentials set-password MACHINE --user U [--password-stdin]
+kaironctl credentials add-ssh-key MACHINE --user U (--key KEY | --file FILE|-)
+kaironctl credentials remove-ssh-key MACHINE --user U (--key KEY | --file FILE|-) [--dry-run] [--allow-empty]   # refuses to remove the last key
+kaironctl credentials set-password MACHINE --user U [--password-stdin] [--dry-run]
 kaironctl guest firewall open MACHINE RULE PORT [--protocol tcp|udp] | close MACHINE RULE
 kaironctl guest fsfreeze-status|pressure|cpuset MACHINE
-kaironctl guest freeze|thaw|frozen MACHINE   # suspends the WHOLE VM process (hung-VM diagnostic); for filesystems use kaironctl freeze
-kaironctl guest vm-snapshot|vm-restore MACHINE TAG   # full VM state; restore restarts the VM in place
+kaironctl guest freeze [--yes] [--dry-run] | thaw | frozen MACHINE   # freeze asks first; suspends the WHOLE VM process (hung-VM diagnostic); for filesystems use kaironctl freeze
+kaironctl guest vm-snapshot MACHINE TAG | vm-restore MACHINE TAG [--yes] [--dry-run]   # full VM state; restore asks first, restarts the VM in place
 kaironctl guest vm-snapshots MACHINE                 # list saved VM-state tags
-kaironctl guest vm-snapshot-delete MACHINE TAG       # delete one tag
+kaironctl guest vm-snapshot-delete MACHINE TAG [--yes] [--dry-run]   # delete one tag; asks first
 kaironctl runtime capabilities|sandboxes|templates|catalog|pools NODE
 kaironctl runtime templates build NODE NAME IMAGE-REF
-kaironctl runtime catalog add NODE NAME SOURCE [--format] | delete|rename|clone|export|read-only NODE NAME ... | clean NODE
-kaironctl runtime pools create NODE NAME --size N --template FILE.json | claim NODE POOL [--name] [--ttl S] | get|delete NODE NAME
+kaironctl runtime catalog add NODE NAME SOURCE [--format] | delete NODE NAME [--yes] [--dry-run] | rename|clone|export|read-only NODE NAME ... | clean NODE
+kaironctl runtime pools create NODE NAME --size N --template FILE.json | claim NODE POOL [--name] [--ttl S] | get NODE NAME | delete NODE NAME [--yes] [--dry-run]
 kaironctl runtime egress-check NODE HOST
 kaironctl backup create MACHINE [--name NAME] [--quiesce auto|required|never] [--atlas] [--atlas-bucket ID] [--keep N]
 kaironctl backup list [-o json|yaml]
 kaironctl backup restore BACKUP [--machine NAME] [--storage-class NAME]   # Machine must be halted
-kaironctl backup delete NAME
+kaironctl backup delete NAME [--yes] [--dry-run]
 kaironctl backup create MACHINE --s3-endpoint URL --s3-bucket NAME --s3-credentials SECRET [--encryption-key SECRET] [--immutable-for 30d]
 kaironctl backup create MACHINE --parent BACKUP [--mode incremental|synthetic-full]   # S3 settings from the parent
 kaironctl backup create MACHINE --policy POLICY [--mode full|incremental]
 kaironctl backup create MACHINE ... --dry-run                # any form: dryRun=All, nothing is stored
 kaironctl backup chain MACHINE
-kaironctl backuppolicy create NAME --selector k=v --incremental-every 1h --s3-endpoint URL --s3-bucket NAME --s3-credentials SECRET [--hourly N] [--daily N] [--monthly N]
-kaironctl backuppolicy get [NAME] | describe NAME | suspend NAME | resume NAME | delete NAME
+kaironctl backuppolicy create NAME --selector k=v --incremental-every 1h --s3-endpoint URL --s3-bucket NAME --s3-credentials SECRET [--hourly N] [--daily N] [--monthly N] [--dry-run]
+kaironctl backuppolicy get [NAME] | describe NAME | suspend NAME [--dry-run] | resume NAME [--dry-run] | delete NAME [--yes] [--dry-run]
 ```
 
 `evacuate --dry-run` prints which Machines on the node would be migrated and which would be skipped (a `MachineDisruptionBudget` blocks them, or a migration is already in flight), then exits 0 having created nothing; it cannot be combined with `--wait`.
@@ -422,7 +423,7 @@ See [guides/mac-fabric.md](guides/mac-fabric.md).
 ```bash
 kaironctl image upload FILE [--name NAME] [--format qcow2|raw|ova|vmdk|vhd|vhdx] [--replace]
 kaironctl image list
-kaironctl image delete NAME
+kaironctl image delete NAME [--yes] [--dry-run]   # lists Machines using its digest first
 ```
 
 `upload` streams a disk image to kairon-ui's image store
@@ -442,10 +443,10 @@ offset in `[0, N)` so many schedules do not fire together, and
 ```text
 kaironctl fleet resources                     # list the fleet resource kinds
 kaironctl fleet get RESOURCE                  # list one kind
-kaironctl fleet create FILE.json              # create/apply one fleet object
-kaironctl fleet delete RESOURCE NAME
+kaironctl fleet create FILE.json [--dry-run] # create/apply one fleet object
+kaironctl fleet delete RESOURCE NAME [--yes] [--dry-run]
 kaironctl fleet approve-action REQUEST.json   # approve an exact MCP action with your Kubernetes identity
-kaironctl fleet release-address NETWORK CLAIM-UID   # release a bridge-backed IPAM address
+kaironctl fleet release-address NETWORK CLAIM-UID [--yes] [--dry-run]   # release a bridge-backed IPAM address
 ```
 
 Opt-in; see [guides/enterprise-fleet.md](guides/enterprise-fleet.md) and the
@@ -521,7 +522,7 @@ rest (`migration-claim`, `cpu-label`, `gateway`). The MCP server also offers the
 kaironctl session run NAME [--agent codex] [--git URL] [--preset offline|developer-safe|open]
         [--network-default deny|allow] [--allow-host H]... [--process-deny GLOB]... [--process-ask GLOB]...
         [--fs-read P]... [--fs-write P]... [--image I] [--engine agent] [--cpu N] [--memory 4Gi] [--ttl 2h] [--max-execs N] [--no-wait]
-kaironctl session list | get NAME | rm NAME...
+kaironctl session list | get NAME | rm NAME... [--dry-run]
 kaironctl session exec NAME [--approval-id ID] [--approval-wait 2m] -- COMMAND   # exits with the command's code
 kaironctl session shell NAME [--plain] [-- COMMAND]  # interactive terminal
 kaironctl session screenshot NAME [-o F.png] [--max-width W]   # Mac guest display
@@ -628,3 +629,19 @@ Kubernetes context and normal UI authentication. Recovery/incident interruptions
 use `rehearsal cleanup --report REPORT.json` on the original cluster.
 See [advanced operations](guides/advanced-operations.md) for supported scope,
 examples, recovery semantics and measurement limitations.
+
+## Confirmation and --dry-run on destructive verbs
+
+These verbs ask `<action>? [y/N]` on a terminal. **Without a terminal on stdin (scripts, CI, pipes) they refuse and exit 1 unless `--yes` (`-y`) is given**, and the error names `--yes`. `--dry-run` never asks.
+
+| Verb | Asks | `--dry-run` |
+|---|---|---|
+| `delete machine NAME`, `delete machine --selector ...` | yes (other kinds delete without a question, as before) | server-side `dryRun=All` for one object; a listing for `--selector` |
+| `scale machineset --selector ... --replicas 0` | yes (single and non-zero scales do not ask) | server-side for one object; a listing for `--selector` |
+| `backup delete`, `backuppolicy delete`, `fleet delete`, `fleet release-address`, `image delete` | yes | server-side (`image delete`: prints what it would delete and the Machines that use the digest) |
+| `guest freeze`, `guest vm-restore`, `guest vm-snapshot-delete`, `runtime catalog delete`, `runtime pools delete` | yes | prints what would be sent; kairon-ui has no server-side dry run, so nothing is checked |
+| `credentials remove-ssh-key` | no, but refuses to remove the account's last key unless `--allow-empty` | counts the keys that would go |
+| `credentials set-password` | no | validates the arguments, reads no password |
+| `backuppolicy create`, `suspend`, `resume`, `fleet create`, `restore` (snapshot), `scale machineset NAME`, `scale machinepool NAME`, `session rm` | no (create, reversible or non-destructive; `session rm` deletes but only the sessions you name) | server-side `dryRun=All` |
+
+A bulk `delete --selector` and `session rm NAME...` try every name even when one fails, print one result line per name and exit 1 if any failed. `container run --rm --detach` is rejected: `--rm` has to wait for the process to exit, so a detached run would leave the Machine behind.

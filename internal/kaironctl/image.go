@@ -14,12 +14,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 
 	"github.com/zyvorai/kairon/internal/kaironctl/style"
+	"github.com/zyvorai/kairon/internal/model"
 )
 
 type uploadedImage struct {
@@ -99,19 +101,83 @@ func newImageListCmd() *cobra.Command {
 }
 
 func newImageDeleteCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:     "delete NAME",
-		Short:   "Delete an uploaded image (nodes keep their cached copies)",
-		Example: `  $ kaironctl image delete ubuntu-24.04`,
-		Args:    cobra.ExactArgs(1),
+	var yes, dryRun bool
+	cmd := &cobra.Command{
+		Use:   "delete NAME",
+		Short: "Delete an uploaded image (nodes keep their cached copies)",
+		Long: `Delete an uploaded image from kairon-ui's store. Asks first; without a terminal,
+pass --yes. Machines whose spec.image.digest is the image's digest are listed as a
+warning (the check needs cluster access and is skipped with a note without it).
+New starts of those Machines on nodes without a cached copy will fail.`,
+		Example: `  $ kaironctl image delete ubuntu-24.04
+  $ kaironctl image delete ubuntu-24.04 --dry-run
+  $ kaironctl image delete ubuntu-24.04 --yes`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := uiJSON(cmd.Context(), http.MethodDelete, "/api/v1/images/"+url.PathEscape(args[0]), nil); err != nil {
+			name := args[0]
+			out := cmd.ErrOrStderr()
+			refs, note := imageReferrers(cmd.Context(), name)
+			if note != "" {
+				_, _ = fmt.Fprintln(out, "note: "+note)
+			}
+			if len(refs) > 0 {
+				_, _ = fmt.Fprintf(out, "warning: image/%s is used by %d Machine(s): %s\n", name, len(refs), strings.Join(refs, ", "))
+			}
+			if dryRun {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "image/%s would be deleted (dry run: nothing changed)\n", name)
+				return nil
+			}
+			if err := confirmAction(yes, "delete image/"+name); err != nil {
 				return err
 			}
-			style.Log(style.EmojiOK, "image/%s deleted", args[0])
+			if err := uiJSON(cmd.Context(), http.MethodDelete, "/api/v1/images/"+url.PathEscape(name), nil); err != nil {
+				return err
+			}
+			style.Log(style.EmojiOK, "image/%s deleted", name)
 			return nil
 		},
 	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation (required when stdin is not a terminal)")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show what would be deleted and which Machines use it; delete nothing")
+	return cmd
+}
+
+// imageReferrers finds the Machines that boot from image name. It is a
+// best effort: a failure becomes a note, never an error, so deleting an image
+// from a host with no cluster access still works.
+func imageReferrers(ctx context.Context, name string) ([]string, string) {
+	var imgs []uploadedImage
+	if err := uiJSON(ctx, http.MethodGet, "/api/v1/images", &imgs); err != nil {
+		return nil, "could not look up the image's digest (" + err.Error() + "); not checking for Machines that use it"
+	}
+	digest := ""
+	for _, img := range imgs {
+		if img.Name == name {
+			digest = img.Digest
+		}
+	}
+	kc, err := newKubeClient()
+	if err != nil {
+		return nil, "no cluster access, so Machines that use this image were not checked"
+	}
+	machines, err := kc.ListMachines(ctx)
+	if err != nil {
+		return nil, "could not list Machines (" + friendlyError(err) + "); Machines that use this image were not checked"
+	}
+	return machinesUsingImage(machines, digest), ""
+}
+
+// machinesUsingImage returns "namespace/name" for every Machine whose
+// spec.image.digest is digest. An image with no known digest matches nothing.
+func machinesUsingImage(machines []model.Machine, digest string) []string {
+	var refs []string
+	for _, m := range machines {
+		if digest != "" && m.Spec.Image.Digest == digest {
+			refs = append(refs, m.Metadata.Namespace+"/"+m.Metadata.Name)
+		}
+	}
+	sort.Strings(refs)
+	return refs
 }
 
 func defaultImageName(file string) string {

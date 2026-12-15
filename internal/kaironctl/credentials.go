@@ -118,8 +118,27 @@ for b in "$@"; do
     n=$((n+1))
   fi
 done
+rem=$(grep -cvE '^[[:space:]]*(#|$)' "$t" || true)
+if [ "$n" -gt 0 ] && [ "${rem:-0}" -eq 0 ] && [ "${allow_empty:-0}" != 1 ]; then
+  echo "refusing: this would remove the last SSH key of $u, which can lock you out of the guest (use --allow-empty to remove it anyway)" >&2
+  exit 4
+fi
+if [ "${dry:-0}" = 1 ]; then echo "$n"; exit 0; fi
 cat "$t" > "$f"
 echo "$n"`
+
+// removeKeysScript is removeKeysSh with its two switches set: allowEmpty lets
+// it remove the last key, dryRun counts without writing.
+func removeKeysScript(allowEmpty, dryRun bool) string {
+	pre := ""
+	if allowEmpty {
+		pre += "allow_empty=1\n"
+	}
+	if dryRun {
+		pre += "dry=1\n"
+	}
+	return pre + removeKeysSh
+}
 
 func keyScriptArgs(script, user string, keys []sshKey, withLines bool) []string {
 	args := []string{"-c", script, "sh", user}
@@ -241,6 +260,7 @@ Needs KAIRON_UI_URL (and KAIRON_UI_TOKEN) and an admin account.
 	}
 
 	var user, key, file string
+	var allowEmpty, rmDryRun bool
 	readKeys := func(cmd *cobra.Command) ([]sshKey, error) {
 		if err := validGuestUser(user); err != nil {
 			return nil, err
@@ -304,17 +324,24 @@ Needs KAIRON_UI_URL (and KAIRON_UI_TOKEN) and an admin account.
 			if err != nil {
 				return err
 			}
-			n, err := runKeyScript(cmd.Context(), opts.Namespace, args[0], keyScriptArgs(removeKeysSh, user, keys, false))
+			n, err := runKeyScript(cmd.Context(), opts.Namespace, args[0], keyScriptArgs(removeKeysScript(allowEmpty, rmDryRun), user, keys, false))
 			if err != nil {
 				return err
+			}
+			if rmDryRun {
+				okf("would remove %d of %d key(s) for %s on %s/%s (dry run: nothing changed)", n, len(keys), user, opts.Namespace, args[0])
+				return nil
 			}
 			okf("removed %d of %d key(s) for %s on %s/%s", n, len(keys), user, opts.Namespace, args[0])
 			return nil
 		},
 	}
 	keyFlags(remove)
+	remove.Flags().BoolVar(&allowEmpty, "allow-empty", false, "allow removing the account's last SSH key (refused by default: it can lock you out)")
+	remove.Flags().BoolVar(&rmDryRun, "dry-run", false, "report how many keys would be removed and change nothing")
 
 	var pwUser string
+	var pwDryRun bool
 	var fromStdin bool
 	setPw := &cobra.Command{
 		Use:   "set-password MACHINE --user USER [--password-stdin]",
@@ -329,6 +356,10 @@ Needs KAIRON_UI_URL (and KAIRON_UI_TOKEN) and an admin account.
 			}
 			var pw string
 			var err error
+			if pwDryRun {
+				okf("would set the password for %s on %s/%s (dry run: nothing changed, no password read)", pwUser, opts.Namespace, args[0])
+				return nil
+			}
 			if fromStdin {
 				pw, err = readPasswordLine(cmd.InOrStdin())
 			} else {
@@ -346,6 +377,7 @@ Needs KAIRON_UI_URL (and KAIRON_UI_TOKEN) and an admin account.
 	}
 	setPw.Flags().StringVar(&pwUser, "user", "", "guest account (required)")
 	setPw.Flags().BoolVar(&fromStdin, "password-stdin", false, "read the password from the first line of stdin")
+	setPw.Flags().BoolVar(&pwDryRun, "dry-run", false, "validate the arguments and say what would happen; reads no password and changes nothing")
 	_ = setPw.MarkFlagRequired("user")
 
 	cmd.AddCommand(add, remove, setPw)

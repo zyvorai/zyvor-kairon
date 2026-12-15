@@ -41,7 +41,7 @@ func TestLegacyHelpListsFlagsKindsAndDeleteWarning(t *testing.T) {
 		"get":      {"--selector", "-o, --output", "securitygroup"},
 		"describe": {"--output", "the same as get"},
 		"edit":     {"--priority", "securitygroup", "--paused"},
-		"delete":   {"does not ask for confirmation", "--dry-run"},
+		"delete":   {"asks for confirmation", "--yes", "--dry-run"},
 		"snapshot": {"--class", "--volume"},
 		"migrate":  {"--target-node", "--strategy"},
 		"backup":   {"chain"},

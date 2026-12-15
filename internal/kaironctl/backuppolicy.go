@@ -20,12 +20,12 @@ import (
 const backupPolicyUsage = `usage:
   kaironctl backuppolicy create NAME --selector k=v... --incremental-every 1h [--full-every 168h] [--mode incremental|full]
       --s3-endpoint URL --s3-bucket NAME --s3-credentials SECRET [--s3-prefix P] [--s3-region R] [--s3-virtual-host]
-      [--encryption-key SECRET] [--immutable-for 30d] [--quiesce auto|required|never] [--hourly N] [--daily N] [--monthly N]
+      [--encryption-key SECRET] [--immutable-for 30d] [--quiesce auto|required|never] [--hourly N] [--daily N] [--monthly N] [--dry-run]
   kaironctl backuppolicy get [NAME]
   kaironctl backuppolicy describe NAME
-  kaironctl backuppolicy suspend NAME
-  kaironctl backuppolicy resume NAME
-  kaironctl backuppolicy delete NAME`
+  kaironctl backuppolicy suspend NAME [--dry-run]
+  kaironctl backuppolicy resume NAME [--dry-run]
+  kaironctl backuppolicy delete NAME [--yes] [--dry-run]`
 
 const backupPolicyExamples = `  $ kaironctl backuppolicy create web-hourly --selector tier=web --incremental-every 1h --full-every 168h \
       --s3-endpoint http://minio.backup:9000 --s3-bucket vm-backups --s3-credentials s3-creds --hourly 24 --daily 7 --monthly 3
@@ -57,9 +57,11 @@ func cmdBackupPolicy(ctx context.Context, kc *kube.Client, args []string) {
 		hourly := fs.Int("hourly", 0, "keep the newest backup of each of the last N hours")
 		daily := fs.Int("daily", 0, "keep the newest backup of each of the last N days")
 		monthly := fs.Int("monthly", 0, "keep the newest backup of each of the last N months")
+		dryRun := fs.Bool("dry-run", false, "send the policy with dryRun=All: admission runs, nothing is stored")
 		var s3 s3Flags
 		s3.register(fs)
 		parseFlags(fs, args[2:])
+		ctx = withDryRun(ctx, *dryRun)
 		if len(selector) == 0 {
 			fatal(fmt.Errorf("--selector k=v is required (repeatable)"))
 		}
@@ -84,7 +86,7 @@ func cmdBackupPolicy(ctx context.Context, kc *kube.Client, args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		okf("machinebackuppolicy/%s created", out.Metadata.Name)
+		doneMsg(ctx, "machinebackuppolicy/"+out.Metadata.Name, "created")
 	case "get", "list":
 		name, rest := "", args[1:]
 		if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
@@ -112,16 +114,30 @@ func cmdBackupPolicy(ctx context.Context, kc *kube.Client, args []string) {
 		describeBackupPolicy(ctx, kc, *ns, name)
 	case "suspend", "resume":
 		name := need()
+		dryRun := fs.Bool("dry-run", false, "send the change with dryRun=All: admission runs, nothing is stored")
 		parseFlags(fs, args[2:])
+		ctx = withDryRun(ctx, *dryRun)
 		if err := kc.PatchMachineBackupPolicy(ctx, *ns, name, map[string]any{"spec": map[string]any{"suspend": args[0] == "suspend"}}); err != nil {
 			fatal(err)
 		}
-		okf("machinebackuppolicy/%s %sd", name, args[0])
+		doneMsg(ctx, "machinebackuppolicy/"+name, map[string]string{"suspend": "suspended", "resume": "resumed"}[args[0]])
 	case "delete":
 		name := need()
+		yes := yesFlag(fs)
+		dryRun := fs.Bool("dry-run", false, "send the delete with dryRun=All: admission runs, nothing is deleted")
 		parseFlags(fs, args[2:])
+		if !*dryRun {
+			if err := confirmAction(*yes, "delete machinebackuppolicy/"+name+" (scheduled backups for its Machines stop; existing MachineBackups stay)"); err != nil {
+				fatal(err)
+			}
+		}
+		ctx = withDryRun(ctx, *dryRun)
 		if err := kc.DeleteMachineBackupPolicy(ctx, *ns, name); err != nil {
 			fatal(err)
+		}
+		if *dryRun {
+			doneMsg(ctx, "machinebackuppolicy/"+name, "deleted")
+			break
 		}
 		okf("machinebackuppolicy/%s deleted (its MachineBackups stay)", name)
 	default:
