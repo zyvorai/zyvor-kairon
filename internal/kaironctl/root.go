@@ -87,6 +87,7 @@ migrations, snapshots, and more. Same command tree as kubectl-kairon.`,
 	root.PersistentFlags().StringVar(&kubeFlags.Kubeconfig, "kubeconfig", "", "path to the kubeconfig file (default: $KUBECONFIG or ~/.kube/config)")
 	root.PersistentFlags().StringVar(&kubeFlags.Context, "context", "", "kubeconfig context to use")
 	root.PersistentFlags().StringVar(&opts.Color, "color", "auto", "colorize output: auto|always|never (also respects NO_COLOR)")
+	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error { return unknownFlagError(c.Name(), err) })
 
 	root.AddCommand(
 		newVersionCmd(opts),
