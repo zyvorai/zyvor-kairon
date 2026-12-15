@@ -301,7 +301,7 @@ func TestWaitForClaimBoundAndTimeout(t *testing.T) {
 	pending.Status.Message = "no warm machine"
 	kc2, _ := fixfServer(t, func(w http.ResponseWriter, _ *http.Request, _ string) { fixfJSON(w, pending) })
 	_, err = waitForClaim(context.Background(), kc2, "default", "c", 0)
-	if err == nil || !strings.Contains(err.Error(), "not bound after 0s: no warm machine") {
+	if err == nil || !strings.Contains(err.Error(), "is Lost: no warm machine") {
 		t.Fatalf("timeout: %v", err)
 	}
 }
