@@ -331,12 +331,12 @@ Presets are starting points, not tuned for any workload: the sizes are plausible
 kaironctl container run [--wait] [--rm] [-p H:C] [-e K=V] IMAGE [CMD...]   # experimental; see guides/container-sandboxes.md
 kaironctl container ps|inspect|rm
 kaironctl migrate MACHINE --strategy auto|cold|live --target-node NODE [--fallback-to-cold]
-kaironctl evacuate NODE [--strategy cold|auto] [--dry-run] [--wait] [--timeout 15m] [--poll-interval 10s]
+kaironctl evacuate NODE [--strategy cold|auto] [--dry-run] [--wait] [--timeout 15m] [--poll-interval 10s] [--yes]
 kaironctl node maintenance enter NODE [--fallback wait|stop|hibernate] [--strategy live|auto|cold] [--wait]   # also: status, exit NODE; see guides/node-maintenance-drs.md
 kaironctl drs plan [--threshold-percent N] [--max-moves N] [--signal reserved|pressure] [-o json]   # read-only DRS preview
 kaironctl recover MIGRATION --action ACTION --diagnosis DIAGNOSIS --reason REASON
 kaironctl cancel-migration MIGRATION
-kaironctl fence MACHINE --reason REASON
+kaironctl fence MACHINE --reason REASON [--dry-run] [--yes] [--liveness-lease-namespace NS] [--force-ignore-liveness]
 kaironctl node fence NODE --reason REASON | --clear   # attestation for --stale-evacuation
 kaironctl node topology NODE [-o json|yaml]           # NUMA nodes (free CPUs, hugepages, VFs), devices and the Machines holding them
 kaironctl snapshot MACHINE [--name NAME] [--class CLASS] [--volume NAME]... [--dry-run]
@@ -379,6 +379,10 @@ kaironctl backuppolicy get [NAME] | describe NAME | suspend NAME | resume NAME |
 ```
 
 `evacuate --dry-run` prints which Machines on the node would be migrated and which would be skipped (a `MachineDisruptionBudget` blocks them, or a migration is already in flight), then exits 0 having created nothing; it cannot be combined with `--wait`.
+
+`evacuate` errors (exit 1) when NODE does not exist. `--strategy cold` stops each Machine, moves it and starts it on another node, so its guest is down for that time; `auto` lets the controller choose and may fall back to cold; use `migrate --strategy live` for a live move. On a terminal it asks for confirmation; without a terminal it refuses unless `--yes` (`-y`) is given (`--dry-run` never asks). When some Machines are skipped (a `MachineDisruptionBudget` blocks them, or a migration is already in flight) it reports `evacuation partially queued: N machine(s) queued from NODE, M skipped` on stderr and exits 1; re-run with `--wait` to retry until the node is empty. `--wait` runs for as long as `--timeout` (default 15m); the usual 30 s limit on a command does not apply to it. `-n` is accepted and ignored.
+
+`fence` clears `spec.nodeName` irreversibly and is only allowed while the Machine has `NodeUnreachable=True`. It asks for confirmation on a terminal and refuses without one unless `--yes` is given, and prints its success lines only after the fence has been applied. `fence MACHINE --dry-run` prints the Machine, node, `NodeUnreachable` condition and the liveness-lease verdict (use `--liveness-lease-namespace`), changes nothing, needs no `--reason`, and exits 1 when the real command would be refused.
 
 `get`, `describe` and `delete` also take `backup`, `backuprestore` and
 `backuppolicy`. See [guides/machine-backup.md](guides/machine-backup.md) and,

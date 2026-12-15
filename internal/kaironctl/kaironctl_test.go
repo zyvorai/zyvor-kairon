@@ -141,10 +141,10 @@ func TestEvacuatePassSkipsMachineAlreadyMidMigrationInsteadOfDuplicating(t *test
 	if err != nil {
 		t.Fatalf("evacuatePass: %v", err)
 	}
-	// Already mid-migration: not created again, not counted as
-	// budget-skipped either, but still remaining (hasn't left the node yet).
-	if created != 0 || skipped != 0 || remaining != 1 {
-		t.Fatalf("created=%d skipped=%d remaining=%d, want 0/0/1", created, skipped, remaining)
+	// Already mid-migration: not created again, counted as skipped, and
+	// still remaining (hasn't left the node yet).
+	if created != 0 || skipped != 1 || remaining != 1 {
+		t.Fatalf("created=%d skipped=%d remaining=%d, want 0/1/1", created, skipped, remaining)
 	}
 	if len(s.created) != 0 {
 		t.Fatalf("expected no new MachineMigration, got %d", len(s.created))
@@ -2447,8 +2447,8 @@ func TestEvacuatePassDryRunCreatesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("evacuatePassMode: %v", err)
 	}
-	if would != 1 || skipped != 0 || remaining != 2 {
-		t.Fatalf("would=%d skipped=%d remaining=%d, want 1/0/2", would, skipped, remaining)
+	if would != 1 || skipped != 1 || remaining != 2 {
+		t.Fatalf("would=%d skipped=%d remaining=%d, want 1/1/2", would, skipped, remaining)
 	}
 	if len(s.created) != 0 {
 		t.Fatalf("dry-run created %d MachineMigrations, want none", len(s.created))
