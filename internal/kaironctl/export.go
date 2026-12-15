@@ -39,6 +39,9 @@ func createExport(ctx context.Context, kc *kube.Client, ns, name string, spec mo
 	if name == "" {
 		name = resourceName(spec.MachineName + "-export-" + time.Now().UTC().Format("20060102-150405"))
 	}
+	if _, gerr := kc.GetMachine(ctx, ns, spec.MachineName); kube.IsNotFound(gerr) {
+		return "", fmt.Errorf("machine/%s not found in namespace %s; check the name with `kaironctl get machines` (add -n NAMESPACE for another namespace)", spec.MachineName, ns)
+	}
 	_, err := kc.CreateMachineExport(ctx, ns, model.MachineExport{
 		TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachineExport},
 		Metadata: model.ObjectMeta{Name: name, Namespace: ns},

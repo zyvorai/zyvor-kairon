@@ -356,3 +356,26 @@ func TestMemoryDumpGuards(t *testing.T) {
 		t.Fatalf("remove needs KAIRON_UI_URL: %v", err)
 	}
 }
+
+func TestExportCreateRefusesMissingMachine(t *testing.T) {
+	var creates int
+	wrServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost:
+			creates++
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{}`)
+		case strings.Contains(r.URL.Path, "/machines/"):
+			http.NotFound(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	_, err := runRoot(t, "export", "create", "nc-none")
+	if err == nil || !strings.Contains(err.Error(), "machine/nc-none not found") {
+		t.Fatalf("export create of a missing machine must fail, got %v", err)
+	}
+	if creates != 0 {
+		t.Fatalf("no MachineExport may be created for a missing machine, got %d POSTs", creates)
+	}
+}
