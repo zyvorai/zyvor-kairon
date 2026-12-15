@@ -39,6 +39,15 @@ func cmdPower(ctx context.Context, kc *kube.Client, args []string, state string)
 		// The node boots the runtime and pauses it in the same pass.
 		state = "Paused"
 	}
+	if state == model.PowerStateHibernated {
+		m, err := kc.GetMachine(ctx, ns, name)
+		if err != nil {
+			fatal(err)
+		}
+		if err := hibernateCheck(m); err != nil {
+			fatal(err)
+		}
+	}
 	if dryRun {
 		if _, err := kc.DryRunPatchMachine(ctx, ns, name, map[string]any{"spec": map[string]any{"powerState": state}}); err != nil {
 			fatal(err)
@@ -50,6 +59,14 @@ func cmdPower(ctx context.Context, kc *kube.Client, args []string, state string)
 		fatal(err)
 	}
 	okf("machine/%s -> %s", name, state)
+}
+
+// hibernateCheck refuses to hibernate a Machine that has no runtime to save.
+func hibernateCheck(m model.Machine) error {
+	if _, err := hibernatePowerState(m.DesiredPowerState(), true); err != nil {
+		return fmt.Errorf("machine/%s has powerState %s; hibernate needs a running Machine -- start it first (kaironctl start %s)", m.Metadata.Name, m.DesiredPowerState(), m.Metadata.Name)
+	}
+	return nil
 }
 
 func setPowerState(ctx context.Context, kc *kube.Client, namespace, name, state string) error {
@@ -201,23 +218,57 @@ image.`,
 	return cmd
 }
 
+// softRebootCheck refuses a soft-reboot the guest agent cannot carry out.
+func softRebootCheck(m model.Machine) error {
+	name := m.Metadata.Name
+	if s := m.DesiredPowerState(); s != "Running" {
+		return fmt.Errorf("machine/%s has powerState %s; soft-reboot needs Running (use kaironctl start)", name, s)
+	}
+	if !m.Spec.GuestAgent.Enabled {
+		return fmt.Errorf("machine/%s has no guest agent (spec.guestAgent.enabled); soft-reboot needs it, use kaironctl restart instead", name)
+	}
+	return nil
+}
+
 func newSoftRebootCmd(opts *Options) *cobra.Command {
-	return &cobra.Command{
+	var dryRun bool
+	cmd := &cobra.Command{
 		Use:   "soft-reboot MACHINE",
 		Short: "Ask the guest OS to reboot itself through the guest agent",
 		Long: `Ask the guest to reboot (systemctl reboot, or Restart-Computer on Windows) through
 the guest agent, like virtctl soft-reboot. The VM keeps running; only the guest
 OS restarts. Needs spec.guestAgent.enabled, KAIRON_UI_URL and an administrator
-KAIRON_UI_TOKEN.`,
-		Example:           `  $ kaironctl soft-reboot web-1`,
+KAIRON_UI_TOKEN. The Machine must be Running with the guest agent enabled; the
+command only reports that the request was sent, not that the guest rebooted.
+
+--dry-run runs those checks and sends nothing (kairon-ui has no server-side dry run).`,
+		Example: `  $ kaironctl soft-reboot web-1
+  $ kaironctl soft-reboot web-1 --dry-run`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeMachineNames(&opts.Namespace),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			kc, err := newKubeClient()
+			if err != nil {
+				return err
+			}
+			m, err := kc.GetMachine(cmd.Context(), opts.Namespace, args[0])
+			if err != nil {
+				return err
+			}
+			if err := softRebootCheck(m); err != nil {
+				return err
+			}
+			if dryRun {
+				okf("machine/%s soft-reboot would be requested (dry run: nothing sent; kairon-ui has no server-side dry run)", args[0])
+				return nil
+			}
 			if _, err := uiRaw(cmd.Context(), http.MethodPost, machinePath(opts.Namespace, args[0], "soft-reboot"), map[string]any{}); err != nil {
 				return err
 			}
-			okf("machine/%s guest is rebooting", args[0])
+			okf("machine/%s soft-reboot requested (the guest agent reboots the guest; watch `kaironctl wait %s --for agent`)", args[0], args[0])
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "check the Machine and print what would be sent; send nothing")
+	return cmd
 }

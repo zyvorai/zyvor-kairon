@@ -103,6 +103,8 @@ bytes over http(s), verified against --sha256.`,
 			switch {
 			case (imageRef == "") == (httpURL == ""):
 				return fmt.Errorf("give exactly one of --image or --url")
+			case httpURL != "" && strings.TrimSpace(digest) == "":
+				return fmt.Errorf("--url needs --sha256 HEX: the ISO is verified against it")
 			case httpURL != "":
 				cd.Source = &model.ImageSource{HTTPURL: httpURL}
 				cd.Digest = model.ImageDigestPrefix + strings.TrimPrefix(digest, model.ImageDigestPrefix)
@@ -122,7 +124,7 @@ bytes over http(s), verified against --sha256.`,
 			if err := kc.PatchMachine(cmd.Context(), opts.Namespace, args[0], cdromsPatch(m, cdroms)); err != nil {
 				return err
 			}
-			okf("machine/%s cdrom %s inserted (attached at next start)", args[0], cd.Name)
+			okf("machine/%s cdrom %s added to spec.cdroms (attached at next start)", args[0], cd.Name)
 			return nil
 		},
 	}
@@ -152,7 +154,7 @@ bytes over http(s), verified against --sha256.`,
 			if err := kc.PatchMachine(cmd.Context(), opts.Namespace, args[0], cdromsPatch(m, cdroms)); err != nil {
 				return err
 			}
-			okf("machine/%s cdrom %s ejected", args[0], args[1])
+			okf("machine/%s cdrom %s eject requested; kairon-node ejects it (check `kaironctl cdrom list %s`)", args[0], args[1], args[0])
 			return nil
 		},
 	}

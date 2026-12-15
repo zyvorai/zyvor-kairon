@@ -374,6 +374,24 @@ func vncViewer(goos, host string, port int, lookPath func(string) (string, error
 	return "", nil, false
 }
 
+// vncMachineCheck refuses a Machine that has no display to proxy.
+func vncMachineCheck(m model.Machine) error {
+	switch p := m.Status.Phase; p {
+	case "Stopped", "Halted", "Hibernated", "Error":
+		return fmt.Errorf("machine/%s is %s; vnc needs a running Machine (check `kaironctl status`)", m.Metadata.Name, p)
+	}
+	return nil
+}
+
+// vncAddressWarning is the warning for --address values that are not loopback:
+// the proxy has no authentication of its own.
+func vncAddressWarning(address string) string {
+	if ip := net.ParseIP(address); ip != nil && ip.IsLoopback() || address == "localhost" {
+		return ""
+	}
+	return fmt.Sprintf("--address %s is not loopback: anyone who can reach it gets this Machine's display without a password", address)
+}
+
 func newVNCCmd(opts *Options) *cobra.Command {
 	var proxyOnly bool
 	var address string
@@ -397,6 +415,20 @@ without a password, use --proxy-only with another viewer.`,
 			name, ns := args[0], opts.Namespace
 			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer cancel()
+			kc, err := newKubeClient()
+			if err != nil {
+				return err
+			}
+			m, err := kc.GetMachine(ctx, ns, name)
+			if err != nil {
+				return fmt.Errorf("vnc: %w\n  check the Machine name and namespace with `kaironctl status` or `kaironctl get machines`", err)
+			}
+			if err := vncMachineCheck(m); err != nil {
+				return err
+			}
+			if w := vncAddressWarning(address); w != "" {
+				style.Warnf("%s", w)
+			}
 			ln, err := net.Listen("tcp", net.JoinHostPort(address, strconv.Itoa(port)))
 			if err != nil {
 				return fmt.Errorf("listen: %w", err)
