@@ -334,6 +334,13 @@ func powerCmd(opts *Options, use, state string) *cobra.Command {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			args = extractConnFlags(args)
+			known := []string{"dry-run"}
+			if state == "Running" {
+				known = append(known, "paused")
+			}
+			if err := rejectUnknownFlags(use, args, known...); err != nil {
+				return err
+			}
 			kc, err := newKubeClient()
 			if err != nil {
 				return err
@@ -399,7 +406,24 @@ These flags are parsed by kaironctl itself, not cobra, so they are not listed un
       --mode M               pre-copy|post-copy (default pre-copy)
       --bandwidth-mbps N     bandwidth limit
       --max-downtime-ms N    maximum requested downtime
-  Adaptive tuning flags (--post-copy, --auto-converge, --compression, ...) are listed in docs/CLI.md.`,
+      --multifd-channels N   QEMU multifd channels (0: not set)
+      --migration-network N  migration network name configured on the target node's adapter
+      --fallback-to-cold     continue as a cold migration if a live one is blocked before the source was touched
+      --dry-run              create the MachineMigration with dryRun=All: admission runs, nothing is stored
+
+Adaptive tuning flags (only with --strategy adaptive, which is live and steered by kairon-node):
+      --progress-timeout D           time remaining RAM may fail to shrink before the transfer counts as stalled
+      --completion-timeout-per-gib D abort after guest RAM in GiB times this
+      --auto-converge                throttle guest vCPUs when the transfer stalls
+      --dirty-rate-threshold-mbps N  start auto-converge once the guest dirties memory this fast
+      --post-copy                    allow switching a stalled transfer to post-copy
+      --post-copy-after D            switch to post-copy after the transfer has run this long
+      --compression none|zlib|zstd   multifd compression
+      --compression-level N          zstd 1-20, zlib 1-9
+      --max-bandwidth-mbps N         bandwidth ceiling
+      --adaptive-bandwidth           raise bandwidth towards --max-bandwidth-mbps while throughput keeps up
+
+These flags are parsed by kaironctl itself, not cobra, so they are not listed under "Flags:" below.`,
 	"scale": `Flags:
   -n, --namespace NS     namespace (default "default")
       --replicas N       desired replica count (required)

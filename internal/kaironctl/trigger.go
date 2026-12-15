@@ -19,6 +19,9 @@ func cmdTrigger(ctx context.Context, kc *kube.Client, args []string) {
 	}
 	kind := strings.ToLower(args[0])
 	name := args[1]
+	if err := rejectUnknownFlags("trigger", args[2:]); err != nil {
+		fatal(err)
+	}
 	ns, _ := nsFlag(args[2:])
 	switch kind {
 	case "snapshotschedule", "snapshotschedules", "machinesnapshotschedules":
