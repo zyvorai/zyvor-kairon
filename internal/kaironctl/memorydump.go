@@ -106,7 +106,7 @@ Needs KAIRON_UI_URL and an administrator KAIRON_UI_TOKEN. QEMU runtimes only.`,
 			style.Log(style.EmojiOK, "memory dump %s: %s on the node (%d MiB, guest paused %dms, sha256 %s)", job.Token, d.Path, d.SizeBytes>>20, d.PausedMs, d.SHA256)
 			style.Log(style.EmojiWarn, "the bundle is redacted but this memory dump (raw ELF core) is NOT: it contains guest secrets; handle it as sensitive and remove it when done")
 			if output == "" {
-				fmt.Printf("download: kaironctl memory-dump download %s %s -n %s -o %s.elf\n", args[0], job.Token, opts.Namespace, args[0])
+				fmt.Printf("download: kaironctl memory-dump download %s %s -n %s --file %s.elf\n", args[0], job.Token, opts.Namespace, args[0])
 				return nil
 			}
 			n, sum, err := downloadMemoryDump(cmd.Context(), opts.Namespace, args[0], job.Token, output)
@@ -118,14 +118,14 @@ Needs KAIRON_UI_URL and an administrator KAIRON_UI_TOKEN. QEMU runtimes only.`,
 		},
 	}
 	get.Flags().DurationVar(&timeout, "timeout", 20*time.Minute, "give up after this long")
-	get.Flags().StringVarP(&output, "output", "o", "", "also download the dump to FILE")
+	addFileFlag(get, &output, "also download the dump to FILE")
 	guardFlags(get, &yes, &dry)
 
 	var dlOutput string
 	download := &cobra.Command{
 		Use:               "download MACHINE TOKEN",
 		Short:             "Download a memory dump and check its sha256",
-		Example:           `  $ kaironctl memory-dump download db 3f9c0a1b2c3d4e5f -o db.elf`,
+		Example:           `  $ kaironctl memory-dump download db 3f9c0a1b2c3d4e5f --file db.elf`,
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeMachineNames(&opts.Namespace),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -143,7 +143,7 @@ Needs KAIRON_UI_URL and an administrator KAIRON_UI_TOKEN. QEMU runtimes only.`,
 			return nil
 		},
 	}
-	download.Flags().StringVarP(&dlOutput, "output", "o", "", "dump file (default MACHINE-TOKEN.elf)")
+	addFileFlag(download, &dlOutput, "dump file (default MACHINE-TOKEN.elf)")
 
 	remove := &cobra.Command{
 		Use:               "remove MACHINE TOKEN",
