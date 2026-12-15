@@ -44,8 +44,8 @@ func cmdClaim(ctx context.Context, kc *kube.Client, args []string) {
 	icmp := fs.Bool("allow-icmp", false, "allow ICMP when egress is confined")
 	co := createOutputFlags(fs)
 	parseFlags(fs, args)
-	if *ttl != 0 && *ttl < time.Second {
-		fatal(fmt.Errorf("--ttl %s is too small: use at least 1s (0 means no TTL)", *ttl))
+	if err := validateClaimTTL(*ttl); err != nil {
+		fatal(err)
 	}
 	labelMap, err := parseKeyValues(labels)
 	if err != nil {
@@ -91,6 +91,14 @@ func cmdClaim(ctx context.Context, kc *kube.Client, args []string) {
 		fatal(err)
 	}
 	co.done(got, "machineclaim/%s bound to machine/%s in %dms", name, got.Status.MachineName, got.Status.BindMillis)
+}
+
+// validateClaimTTL rejects a --ttl that would silently truncate to "no TTL".
+func validateClaimTTL(d time.Duration) error {
+	if d != 0 && d < time.Second {
+		return fmt.Errorf("--ttl %s is too small: use at least 1s (0 means no TTL)", d)
+	}
+	return nil
 }
 
 func newMachineClaim(ns, name, pool string, labels map[string]string, retain bool) model.MachineClaim {
