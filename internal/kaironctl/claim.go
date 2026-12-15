@@ -42,7 +42,11 @@ func cmdClaim(ctx context.Context, kc *kube.Client, args []string) {
 	fs.Var(&ports, "allow-port", "allow this destination, proto/port such as udp/53; a bare port means TCP (repeatable)")
 	fs.Var(&dns, "allow-dns", "allow DNS queries for this name (repeatable)")
 	icmp := fs.Bool("allow-icmp", false, "allow ICMP when egress is confined")
+	co := createOutputFlags(fs)
 	parseFlags(fs, args)
+	if err := validateClaimTTL(*ttl); err != nil {
+		fatal(err)
+	}
 	labelMap, err := parseKeyValues(labels)
 	if err != nil {
 		fatal(err)
@@ -57,22 +61,25 @@ func cmdClaim(ctx context.Context, kc *kube.Client, args []string) {
 		_, _ = rand.Read(buf)
 		name = pool + "-claim-" + hex.EncodeToString(buf)
 	}
+	claim := newMachineClaim(ns, name, pool, labelMap, *retain)
+	claim.Spec.TTLSeconds = int64(ttl.Seconds())
+	if len(fqdns)+len(sni)+len(cidrs)+len(ports)+len(dns) > 0 || *icmp {
+		claim.Spec.Egress = &model.ClaimEgress{AllowFqdns: fqdns, AllowSNI: sni, AllowCidrs: cidrs, AllowPorts: ports, AllowDNS: dns, AllowIcmp: *icmp}
+	}
+	if co.preview(claim) {
+		return
+	}
 	if _, err := kc.GetMachinePool(ctx, ns, pool); err != nil {
 		if kube.IsNotFound(err) {
 			fatal(fmt.Errorf("machinepool %q not found in namespace %q (see `kaironctl get machinepools`)", pool, ns))
 		}
 		fatal(err)
 	}
-	claim := newMachineClaim(ns, name, pool, labelMap, *retain)
-	claim.Spec.TTLSeconds = int64(ttl.Seconds())
-	if len(fqdns)+len(sni)+len(cidrs)+len(ports)+len(dns) > 0 || *icmp {
-		claim.Spec.Egress = &model.ClaimEgress{AllowFqdns: fqdns, AllowSNI: sni, AllowCidrs: cidrs, AllowPorts: ports, AllowDNS: dns, AllowIcmp: *icmp}
-	}
 	if _, err := kc.CreateMachineClaim(ctx, ns, claim); err != nil {
 		fatal(err)
 	}
 	if *noWait {
-		okf("machineclaim/%s created", name)
+		co.done(claim, "machineclaim/%s created", name)
 		return
 	}
 	// The handler's own context is capped at 30s; --wait defaults to 60s, so
@@ -83,7 +90,15 @@ func cmdClaim(ctx context.Context, kc *kube.Client, args []string) {
 	if err != nil {
 		fatal(err)
 	}
-	okf("machineclaim/%s bound to machine/%s in %dms", name, got.Status.MachineName, got.Status.BindMillis)
+	co.done(got, "machineclaim/%s bound to machine/%s in %dms", name, got.Status.MachineName, got.Status.BindMillis)
+}
+
+// validateClaimTTL rejects a --ttl that would silently truncate to "no TTL".
+func validateClaimTTL(d time.Duration) error {
+	if d != 0 && d < time.Second {
+		return fmt.Errorf("--ttl %s is too small: use at least 1s (0 means no TTL)", d)
+	}
+	return nil
 }
 
 func newMachineClaim(ns, name, pool string, labels map[string]string, retain bool) model.MachineClaim {
@@ -104,6 +119,9 @@ func waitForClaim(ctx context.Context, kc *kube.Client, ns, name string, timeout
 		got, err := kc.GetMachineClaim(ctx, ns, name)
 		if err == nil && got.Status.Phase == model.ClaimBound && got.Status.MachineName != "" {
 			return got, nil
+		}
+		if err == nil && got.Status.Phase == model.ClaimLost {
+			return got, fmt.Errorf("machineclaim/%s is Lost: %s", name, dash(got.Status.Message))
 		}
 		if time.Now().After(deadline) {
 			msg := got.Status.Message

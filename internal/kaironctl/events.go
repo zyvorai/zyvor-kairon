@@ -79,12 +79,18 @@ func runEvents(ctx context.Context, kc *kube.Client, out io.Writer, o *eventsOpt
 		if err != nil {
 			return err
 		}
-		evs = lastEvents(evs, o.Limit)
-		var fresh []eventSummary
-		for _, e := range evs {
-			if o.Warnings && e.Type != "Warning" {
-				continue
+		if o.Warnings {
+			warn := evs[:0:0]
+			for _, e := range evs {
+				if e.Type == "Warning" {
+					warn = append(warn, e)
+				}
 			}
+			evs = warn
+		}
+		evs = lastEvents(evs, o.Limit)
+		fresh := []eventSummary{}
+		for _, e := range evs {
 			k := eventKey(e)
 			if seen[k] {
 				continue

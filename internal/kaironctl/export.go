@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"sort"
+	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -45,6 +46,13 @@ func createExport(ctx context.Context, kc *kube.Client, ns, name string, spec mo
 	})
 	switch {
 	case kube.IsConflict(err):
+		cur, gerr := kc.GetMachineExport(ctx, ns, name)
+		if gerr != nil {
+			return "", fmt.Errorf("machineexport/%s already exists and could not be read: %w", name, gerr)
+		}
+		if diff := exportSpecDiff(cur.Spec, spec); diff != "" {
+			return "", fmt.Errorf("machineexport/%s already exists with a different spec (%s); delete it (kaironctl export delete %s) or pick another --name", name, diff, name)
+		}
 		fmt.Fprintf(os.Stderr, "reusing machineexport/%s\n", name)
 	case err != nil:
 		return "", err
@@ -52,6 +60,27 @@ func createExport(ctx context.Context, kc *kube.Client, ns, name string, spec mo
 		fmt.Fprintf(os.Stderr, "machineexport/%s created\n", name)
 	}
 	return name, nil
+}
+
+// exportSpecDiff describes how an existing export differs from the requested
+// spec, or "" when it can be reused. An empty requested format or ttl means
+// "default" and matches anything.
+func exportSpecDiff(have, want model.MachineExportSpec) string {
+	var d []string
+	if have.MachineName != want.MachineName {
+		d = append(d, fmt.Sprintf("machine %q, not %q", have.MachineName, want.MachineName))
+	}
+	if want.Format != "" && have.Format != want.Format {
+		d = append(d, fmt.Sprintf("format %q, not %q", have.Format, want.Format))
+	}
+	if want.TTL != "" && have.TTL != want.TTL {
+		hd, e1 := time.ParseDuration(have.TTL)
+		wd, e2 := time.ParseDuration(want.TTL)
+		if e1 != nil || e2 != nil || hd != wd {
+			d = append(d, fmt.Sprintf("ttl %q, not %q", have.TTL, want.TTL))
+		}
+	}
+	return strings.Join(d, ", ")
 }
 
 // fetchExport waits for an export to be Ready and downloads it to output.
@@ -280,13 +309,18 @@ afterwards unless --keep is set.`,
 				return err
 			}
 			fmt.Fprintf(os.Stderr, "waiting for the node to serve machineexport/%s\n", name)
-			if err := fetchExport(ctx, kc, ns, name, output, timeout); err != nil {
-				return err
-			}
 			if !keep {
-				return kc.DeleteMachineExport(ctx, ns, name)
+				// Deferred, so a failed or interrupted download leaves no orphan
+				// export; a fresh context because ctx is cancelled on Ctrl-C.
+				defer func() {
+					dctx, dcancel := context.WithTimeout(context.Background(), 30*time.Second)
+					defer dcancel()
+					if derr := kc.DeleteMachineExport(dctx, ns, name); derr != nil && !kube.IsNotFound(derr) {
+						fmt.Fprintf(os.Stderr, "warning: could not delete machineexport/%s: %v (delete it with: kaironctl export delete %s -n %s)\n", name, derr, name, ns)
+					}
+				}()
 			}
-			return nil
+			return fetchExport(ctx, kc, ns, name, output, timeout)
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "", "file to write, or - for stdout")

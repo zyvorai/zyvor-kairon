@@ -65,6 +65,9 @@ func newChangePlanCmd() *cobra.Command {
 			ctx, cancel := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer cancel()
 			if action == "recover" {
+				if output != "" {
+					return fmt.Errorf("--output does not apply to recover: it updates the journal given by --file in place")
+				}
 				var report changeplan.Report
 				if err := readOperationJSON(file, &report); err != nil {
 					return err
@@ -117,7 +120,10 @@ func newChangePlanCmd() *cobra.Command {
 			return printErr
 		}}
 		cmd.Flags().StringVar(&file, "file", "", "input plan, prepared plan, or recovery journal")
-		cmd.Flags().StringVar(&output, "output", "", "new prepared-plan or journal file")
+		cmd.Flags().StringVar(&output, "output", "", "new prepared-plan or journal file (preview, apply; recover rejects it)")
+		if action == "recover" {
+			cmd.Long = "Resume or roll back an interrupted change plan from its journal (--file). The journal is updated in place;\nthe updated report is also printed. --output is not accepted."
+		}
 		_ = cmd.MarkFlagRequired("file")
 		root.AddCommand(cmd)
 	}

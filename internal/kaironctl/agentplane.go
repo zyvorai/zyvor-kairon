@@ -336,7 +336,12 @@ func newAgentCompileCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "compile-policy",
 		Short: "Compile a PolicyIntent JSON file into a MachineNetworkPolicy",
-		Args:  cobra.NoArgs,
+		Long: `Reads a PolicyIntent JSON document from --file (or - for standard input) and prints the
+MachineNetworkPolicy it compiles to. Nothing is applied. At least one of allowFqdns,
+allowSNI, allowPorts or allowCidrs is required.`,
+		Example: `  $ echo '{"name":"job-7-egress","namespace":"ml","allowFqdns":["pypi.org"],"allowPorts":["tcp/443"]}' \
+      | kaironctl agent compile-policy --file -`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var in agentplane.PolicyIntent
 			if err := readJSON(file, &in); err != nil {
@@ -360,7 +365,10 @@ func newAgentDropsCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "explain-drops",
 		Short: "Explain attributed drops from a JSON file",
-		Args:  cobra.NoArgs,
+		Long:  "Reads a JSON array of drops from --file (or - for standard input) and prints a ranked explanation. Nothing is applied.",
+		Example: `  $ echo '[{"reason":"fqdn-not-allowed","dst":"203.0.113.9:443","sni":"example.com","count":3}]' \
+      | kaironctl agent explain-drops --file -`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var in []agentplane.Drop
 			if err := readJSON(file, &in); err != nil {
@@ -380,7 +388,10 @@ func newAgentMatrixCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "migration-claim",
 		Short: "Exit non-zero unless the lab matrix covers every v0.7 case",
-		Args:  cobra.NoArgs,
+		Long:  "Reads a JSON array of {name, passed} lab results from --file (or - for standard input).",
+		Example: `  $ kaironctl agent migration-claim --file matrix.json
+  # matrix.json: [{"name":"live-migrate","passed":true}, ...]`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var in []agentplane.MatrixCase
 			if err := readJSON(file, &in); err != nil {
@@ -400,7 +411,10 @@ func newAgentMatrixCmd() *cobra.Command {
 func readJSON(file string, v any) error {
 	var r *os.File
 	var err error
-	if file == "" || file == "-" {
+	if file == "" {
+		return fmt.Errorf("--file is required: a JSON file, or - to read standard input (see --help for a sample)")
+	}
+	if file == "-" {
 		r = os.Stdin
 	} else {
 		r, err = os.Open(file)
@@ -422,7 +436,12 @@ func newAgentStepCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "step-claim",
 		Short: "Decide bind, hold, wait or expire for a MachineClaim JSON file",
-		Args:  cobra.NoArgs,
+		Long: `Reads {"now": TIME, "claim": MachineClaim, "warm": [WarmMachine...]} from --file (or - for
+standard input) and prints the decision. "now" defaults to the current time. Nothing is applied.`,
+		Example: `  $ kaironctl agent step-claim --file step.json
+  # step.json: {"claim":{"metadata":{"name":"c1","namespace":"default"},"spec":{"poolName":"warm"}},
+  #             "warm":[{"name":"w1","phase":"Running","poolState":"Warm"}]}`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var in struct {
 				Now   time.Time                `json:"now"`
@@ -554,6 +573,12 @@ summary on top; it never changes the ranked causes and nothing is applied.`,
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 2*time.Minute)
 			defer cancel()
+			if !cmd.Flags().Changed("ns") {
+				// Honour the global -n/--namespace when --ns is not given.
+				if f := cmd.Flag("namespace"); f != nil {
+					namespace = f.Value.String()
+				}
+			}
 			d, err := diagnoseRef(ctx, kc, namespace, args[0], !noAI)
 			if err != nil {
 				return err
@@ -563,7 +588,7 @@ summary on top; it never changes the ranked causes and nothing is applied.`,
 			return enc.Encode(d)
 		},
 	}
-	c.Flags().StringVar(&namespace, "ns", "default", "namespace of the Machine or migration")
+	c.Flags().StringVar(&namespace, "ns", "default", "namespace of the Machine or migration (default: the global -n, itself \"default\")")
 	c.Flags().BoolVar(&noAI, "no-ai", false, "skip the model summary even when one is configured")
 	return c
 }

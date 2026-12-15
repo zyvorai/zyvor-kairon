@@ -50,6 +50,13 @@ type doctorReport struct {
 	Skip    int           `json:"skip"`
 	Info    int           `json:"info,omitempty"`
 	Healthy bool          `json:"healthy"`
+	// Probed counts the health probes sent (connectivity test only).
+	Probed int `json:"probed,omitempty"`
+}
+
+// doctorHealthy is the verdict: no failures and, under --strict, no warnings.
+func doctorHealthy(r doctorReport, strict bool) bool {
+	return r.Fail == 0 && !(strict && r.Warn > 0)
 }
 
 func (r *doctorReport) add(c doctorCheck) {
@@ -142,6 +149,8 @@ docs/telecom-qualification.md.`,
 				ctx = context.Background()
 			}
 			rep := runDoctor(ctx, kc, d)
+			// --strict: a warning makes the verdict (and the JSON "healthy") false.
+			rep.Healthy = doctorHealthy(rep, d.Strict)
 			out := cmd.OutOrStdout()
 			if d.Output != "" {
 				if err := writeStructured(out, rep, d.Output); err != nil {
@@ -150,7 +159,7 @@ docs/telecom-qualification.md.`,
 			} else {
 				writeDoctor(out, rep)
 			}
-			if rep.Fail > 0 || (d.Strict && rep.Warn > 0) {
+			if !rep.Healthy {
 				return fmt.Errorf("doctor found %d failure(s) and %d warning(s)", rep.Fail, rep.Warn)
 			}
 			return nil
