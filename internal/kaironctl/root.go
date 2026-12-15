@@ -168,10 +168,10 @@ migrations, snapshots, and more. Same command tree as kubectl-kairon.`,
 		newSoftRebootCmd(opts),
 		powerCmd(opts, "hibernate", "Hibernated"),
 		legacyCmd(opts, "migrate MACHINE", "Create a MachineMigration", migrateExamples, cmdMigrate),
-		legacyCmd(opts, "evacuate", "Migrate all Machines off a node", evacuateExamples, cmdEvacuate),
+		legacyCmd(opts, "evacuate NODE", "Migrate all Machines off a node", evacuateExamples, cmdEvacuate),
 		legacyCmd(opts, "recover", "Attest recovery for a NeedsRecovery migration", recoverExamples, cmdRecover),
 		legacyCmd(opts, "cancel-migration", "Cancel an in-flight live migration", cancelExamples, cmdCancelMigration),
-		legacyCmd(opts, "fence", "Fence a Machine on a dead node for reschedule", fenceExamples, cmdFence),
+		legacyCmd(opts, "fence MACHINE", "Fence a Machine on a dead node for reschedule", fenceExamples, cmdFence),
 		legacyCmd(opts, "snapshot MACHINE", "Create a MachineSnapshot", snapshotExamples, cmdSnapshot),
 		legacyCmd(opts, "restore", "Restore a MachineSnapshot to a PVC", restoreExamples, cmdRestore),
 		legacyCmd(opts, "backup create|list|restore|delete|chain [MACHINE|BACKUP]", "Back up a Machine's disks or restore a MachineBackup", backupExamples, cmdBackup),
@@ -296,7 +296,7 @@ func legacyCmd(opts *Options, use, short, example string, fn func(context.Contex
 			if err := checkLeadingPositional(use, args); err != nil {
 				return err
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := legacyContext(use, args)
 			defer cancel()
 			kc, err := newKubeClient()
 			if err != nil {
@@ -405,6 +405,48 @@ These flags are parsed by kaironctl itself, not cobra, so they are not listed un
       --replicas N       desired replica count (required)
       --selector K=V     scale every MachineSet carrying this label (repeatable)
       --dry-run          with --selector, print what would be scaled`,
+	"evacuate": `Usage: kaironctl evacuate NODE [flags]
+
+Queues a MachineMigration for every Machine on NODE that MachineDisruptionBudget allows
+and that is not already migrating. An unknown NODE is an error. Asks for confirmation on a
+terminal; without a terminal it refuses unless --yes is given.
+
+Flags:
+      --strategy S        cold|auto (default cold). cold stops each Machine, moves it and
+                          starts it on another node, so its guest is DOWN for that time;
+                          auto lets the controller choose and may fall back to cold. For a
+                          live migration use "kaironctl migrate --strategy live" per Machine.
+      --dry-run           print which Machines would be queued or skipped (and why); creates nothing
+      --wait              keep retrying until NODE is empty or --timeout elapses (kubectl drain style)
+      --timeout D         with --wait, give up after D (default 15m)
+      --poll-interval D   with --wait, re-check every D (default 10s)
+  -y, --yes               do not ask for confirmation
+  -n, --namespace NS      accepted and ignored: evacuate covers every namespace
+
+Exit status: 0 when every Machine was queued (or --wait finished); 1 on an unknown node,
+a partial result ("partially queued": some Machines skipped by a budget or already
+migrating) or a --wait timeout.
+
+These flags are parsed by kaironctl itself, not cobra, so they are not listed under "Flags:" below.`,
+	"fence": `Usage: kaironctl fence MACHINE --reason REASON [flags]
+
+Operator-attested recovery for a Machine whose node is dead: clears spec.nodeName so the
+Machine is rescheduled elsewhere. It refuses unless the Machine has NodeUnreachable=True.
+This cannot be undone, and if the node is in fact still running the VM, two copies can
+write the same disk. Asks for confirmation on a terminal; without a terminal it refuses
+unless --yes is given.
+
+Flags:
+  -n, --namespace NS              namespace (default "default")
+      --reason TEXT               your out-of-band evidence that the node is gone (required, except with --dry-run)
+      --dry-run                   print the Machine, node, NodeUnreachable condition and liveness-lease
+                                  verdict, then stop; changes nothing
+      --liveness-lease-namespace NS
+                                  cross-check kairon-node's own liveness Lease there and refuse if it is fresh
+      --force-ignore-liveness     proceed even if that cross-check would refuse
+  -y, --yes                       do not ask for confirmation
+
+These flags are parsed by kaironctl itself, not cobra, so they are not listed under "Flags:" below.`,
 	"delete": `Flags:
   -n, --namespace NS     namespace (default "default")
       --selector K=V     delete every resource carrying this label (repeatable; required for bulk delete)
@@ -616,7 +658,8 @@ const triggerExamples = `  $ kaironctl trigger snapshotschedule nightly`
 
 const migrateExamples = `  $ kaironctl migrate demo --strategy cold --target-node worker-2`
 
-const evacuateExamples = `  $ kaironctl evacuate worker-1 --strategy cold --wait`
+const evacuateExamples = `  $ kaironctl evacuate worker-1 --dry-run
+  $ kaironctl evacuate worker-1 --strategy cold --wait --yes`
 
 const recoverExamples = `  $ kaironctl recover demo-mig --action confirm-committed --diagnosis "..." --reason "..."`
 
@@ -630,7 +673,8 @@ const nicExamples = `  $ kaironctl nic add fw lan --bridge br-lan
   $ kaironctl nic list fw
   $ kaironctl nic remove fw lan`
 
-const fenceExamples = `  $ kaironctl fence demo --reason "node worker-1 confirmed dead"`
+const fenceExamples = `  $ kaironctl fence demo --dry-run
+  $ kaironctl fence demo --reason "node worker-1 confirmed dead"`
 
 const snapshotExamples = `  $ kaironctl snapshot demo --name before-upgrade --class csi-snapclass
   $ kaironctl snapshot demo --volume data`
