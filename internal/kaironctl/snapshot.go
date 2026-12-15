@@ -80,7 +80,7 @@ func createSnapshot(ctx context.Context, kc *kube.Client, namespace, machine, na
 
 func cmdRestore(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 1 {
-		fatal(fmt.Errorf("usage: kaironctl restore SNAPSHOT --target-claim NAME [--volume NAME] [flags]"))
+		fatal(fmt.Errorf("usage: kaironctl restore SNAPSHOT --target-claim NAME [--volume NAME] [--dry-run] [flags]"))
 	}
 	snapshot := args[0]
 	fs := flag.NewFlagSet("restore", flag.ExitOnError)
@@ -92,7 +92,9 @@ func cmdRestore(ctx context.Context, kc *kube.Client, args []string) {
 	storageSize := fs.String("storage-size", "", "size for the new PVC; empty defaults to the VolumeSnapshot's own reported restoreSize")
 	machine := fs.String("machine", "", "also create a Machine with this name that boots from the restored claim (the boot volume must be the one restored)")
 	start := fs.Bool("start", false, "with --machine, create it Running instead of Stopped")
+	dryRun := fs.Bool("dry-run", false, "send the restore with dryRun=All: admission runs, nothing is created")
 	parseFlags(fs, args[1:])
+	ctx = withDryRun(ctx, *dryRun)
 	if *targetClaim == "" {
 		fatal(fmt.Errorf("--target-claim is required"))
 	}
@@ -121,7 +123,10 @@ func cmdRestore(ctx context.Context, kc *kube.Client, args []string) {
 	if err != nil {
 		fatal(err)
 	}
-	okf("machinesnapshotrestore/%s created", out.Metadata.Name)
+	doneMsg(ctx, "machinesnapshotrestore/"+out.Metadata.Name, "created")
+	if *dryRun {
+		return
+	}
 	if *machine != "" {
 		fmt.Printf("machine %q will be created from the snapshot, booting from %q\n", *machine, *targetClaim)
 		return

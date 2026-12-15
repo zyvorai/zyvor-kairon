@@ -28,7 +28,7 @@ const backupUsage = `usage:
   kaironctl backup chain MACHINE
   kaironctl backup list [-o json|yaml]
   kaironctl backup restore BACKUP [--machine NAME] [--storage-class NAME] [--name NAME]
-  kaironctl backup delete NAME`
+  kaironctl backup delete NAME [--yes] [--dry-run]`
 
 func cmdBackup(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 1 {
@@ -127,11 +127,19 @@ func cmdBackup(ctx context.Context, kc *kube.Client, args []string) {
 		if len(args) < 2 {
 			fatal(fmt.Errorf("%s", backupUsage))
 		}
+		yes := yesFlag(fs)
+		dryRun := fs.Bool("dry-run", false, "send the delete with dryRun=All: admission runs, nothing is deleted")
 		parseFlags(fs, args[2:])
+		if !*dryRun {
+			if err := confirmAction(*yes, "delete machinebackup/"+args[1]+" (its data in the backup target is not restored by deleting the object again)"); err != nil {
+				fatal(err)
+			}
+		}
+		ctx = withDryRun(ctx, *dryRun)
 		if err := kc.DeleteMachineBackup(ctx, *ns, args[1]); err != nil {
 			fatal(err)
 		}
-		okf("machinebackup/%s deleted", args[1])
+		doneMsg(ctx, "machinebackup/"+args[1], "deleted")
 	default:
 		fatal(fmt.Errorf("unknown backup action %q\n%s", args[0], backupUsage))
 	}

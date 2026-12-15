@@ -72,6 +72,9 @@ func newContainerRunCmd(opts *Options) *cobra.Command {
   $ kaironctl container run --platform linux/amd64 --wait alpine:3.22 uname -m`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if f.rm && f.detach {
+				return fmt.Errorf("--rm cannot be combined with --detach: --rm deletes the Machine when the process exits, which needs to wait for it, so a detached run would leave the Machine behind; drop --detach, or drop --rm and remove it later with `container rm`")
+			}
 			m, err := f.machine(args[0], args[1:], cmd.Flags().Changed("max-restarts"))
 			if err != nil {
 				return err

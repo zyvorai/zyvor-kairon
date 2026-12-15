@@ -182,11 +182,15 @@ command line through the guest's shell. Exits with the guest command's exit code
 		execCmd,
 		fw,
 		simple("fsfreeze-status", "Show the guest filesystem freeze state (guest agent)", http.MethodGet, "qga/fsfreeze-status"),
-		withLong(simple("freeze", "Suspend the whole VM process (admin); NOT a filesystem freeze", http.MethodPost, "freeze"),
+		guarded(withLong(simple("freeze", "Suspend the whole VM process (admin); NOT a filesystem freeze", http.MethodPost, "freeze"),
 			`Suspend the whole VMM process with the host's cgroup freezer. The VM stops
 responding entirely until "kaironctl guest thaw", with no automatic thaw. It is
 a last-resort diagnostic for a hung VM and makes no backup or snapshot
-consistent. To freeze the guest's filesystems use "kaironctl freeze".`),
+consistent. To freeze the guest's filesystems use "kaironctl freeze".
+
+Asks first; without a terminal pass --yes.`), func(a []string) string {
+			return "suspend the whole VM process of " + opts.Namespace + "/" + a[0] + " until guest thaw"
+		}),
 		simple("thaw", "Resume a VM process suspended by guest freeze (admin)", http.MethodPost, "thaw"),
 		simple("frozen", "Show whether the whole VM process is suspended", http.MethodGet, "frozen"),
 		simple("pressure", "Show the VM's CPU, memory and IO pressure (PSI)", http.MethodGet, "pressure"),
@@ -197,29 +201,54 @@ consistent. To freeze the guest's filesystems use "kaironctl freeze".`),
 			Args:  cobra.ExactArgs(2),
 			RunE:  uiRun(http.MethodPost, mp("vm-snapshot"), tagBody),
 		},
-		&cobra.Command{
+		guarded(&cobra.Command{
 			Use:   "vm-restore MACHINE TAG",
-			Short: "Restore the VM state saved under TAG; restarts the VM in place (admin)",
+			Short: "Restore the VM state saved under TAG; restarts the VM in place (admin; asks first)",
 			Args:  cobra.ExactArgs(2),
 			RunE:  uiRun(http.MethodPost, mp("vm-restore-snapshot"), tagBody),
-		},
+		}, func(a []string) string {
+			return "restore " + opts.Namespace + "/" + a[0] + " to VM snapshot " + a[1] + " (restarts the VM; memory and disk changes since are lost)"
+		}),
 		&cobra.Command{
 			Use:   "vm-snapshots MACHINE",
 			Short: "List the VM-state snapshots saved for the VM (admin)",
 			Args:  cobra.ExactArgs(1),
 			RunE:  uiRun(http.MethodGet, mp("vm-snapshots"), nil),
 		},
-		&cobra.Command{
+		guarded(&cobra.Command{
 			Use:   "vm-snapshot-delete MACHINE TAG",
-			Short: "Delete the VM-state snapshot saved under TAG (admin)",
+			Short: "Delete the VM-state snapshot saved under TAG (admin; asks first)",
 			Args:  cobra.ExactArgs(2),
 			RunE: uiRun(http.MethodDelete, func(args []string) (string, error) {
 				return machinePath(opts.Namespace, args[0], "vm-snapshots/"+url.PathEscape(args[1])), nil
 			}, nil),
-		},
+		}, func(a []string) string {
+			return "delete VM snapshot " + a[1] + " of " + opts.Namespace + "/" + a[0]
+		}),
 	)
 	cmd.AddCommand(newGuestInfoCmds(opts)...)
 	return cmd
+}
+
+// guarded adds --yes and --dry-run to a route with no server-side dry run: the
+// dry run only says what would be sent, and the real run asks first (and
+// refuses without a terminal unless --yes is given).
+func guarded(c *cobra.Command, what func(args []string) string) *cobra.Command {
+	var yes, dry bool
+	inner := c.RunE
+	guardFlags(c, &yes, &dry)
+	c.RunE = func(cmd *cobra.Command, args []string) error {
+		w := what(args)
+		if dry {
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "dry run: would %s; nothing was sent\n", w)
+			return nil
+		}
+		if err := confirmAction(yes, w); err != nil {
+			return err
+		}
+		return inner(cmd, args)
+	}
+	return c
 }
 
 func withLong(cmd *cobra.Command, long string) *cobra.Command {
@@ -270,7 +299,9 @@ Needs KAIRON_UI_URL (and KAIRON_UI_TOKEN). Most writes need an admin account.`,
 	catalog := list("catalog", "List and manage the node's image catalog", "catalog")
 	catalog.AddCommand(
 		catAdd,
-		&cobra.Command{Use: "delete NODE NAME", Short: "Remove a catalog entry", Args: cobra.ExactArgs(2), RunE: uiRun(http.MethodDelete, np("catalog", 1), nil)},
+		guarded(&cobra.Command{Use: "delete NODE NAME", Short: "Remove a catalog entry (asks first)", Args: cobra.ExactArgs(2), RunE: uiRun(http.MethodDelete, np("catalog", 1), nil)}, func(a []string) string {
+			return "remove catalog entry " + a[1] + " on node " + a[0]
+		}),
 		&cobra.Command{Use: "rename NODE NAME NEW-NAME", Short: "Rename a catalog entry", Args: cobra.ExactArgs(3), RunE: uiRun(http.MethodPost, func(a []string) (string, error) {
 			return nodePath(a[0], "catalog/"+url.PathEscape(a[1])+"/rename"), nil
 		}, func(a []string) (any, error) { return map[string]any{"newName": a[2]}, nil })},
@@ -333,7 +364,9 @@ Needs KAIRON_UI_URL (and KAIRON_UI_TOKEN). Most writes need an admin account.`,
 		poolCreate,
 		poolClaim,
 		&cobra.Command{Use: "get NODE NAME", Short: "Show a warm pool", Args: cobra.ExactArgs(2), RunE: uiRun(http.MethodGet, np("pools", 1), nil)},
-		&cobra.Command{Use: "delete NODE NAME", Short: "Delete a warm pool and all its VMs, claimed ones included", Args: cobra.ExactArgs(2), RunE: uiRun(http.MethodDelete, np("pools", 1), nil)},
+		guarded(&cobra.Command{Use: "delete NODE NAME", Short: "Delete a warm pool and all its VMs, claimed ones included (asks first)", Args: cobra.ExactArgs(2), RunE: uiRun(http.MethodDelete, np("pools", 1), nil)}, func(a []string) string {
+			return "delete warm pool " + a[1] + " on node " + a[0] + " and all its VMs, claimed ones included"
+		}),
 	)
 
 	cmd.AddCommand(

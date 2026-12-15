@@ -15,7 +15,7 @@ import (
 
 func cmdScale(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 1 {
-		fatal(fmt.Errorf("usage: kaironctl scale machineset NAME --replicas N | kaironctl scale machineset --selector k=v --replicas N [--dry-run]"))
+		fatal(fmt.Errorf("usage: kaironctl scale machineset NAME --replicas N | kaironctl scale machineset --selector k=v --replicas N [--dry-run] [--yes (bulk to 0)]"))
 	}
 	kind := strings.ToLower(args[0])
 	if kind == "machinepool" || kind == "machinepools" {
@@ -37,12 +37,18 @@ func cmdScale(ctx context.Context, kc *kube.Client, args []string) {
 	fs := flag.NewFlagSet("scale", flag.ExitOnError)
 	ns := fs.String("namespace", "default", "namespace")
 	replicas := fs.Int("replicas", -1, "desired replica count (required)")
+	dryRun := fs.Bool("dry-run", false, "send the change with dryRun=All: admission runs, nothing is stored")
 	parseFlags(fs, rest[1:])
 	if err := checkReplicas(*replicas); err != nil {
 		fatal(err)
 	}
+	ctx = withDryRun(ctx, *dryRun)
 	if err := kc.PatchMachineSet(ctx, *ns, name, map[string]any{"spec": map[string]any{"replicas": *replicas}}); err != nil {
 		fatal(err)
+	}
+	if *dryRun {
+		doneMsg(ctx, fmt.Sprintf("machineset/%s", name), fmt.Sprintf("scaled to %d replicas", *replicas))
+		return
 	}
 	okf("machineset/%s scaled to %d replicas", name, *replicas)
 }
@@ -56,12 +62,18 @@ func cmdScaleMachinePool(ctx context.Context, kc *kube.Client, args []string) {
 	fs := flag.NewFlagSet("scale", flag.ExitOnError)
 	ns := fs.String("namespace", "default", "namespace")
 	replicas := fs.Int("replicas", -1, "warm Machines to keep (required)")
+	dryRun := fs.Bool("dry-run", false, "send the change with dryRun=All: admission runs, nothing is stored")
 	parseFlags(fs, args[1:])
 	if err := checkReplicas(*replicas); err != nil {
 		fatal(err)
 	}
+	ctx = withDryRun(ctx, *dryRun)
 	if err := kc.PatchMachinePool(ctx, *ns, name, map[string]any{"spec": map[string]any{"replicas": *replicas}}); err != nil {
 		fatal(err)
+	}
+	if *dryRun {
+		doneMsg(ctx, fmt.Sprintf("machinepool/%s", name), fmt.Sprintf("scaled to %d warm replicas", *replicas))
+		return
 	}
 	okf("machinepool/%s scaled to %d warm replicas", name, *replicas)
 }
@@ -94,6 +106,7 @@ func cmdScaleSelector(ctx context.Context, kc *kube.Client, args []string) {
 	fs.Var(&selectorFlag, "selector", "label key=value every matching MachineSet must carry (repeatable -- every pair must match; required and must be non-empty)")
 	replicas := fs.Int("replicas", -1, "desired replica count applied to every matching MachineSet (required)")
 	dryRun := fs.Bool("dry-run", false, "print what would be scaled without scaling anything")
+	yes := yesFlag(fs)
 	parseFlags(fs, args)
 	if err := checkReplicas(*replicas); err != nil {
 		fatal(err)
@@ -114,6 +127,12 @@ func cmdScaleSelector(ctx context.Context, kc *kube.Client, args []string) {
 		return
 	}
 	sort.Strings(names) // deterministic order for a repeatable dry-run/real-run diff
+	if *replicas == 0 && !*dryRun {
+		_, _ = fmt.Fprintf(confirmOut, "matched: %s\n", strings.Join(names, ", "))
+		if err := confirmAction(*yes, fmt.Sprintf("scale %d machineset(s) to 0 replicas (their Machines are deleted)", len(names))); err != nil {
+			fatal(err)
+		}
+	}
 	for _, name := range names {
 		if *dryRun {
 			okf("machineset/%s (dry-run, not scaled)", name)
