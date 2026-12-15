@@ -6,8 +6,10 @@ package kube
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -415,5 +417,37 @@ func TestExportStatusPatchClearsEmptyFields(t *testing.T) {
 	}
 	if patch["phase"] != "Ready" || patch["sizeBytes"] != int64(5) {
 		t.Errorf("patch = %v", patch)
+	}
+}
+
+func TestDryRunDeleteSendsNoBody(t *testing.T) {
+	var gotQuery, gotBody string
+	var gotMethod string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		gotMethod, gotQuery, gotBody = r.Method, r.URL.RawQuery, string(b)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer srv.Close()
+	c, err := New(srv.URL, "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.DeleteMachine(WithDryRun(context.Background()), "default", "m1"); err != nil {
+		t.Fatal(err)
+	}
+	if gotMethod != http.MethodDelete || gotQuery != "dryRun=All" {
+		t.Fatalf("got %s ?%s", gotMethod, gotQuery)
+	}
+	if gotBody != "" {
+		t.Fatalf("dry-run DELETE must carry no body, got %q", gotBody)
+	}
+	// A real delete keeps the Foreground propagation policy.
+	if err := c.DeleteMachine(context.Background(), "default", "m1"); err != nil {
+		t.Fatal(err)
+	}
+	if gotQuery != "" || !strings.Contains(gotBody, "Foreground") {
+		t.Fatalf("real delete changed: ?%s body %q", gotQuery, gotBody)
 	}
 }

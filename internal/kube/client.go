@@ -187,6 +187,13 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 }
 
 func (c *Client) doRequest(ctx context.Context, method, path string, body any, out any, contentType string) error {
+	// A dry-run DELETE must carry no DeleteOptions body. Observed on the demo
+	// cluster (k3s): DELETE ...?dryRun=All with {"propagationPolicy":"Foreground"}
+	// really deletes the object, while the same request without a body only
+	// previews. The default propagation is enough for a preview.
+	if method == http.MethodDelete && IsDryRun(ctx) {
+		body = nil
+	}
 	var r io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
