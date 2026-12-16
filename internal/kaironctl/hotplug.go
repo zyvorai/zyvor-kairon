@@ -114,10 +114,68 @@ func waitHotplug(ctx context.Context, kc *kube.Client, ns, machine, kind, name, 
 			if kind == "nic" {
 				what = "interface"
 			}
-			return fmt.Errorf("machine/%s: %s %s %s was requested but status did not show it within %s; the Machine may not be Running, or kairon-node has not applied it yet (check `kaironctl %s list %s`)", machine, what, name, verb, timeout, kind, machine)
+			cause := hotplugTimeoutCause(kc, ns, machine, name)
+			if cause != "" {
+				cause = "; latest reason from the Machine: " + cause
+			}
+			return fmt.Errorf("machine/%s: %s %s %s was requested but status did not show it within %s%s; the Machine may not be Running, or kairon-node has not applied it yet (check `kaironctl %s list %s` and `kaironctl events`)", machine, what, name, verb, timeout, cause, kind, machine)
 		case <-time.After(hotplugPollInterval):
 		}
 	}
+}
+
+// hotplugTimeoutCause reads the Machine's recent events and conditions after a
+// --wait timeout and returns the newest one that names the device, as
+// "Reason: message", or "". The wait context is already expired, so it uses its own.
+func hotplugTimeoutCause(kc *kube.Client, ns, machine, name string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	m, err := kc.GetMachine(ctx, ns, machine)
+	if err != nil {
+		return ""
+	}
+	evs, _ := kc.ListEventsFor(ctx, ns, "Machine", machine)
+	return hotplugCause(m, evs, name)
+}
+
+// hotplugCause picks the most recent Warning event that mentions the device (its name or claim) or is a
+// runtime-config/attach failure, falling back to a False condition that mentions it.
+func hotplugCause(m model.Machine, evs []model.Event, name string) string {
+	claim := ""
+	for _, d := range m.Spec.Disks {
+		if d.Name == name {
+			claim = d.ClaimName
+		}
+	}
+	mentions := func(msg string) bool {
+		return strings.Contains(msg, name) || (claim != "" && strings.Contains(msg, claim))
+	}
+	eventTime := func(e model.Event) time.Time {
+		if e.LastTimestamp.IsZero() {
+			return e.FirstTimestamp
+		}
+		return e.LastTimestamp
+	}
+	var best *model.Event
+	for i := range evs {
+		e := &evs[i]
+		if e.Type != "Warning" {
+			continue
+		}
+		related := mentions(e.Message) || strings.HasPrefix(e.Reason, "RuntimeConfig") || strings.Contains(e.Reason, "Attach") || strings.Contains(e.Reason, "Hotplug")
+		if related && (best == nil || !eventTime(*e).Before(eventTime(*best))) {
+			best = e
+		}
+	}
+	if best != nil {
+		return best.Reason + ": " + shortMessage(best.Message, 300)
+	}
+	for _, c := range m.Status.Conditions {
+		if c.Status == "False" && c.Message != "" && mentions(c.Message) {
+			return c.Reason + ": " + shortMessage(c.Message, 300)
+		}
+	}
+	return ""
 }
 
 // hotplugWaitFlags validates --wait/--timeout for a hotplug verb.
@@ -229,6 +287,12 @@ func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 	past := map[string]string{"attach": "attached", "detach": "detached"}[verb]
 	if *dryRun {
 		doneMsg(ctx, fmt.Sprintf("machine/%s: disk %s", machine, name), past)
+		return
+	}
+	if verb == "detach" && !slices.Contains(m.Status.AttachedDisks, name) {
+		// It was in spec.disks but kairon-node never attached it (for example the Machine is not
+		// Running): nothing was detached, only the request was dropped.
+		okf("machine/%s: disk %s was not attached; removed it from spec.disks, nothing to detach", machine, name)
 		return
 	}
 	if *wait {
@@ -368,6 +432,10 @@ func cmdNIC(ctx context.Context, kc *kube.Client, args []string) {
 	past := map[string]string{"add": "added", "remove": "removed"}[verb]
 	if *dryRun {
 		doneMsg(ctx, fmt.Sprintf("machine/%s: interface %s", machine, name), past)
+		return
+	}
+	if verb == "remove" && !slices.ContainsFunc(m.Status.AttachedInterfaces, func(a model.AttachedInterface) bool { return a.MAC == nicMAC }) {
+		okf("machine/%s: interface %s was not attached; removed it from spec.network.extraInterfaces, nothing to detach", machine, name)
 		return
 	}
 	if *wait {

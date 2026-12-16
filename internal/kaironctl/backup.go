@@ -131,6 +131,13 @@ func cmdBackup(ctx context.Context, kc *kube.Client, args []string) {
 		machine := fs.String("machine", "", "restore the disks into this Machine (default: the backed-up Machine); it must be halted")
 		storageClass := fs.String("storage-class", "", "StorageClass for restored Atlas volumes")
 		parseFlags(fs, args[2:])
+		note, err := backupRestorePreflight(ctx, kc, *ns, args[1], *machine)
+		if err != nil {
+			fatal(err)
+		}
+		if note != "" {
+			fmt.Fprintln(os.Stderr, note)
+		}
 		out, err := createBackupRestore(ctx, kc, *ns, args[1], *name, *machine, *storageClass)
 		if err != nil {
 			fatal(err)
@@ -360,4 +367,65 @@ func describeBackup(ctx context.Context, kc *kube.Client, ns, name string) {
 			printBackupChains(os.Stdout, []model.BackupChainView{c})
 		}
 	}
+}
+
+// backupRestorePreflight looks at the cluster before a restore is created. It refuses a second restore of a
+// backup (or into a Machine) while another is still running, and returns a note, printed before the restore is
+// created, when the target Machine is not halted: the object is accepted, but its disk half waits for the halt.
+func backupRestorePreflight(ctx context.Context, kc *kube.Client, ns, backup, machine string) (string, error) {
+	b, err := kc.GetMachineBackup(ctx, ns, backup)
+	if err != nil {
+		if kube.IsNotFound(err) {
+			return "", fmt.Errorf("MachineBackup %s/%s not found; `kaironctl backup list -n %s` lists the backups that exist", ns, backup, ns)
+		}
+		return "", err
+	}
+	target := machine
+	if target == "" {
+		target = b.Spec.MachineName
+	}
+	restores, err := kc.ListMachineBackupRestoresNamespace(ctx, ns)
+	if err != nil {
+		return "", err
+	}
+	if active := activeBackupRestore(restores, backup, target); active != "" {
+		return "", fmt.Errorf("%s; wait for it to finish (`kaironctl get backuprestores -n %s`) before starting another restore", active, ns)
+	}
+	if target == "" {
+		return "", nil
+	}
+	m, err := kc.GetMachine(ctx, ns, target)
+	if err != nil {
+		if kube.IsNotFound(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	if m.DesiredPowerState() == "Halted" || m.Status.Phase == "Halted" {
+		return "", nil
+	}
+	return fmt.Sprintf("note: machine/%s is not halted (powerState %s, phase %s). The restore is accepted, but its disk half waits until the Machine is halted: run `kaironctl halt %s`, or the disks are not restored.",
+		target, m.DesiredPowerState(), dash(m.Status.Phase), target), nil
+}
+
+// activeBackupRestore describes a restore of backup or into machine that has not finished, or "".
+func activeBackupRestore(restores []model.MachineBackupRestore, backup, machine string) string {
+	for _, r := range restores {
+		if r.Status.Phase == model.BackupSucceeded || r.Status.Phase == model.BackupFailed || r.Metadata.DeletionTimestamp != nil {
+			continue
+		}
+		sameMachine := machine != "" && (r.Spec.MachineName == machine || r.Status.MachineName == machine)
+		if r.Spec.BackupName == backup || sameMachine {
+			return fmt.Sprintf("machinebackuprestore/%s is already restoring backup %s (phase %s)", r.Metadata.Name, r.Spec.BackupName, dash(r.Status.Phase))
+		}
+	}
+	return ""
+}
+
+// friendlyRestoreMessage rewrites FluxVM's raw 409 for a restore that is already running into kaironctl terms.
+func friendlyRestoreMessage(msg string) string {
+	if strings.Contains(msg, "HTTP 409") && strings.Contains(msg, "is still running on VM") {
+		return "already restoring this Machine's disks; wait for it to finish (check `kaironctl get backuprestores`)"
+	}
+	return msg
 }

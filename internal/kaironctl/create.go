@@ -128,6 +128,9 @@ func machineSpecFromFlags(fs *flag.FlagSet) (spec func() model.MachineSpec, imag
 		if err := validateBackendNetwork(runtimeBackend, *network); err != nil {
 			fatal(err)
 		}
+		if err := validateBackendGuestAgent(runtimeBackend, *guestAgent); err != nil {
+			fatal(err)
+		}
 		return spec
 	}, image
 }
@@ -139,8 +142,20 @@ func validateBackendNetwork(backend, network string) error {
 	switch backend {
 	case "flux-vm", "firecracker":
 		if network == "user" {
-			return fmt.Errorf("--backend %s does not support the default --network user: add --network tap (it needs a host bridge such as vmbr0 on the node)", backend)
+			return fmt.Errorf("--backend %s does not support --network user (the default): use --network tap, usually with --netns (it needs a host bridge such as vmbr0 on the node)", backend)
 		}
+	}
+	return nil
+}
+
+// validateBackendGuestAgent stops --guest-agent on a backend that has no guest agent channel. The controller
+// rejects it only afterwards ("qga.enabled requires backend qemu or cloud-hypervisor"), once the Machine exists.
+func validateBackendGuestAgent(backend string, guestAgent bool) error {
+	if !guestAgent {
+		return nil
+	}
+	if b := guestAgentUnsupportedBackend(backend); b != "" {
+		return fmt.Errorf("--guest-agent is not available with --backend %s: only qemu and cloud-hypervisor can carry a guest agent (drop --guest-agent, or use --backend qemu)", b)
 	}
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -98,7 +99,7 @@ it runs; the freeze is restored afterwards.`,
 				return err
 			}
 			if !m.Spec.GuestAgent.Enabled {
-				return fmt.Errorf("machine/%s has no guest agent (spec.guestAgent.enabled)", args[0])
+				return noGuestAgentError(m, "frozen")
 			}
 			if m.Status.Phase == "" {
 				return fmt.Errorf("machine/%s has no phase yet, so kairon-node has not started it; wait with `kaironctl wait %s --for phase=Running` and retry", args[0], args[0])
@@ -147,7 +148,7 @@ func newUnfreezeCmd(opts *Options) *cobra.Command {
 			}
 			if !isFreezeRequested(m) {
 				if !m.Spec.GuestAgent.Enabled {
-					return fmt.Errorf("machine/%s has no guest agent (spec.guestAgent.enabled), so it cannot be frozen or thawed", args[0])
+					return noGuestAgentError(m, "frozen or thawed")
 				}
 				// Nothing to thaw. Saying "thawed" here made a machine with no guest agent look as if
 				// freeze/unfreeze had worked, right after freeze refused it.
@@ -172,6 +173,30 @@ func newUnfreezeCmd(opts *Options) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "return once the request is recorded, without waiting for kairon-node")
 	return cmd
+}
+
+// noGuestAgentError explains why freeze is unavailable: a backend without a guest agent can never have one,
+// while on a qemu or cloud-hypervisor Machine it only has to be turned on.
+func noGuestAgentError(m model.Machine, verb string) error {
+	if b := guestAgentUnsupportedBackend(m.Status.Backend, m.Spec.Runtime.Backend); b != "" {
+		return fmt.Errorf("machine/%s uses the %s backend, which has no guest agent, so its filesystems cannot be %s; freeze needs a qemu or cloud-hypervisor Machine created with --guest-agent", m.Metadata.Name, b, verb)
+	}
+	return fmt.Errorf("machine/%s has no guest agent (spec.guestAgent.enabled), so it cannot be %s; create it with --guest-agent (the image must run qemu-guest-agent)", m.Metadata.Name, verb)
+}
+
+// guestAgentUnsupportedBackend returns the backend name (status wins over spec) when it cannot carry a guest
+// agent channel, "" otherwise.
+func guestAgentUnsupportedBackend(backends ...string) string {
+	for _, b := range backends {
+		switch strings.ToLower(b) {
+		case "flux-vm", "fluxvm", "flux_vm", "firecracker":
+			return b
+		case "":
+			continue
+		}
+		return ""
+	}
+	return ""
 }
 
 // isFreezeRequested reports whether the machine is frozen or has a freeze pending (either annotation set).

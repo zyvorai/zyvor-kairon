@@ -63,6 +63,8 @@ func legacyContext(use string, args []string) (context.Context, context.CancelFu
 		if wait {
 			return context.WithTimeout(context.Background(), timeout+time.Minute)
 		}
+	case "fork":
+		return context.WithTimeout(context.Background(), forkContextTimeout(args))
 	case "import":
 		return context.WithCancel(context.Background())
 	}

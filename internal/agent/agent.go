@@ -2052,6 +2052,36 @@ func nullRemoved(old, updated map[string]any) {
 	}
 }
 
+// freshNodeUnreachable keeps this write from bringing back a stale NodeUnreachable condition. The patch below
+// carries the whole conditions list, built from a Machine read earlier in this pass; kairon-controller owns
+// NodeUnreachable and may have cleared it since (the node is Ready again). When the snapshot still says True,
+// the current value is read and used, so a recovered node's Machine does not keep a "will NOT be automatically
+// rescheduled" warning because of this write. A failed read leaves conditions as they are.
+func (a *Agent) freshNodeUnreachable(ctx context.Context, m model.Machine, conds []model.Condition) []model.Condition {
+	cur, ok := model.FindCondition(conds, model.ConditionNodeUnreachable)
+	if !ok || cur.Status != "True" {
+		return conds
+	}
+	fresh, err := a.Kube.GetMachine(ctx, m.Namespace(), m.Metadata.Name)
+	if err != nil {
+		return conds
+	}
+	now, found := model.FindCondition(fresh.Status.Conditions, model.ConditionNodeUnreachable)
+	if found && now.Status == "True" {
+		return conds
+	}
+	out := make([]model.Condition, 0, len(conds))
+	for _, c := range conds {
+		if c.Type != model.ConditionNodeUnreachable {
+			out = append(out, c)
+		}
+	}
+	if found {
+		out = append(out, now)
+	}
+	return out
+}
+
 // patchMachineStatusIfChanged sets observedGeneration, publishes live
 // ResourceUsage to Prometheus when present, and skips the Kubernetes
 // status PATCH when the meaningful status is unchanged, apart from the
@@ -2066,6 +2096,7 @@ func (a *Agent) patchMachineStatusIfChanged(ctx context.Context, m model.Machine
 		a.refreshUsage(ctx, m, status.ResourceUsage)
 		return nil
 	}
+	status.Conditions = a.freshNodeUnreachable(ctx, m, status.Conditions)
 	fields, err := statusMergePatch(m.Status, status)
 	if err != nil {
 		return err

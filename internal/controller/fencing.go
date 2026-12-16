@@ -42,7 +42,13 @@ func (c *Controller) detectUnreachableNodes(ctx context.Context, machines []mode
 		}
 	}
 	for _, m := range machines {
-		if m.Metadata.DeletionTimestamp != nil || m.Spec.NodeName == "" {
+		if m.Metadata.DeletionTimestamp != nil {
+			continue
+		}
+		if m.Spec.NodeName == "" {
+			// No node, so nothing can be unreachable: a Machine fenced or unscheduled while the condition
+			// was True would otherwise keep "will NOT be automatically rescheduled" forever.
+			c.clearUnreachable(ctx, m, "NotScheduled", "the Machine is not assigned to a node")
 			continue
 		}
 		nodeName := m.Spec.NodeName
@@ -77,6 +83,21 @@ func (c *Controller) detectUnreachableNodes(ctx context.Context, machines []mode
 		if unreachable {
 			c.Log.Warn("machine's node is unreachable", "namespace", m.Namespace(), "machine", m.Metadata.Name, "node", nodeName, "reason", okReason)
 		}
+	}
+}
+
+// clearUnreachable sets NodeUnreachable=False on a Machine that still carries a True one; it does nothing
+// otherwise.
+func (c *Controller) clearUnreachable(ctx context.Context, m model.Machine, reason, message string) {
+	if cur, found := model.FindCondition(m.Status.Conditions, model.ConditionNodeUnreachable); !found || cur.Status != "True" {
+		return
+	}
+	newStatus := m.Status
+	newStatus.Conditions = model.SetCondition(m.Status.Conditions, model.Condition{
+		Type: model.ConditionNodeUnreachable, Status: "False", Reason: reason, Message: message,
+	})
+	if err := c.Kube.PatchMachineStatus(ctx, m.Namespace(), m.Metadata.Name, newStatus); err != nil {
+		c.Log.Error("machine status patch failed (node reachability)", "namespace", m.Namespace(), "machine", m.Metadata.Name, "error", err)
 	}
 }
 

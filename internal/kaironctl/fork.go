@@ -19,6 +19,37 @@ import (
 
 const maxForkCount = 32
 
+// forkDefaultWait is above FluxVM's snapshot_save deadline floor (120 s), so the CLI never gives up before the
+// server does.
+const forkDefaultWait = 150 * time.Second
+
+// forkContextTimeout is the overall deadline for `fork`: the --wait time plus room for the requests around it.
+// The generic 30 s command deadline used to cut a longer --wait short with "context deadline exceeded".
+func forkContextTimeout(args []string) time.Duration {
+	wait, noWait := forkDefaultWait, false
+	for i, a := range args {
+		name, val, joined := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if !strings.HasPrefix(a, "-") {
+			continue
+		}
+		switch name {
+		case "no-wait":
+			noWait = !joined || val != "false"
+		case "wait":
+			if !joined && i+1 < len(args) {
+				val = args[i+1]
+			}
+			if d, err := time.ParseDuration(val); err == nil && d > 0 {
+				wait = d
+			}
+		}
+	}
+	if noWait {
+		return 30 * time.Second
+	}
+	return wait + 30*time.Second
+}
+
 // cmdFork creates fork children of a running Machine and, unless
 // --no-wait, waits for them to reach Running.
 func cmdFork(ctx context.Context, kc *kube.Client, args []string) {
@@ -31,7 +62,7 @@ func cmdFork(ctx context.Context, kc *kube.Client, args []string) {
 	count := fs.Int("count", 1, "number of children (1-32)")
 	prefix := fs.String("prefix", "", "child name prefix; children are PREFIX-1..N (default MACHINE-fork-XXXXXX)")
 	identity := fs.String("identity", "", "fork identity mode: unique, best-effort or preserve (default: FluxVM's default, unique, which needs the FluxVM guest agent)")
-	wait := fs.Duration("wait", 60*time.Second, "how long to wait for the children to run")
+	wait := fs.Duration("wait", forkDefaultWait, "how long to wait for the children to run (a fork snapshots guest RAM, so large guests need minutes)")
 	noWait := fs.Bool("no-wait", false, "create the children and return immediately")
 	parseFlags(fs, args[1:])
 	names, err := forkMachine(ctx, kc, ns, parent, *count, *prefix, *identity)
@@ -109,28 +140,69 @@ func forkMachine(ctx context.Context, kc *kube.Client, ns, parent string, count 
 	return names, nil
 }
 
+// forkPollInterval is how often waitForRunning re-reads the children.
+var forkPollInterval = time.Second
+
+// forkChildFailure is why a child is not coming up: its status.message when it is in Error or Failed, "" when it
+// is still starting.
+func forkChildFailure(m model.Machine) string {
+	if m.Status.Phase != "Error" && m.Status.Phase != "Failed" {
+		return ""
+	}
+	if m.Status.Message != "" {
+		return shortMessage(m.Status.Message, 400)
+	}
+	return "phase " + m.Status.Phase + " (no message; see `kaironctl events " + m.Metadata.Name + "`)"
+}
+
+// forkFailureError names each failed child with the real reason and how to delete it: a child that failed stays
+// behind in Error.
+func forkFailureError(failed map[string]string, order []string) error {
+	var b strings.Builder
+	var del []string
+	for _, name := range order {
+		if why, ok := failed[name]; ok {
+			fmt.Fprintf(&b, "\n  machine/%s: %s", name, why)
+			del = append(del, name)
+		}
+	}
+	return fmt.Errorf("fork failed:%s\nthe failed child Machine(s) were left in Error; remove with `kaironctl delete machine %s`", b.String(), strings.Join(del, " "))
+}
+
 func waitForRunning(ctx context.Context, kc *kube.Client, ns string, names []string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	pending := append([]string(nil), names...)
+	failed := map[string]string{}
 	for {
 		var still []string
 		for _, name := range pending {
 			m, err := kc.GetMachine(ctx, ns, name)
+			if err == nil {
+				if why := forkChildFailure(m); why != "" {
+					failed[name] = why
+					continue
+				}
+			}
 			if err != nil || m.Status.Phase != "Running" {
 				still = append(still, name)
 			}
 		}
-		if len(still) == 0 {
+		pending = still
+		if len(failed) > 0 && len(pending) == 0 {
+			return forkFailureError(failed, names)
+		}
+		if len(pending) == 0 {
 			return nil
 		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("timed out waiting for %s to run", strings.Join(still, ", "))
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			if len(failed) > 0 {
+				return forkFailureError(failed, names)
+			}
+			return fmt.Errorf("timed out waiting for %[2]s to run (after %[1]s); check `kaironctl get machines` and `kaironctl events` (the child Machine's status.message has the reason if it failed)", timeout, strings.Join(pending, ", "))
 		}
-		pending = still
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Second):
+		case <-time.After(forkPollInterval):
 		}
 	}
 }

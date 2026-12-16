@@ -52,7 +52,9 @@ func cmdSnapshot(ctx context.Context, kc *kube.Client, args []string) {
 func snapshotRefusal(m model.Machine) string {
 	if len(m.Spec.Volumes) == 0 {
 		// kairon-controller fails the snapshot with this same reason a moment after it is created.
-		return "machine/" + m.Metadata.Name + " has no PVC-backed spec.volumes, so a disk snapshot would fail"
+		return "machine/" + m.Metadata.Name + " has no PVC-backed spec.volumes, so a disk snapshot would fail; " +
+			"snapshots need a PVC-backed volume (see `kaironctl volumes " + m.Metadata.Name + "`), so add a claim in spec.volumes, " +
+			"or run `kaironctl backup create " + m.Metadata.Name + "` to back up its disks instead"
 	}
 	if m.Status.Phase != "Error" {
 		return ""
@@ -98,6 +100,9 @@ func cmdRestore(ctx context.Context, kc *kube.Client, args []string) {
 	if *targetClaim == "" {
 		fatal(fmt.Errorf("--target-claim is required"))
 	}
+	if err := requireSnapshot(ctx, kc, *ns, snapshot); err != nil {
+		fatal(err)
+	}
 	if *name == "" {
 		*name = resourceName(snapshot + "-restore-" + time.Now().UTC().Format("20060102-150405"))
 	}
@@ -132,6 +137,21 @@ func cmdRestore(ctx context.Context, kc *kube.Client, args []string) {
 		return
 	}
 	fmt.Printf("once Succeeded, point a new Machine's spec.volumes[0].claimName at %q\n", *targetClaim)
+}
+
+// requireSnapshot fails with a plain message when the MachineSnapshot to restore does not exist, instead of
+// creating a MachineSnapshotRestore that goes Failed a moment later. kc is nil only when no cluster is reachable.
+func requireSnapshot(ctx context.Context, kc *kube.Client, ns, snapshot string) error {
+	if kc == nil {
+		return nil
+	}
+	if _, err := kc.GetMachineSnapshot(ctx, ns, snapshot); err != nil {
+		if kube.IsNotFound(err) {
+			return fmt.Errorf("MachineSnapshot %s/%s not found: restore takes a snapshot name, not a machine name; `kaironctl get snapshots -n %s` lists the snapshots that exist", ns, snapshot, ns)
+		}
+		return err
+	}
+	return nil
 }
 
 var invalidResourceName = regexp.MustCompile(`[^a-z0-9-]+`)

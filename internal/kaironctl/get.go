@@ -96,9 +96,16 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 			fatal(err)
 		}
 		items = getFilter(items, selector, names, func(m model.MachineMigration) model.ObjectMeta { return m.Metadata })
+		machineNode := map[string]string{}
+		if ms, err := kc.ListMachinesNamespace(ctx, ns); err == nil {
+			for _, m := range ms {
+				machineNode[m.Metadata.Name] = m.Spec.NodeName
+			}
+		}
 		fmt.Printf("NAME\tMACHINE\tSTRATEGY\tSOURCE\tTARGET\tPHASE\n")
 		for _, m := range items {
-			fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\n", m.Metadata.Name, m.Spec.MachineName, dash(m.Status.EffectiveStrategy), dash(m.Status.SourceNode), dash(m.Status.TargetNode), style.Phase(os.Stdout, m.Status.Phase))
+			strategy, source, target := migrationColumns(m, machineNode[m.Spec.MachineName])
+			fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\n", m.Metadata.Name, m.Spec.MachineName, dash(strategy), dash(source), dash(target), style.Phase(os.Stdout, m.Status.Phase))
 		}
 	case "snapshot", "snapshots", "machinesnapshots":
 		items, err := kc.ListMachineSnapshotsNamespace(ctx, ns)
@@ -145,7 +152,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		items = getFilter(items, selector, names, func(r model.MachineBackupRestore) model.ObjectMeta { return r.Metadata })
 		fmt.Printf("NAME\tBACKUP\tMACHINE\tPHASE\tMESSAGE\n")
 		for _, r := range items {
-			fmt.Printf("%s\t%s\t%s\t%s\t%s\n", r.Metadata.Name, r.Spec.BackupName, dash(r.Status.MachineName), style.Phase(os.Stdout, r.Status.Phase), dash(r.Status.Message))
+			fmt.Printf("%s\t%s\t%s\t%s\t%s\n", r.Metadata.Name, r.Spec.BackupName, dash(r.Status.MachineName), style.Phase(os.Stdout, r.Status.Phase), dash(friendlyRestoreMessage(r.Status.Message)))
 		}
 	case "quota", "quotas", "machinequotas":
 		items, err := kc.ListMachineQuotasNamespace(ctx, ns)
