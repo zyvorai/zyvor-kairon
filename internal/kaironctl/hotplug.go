@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -131,7 +132,30 @@ func hotplugWaitFlags(fs *flag.FlagSet, wait, dryRun, list bool) error {
 	case timeoutSet && !wait:
 		return fmt.Errorf("--timeout needs --wait")
 	}
+	if wait {
+		if f := fs.Lookup("timeout"); f != nil {
+			if d, err := time.ParseDuration(f.Value.String()); err == nil && d <= 0 {
+				return fmt.Errorf("--timeout must be greater than 0 (it is how long --wait polls); drop --wait to return immediately")
+			}
+		}
+	}
 	return nil
+}
+
+// hotplugNameArg takes the positional NAME of a disk or NIC. A flag in that
+// position almost always means "--name X", which these verbs do not have.
+func hotplugNameArg(kind, verb string, rest []string) (string, []string, error) {
+	flagHint := "--claim PVC"
+	if kind == "nic" {
+		flagHint = "--bridge BR"
+	}
+	if len(rest) < 1 {
+		return "", nil, fmt.Errorf("usage: kaironctl %s %s MACHINE NAME", kind, verb)
+	}
+	if strings.HasPrefix(rest[0], "-") {
+		return "", nil, fmt.Errorf("%s %s: NAME is a positional argument before the flags, not a flag (there is no %s; for example `kaironctl %s %s MACHINE NAME %s`)", kind, verb, rest[0], kind, verb, flagHint)
+	}
+	return rest[0], rest[1:], nil
 }
 
 func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
@@ -150,10 +174,10 @@ func cmdDisk(ctx context.Context, kc *kube.Client, args []string) {
 	rest := args[2:]
 	name := ""
 	if verb != "list" {
-		if len(rest) < 1 {
-			fatal(fmt.Errorf("usage: kaironctl disk %s MACHINE NAME", verb))
+		var nerr error
+		if name, rest, nerr = hotplugNameArg("disk", verb, rest); nerr != nil {
+			fatal(nerr)
 		}
-		name, rest = rest[0], rest[1:]
 	}
 	parseFlags(fs, rest)
 	if err := checkListOutput(*output); err != nil {
@@ -284,10 +308,10 @@ func cmdNIC(ctx context.Context, kc *kube.Client, args []string) {
 	rest := args[2:]
 	name := ""
 	if verb != "list" {
-		if len(rest) < 1 {
-			fatal(fmt.Errorf("usage: kaironctl nic %s MACHINE NAME", verb))
+		var nerr error
+		if name, rest, nerr = hotplugNameArg("nic", verb, rest); nerr != nil {
+			fatal(nerr)
 		}
-		name, rest = rest[0], rest[1:]
 	}
 	parseFlags(fs, rest)
 	if err := checkListOutput(*output); err != nil {

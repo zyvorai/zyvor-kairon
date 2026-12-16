@@ -282,3 +282,44 @@ func TestHotplugWaitFlagValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestHotplugTimeoutMustBePositive(t *testing.T) {
+	fs := flag.NewFlagSet("x", flag.ContinueOnError)
+	fs.Bool("wait", false, "")
+	fs.Duration("timeout", 2*time.Minute, "")
+	if err := fs.Parse([]string{"--wait", "--timeout", "0s"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := hotplugWaitFlags(fs, true, false, false); err == nil || !strings.Contains(err.Error(), "greater than 0") {
+		t.Fatalf("--wait --timeout 0s must be rejected, got %v", err)
+	}
+}
+
+func TestDiskNICHelpListsFlags(t *testing.T) {
+	root := NewRootCmd(&Options{Namespace: "default"})
+	for verb, flags := range map[string][]string{
+		"disk": {"--claim", "--wait", "--timeout", "--dry-run"},
+		"nic":  {"--bridge", "--mac", "--wait", "--timeout", "--dry-run"},
+	} {
+		c, _, err := root.Find([]string{verb})
+		if err != nil || c == nil {
+			t.Fatalf("%s: %v", verb, err)
+		}
+		u := c.UsageString()
+		for _, f := range flags {
+			if !strings.Contains(u, f) {
+				t.Errorf("%s --help does not list %s:\n%s", verb, f, u)
+			}
+		}
+	}
+}
+
+func TestHotplugNameFlagGetsHint(t *testing.T) {
+	_, _, err := hotplugNameArg("disk", "attach", []string{"--name", "d1"})
+	if err == nil || !strings.Contains(err.Error(), "positional") || !strings.Contains(err.Error(), "--claim PVC") {
+		t.Fatalf("hint missing: %v", err)
+	}
+	if n, rest, err := hotplugNameArg("nic", "add", []string{"n1", "--bridge", "br0"}); err != nil || n != "n1" || len(rest) != 2 {
+		t.Fatalf("plain name broke: %q %v %v", n, rest, err)
+	}
+}
