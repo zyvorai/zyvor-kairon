@@ -180,8 +180,15 @@ migrations, snapshots, and more. Same command tree as kubectl-kairon.`,
 		legacyCmd(opts, "dr", "Cross-cluster disaster recovery: plan status, failover, DR tests", drExamples, cmdDR),
 		legacyCmd(opts, "mac", "Mac nodes' Apple capabilities and the MacNetworks between them", macExamples, cmdMac),
 		legacyCmd(opts, "volumes", "List a Machine's volumes and their provisioning state", volumesExamples, cmdVolumes),
-		legacyCmd(opts, "disk attach|detach|list MACHINE [DISK]", "Hot-attach or detach a PVC-backed disk on a Machine", diskExamples, cmdDisk),
-		legacyCmd(opts, "nic add|remove|list MACHINE [NIC]", "Hot-add or remove an extra NIC on a Machine", nicExamples, cmdNIC),
+		documentFlags(legacyCmd(opts, "disk attach|detach|list MACHINE [DISK]", "Hot-attach or detach a PVC-backed disk on a Machine", diskExamples, cmdDisk), func(c *cobra.Command) {
+			c.Flags().String("claim", "", "PersistentVolumeClaim to attach (attach only)")
+			addHotplugFlags(c, "attach/detach", "status.attachedDisks")
+		}),
+		documentFlags(legacyCmd(opts, "nic add|remove|list MACHINE [NIC]", "Hot-add or remove an extra NIC on a Machine", nicExamples, cmdNIC), func(c *cobra.Command) {
+			c.Flags().String("bridge", "", "host bridge (add only)")
+			c.Flags().String("mac", "", "MAC address (add only; default derived from the Machine)")
+			addHotplugFlags(c, "add/remove", "status.attachedInterfaces")
+		}),
 	)
 	assignCommandGroups(root)
 	return root
@@ -277,6 +284,21 @@ To load completions:
 
 // legacyCmd wraps an existing flag.FlagSet-based handler. DisableFlagParsing
 // keeps the historical flag surface working unchanged for tests and operators.
+// documentFlags registers flags on a legacyCmd only so --help lists them. The
+// command has DisableFlagParsing set: the handler parses its own flag set, and
+// these declarations are never read.
+func documentFlags(cmd *cobra.Command, add func(*cobra.Command)) *cobra.Command {
+	add(cmd)
+	return cmd
+}
+
+func addHotplugFlags(c *cobra.Command, verbs, statusField string) {
+	c.Flags().Bool("dry-run", false, verbs+": send the change with dryRun=All, nothing is stored")
+	c.Flags().Bool("wait", false, verbs+": wait until "+statusField+" shows the change")
+	c.Flags().Duration("timeout", 2*time.Minute, "with --wait: give up after this long (exit non-zero)")
+	c.Flags().StringP("output", "o", "", "list only: json or yaml (default: table)")
+}
+
 func legacyCmd(opts *Options, use, short, example string, fn func(context.Context, *kube.Client, []string)) *cobra.Command {
 	return &cobra.Command{
 		Use:                use,
