@@ -51,7 +51,8 @@ export function machineVerbEntries(machines: Machine[], onMigrate: (name: string
   return machines
     .filter((m) => machinePhase(m) === 'Running')
     .flatMap<PaletteEntry>((m) => [
-      { key: `verb:migrate:${m.metadata.namespace}/${m.metadata.name}`, group: 'Actions', label: `Migrate ${m.metadata.name}`, hint: migrateBlock(m, nodes) || 'Pick a target node', tone: 'emerald', run: () => onMigrate(m.metadata.name) },
+      // Not offered where the dashboard knows a migration can only fail (unplaced, or no second Ready node).
+      ...(migrateBlock(m, nodes) ? [] : [{ key: `verb:migrate:${m.metadata.namespace}/${m.metadata.name}`, group: 'Actions', label: `Migrate ${m.metadata.name}`, hint: 'Pick a target node', tone: 'emerald', run: () => onMigrate(m.metadata.name) }]),
       // Not offered where the dashboard knows a snapshot can only fail (no node, no PVC-backed volumes).
       ...(snapshotBlock(m) ? [] : [{ key: `verb:snapshot:${m.metadata.namespace}/${m.metadata.name}`, group: 'Actions', label: `Snapshot ${m.metadata.name}`, hint: 'Point-in-time copy', tone: 'emerald', run: () => onSnapshot(m.metadata.name) }]),
     ]);

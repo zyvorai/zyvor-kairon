@@ -385,6 +385,7 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `ui.oidc.adminGroups` | `[]` |
 | `ui.oidc.namespaceGroups` | `[]` |
 | `ui.service.type` | `"ClusterIP"` |
+| `ui.service.nodePort` | `null` |
 | `ui.service.port` | `18082` |
 | `ui.tls.secretName` | `""` |
 | `ui.tls.sans` | `[]` |

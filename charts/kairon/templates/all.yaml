@@ -1950,7 +1950,7 @@ spec:
   type: {{ .Values.ui.service.type }}
   selector: {app.kubernetes.io/name: kairon-ui}
   ports:
-    - {name: {{ $uiPortName }}, port: {{ .Values.ui.service.port }}, targetPort: {{ $uiPortName }}, appProtocol: {{ lower $uiScheme }}}
+    - {name: {{ $uiPortName }}, port: {{ .Values.ui.service.port }}, targetPort: {{ $uiPortName }}, appProtocol: {{ lower $uiScheme }}{{ if and .Values.ui.service.nodePort (ne (toString .Values.ui.service.type) "ClusterIP") }}, nodePort: {{ .Values.ui.service.nodePort }}{{ end }}}
 {{ if .Values.ui.ingress.enabled }}
 ---
 apiVersion: networking.k8s.io/v1

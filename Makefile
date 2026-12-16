@@ -108,6 +108,14 @@ helm-check:
 		echo "helm-check: -rate-limit-* rendered with default values" >&2; exit 1; fi
 	@helm template kairon charts/kairon --namespace kairon-system --set ui.enabled=true --set ui.token=ci \
 		--set ui.rateLimit.rps=0 --set ui.rateLimit.burst=7 | grep -q -- '"-rate-limit-rps=0"'
+	@# ui.service.nodePort: absent by default, rendered for NodePort, ignored for ClusterIP.
+	@if helm template kairon charts/kairon --namespace kairon-system --set ui.enabled=true --set ui.token=ci | grep -q 'nodePort'; then \
+		echo "helm-check: nodePort rendered with default values" >&2; exit 1; fi
+	@helm template kairon charts/kairon --namespace kairon-system --set ui.enabled=true --set ui.token=ci \
+		--set ui.service.type=NodePort --set ui.service.nodePort=31653 | grep -q 'nodePort: 31653'
+	@if helm template kairon charts/kairon --namespace kairon-system --set ui.enabled=true --set ui.token=ci \
+		--set ui.service.nodePort=31653 | grep -q 'nodePort'; then \
+		echo "helm-check: nodePort rendered for ClusterIP" >&2; exit 1; fi
 	@# migration.requireEncryptedDataPlane / heartbeatTTL: absent by default, rendered when set.
 	@if helm template kairon charts/kairon --namespace kairon-system --set migration.enabled=true 2>/dev/null | grep -q -e '--migration-require-encrypted' -e '--migration-heartbeat-ttl'; then \
 		echo "helm-check: migration node flags rendered with default values" >&2; exit 1; fi
