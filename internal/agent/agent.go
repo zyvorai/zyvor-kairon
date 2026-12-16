@@ -2108,15 +2108,11 @@ func (a *Agent) patchMachineStatusIfChanged(ctx context.Context, m model.Machine
 	// Best-effort Event so `kaironctl events` / `kubectl get events` show
 	// lifecycle transitions; a failure here must never fail reconcile.
 	if status.Phase != "" && status.Phase != m.Status.Phase {
-		from := m.Status.Phase
-		if from == "" {
-			from = "None"
-		}
 		typ := "Normal"
 		if status.Phase == "Failed" {
 			typ = "Warning"
 		}
-		if err := a.Kube.RecordEvent(ctx, m.Namespace(), "Machine", m.Metadata.Name, m.Metadata.UID, "Phase"+status.Phase, "phase "+from+" -> "+status.Phase, typ); err != nil {
+		if err := a.Kube.RecordEvent(ctx, m.Namespace(), "Machine", m.Metadata.Name, m.Metadata.UID, "Phase"+status.Phase, phaseEventMessage(m.Status.Phase, status.Phase), typ); err != nil {
 			a.log().Debug("record phase event failed", "machine", m.Metadata.Name, "error", err)
 		}
 	}
@@ -2364,4 +2360,14 @@ func (a *Agent) recordRuntimeControlCondition(ctx context.Context, m model.Machi
 		return
 	}
 	status.Conditions = model.SetCondition(status.Conditions, cond)
+}
+
+// phaseEventMessage is the text of the Phase event. A Machine's first report
+// has no previous phase; "new" reads as a starting point, where the old
+// "None" looked like a phase name.
+func phaseEventMessage(from, to string) string {
+	if from == "" {
+		from = "new"
+	}
+	return "phase " + from + " -> " + to
 }
