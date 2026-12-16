@@ -212,7 +212,7 @@ kaironctl network status MACHINE [--flows] [--drop-reasons] [--limit N]   # exit
 kaironctl network policies [-o json|yaml]   # same as get networkpolicies
 kaironctl network flows|drop-reasons|drops|stats|effective MACHINE [--limit N]
 kaironctl network identity MACHINE
-kaironctl network capture MACHINE [--seconds 1-30] [--filter EXPR] [--output FILE]
+kaironctl network capture MACHINE [--seconds 1-30] [--filter EXPR] [--file FILE]
 kaironctl network captures MACHINE
 kaironctl network observe [-A] [--by reason|policy|machine] [--top N] [--limit N] [--follow] [--interval 5s] [-o json|yaml]
 ```
@@ -276,7 +276,7 @@ and any matching `MachineNetworkPolicy` with `spec.cilium.sync`. `--flows` /
 - `kaironctl network identity MACHINE` — the Machine's stable edge
   identity (FNV-1a of namespace and name). Computed locally; no cluster
   access needed.
-- `kaironctl network capture MACHINE --seconds 15 [--filter EXPR] [--output FILE]`
+- `kaironctl network capture MACHINE --seconds 15 [--filter EXPR] [--file FILE]`
   — starts a tcpdump capture (1-30 seconds) on the Machine's VM edge in
   FluxVM. With `--output`, waits for it to finish and writes the pcap.
   Needs `KAIRON_UI_URL`; without it the session is only printed.

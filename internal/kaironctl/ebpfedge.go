@@ -57,16 +57,16 @@ the guest IP changes, so MachineNetworkPolicy survives live migration.`,
 
 func newNetworkCaptureCmd(opts *Options) *cobra.Command {
 	var seconds int
-	var filter, output string
+	var filter, output string // output holds --file
 	cmd := &cobra.Command{
 		Use:   "capture MACHINE",
 		Short: "Capture packets on a Machine's VM edge (max 30s)",
 		Long: `Asks FluxVM to run a bounded packet capture (tcpdump) on the Machine's
 dataplane interface. Needs KAIRON_UI_URL (and KAIRON_UI_TOKEN when kairon-ui
-requires one); without it the session is only printed. With --output, waits
+requires one); without it the session is only printed. With --file, waits
 for the capture to finish and writes the pcap there. Seconds above 30 are
 rejected.`,
-		Example: `  kaironctl network capture web --seconds 10 --filter "udp port 53" --output dns.pcap`,
+		Example: `  kaironctl network capture web --seconds 10 --filter "udp port 53" --file dns.pcap`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ns := opts.Namespace
@@ -90,7 +90,7 @@ rejected.`,
 				return nil
 			}
 			if !posted {
-				return fmt.Errorf("--output needs KAIRON_UI_URL%s", uiURLHint)
+				return fmt.Errorf("--file needs KAIRON_UI_URL%s", uiURLHint)
 			}
 			n, err := downloadCapture(cmd.Context(), ns, args[0], session, output)
 			if err != nil {
@@ -102,7 +102,7 @@ rejected.`,
 	}
 	cmd.Flags().IntVar(&seconds, "seconds", 15, "capture length, 1-30")
 	cmd.Flags().StringVar(&filter, "filter", "", "optional tcpdump filter expression")
-	cmd.Flags().StringVarP(&output, "output", "o", "", "wait for the capture and write the pcap to this file")
+	addFileFlag(cmd, &output, "wait for the capture and write the pcap to this file")
 	return cmd
 }
 
