@@ -1189,7 +1189,14 @@ ui:
     #     - {group: team-bob, namespaces: [team-bob, shared]}
     namespaceGroups: []
   service:
+    # ClusterIP (default), NodePort or LoadBalancer. Set it in your values
+    # file, or pass --set ui.service.type=NodePort on every upgrade:
+    # `helm upgrade --reuse-values` keeps stored values, so a type set only
+    # by hand on the Service is reset to this default.
     type: ClusterIP
+    # Fixed node port (30000-32767) when type is NodePort or LoadBalancer.
+    # null lets Kubernetes pick one. Ignored for ClusterIP.
+    nodePort: null
     # Configurable (default 18082, deliberately not the commonly-used 8082).
     # Also the container's actual internal listen port (-listen=:port) --
     # one value drives both, since a dashboard-with-one-backend has no

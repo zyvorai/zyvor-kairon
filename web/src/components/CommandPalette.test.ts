@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { machineVerbEntries, startEntries } from './CommandPalette';
-import type { Machine } from '../types';
+import type { KaironNode, Machine } from '../types';
 
 const baseVm = (name: string, phase: string): Machine => ({
   metadata: { name, namespace: 'default' },
@@ -44,11 +44,15 @@ describe('machineVerbEntries', () => {
   it('offers neither for a Machine that is not placed yet', () => {
     expect(machineVerbEntries([vm('a', 'Pending'), vm('b', 'Stopped'), vm('c', '')], () => {}, () => {})).toEqual([]);
   });
-  it('says in the hint when there is nowhere to migrate', () => {
+  it('leaves out Migrate where there is nowhere to migrate, but keeps Snapshot', () => {
     const placed = vm('a', 'Running');
-    placed.spec.nodeName = 'n1';
-    const [m] = machineVerbEntries([placed], () => {}, () => {}, [{ metadata: { name: 'n1' } }]);
-    expect(m.hint).toMatch(/second Ready/);
+    const labels = machineVerbEntries([placed], () => {}, () => {}, [{ metadata: { name: 'n1' } }]).map((x) => x.label);
+    expect(labels).toEqual(['Snapshot a']);
+  });
+  it('offers Migrate when another node can receive', () => {
+    const ready = (name: string): KaironNode => ({ metadata: { name }, status: { conditions: [{ type: 'Ready', status: 'True' }] } });
+    const labels = machineVerbEntries([vm('a', 'Running')], () => {}, () => {}, [ready('n1'), ready('n2')]).map((x) => x.label);
+    expect(labels).toEqual(['Migrate a', 'Snapshot a']);
   });
   it('routes each verb to its handler', () => {
     const mig = vi.fn();
