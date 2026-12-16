@@ -485,3 +485,27 @@
 .fullpagelink .buttonlike { display: inline-flex; align-items: center; text-decoration: none; }
 .fullpagelink .help { margin-top: 8px; }
 .machinepage > .card { margin-top: 14px; }
+
+/* A validation message under a field reads as a short paragraph: it may shrink
+   with its column, wraps at word boundaries and uses the line height of body text. */
+.formgrid > label, .formgrid .full { min-width: 0; }
+.formgrid label > .msg { margin: 2px 0 0; font-size: 12px; font-weight: 400; line-height: 1.45; min-width: 0; overflow-wrap: anywhere; }
+.sizeerrors { margin: 8px 0 0; padding-left: 18px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+
+/* Phones (about 420px): nothing may be wider than the screen. */
+@media (max-width: 480px) {
+  .scrim { padding: 8px; }
+  .sheet { max-height: calc(100vh - 16px); border-radius: 18px; }
+  .sheet-head { padding: 16px 16px 8px; }
+  .sheet-head h2 { font-size: 18px; overflow-wrap: anywhere; }
+  .sheet-body { padding: 4px 16px 16px; }
+  .palette-scrim { padding-left: 8px; padding-right: 8px; }
+  .palette-item { flex-wrap: wrap; }
+  .palette-item small { margin-left: 0; }
+  .machinehead h1, .page-hero.compact h1 { font-size: 22px; overflow-wrap: anywhere; }
+  .machineactions > button, .formactions > button { flex: 1 1 auto; }
+  .toolbar input, .toolbar select, .filters input, .filters select { min-width: 0; width: 100%; }
+  .inspector-head h2 { font-size: 22px; overflow-wrap: anywhere; }
+  .inspector-head, .inspector-body, .inspector-actions { padding-left: 14px; padding-right: 14px; }
+  .rowactions { flex-wrap: wrap; }
+}

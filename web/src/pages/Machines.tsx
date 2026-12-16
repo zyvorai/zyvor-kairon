@@ -17,6 +17,7 @@ import { useLiveChanges } from '../lib/live';
 import { PowerAction, undoFor, losesDisk, stopBody } from '../lib/undo';
 import { deleteMachineBody } from '../lib/dataLoss';
 import { forkBlock } from '../lib/fork';
+import { imageError, sizeErrors } from '../lib/newMachine';
 import { PRIORITY_MAX, PRIORITY_MIN, priorityError } from '../lib/priority';
 import ActionError from '../components/ActionError';
 import { Plus } from 'lucide-react';
@@ -481,6 +482,16 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       setMsg('Add an SSH public key, or confirm that you want none.');
       return;
     }
+    const imageBad = Object.values(imageError(imageValue.choice, imageValue.path, imageValue.oci, imageValue.digest)).filter(Boolean);
+    if (imageBad.length) {
+      setMsg(`Fix the image first. ${imageBad.join(' ')}`);
+      return;
+    }
+    const sizeBad = sizeErrors(form.cpu, form.memory);
+    if (sizeBad.length) {
+      setMsg(sizeBad.join(' '));
+      return;
+    }
     if (hasTelecomErrors(telecomErrors)) {
       setMsg('Fix the highlighted CPU pinning, hugepages and devices fields first.');
       return;
@@ -924,7 +935,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                       ['Memory', m.spec.resources.memory],
                       ['Elastic memory', m.spec.resources.elasticMemory ? (m.status?.memory ? `${formatBalloon(m.status.memory)}${m.status.memory.reason ? ` (${m.status.memory.reason})` : ''}` : `min ${m.spec.resources.elasticMemory.min}`) : undefined],
                       ['Image', bootDisk(m)],
-              ['Disk size', m.spec.image.diskSize],
+                      ['Disk size', m.status?.phase === 'Error' && !m.status?.runtimeID ? undefined : m.spec.image.diskSize],
                       ['Backend', m.spec.runtime?.backend],
                       ['Network mode', m.spec.network?.mode],
                       ['Created', <Time ts={m.metadata.creationTimestamp} />],
@@ -956,8 +967,14 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                       <span role="alert" className="msg error">{priorityError(priorityEdits[refOf(m)])}</span>
                     )}
                   </Section>
-                  {consoleEnabled && hasBeenPlaced(m) && <MachineOps namespace={nsOf(m)} name={m.metadata.name} part="health" />}
-                  <MachineActions key={`fork ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} forkBlocked={controlBlock(m) || forkBlock(m)} onChanged={refresh} part="fork" />
+                  {m.status?.phase === 'Error' ? (
+                    <p className="help">Health readings and Fork apply to a Running Machine. This one is in the Error state: see the problem above first.</p>
+                  ) : (
+                    <>
+                      {consoleEnabled && hasBeenPlaced(m) && <MachineOps namespace={nsOf(m)} name={m.metadata.name} part="health" />}
+                      <MachineActions key={`fork ${refOf(m)}`} namespace={nsOf(m)} name={m.metadata.name} running={m.status?.phase === 'Running'} forkBlocked={controlBlock(m) || forkBlock(m)} onChanged={refresh} part="fork" />
+                    </>
+                  )}
                 </>
               )}
 
@@ -1147,7 +1164,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
               ['CPU', m.spec.resources.cpu],
               ['Memory', m.spec.resources.memory],
               ['Image', bootDisk(m)],
-              ['Disk size', m.spec.image.diskSize],
+              ['Disk size', m.status?.phase === 'Error' && !m.status?.runtimeID ? undefined : m.spec.image.diskSize],
               ['Created', <Time ts={m.metadata.creationTimestamp} />],
             ]}
           />

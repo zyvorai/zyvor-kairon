@@ -8,7 +8,7 @@ import { NoLoginAck, SizeFields } from '../components/NewMachineFields';
 import type { Machine } from '../types';
 import type { NodeCapacity } from './capacity';
 import { imageBody, OCI_CHOICE } from './imageChoices';
-import { backendBlock, fitSummary, sizeOf } from './newMachine';
+import { backendBlock, dedupeSentences, digestError, fitSummary, imageError, imagePathError, ociError, sizeErrors, sizeOf } from './newMachine';
 import { recreatePlan } from './recreate';
 
 const digest = `sha256:${'a'.repeat(64)}`;
@@ -75,5 +75,46 @@ describe('an OCI image', () => {
     expect(recreatePlan(m, true).lost).toEqual([]);
     expect(recreatePlan(m).image.choice).toBe('');
     expect(recreatePlan(m).lost.length).toBeGreaterThan(0);
+  });
+});
+
+describe('size and image validation', () => {
+  it('accepts Kubernetes quantities', () => {
+    expect(sizeErrors('2', '2Gi')).toEqual([]);
+    expect(sizeErrors('500m', '512Mi')).toEqual([]);
+    expect(sizeErrors('0.5', '1G')).toEqual([]);
+  });
+  it('reports both bad quantities, once each', () => {
+    const e = sizeErrors('two', 'lots');
+    expect(e).toHaveLength(2);
+    expect(e[0]).toMatch(/^CPU "two"/);
+    expect(e[1]).toMatch(/^Memory "lots"/);
+    expect(sizeErrors('', '')).toEqual(['CPU is required.', 'Memory is required.']);
+    expect(sizeErrors('0', '0Gi')).toHaveLength(2);
+  });
+  it('drops a repeated clause from a server message', () => {
+    expect(dedupeSentences('invalid cpu: invalid cpu')).toBe('invalid cpu');
+    expect(dedupeSentences('quantity is invalid; quantity is invalid')).toBe('quantity is invalid');
+    expect(dedupeSentences('No node can take this size now. Other.')).toBe('No node can take this size now; Other.');
+  });
+  it('wants an absolute image path on the node', () => {
+    expect(imagePathError('/var/lib/fluxvm/images/db.qcow2')).toBe('');
+    expect(imagePathError('')).toBe('');
+    expect(imagePathError('db.qcow2')).toMatch(/absolute/);
+    expect(imagePathError('https://x.example/db.qcow2')).toMatch(/URL/);
+    expect(imagePathError('/a b/c')).toMatch(/spaces/);
+    expect(imagePathError('/a/../b')).toMatch(/\.\./);
+    expect(imagePathError('/a/')).toMatch(/directory/);
+  });
+  it('checks a registry reference and digest', () => {
+    expect(ociError('quay.io/containerdisks/ubuntu:24.04')).toBe('');
+    expect(ociError('quay.io/x/y@sha256:' + 'a'.repeat(64))).toBe('');
+    expect(ociError('ubuntu 24.04')).not.toBe('');
+    expect(ociError('http://quay.io/x')).not.toBe('');
+    expect(digestError('sha256:' + 'a'.repeat(64))).toBe('');
+    expect(digestError('sha256:abc')).not.toBe('');
+    expect(imageError('path', 'rel', '', '').path).not.toBe('');
+    expect(imageError('oci', '', 'bad ref', 'x')).toMatchObject({ oci: expect.any(String), digest: expect.any(String) });
+    expect(imageError('', 'rel')).toEqual({ path: '', oci: '', digest: '' });
   });
 });
