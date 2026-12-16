@@ -56,7 +56,7 @@ type doctorReport struct {
 
 // doctorHealthy is the verdict: no failures and, under --strict, no warnings.
 func doctorHealthy(r doctorReport, strict bool) bool {
-	return r.Fail == 0 && !(strict && r.Warn > 0)
+	return r.Fail == 0 && (!strict || r.Warn == 0)
 }
 
 func (r *doctorReport) add(c doctorCheck) {

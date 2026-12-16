@@ -133,7 +133,7 @@ func TestRecoverForceAbortNeedsYesWhenNotTTY(t *testing.T) {
 	if err := runRecover(context.Background(), kc, io.Discard, strings.NewReader("yes\n"), true, args); err != nil || rec.count() != 1 {
 		t.Fatalf("yes must proceed: %v (%d)", err, rec.count())
 	}
-	if err := runRecover(context.Background(), kc, io.Discard, strings.NewReader(""), false, append(args, "--yes")); err != nil || rec.count() != 2 {
+	if err := runRecover(context.Background(), kc, io.Discard, strings.NewReader(""), false, []string{"mig", "--action", "ForceAbort", "--diagnosis", "Unknown", "--reason", "r", "--yes"}); err != nil || rec.count() != 2 {
 		t.Fatalf("--yes must proceed: %v (%d)", err, rec.count())
 	}
 }

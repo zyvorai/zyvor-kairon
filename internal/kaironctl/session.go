@@ -254,13 +254,13 @@ func writeAgentSessions(w io.Writer, items []model.AgentSession) {
 	sort.Slice(items, func(i, j int) bool { return items[i].Metadata.Name < items[j].Metadata.Name })
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	defer func() { _ = tw.Flush() }()
-	fmt.Fprintf(tw, "NAME\tPHASE\tNODE\tAGENT\tBACKEND\tEXPIRES\tSESSION\n")
+	_, _ = fmt.Fprintf(tw, "NAME\tPHASE\tNODE\tAGENT\tBACKEND\tEXPIRES\tSESSION\n")
 	for _, s := range items {
 		expires := "-"
 		if s.Status.ExpiresAt != nil {
 			expires = time.Until(*s.Status.ExpiresAt).Round(time.Second).String()
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Metadata.Name, style.Phase(w, dash(s.Status.Phase)),
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Metadata.Name, style.Phase(w, dash(s.Status.Phase)),
 			dash(s.Spec.NodeName), dash(s.Spec.Agent), dash(s.Status.Backend), expires, dash(s.Status.SessionID))
 	}
 }

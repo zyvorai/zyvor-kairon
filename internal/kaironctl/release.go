@@ -360,7 +360,7 @@ chart and values of that revision; it does not downgrade CRD versions already ap
 				target = fmt.Sprintf("revision %d", rev)
 			}
 			if dryRun {
-				fmt.Fprintf(cmd.OutOrStdout(), "dry run: would roll back to %s (nothing changed)\n", target)
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "dry run: would roll back to %s (nothing changed)\n", target)
 				return nil
 			}
 			style.Log(style.EmojiOK, "Rolled %s back to %s", ref.Name, target)
