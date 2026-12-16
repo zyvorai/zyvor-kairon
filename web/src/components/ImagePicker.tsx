@@ -6,6 +6,7 @@ import { api } from '../api';
 import { ApiError, friendlyError } from '../lib/errors';
 import { GROUPS, ImageChoice, imageChoices, ImageSources, MachineImageSummary, OCI_CHOICE, PATH_CHOICE } from '../lib/imageChoices';
 import { KaironNode } from '../types';
+import { imageError } from '../lib/newMachine';
 
 export interface ImageSelection {
   /** A choice key, PATH_CHOICE, or "" while nothing is picked. */
@@ -62,6 +63,7 @@ export function ImageField({
   oci?: boolean;
 }) {
   const none = !loading && choices.length === 0;
+  const bad = imageError(value.choice, value.path, value.oci, value.digest);
   return (
     <div className="full imagefield">
       {(!none || oci) && (
@@ -91,11 +93,13 @@ export function ImageField({
         <>
           <label>
             OCI image
-            <input required value={value.oci ?? ''} onChange={(e) => onChange({ ...value, oci: e.target.value })} placeholder="quay.io/containerdisks/ubuntu:24.04" />
+            <input required value={value.oci ?? ''} onChange={(e) => onChange({ ...value, oci: e.target.value })} placeholder="quay.io/containerdisks/ubuntu:24.04" aria-invalid={!!bad.oci} aria-describedby={bad.oci ? 'image-oci-err' : undefined} />
+            {bad.oci && <span id="image-oci-err" role="alert" className="msg error">{bad.oci}</span>}
           </label>
           <label>
             Digest
-            <input required={!value.oci?.includes('@')} value={value.digest ?? ''} onChange={(e) => onChange({ ...value, digest: e.target.value })} placeholder="sha256:… (may be left empty if the reference ends in @sha256:…)" />
+            <input required={!value.oci?.includes('@')} value={value.digest ?? ''} onChange={(e) => onChange({ ...value, digest: e.target.value })} placeholder="sha256:… (may be left empty if the reference ends in @sha256:…)" aria-invalid={!!bad.digest} aria-describedby={bad.digest ? 'image-digest-err' : undefined} />
+            {bad.digest && <span id="image-digest-err" role="alert" className="msg error">{bad.digest}</span>}
           </label>
           <p className="help">The node pulls this containerDisk anonymously and checks it against the digest. Private registries are not supported.</p>
         </>
@@ -103,7 +107,8 @@ export function ImageField({
       {value.choice === PATH_CHOICE && (
         <label>
           Image path
-          <input required value={value.path} onChange={(e) => onChange({ ...value, path: e.target.value })} placeholder="/var/lib/fluxvm/images/db.qcow2" />
+          <input required value={value.path} onChange={(e) => onChange({ ...value, path: e.target.value })} placeholder="/var/lib/fluxvm/images/db.qcow2" aria-invalid={!!bad.path} aria-describedby={bad.path ? 'image-path-err' : undefined} />
+          {bad.path && <span id="image-path-err" role="alert" className="msg error">{bad.path}</span>}
         </label>
       )}
       {notes.map((n) => (

@@ -4,15 +4,29 @@
 import { X } from 'lucide-react';
 import { ReactNode, useEffect, useId, useRef } from 'react';
 
+// useRestoreFocus returns focus to what had it before the dialog rendered. The
+// opener is read while rendering: an autoFocus field takes focus at commit,
+// before any effect runs, and would otherwise be taken for the opener.
+export function useRestoreFocus() {
+  const opener = useRef<Element | null>(typeof document === 'undefined' ? null : document.activeElement);
+  useEffect(
+    () => () => {
+      const el = opener.current as HTMLElement | null;
+      if (el?.isConnected && el !== document.body) el.focus?.();
+    },
+    [],
+  );
+}
+
 // Focus-trapping modal sheet used for create flows.
 export default function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   // The latest onClose, so a parent re-render (a new inline callback) does not re-run the effect and steal focus back to the first field.
+  useRestoreFocus();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
     const root = ref.current;
     const focusable = () =>
       Array.from(root?.querySelectorAll<HTMLElement>('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])') ?? []).filter((e) => !e.hasAttribute('disabled'));
@@ -33,7 +47,6 @@ export default function Sheet({ title, onClose, children }: { title: string; onC
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      prev?.focus?.();
     };
   }, []);
   return (

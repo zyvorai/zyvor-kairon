@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { api, apiErrorText } from '../api';
 import { ApiError } from '../lib/errors';
 import type { NodeCapacity } from '../lib/capacity';
-import { CUSTOM_SIZE, fitSummary, SIZES, sizeOf } from '../lib/newMachine';
+import { CUSTOM_SIZE, cpuError, dedupeSentences, fitSummary, memoryError, SIZES, sizeErrors, sizeOf } from '../lib/newMachine';
 
 // SizeFields offers common sizes or exact quantities, and says whether any node
 // has room. A warning never blocks: capacity can change before scheduling.
@@ -15,21 +15,24 @@ export function SizeFields({ cpu, memory, onChange }: { cpu: string; memory: str
   const selected = custom ? CUSTOM_SIZE : sizeOf(cpu, memory);
   const [fit, setFit] = useState<{ fits: boolean; text: string } | null>(null);
 
+  // Both quantities are checked here, so both problems show at once and the server is asked only about a size it can read.
+  const errors = sizeErrors(cpu, memory);
+  const bad = errors.length > 0;
   useEffect(() => {
     let live = true;
     setFit(null);
-    if (!cpu || !memory) return;
+    if (bad) return;
     const timer = setTimeout(() => {
       api<NodeCapacity[]>(`/api/v1/nodes/capacity?cpu=${encodeURIComponent(cpu)}&memory=${encodeURIComponent(memory)}`)
         .then((r) => live && setFit(fitSummary(r ?? [])))
         // 400 is a quantity the server cannot read; anything else leaves capacity unknown.
-        .catch((e) => live && e instanceof ApiError && e.status === 400 && setFit({ fits: false, text: apiErrorText(e) }));
+        .catch((e) => live && e instanceof ApiError && e.status === 400 && setFit({ fits: false, text: dedupeSentences(apiErrorText(e)) }));
     }, 300);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [cpu, memory]);
+  }, [cpu, memory, bad]);
 
   return (
     <fieldset className="full sizes">
@@ -55,13 +58,20 @@ export function SizeFields({ cpu, memory, onChange }: { cpu: string; memory: str
         <div className="formgrid">
           <label>
             CPU
-            <input value={cpu} onChange={(e) => (setCustom(true), onChange({ cpu: e.target.value, memory }))} placeholder="2 or 500m" />
+            <input value={cpu} onChange={(e) => (setCustom(true), onChange({ cpu: e.target.value, memory }))} placeholder="2 or 500m" aria-invalid={!!cpuError(cpu)} aria-describedby={cpuError(cpu) ? 'size-err' : undefined} />
           </label>
           <label>
             Memory
-            <input value={memory} onChange={(e) => (setCustom(true), onChange({ cpu, memory: e.target.value }))} placeholder="2Gi" />
+            <input value={memory} onChange={(e) => (setCustom(true), onChange({ cpu, memory: e.target.value }))} placeholder="2Gi" aria-invalid={!!memoryError(memory)} aria-describedby={memoryError(memory) ? 'size-err' : undefined} />
           </label>
         </div>
+      )}
+      {selected === CUSTOM_SIZE && bad && (
+        <ul id="size-err" role="alert" className="msg error sizeerrors">
+          {errors.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
       )}
       <p className={`help${fit && !fit.fits ? ' sizewarn' : ''}`} role="status">
         {fit?.text}

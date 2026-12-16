@@ -4,10 +4,11 @@
 import { Search } from 'lucide-react';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { fuzzyFilter } from '../lib/fuzzy';
-import { machinePhase, rowPowerAction } from '../lib/machineState';
+import { machinePhase, rowPowerAction, snapshotBlock } from '../lib/machineState';
 import { migrateBlock } from '../lib/migrate';
 import { NAV, NavItem, Page } from '../lib/nav';
 import { iconFor } from './navIcons';
+import { useRestoreFocus } from './Sheet';
 import type { KaironNode, Machine } from '../types';
 
 export interface PaletteEntry {
@@ -51,11 +52,13 @@ export function machineVerbEntries(machines: Machine[], onMigrate: (name: string
     .filter((m) => machinePhase(m) === 'Running')
     .flatMap<PaletteEntry>((m) => [
       { key: `verb:migrate:${m.metadata.namespace}/${m.metadata.name}`, group: 'Actions', label: `Migrate ${m.metadata.name}`, hint: migrateBlock(m, nodes) || 'Pick a target node', tone: 'emerald', run: () => onMigrate(m.metadata.name) },
-      { key: `verb:snapshot:${m.metadata.namespace}/${m.metadata.name}`, group: 'Actions', label: `Snapshot ${m.metadata.name}`, hint: 'Point-in-time copy', tone: 'emerald', run: () => onSnapshot(m.metadata.name) },
+      // Not offered where the dashboard knows a snapshot can only fail (no node, no PVC-backed volumes).
+      ...(snapshotBlock(m) ? [] : [{ key: `verb:snapshot:${m.metadata.namespace}/${m.metadata.name}`, group: 'Actions', label: `Snapshot ${m.metadata.name}`, hint: 'Point-in-time copy', tone: 'emerald', run: () => onSnapshot(m.metadata.name) }]),
     ]);
 }
 
 export default function CommandPalette({ entries, onClose }: { entries: PaletteEntry[]; onClose: () => void }) {
+  useRestoreFocus();
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
   const list = useRef<HTMLDivElement>(null);
