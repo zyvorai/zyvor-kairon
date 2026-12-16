@@ -62,39 +62,9 @@ func cmdDR(ctx context.Context, kc *kube.Client, args []string) {
 	}
 	switch args[0] {
 	case "get", "list":
-		name, rest := "", args[1:]
-		if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
-			name, rest = rest[0], rest[1:]
-		}
-		output := outputFlag(fs)
-		parseFlags(fs, rest)
-		if err := checkListOutput(*output); err != nil {
-			fatal(err)
-		}
-		var items []model.MachineProtectionPlan
-		if name != "" {
-			p, err := kc.GetMachineProtectionPlan(ctx, *ns, name)
-			if err != nil {
-				fatal(err)
-			}
-			items = []model.MachineProtectionPlan{p}
-		} else {
-			list, err := kc.ListMachineProtectionPlansNamespace(ctx, *ns)
-			if err != nil {
-				fatal(err)
-			}
-			items = list
-		}
-		if items == nil {
-			items = []model.MachineProtectionPlan{}
-		}
-		if done, err := writeList(os.Stdout, map[string]any{"apiVersion": "v1", "kind": "List", "items": items}, *output); done || err != nil {
-			if err != nil {
-				fatal(err)
-			}
-			break
-		}
-		printProtectionPlans(os.Stdout, items)
+		runGetList(fs, args[1:], func(name string) (model.MachineProtectionPlan, error) {
+			return kc.GetMachineProtectionPlan(ctx, *ns, name)
+		}, func() ([]model.MachineProtectionPlan, error) { return kc.ListMachineProtectionPlansNamespace(ctx, *ns) }, printProtectionPlans)
 	case "status", "describe":
 		output := outputFlag(fs)
 		name := need()

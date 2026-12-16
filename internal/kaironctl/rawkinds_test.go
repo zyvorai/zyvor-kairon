@@ -134,10 +134,10 @@ func TestGetRawKinds(t *testing.T) {
 			if k.plural == "machineimages" && !strings.Contains(lines[1], "ubuntu") {
 				t.Errorf("image row lacks OS: %q", lines[1])
 			}
-			if k.plural == "workloadcontainments" && !(strings.Contains(lines[1], "web-1") && strings.Contains(lines[1], "Active")) {
+			if k.plural == "workloadcontainments" && (!strings.Contains(lines[1], "web-1") || !strings.Contains(lines[1], "Active")) {
 				t.Errorf("containment row lacks target and state: %q", lines[1])
 			}
-			if k.group == fleetGroup && !(strings.Contains(lines[1], "Ready") && strings.Contains(lines[1], "all good")) {
+			if k.group == fleetGroup && (!strings.Contains(lines[1], "Ready") || !strings.Contains(lines[1], "all good")) {
 				t.Errorf("fleet row lacks phase and message: %q", lines[1])
 			}
 
@@ -185,7 +185,7 @@ func TestGetRawKinds(t *testing.T) {
 }
 
 func headers(k rawKind) []string {
-	var out []string
+	out := make([]string, 0, len(k.cols))
 	for _, c := range k.cols {
 		out = append(out, c.head)
 	}

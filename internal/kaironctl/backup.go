@@ -182,7 +182,7 @@ func dashOr(a, b string) string {
 func printBackups(w io.Writer, items []model.MachineBackup) {
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	defer func() { _ = tw.Flush() }()
-	fmt.Fprintf(tw, "NAME\tMACHINE\tNODE\tPHASE\tKIND\tSIZE\tCHANGED\tQUIESCED\tMESSAGE\n")
+	_, _ = fmt.Fprintf(tw, "NAME\tMACHINE\tNODE\tPHASE\tKIND\tSIZE\tCHANGED\tQUIESCED\tMESSAGE\n")
 	for _, b := range items {
 		kind, size, changed, quiesced := "local", "-", "-", "-"
 		if b.IsCBT() {
@@ -195,7 +195,7 @@ func printBackups(w io.Writer, items []model.MachineBackup) {
 				changed = fmt.Sprintf("%dMiB", b.Status.Disk.ChangedBytes>>20)
 			}
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", b.Metadata.Name, b.Spec.MachineName, dash(b.Status.NodeName), style.Phase(w, b.Status.Phase), kind, size, changed, quiesced, dash(b.Status.Message))
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", b.Metadata.Name, b.Spec.MachineName, dash(b.Status.NodeName), style.Phase(w, b.Status.Phase), kind, size, changed, quiesced, dash(b.Status.Message))
 	}
 }
 

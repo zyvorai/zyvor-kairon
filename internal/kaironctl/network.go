@@ -90,7 +90,7 @@ func newNetworkPoliciesCmd(opts *Options) *cobra.Command {
 			}
 			tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 			var cnps []string
-			fmt.Fprintf(tw, "NAME\tTARGET\tDEFAULT-ALLOW\tPHASE\tSYNCED\n")
+			_, _ = fmt.Fprintf(tw, "NAME\tTARGET\tDEFAULT-ALLOW\tPHASE\tSYNCED\n")
 			for _, p := range items {
 				target := p.Spec.MachineName
 				if target == "" && len(p.Spec.Selector) > 0 {
@@ -104,7 +104,7 @@ func newNetworkPoliciesCmd(opts *Options) *cobra.Command {
 				if target == "" {
 					target = "-"
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%t\t%s\t%s\n",
+				_, _ = fmt.Fprintf(tw, "%s\t%s\t%t\t%s\t%s\n",
 					p.Metadata.Name,
 					target,
 					p.Spec.Policy.DefaultAllow,

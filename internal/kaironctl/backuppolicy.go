@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -89,39 +88,7 @@ func cmdBackupPolicy(ctx context.Context, kc *kube.Client, args []string) {
 		}
 		doneMsg(ctx, "machinebackuppolicy/"+out.Metadata.Name, "created")
 	case "get", "list":
-		name, rest := "", args[1:]
-		if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
-			name, rest = rest[0], rest[1:]
-		}
-		output := outputFlag(fs)
-		parseFlags(fs, rest)
-		if err := checkListOutput(*output); err != nil {
-			fatal(err)
-		}
-		var items []model.MachineBackupPolicy
-		if name != "" {
-			p, err := kc.GetMachineBackupPolicy(ctx, *ns, name)
-			if err != nil {
-				fatal(err)
-			}
-			items = []model.MachineBackupPolicy{p}
-		} else {
-			list, err := kc.ListMachineBackupPoliciesNamespace(ctx, *ns)
-			if err != nil {
-				fatal(err)
-			}
-			items = list
-		}
-		if items == nil {
-			items = []model.MachineBackupPolicy{}
-		}
-		if done, err := writeList(os.Stdout, map[string]any{"apiVersion": "v1", "kind": "List", "items": items}, *output); done || err != nil {
-			if err != nil {
-				fatal(err)
-			}
-			break
-		}
-		printBackupPolicies(os.Stdout, items)
+		runGetList(fs, args[1:], func(name string) (model.MachineBackupPolicy, error) { return kc.GetMachineBackupPolicy(ctx, *ns, name) }, func() ([]model.MachineBackupPolicy, error) { return kc.ListMachineBackupPoliciesNamespace(ctx, *ns) }, printBackupPolicies)
 	case "describe":
 		name := need()
 		output := outputFlag(fs)

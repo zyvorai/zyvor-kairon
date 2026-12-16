@@ -28,7 +28,7 @@ type ctlServer struct {
 
 func (s *ctlServer) client(t *testing.T) *kube.Client {
 	t.Helper()
-	inner := s.evacuateTestServer.handler()
+	inner := s.handler()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
 		switch {
