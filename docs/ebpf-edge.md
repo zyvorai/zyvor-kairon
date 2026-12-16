@@ -27,7 +27,7 @@ points are in [`ebpf-fluxvm-integration.md`](ebpf-fluxvm-integration.md).
 | SNI / DNS allow | `allowSNI`, `allowDNS` (or `allowFqdns`) on the selecting MachineNetworkPolicy | `POST …/network/edge` |
 | Attributed drops | `kaironctl network drops` | `GET /v1/vms/{id}/network/drops` |
 | Conntrack move | migration session `conntrackSnapshot` | `GET` / `POST /v1/vms/{id}/network/conntrack` |
-| Packet capture | `kaironctl network capture [--output FILE]`, `kaironctl network captures` | `POST` / `GET /v1/vms/{id}/network/capture`, `GET …/capture/{token}` (max 30s) |
+| Packet capture | `kaironctl network capture [--file FILE]`, `kaironctl network captures` | `POST` / `GET /v1/vms/{id}/network/capture`, `GET …/capture/{token}` (max 30s) |
 | Metrics | kairon-node `/metrics` | `kairon_net_drops_total`, `kairon_net_conntrack_restored_total`, `kairon_net_migration_blackhole_ms`, `kairon_net_migration_blackhole_window_ms`, `kairon_net_flow_rtt_seconds`, `kairon_net_flows_attributed_total` |
 
 ## Requirements
@@ -274,7 +274,7 @@ waiting for new connections to be allowed again.
 ```bash
 export KAIRON_UI_URL=https://kairon-ui:18082 KAIRON_UI_TOKEN=...
 export KAIRON_UI_CA=/path/to/dashboard-cert.pem   # trust a self-signed dashboard certificate
-kaironctl network capture web --seconds 10 --filter "udp port 53" --output dns.pcap
+kaironctl network capture web --seconds 10 --filter "udp port 53" --file dns.pcap
 kaironctl network captures web
 tcpdump -nr dns.pcap
 ```
@@ -363,7 +363,7 @@ kairon:machineset_flow_rtt_seconds:avg
 | `kaironctl network drop-reasons MACHINE` | Raw kernel drop reasons. |
 | `kaironctl network flows MACHINE` | Recent flows (PROCESS / HOST / RTT columns when supplied). |
 | `kaironctl network stats MACHINE` | Dataplane counters, plus an RTT summary (samples, min, avg, p50, p95, max) when present. |
-| `kaironctl network capture MACHINE [--output FILE]` | Starts a capture; with `--output`, waits and writes the pcap. |
+| `kaironctl network capture MACHINE [--file FILE]` | Starts a capture; with `--file`, waits and writes the pcap. |
 | `kaironctl network captures MACHINE` | Capture sessions and their state. |
 
 `drops`, `drop-reasons`, `flows`, `capture` and `captures` go through kairon-ui:

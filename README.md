@@ -221,7 +221,7 @@ kaironctl evacuate worker-1 --wait
 # these go through the dashboard: set KAIRON_UI_URL (and KAIRON_UI_TOKEN)
 kaironctl network flows demo --limit 20
 kaironctl network drops demo
-kaironctl network capture demo --seconds 15 --output demo.pcap
+kaironctl network capture demo --seconds 15 --file demo.pcap
 
 # Hand the fleet to an AI agent
 kaironctl mcp serve                     # add --allow-write for power, snapshot, capture and claims (audited)
