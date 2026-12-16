@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/coder/websocket"
 	"github.com/spf13/cobra"
@@ -114,6 +115,28 @@ func parsePortSpec(spec string) (local, remote int, err error) {
 	return local, remote, nil
 }
 
+// portForwardProbeTimeout bounds the connection check made before "Forwarding" is printed.
+var portForwardProbeTimeout = 10 * time.Second
+
+// portForwardDial opens one stream; replaced in tests.
+var portForwardDial = dialPortForward
+
+// probePortForward opens and closes one stream to the guest port, so a relay that cannot be reached, or a guest
+// that is not listening, is reported at once instead of after the first client connects.
+func probePortForward(ctx context.Context, namespace, machine string, port int, timeout time.Duration) error {
+	pctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	conn, err := portForwardDial(pctx, namespace, machine, port)
+	if err != nil {
+		if errors.Is(pctx.Err(), context.DeadlineExceeded) {
+			return fmt.Errorf("port-forward %s/%s:%d: no connection through kairon-ui within %s (is the machine's console relay up on its node? check `kaironctl events -n %s`)", namespace, machine, port, timeout, namespace)
+		}
+		return fmt.Errorf("could not connect to %s/%s:%d through kairon-ui: %w", namespace, machine, port, err)
+	}
+	_ = conn.Close()
+	return nil
+}
+
 // portForwardUIPreflight fails when no route to the guest can exist: the relay is kairon-ui.
 func portForwardUIPreflight() error {
 	if uiBaseURL() == "" {
@@ -207,6 +230,9 @@ restricts who may connect.
 				return fmt.Errorf("listen: %w", err)
 			}
 			defer func() { _ = ln.Close() }()
+			if err := probePortForward(ctx, opts.Namespace, machine, remote, portForwardProbeTimeout); err != nil {
+				return err
+			}
 			style.Log(style.EmojiOK, "Forwarding %s -> %s/%s:%d (Ctrl+C to stop)", ln.Addr(), opts.Namespace, machine, remote)
 			go func() {
 				<-ctx.Done()

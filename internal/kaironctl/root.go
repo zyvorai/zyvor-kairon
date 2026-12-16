@@ -174,7 +174,7 @@ migrations, snapshots, and more. Same command tree as kubectl-kairon.`,
 		legacyCmd(opts, "cancel-migration", "Cancel an in-flight live migration", cancelExamples, cmdCancelMigration),
 		legacyCmd(opts, "fence MACHINE", "Fence a Machine on a dead node for reschedule", fenceExamples, cmdFence),
 		legacyCmd(opts, "snapshot MACHINE", "Create a MachineSnapshot", snapshotExamples, cmdSnapshot),
-		legacyCmd(opts, "restore", "Restore a MachineSnapshot to a PVC", restoreExamples, cmdRestore),
+		legacyCmd(opts, "restore SNAPSHOT", "Restore a MachineSnapshot to a PVC", restoreExamples, cmdRestore),
 		legacyCmd(opts, "backup create|list|restore|delete|chain [MACHINE|BACKUP]", "Back up a Machine's disks or restore a MachineBackup", backupExamples, cmdBackup),
 		legacyCmd(opts, "backuppolicy", "Schedule incremental S3 backups with GFS retention", backupPolicyExamples, cmdBackupPolicy),
 		legacyCmd(opts, "dr", "Cross-cluster disaster recovery: plan status, failover, DR tests", drExamples, cmdDR),
@@ -418,11 +418,36 @@ Flags:
   -n, --namespace NS     namespace (default "default")
 
 These flags are parsed by kaironctl itself, not cobra, so they are not listed under "Flags:" below.`,
-	"snapshot": `Flags:
+	"snapshot": `Usage: kaironctl snapshot MACHINE [flags]
+
+Creates a MachineSnapshot of the Machine's PVC-backed volumes. There are no snapshot list or
+delete subcommands; use the generic verbs instead:
+  kaironctl get snapshots                list snapshots (add -n NS for another namespace)
+  kaironctl describe snapshot NAME       show one
+  kaironctl delete snapshot NAME         delete one
+  kaironctl restore NAME --target-claim PVC   restore one to a new PVC
+
+Flags:
   -n, --namespace NS     namespace (default "default")
       --name NAME        MachineSnapshot name
       --class CLASS      VolumeSnapshotClass name
-      --volume NAME      snapshot only this spec.volumes name (repeatable; default all)`,
+      --volume NAME      snapshot only this spec.volumes name (repeatable; default all)
+      --dry-run          send the MachineSnapshot with dryRun=All: admission runs, nothing is stored` + legacyParsedNote,
+	"restore": `Usage: kaironctl restore SNAPSHOT --target-claim NAME [flags]
+
+SNAPSHOT is the name of an existing MachineSnapshot (kaironctl get snapshots), not a machine name.
+The restore creates a new PersistentVolumeClaim from it.
+
+Flags:
+  -n, --namespace NS         namespace (default "default")
+      --target-claim NAME    name for the new PersistentVolumeClaim (required)
+      --name NAME            MachineSnapshotRestore name
+      --volume NAME          which snapshotted volume to restore; required when the snapshot covers more than one
+      --storage-class CLASS  StorageClass for the new PVC; empty uses the cluster default
+      --storage-size SIZE    size for the new PVC; empty uses the VolumeSnapshot's reported restoreSize
+      --machine NAME         also create a Machine that boots from the restored claim
+      --start                with --machine, create it Running instead of Stopped
+      --dry-run              send the restore with dryRun=All: admission runs, nothing is created` + legacyParsedNote,
 	"migrate": `Common flags:
   -n, --namespace NS         namespace (default "default")
       --name NAME            MachineMigration name

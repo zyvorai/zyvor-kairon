@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -23,24 +24,33 @@ type eventsOpts struct {
 	Output    string
 	Interval  time.Duration
 	Limit     int
+	Name      string // only events whose involved object has this name
 }
 
 func newEventsCmd(opts *Options) *cobra.Command {
 	o := &eventsOpts{Interval: 2 * time.Second}
 	cmd := &cobra.Command{
-		Use:   "events",
+		Use:   "events [NAME]",
 		Short: "Show Kubernetes events (current namespace; -n NS or -A to change)",
 		Long: `List core/v1 events, oldest first, from the namespace selected by -n (default
 "default", where Machines usually live). Use -n kairon-system for the controller's
 own events, -A for every namespace, --warnings to hide Normal events and -w to keep
-printing new events as they arrive.`,
-		Example: `  $ kaironctl events --warnings
+printing new events as they arrive.
+
+NAME (optional) keeps only events about the object with that name, for example a Machine,
+MachineMigration or MachineSnapshot. Without it every event in the namespace is shown.`,
+		Example: `  $ kaironctl events web-1
+  $ kaironctl events --warnings
   $ kaironctl events -n default -w
   $ kaironctl events -A -o json
   $ kaironctl events --limit 20`,
-		Args: cobra.NoArgs,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			o.Namespace = opts.Namespace
+			o.Name = ""
+			if len(args) == 1 {
+				o.Name = args[0]
+			}
 			if o.Limit < 0 {
 				return fmt.Errorf("--limit must be 0 or greater, got %d", o.Limit)
 			}
@@ -79,6 +89,7 @@ func runEvents(ctx context.Context, kc *kube.Client, out io.Writer, o *eventsOpt
 		if err != nil {
 			return err
 		}
+		evs = filterEventsByName(evs, o.Name)
 		if o.Warnings {
 			warn := evs[:0:0]
 			for _, e := range evs {
@@ -109,7 +120,9 @@ func runEvents(ctx context.Context, kc *kube.Client, out io.Writer, o *eventsOpt
 			}
 		} else {
 			writeEvents(out, fresh, o.All || o.Namespace == "", first)
-			if first && len(fresh) == 0 && !o.All {
+			if first && len(fresh) == 0 && o.Name != "" {
+				_, _ = fmt.Fprintf(out, "No events about %q in namespace %q (names are matched exactly; `kaironctl events` lists them all).\n", o.Name, ns)
+			} else if first && len(fresh) == 0 && !o.All {
 				_, _ = fmt.Fprintf(out, "No events in namespace %q (set with -n <namespace>; -A for every namespace; controller events are in kairon-system).\n", ns)
 			}
 		}
@@ -123,6 +136,20 @@ func runEvents(ctx context.Context, kc *kube.Client, out io.Writer, o *eventsOpt
 		case <-time.After(o.Interval):
 		}
 	}
+}
+
+// filterEventsByName keeps the events whose involved object is called name; "" keeps all.
+func filterEventsByName(evs []eventSummary, name string) []eventSummary {
+	if name == "" {
+		return evs
+	}
+	out := evs[:0:0]
+	for _, e := range evs {
+		if strings.HasSuffix(e.Object, "/"+name) {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // lastEvents keeps the newest n of evs (oldest first, as listed); n <= 0 keeps all.

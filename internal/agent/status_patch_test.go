@@ -162,3 +162,37 @@ func TestStatusMergePatchNullsClearedFields(t *testing.T) {
 		t.Fatal("a field absent from both sides must stay out of the patch")
 	}
 }
+
+func TestStatusWriteDoesNotResurrectClearedNodeUnreachable(t *testing.T) {
+	stale := model.Machine{
+		Metadata: model.ObjectMeta{Name: "db", Namespace: "prod"},
+		Status: model.MachineStatus{Phase: "Running", Conditions: []model.Condition{
+			{Type: model.ConditionNodeUnreachable, Status: "True", Reason: "NodeNotReadyOrMissing"},
+		}},
+	}
+	fresh := stale
+	fresh.Status.Conditions = []model.Condition{{Type: model.ConditionNodeUnreachable, Status: "False", Reason: "NodeReady"}}
+	var patched struct {
+		Status model.MachineStatus `json:"status"`
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_ = json.NewEncoder(w).Encode(fresh)
+			return
+		}
+		_ = json.NewDecoder(r.Body).Decode(&patched)
+	}))
+	defer srv.Close()
+	kc, _ := kube.New(srv.URL, "", "", false)
+	kc.HTTP = srv.Client()
+	a := &Agent{NodeName: "worker-1", Kube: kc, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	next := stale.Status
+	next.GuestIP = "10.0.0.5"
+	if err := a.patchMachineStatusIfChanged(context.Background(), stale, next); err != nil {
+		t.Fatal(err)
+	}
+	c, ok := model.FindCondition(patched.Status.Conditions, model.ConditionNodeUnreachable)
+	if !ok || c.Status != "False" {
+		t.Fatalf("stale True was written back: %+v", patched.Status.Conditions)
+	}
+}

@@ -7,6 +7,9 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"os"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/zyvorai/kairon/internal/controller"
@@ -57,6 +60,9 @@ func cmdMigrate(ctx context.Context, kc *kube.Client, args []string) {
 		Metadata: model.ObjectMeta{Name: *name, Namespace: *ns},
 		Spec:     spec,
 	}
+	if err := requireTargetNode(ctx, kc, f.target); err != nil {
+		fatal(err)
+	}
 	if *dryRun {
 		if _, err := kc.DryRunCreateMachineMigration(ctx, *ns, migration); err != nil {
 			fatal(err)
@@ -69,6 +75,72 @@ func cmdMigrate(ctx context.Context, kc *kube.Client, args []string) {
 		fatal(err)
 	}
 	okf("machinemigration/%s created", out.Metadata.Name)
+	if reason := watchMigrationStart(ctx, kc, *ns, out.Metadata.Name); reason != "" {
+		fmt.Fprintln(os.Stderr, reason)
+		fmt.Fprintf(os.Stderr, "run `kaironctl describe migration %s` for details\n", out.Metadata.Name)
+	}
+}
+
+// migrateWatchWindow and migrateWatchInterval bound how long migrate watches the new MachineMigration for an
+// immediate Blocked or Failed verdict before returning.
+var (
+	migrateWatchWindow   = 5 * time.Second
+	migrateWatchInterval = time.Second
+)
+
+// watchMigrationStart polls the MachineMigration briefly and returns "migration NAME is Blocked: reason" (or
+// Failed/Cancelled) when kairon-controller refuses it straight away, "" otherwise.
+func watchMigrationStart(ctx context.Context, kc *kube.Client, ns, name string) string {
+	deadline := time.Now().Add(migrateWatchWindow)
+	for {
+		mig, err := kc.GetMachineMigration(ctx, ns, name)
+		if err == nil && !migrationStillPending(mig.Status.Phase) {
+			return migrationVerdict(name, mig.Status)
+		}
+		if !time.Now().Add(migrateWatchInterval).Before(deadline) {
+			return ""
+		}
+		select {
+		case <-ctx.Done():
+			return ""
+		case <-time.After(migrateWatchInterval):
+		}
+	}
+}
+
+// migrationVerdict says why a migration ended Blocked, Failed or Cancelled; "" for Succeeded.
+func migrationVerdict(name string, st model.MachineMigrationStatus) string {
+	if st.Phase == "Succeeded" {
+		return ""
+	}
+	if st.Message == "" {
+		return fmt.Sprintf("migration %s is %s (no reason reported yet)", name, st.Phase)
+	}
+	return fmt.Sprintf("migration %s is %s: %s", name, st.Phase, st.Message)
+}
+
+// requireTargetNode rejects a --target-node that is not a node of the cluster, listing the nodes there are.
+// Empty target (let the scheduler choose) is always accepted.
+func requireTargetNode(ctx context.Context, kc *kube.Client, target string) error {
+	if target == "" || kc == nil {
+		return nil
+	}
+	nodes, err := kc.ListNodes(ctx)
+	if err != nil {
+		return err
+	}
+	names := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		if n.Metadata.Name == target {
+			return nil
+		}
+		names = append(names, n.Metadata.Name)
+	}
+	sort.Strings(names)
+	if len(names) == 0 {
+		return fmt.Errorf("--target-node %q: the cluster reports no nodes", target)
+	}
+	return fmt.Errorf("--target-node %q is not a node of this cluster; nodes: %s", target, strings.Join(names, ", "))
 }
 
 type migrateFlags struct {
@@ -150,4 +222,23 @@ func migrationStillPending(phase string) bool {
 		return false
 	}
 	return true
+}
+
+// migrationColumns are the STRATEGY, SOURCE and TARGET cells of `get migrations`. Status wins; before
+// kairon-controller has filled it in they come from the spec (strategy, requested target node), and the source
+// is the node the Machine is on while the migration has not finished (machineNode, "" when unknown).
+func migrationColumns(m model.MachineMigration, machineNode string) (strategy, source, target string) {
+	strategy = m.Status.EffectiveStrategy
+	if strategy == "" {
+		strategy = m.Spec.Strategy
+	}
+	source = m.Status.SourceNode
+	if source == "" && m.Status.Phase != "Succeeded" {
+		source = machineNode
+	}
+	target = m.Status.TargetNode
+	if target == "" {
+		target = m.Spec.TargetNode
+	}
+	return strategy, source, target
 }

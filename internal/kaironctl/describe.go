@@ -318,12 +318,59 @@ func describeMigration(ctx context.Context, kc *kube.Client, ns, name string) {
 	if err != nil {
 		fatal(err)
 	}
-	b, _ := json.MarshalIndent(mig, "", "  ")
-	fmt.Println(string(b))
+	machineNode := ""
+	if m, err := kc.GetMachine(ctx, ns, mig.Spec.MachineName); err == nil {
+		machineNode = m.Spec.NodeName
+	}
+	fmt.Print(renderMigration(mig, machineNode))
 	if block := migrationProgressBlock(mig.Status); block != "" {
 		fmt.Println()
 		fmt.Print(block)
 	}
+	fmt.Printf("\n(full object: kaironctl describe migration %s -o yaml)\n", mig.Metadata.Name)
+}
+
+// renderMigration is the readable summary `describe migration` prints: the fields people look for, with the
+// reason first when the migration is Blocked or Failed.
+func renderMigration(mig model.MachineMigration, machineNode string) string {
+	strategy, source, target := migrationColumns(mig, machineNode)
+	var b strings.Builder
+	row := func(k, v string) { fmt.Fprintf(&b, "%-18s%s\n", k+":", v) }
+	row("Name", mig.Metadata.Name)
+	row("Namespace", dash(mig.Metadata.Namespace))
+	row("Machine", mig.Spec.MachineName)
+	row("Phase", dash(mig.Status.Phase))
+	if mig.Status.Message != "" {
+		row("Message", mig.Status.Message)
+	}
+	row("Strategy", dash(strategy))
+	if mig.Spec.Strategy != "" && mig.Status.EffectiveStrategy != "" && mig.Spec.Strategy != mig.Status.EffectiveStrategy {
+		row("Requested strategy", mig.Spec.Strategy)
+	}
+	row("Source node", dash(source))
+	row("Target node", dash(target))
+	if mig.Spec.TargetNode == "" && mig.Status.TargetNode == "" {
+		row("Target request", "none: the scheduler chooses")
+	}
+	if mig.Spec.Mode != "" {
+		row("Mode", mig.Spec.Mode)
+	}
+	if mig.Spec.BandwidthMbps > 0 {
+		row("Bandwidth", fmt.Sprintf("%d Mbps", mig.Spec.BandwidthMbps))
+	}
+	if mig.Spec.MaxDowntimeMs > 0 {
+		row("Max downtime", fmt.Sprintf("%d ms", mig.Spec.MaxDowntimeMs))
+	}
+	if mig.Spec.FallbackToCold {
+		row("Fallback to cold", "yes")
+	}
+	if mig.Status.TotalTimeMs > 0 {
+		row("Total time", fmt.Sprintf("%d ms", mig.Status.TotalTimeMs))
+	}
+	if mig.Status.Phase == "Blocked" || mig.Status.Phase == "Failed" {
+		fmt.Fprintf(&b, "\nThis migration did not run. Fix the cause above and create a new one with `kaironctl migrate %s`.\n", mig.Spec.MachineName)
+	}
+	return b.String()
 }
 
 func migrationProgressBlock(st model.MachineMigrationStatus) string {

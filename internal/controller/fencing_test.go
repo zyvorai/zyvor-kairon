@@ -216,3 +216,31 @@ func TestDetectUnreachableNodesLeaseLookupErrorFailsOpen(t *testing.T) {
 
 	c.detectUnreachableNodes(context.Background(), []model.Machine{machine}, []model.Node{node})
 }
+
+func TestDetectUnreachableNodesClearsConditionOnMachineWithoutNode(t *testing.T) {
+	machine := model.Machine{
+		Metadata: model.ObjectMeta{Name: "db", Namespace: "prod"},
+		Status: model.MachineStatus{Conditions: []model.Condition{
+			{Type: model.ConditionNodeUnreachable, Status: "True", Reason: "NodeNotReadyOrMissing"},
+		}},
+	}
+	var patchedStatus model.MachineStatus
+	patched := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p struct {
+			Status model.MachineStatus `json:"status"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&p)
+		patchedStatus, patched = p.Status, true
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	kc, _ := kube.New(srv.URL, "", "", false)
+	kc.HTTP = srv.Client()
+	c := &Controller{Kube: kc, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	c.detectUnreachableNodes(context.Background(), []model.Machine{machine}, nil)
+	cond, _ := model.FindCondition(patchedStatus.Conditions, model.ConditionNodeUnreachable)
+	if !patched || cond.Status != "False" {
+		t.Fatalf("a Machine with no node must not keep NodeUnreachable=True: patched=%v %+v", patched, patchedStatus.Conditions)
+	}
+}
