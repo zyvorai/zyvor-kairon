@@ -97,7 +97,7 @@ Halt the Machine, then download its boot disk (**dashboard API**):
 
 ```bash
 kaironctl halt web
-kaironctl export machine web -o web.qcow2 --format qcow2
+kaironctl export machine web --file web.qcow2 --format qcow2
 ```
 
 On a Helm install the node must be able to read the disks and the console relay must be on:

@@ -13,14 +13,14 @@ relay, and kairon-ui proxies the download:
 
 ```bash
 kaironctl stop web-1            # or: kaironctl halt web-1
-kaironctl export machine web-1 -o web-1.qcow2 --format qcow2
+kaironctl export machine web-1 --file web-1.qcow2 --format qcow2
 ```
 
 `kaironctl export machine` creates a `MachineExport`, waits until it is
 `Ready`, downloads it through kairon-ui (`KAIRON_UI_URL`,
 `KAIRON_UI_TOKEN`), then deletes the export unless you pass `--keep`.
 An interrupted download resumes when you rerun it with the same `--name`.
-`-o -` writes to stdout. The dashboard's **Exports** page offers the same
+`--file -` writes to stdout. The dashboard's **Exports** page offers the same
 flow, with a one-time download link.
 
 **On a Helm install**, `kairon-node` has to be told where the VM disks are.

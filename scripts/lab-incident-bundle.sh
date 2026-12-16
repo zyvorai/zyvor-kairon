@@ -208,7 +208,7 @@ else
   read -r tick0 boot0 < <(last_probe)
   started=$(date +%s)
   if ! "$KAIRONCTL" diagnose machine "$VM" -n "$NAMESPACE" --deep --memory-dump --pcap 5s \
-    -o "$WORK/bundle.tar.gz" >"$WORK/kaironctl.out" 2>&1; then
+    --file "$WORK/bundle.tar.gz" >"$WORK/kaironctl.out" 2>&1; then
     result bundle fail "kaironctl: $(tail -3 "$WORK/kaironctl.out" | tr '\n' ' ')"
   else
     took=$(( $(date +%s) - started ))
@@ -244,7 +244,7 @@ else
     dsha="$(mf '((o.get("nodeBundle") or {}).get("memory_dump") or {}).get("sha256") or ""')"
     paused="$(mf '((o.get("nodeBundle") or {}).get("memory_dump") or {}).get("paused_ms") or 0')"
     if [[ "$dsize" -gt 0 && -n "$dsha" ]] &&
-      "$KAIRONCTL" diagnose memory-dump "$VM" "$token" -n "$NAMESPACE" -o "$WORK/mem.elf" >"$WORK/dump.out" 2>&1; then
+      "$KAIRONCTL" diagnose memory-dump "$VM" "$token" -n "$NAMESPACE" --file "$WORK/mem.elf" >"$WORK/dump.out" 2>&1; then
       got="$(sha256sum "$WORK/mem.elf" | cut -d' ' -f1)"
       kind="$(file -b "$WORK/mem.elf")"
       if [[ "$got" == "$dsha" && "$(stat -c %s "$WORK/mem.elf")" == "$dsize" && "$kind" == ELF*core* ]] &&

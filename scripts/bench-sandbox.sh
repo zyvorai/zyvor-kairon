@@ -229,7 +229,7 @@ fi
 
 # ---- vnc screenshot -------------------------------------------------------
 if phase_is "$VM" Running; then
-  if out="$(K vnc screenshot "$VM" -o "$TMP/shot.png" 2>&1)" &&
+  if out="$(K vnc screenshot "$VM" --file "$TMP/shot.png" 2>&1)" &&
     dims="$(python3 -c '
 import struct, sys
 b = open(sys.argv[1], "rb").read(24)

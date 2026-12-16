@@ -81,7 +81,7 @@ Needs KAIRON_UI_URL and an administrator KAIRON_UI_TOKEN. QEMU runtimes only.`,
 		Use:   "get MACHINE",
 		Short: "Dump guest memory on the node and print the token to download it",
 		Example: `  $ kaironctl memory-dump get db
-  $ kaironctl memory-dump get db -o db.elf   # dump and download in one go`,
+  $ kaironctl memory-dump get db --file db.elf   # dump and download in one go`,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeMachineNames(&opts.Namespace),
 		RunE: func(cmd *cobra.Command, args []string) error {

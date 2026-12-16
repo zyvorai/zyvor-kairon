@@ -387,6 +387,7 @@ Kinds (singular, plural and short names are accepted):
   migrationpolicy, snapshotschedule, backuppolicy, protectionplan (kmpp),
   acceleratorprofile (kmap), macnetwork (kmn), networkpolicy, securitygroup,
   virtualnetwork (vnet), nodetopology (knt), node
+` + rawKindsHelp() + `
 
 Flags:
   -n, --namespace NS     namespace (default "default")
@@ -394,7 +395,8 @@ Flags:
       --selector K=V     only resources carrying this label (repeatable; every pair must match)
 
 These flags are parsed by kaironctl itself, not cobra, so they are not listed under "Flags:" below.`,
-	"describe": `Kinds: the same as get (see "kaironctl get --help").
+	"describe": `Kinds: the same as get (see "kaironctl get --help"), including the fleet kinds
+(autoscaler, balancepolicy, haprofile, actionapproval, ...).
 
 Flags:
   -n, --namespace NS     namespace (default "default")

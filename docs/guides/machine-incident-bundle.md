@@ -8,10 +8,10 @@ dataplane, and optionally a packet capture and a guest memory dump.
 ```sh
 export KAIRON_UI_URL=https://kairon-ui.example:27231 KAIRON_UI_TOKEN=...
 kaironctl diagnose machine web                       # ranked causes only (JSON), no bundle
-kaironctl diagnose machine web --deep -o web.tar.gz  # cluster + node bundle
+kaironctl diagnose machine web --deep --file web.tar.gz  # cluster + node bundle
 kaironctl diagnose machine web --deep --pcap 10s --pcap-filter 'tcp port 443'
 kaironctl diagnose machine db --deep --memory-dump   # also dump guest memory on the node
-kaironctl diagnose memory-dump db 3f9c0a1b2c3d4e5f -o db.elf
+kaironctl diagnose memory-dump db 3f9c0a1b2c3d4e5f --file db.elf
 ```
 
 ## What is in the bundle

@@ -151,7 +151,7 @@ and use Kairon's existing migration preflight before moving anything.
 ## Reproduce an incident and test a fix
 
 Capture the incident bundle with
-`kaironctl diagnose machine demo-db --deep -o redacted-incident.tar.gz`, keeping
+`kaironctl diagnose machine demo-db --deep --file redacted-incident.tar.gz`, keeping
 redaction enabled (see [incident bundles](machine-incident-bundle.md)). Separately capture ready CSI
 MachineSnapshots while the disposable demo database has the broken schema.
 The bundle supplies identity/diagnostic context; **it does not contain VM disks**.

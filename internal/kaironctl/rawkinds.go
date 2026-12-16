@@ -240,6 +240,17 @@ func deleteRawKind(ctx context.Context, kc *kube.Client, k rawKind, ns, name str
 	return kc.DeleteFleet(ctx, ns, k.plural, name)
 }
 
+// rawKindsHelp is the part of the `get --help` kind list that comes from
+// rawKinds: the fleet kinds, MachineImage and WorkloadContainment.
+func rawKindsHelp() string {
+	names := make([]string, 0, len(rawKinds))
+	for _, k := range rawKinds {
+		names = append(names, k.name)
+	}
+	sort.Strings(names)
+	return "Also (get and describe; delete takes only some, see \"kaironctl delete --help\"):\n  " + strings.Join(names, ", ")
+}
+
 // deleteHelpKinds is the "what each kind removes" block of `delete --help`.
 func deleteHelpKinds() string {
 	var del, keep []string
