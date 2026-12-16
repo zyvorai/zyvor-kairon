@@ -111,7 +111,7 @@ kaironctl connectivity test [-n kairon-system] [--timeout 30s] [-o json|yaml]
 kaironctl connectivity test --machine --image PATH [--test-namespace default] [--cpu 1] [--memory 512Mi]
                  [--backend qemu] [--network user] [--machine-timeout 3m] [--keep]
 kaironctl logs controller|node|ui|csi-node|csi-controller [--node N] [--pod P] [-c C] [--tail N] [--since 15m] [--previous] [-f]
-kaironctl events [-n NS | -A]   # default: the current namespace (default); -n kairon-system for controller events [--warnings] [-w] [--limit N] [-o json|yaml]
+kaironctl events [-n NS | -A] [--warnings] [-w] [--limit N] [-o json|yaml]   # default: the current namespace (default); -n kairon-system for controller events
 kaironctl audit [-n NS] [--machine NAME] [--since 24h] [--limit 50] [-o table|json|yaml]
 kaironctl sysdump [--file FILE] [--tail N] [--no-logs] [--no-crs]
 kaironctl diagnose machine NAME [--deep [--pcap 10s] [--pcap-filter F] [--memory-dump] [--no-redact] [--log-lines N] [--file FILE] [--timeout 20m]] [-o json|yaml]
@@ -144,7 +144,7 @@ Starts a proxy on `127.0.0.1` that forwards to the `kairon-ui` Service through t
 ## Resources & power
 
 ```text
-kaironctl get [machines|migrations|snapshots|restores|quotas|budgets|machinesets|machinepools|machineclaims|instancetypes|clusterinstancetypes|preferences|clusterpreferences|migrationpolicies|snapshotschedules|networkpolicies|securitygroups|backups|backuprestores|protectionplans|macnetworks|nodes|nodetopologies|acceleratorprofiles|machineimages|workloadcontainments|autoscalers|balancepolicies|haprofiles|actionapprovals|backupgroups|importplans|recoveryplans|nodefencerequests|networkclaims|machinevirtualnetworks|templateclaims|templateversions|usageledgers] [NAME... | --selector k=v] [-o json|yaml|name]
+kaironctl get [machines|migrations|snapshots|restores|quotas|budgets|machinesets|machinepools|machineclaims|instancetypes|clusterinstancetypes|preferences|clusterpreferences|migrationpolicies|snapshotschedules|networkpolicies|securitygroups|backups|backuprestores|protectionplans|macnetworks|nodes|nodetopologies|acceleratorprofiles|machineimages|workloadcontainments|autoscalers|balancepolicies|haprofiles|actionapprovals|backupgroups|importplans|recoveryplans|nodefencerequests|networkclaims|machinevirtualnetworks|templateclaims|templateversions|usageledgers] [NAME... | --selector k=v] [-o json|yaml|name|wide]
 kaironctl describe [RESOURCE] NAME   # machine: adds an elastic-memory line from status.memory
 kaironctl create [machine] NAME --image PATH [--cpu N] [--memory SIZE] [--backend qemu|…]
 kaironctl create NAME --image PATH --cpu-pinning [--hugepages --hugepage-size 2Mi|1Gi] [--topology-policy none|best-effort|restricted|single-numa-node] [--device class=nic,count=2,vf,same-numa]...   # spec.topology, spec.devices; see guides/machine-topology.md
@@ -185,7 +185,7 @@ kaironctl unfreeze MACHINE [--no-wait]
 kaironctl stop|halt MACHINE [--grace-period N | --force]   # N seconds for the guest to power off first (guest agent)
 kaironctl restart|reset MACHINE [--dry-run]               # power-cycle a Running Machine on the same node
 kaironctl soft-reboot MACHINE [--dry-run]                   # guest OS reboots itself (Running + guest agent, admin); reports "requested"
-kaironctl wait MACHINE [--for phase=Running|ip|agent|ssh[=PORT]|port=PORT|delete] [--timeout 5m]
+kaironctl wait MACHINE [--for phase=Running|ip|agent|ssh[=PORT]|port=PORT|delete] [--timeout 5m] [--interval D]
 kaironctl expose MACHINE --port P [--target-port T] [--type ClusterIP|NodePort|LoadBalancer] [--name N] [--protocol TCP|UDP|SCTP] [--node-port N] [--dry-run] [--force] [-o json|yaml]
 kaironctl console MACHINE [--log FILE] [--no-frame]       # Ctrl+] detaches
 kaironctl vnc MACHINE [--proxy-only] [--address 127.0.0.1] [--port N]
@@ -241,7 +241,7 @@ kaironctl network observe [-A] [--by reason|policy|machine] [--top N] [--limit N
 
 `delete` of an `autoscaler`, `balancepolicy` or `haprofile` is a plain object delete (it also takes `--selector` and `--dry-run`); `kaironctl delete --help` says what each removes. Fleet kinds can also be listed and deleted with `kaironctl fleet get|delete`.
 
-`get RESOURCE`, `describe RESOURCE NAME` and `top` accept `-o json|yaml` (`get` also `-o name`); without `-o` the output is unchanged. With `-o`, `describe` prints the stored object for every kind, including those whose default `describe` is a derived view.
+`get RESOURCE`, `describe RESOURCE NAME` and `top` accept `-o json|yaml` (`get` also `-o name` and `-o wide`, which adds AGE, INSTANCETYPE and IMAGE for Machines); without `-o` the output is unchanged. With `-o`, `describe` prints the stored object for every kind, including those whose default `describe` is a derived view.
 
 `volumes`, `disk list`, `nic list` and `backup list` also accept `-o json|yaml` (`volumes` keeps `-o table`); without `-o` the table is unchanged. `volumes`, `disk list` and `nic list` print an array of rows; `backup list` prints a `v1 List` of the MachineBackup objects. Machine-readable output goes to stdout only.
 
@@ -365,7 +365,7 @@ kaironctl export create MACHINE [--format qcow2|raw] [--ttl 2h] [--name NAME] [-
 kaironctl export list [-o json|yaml]
 kaironctl export download NAME --file FILE|- [--timeout D]
 kaironctl export delete NAME...
-kaironctl memory-dump get MACHINE [--file FILE] [--timeout D]   # QEMU; pauses the guest while it dumps
+kaironctl memory-dump get MACHINE [--file FILE] [--timeout D] [--yes] [--dry-run]   # QEMU; pauses the guest while it dumps
 kaironctl memory-dump download MACHINE TOKEN [--file FILE]
 kaironctl memory-dump remove MACHINE TOKEN
 kaironctl guest exec MACHINE [--agent] [--timeout 30] -- COMMAND [ARGS...]   # via kairon-ui; exits with the guest's code

@@ -42,7 +42,7 @@ kaironctl describe web-1
 ```
 
 `--backend` chooses the hypervisor: `qemu` (the default), `cloud-hypervisor`, `firecracker`, `flux-vm` or `auto`. Add
-`-forward 2222:22` style port forwards only for user-mode networking; the full flag list is `kaironctl create --help`.
+`--forward 2222:22` style port forwards only for user-mode networking; the full flag list is `kaironctl create --help`.
 
 `wait` is how you script "until it is ready". Conditions: `phase=PHASE`, `ip`, `agent`, `ssh[=PORT]`, `port=PORT` and
 `delete`. It exits non-zero on timeout, and straight away if you wait for a phase and the Machine goes `Failed`.
@@ -74,7 +74,7 @@ kaironctl events -n default --limit 20       # core/v1 events, oldest first; --w
 kaironctl top                 # usage
 kaironctl snapshot web-1 --name before-upgrade --class csi-snapclass    # needs a CSI driver with VolumeSnapshots
 kaironctl fork base --count 4 --prefix trial # live copies of a running Machine
-kaironctl delete machine web-1 && kaironctl wait web-1 --for delete
+kaironctl delete machine web-1 --yes && kaironctl wait web-1 --for delete   # --yes: delete asks [y/N] on a terminal and refuses without one
 ```
 
 Notes that save a first-timer an hour:
@@ -107,7 +107,7 @@ Work from the outside in.
 | Machine goes `Failed` | The backend could not start it. | `describe`, then `events --warnings`, then `diagnose machine`. |
 | `wait --for ssh` or `agent` reports a missing UI URL | These conditions go through the UI. | Set `KAIRON_UI_URL`. |
 | `wait --for ip` times out | The Machine has no guest IP: user-mode networking, or no guest agent. | Use a bridged network, or check `describe` for the IP field. |
-| `expose` warns about NAT | A user-mode guest cannot be reached from the cluster. | Use a routable network, or `-forward` plus `kaironctl ssh`. |
+| `expose` warns about NAT | A user-mode guest cannot be reached from the cluster. | Use a routable network, or `--forward` plus `kaironctl ssh`. |
 | A `flux-vm` Machine goes to `Error` with `ip failed ... argument "vmbr0" is wrong: Device does not exist` | `--network tap` without `--netns` attaches the tap to the bridge `vmbr0`, and the node has none. | Create the bridge (`scripts/bootstrap-host.sh vmbr0`, see the install guide; not tried here) or create the Machine with `--netns`. |
 | `freeze` is refused | No guest agent on this Machine or backend. | Create with `--guest-agent` on qemu or cloud-hypervisor. |
 | `snapshot` never completes | No snapshot-capable CSI driver. | Install one, or use a Machine backup instead; see the lifecycle tutorial. |

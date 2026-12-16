@@ -358,7 +358,7 @@ func printEvidence(ctx context.Context, kc *kube.Client, w io.Writer, o *selftes
 		_, _ = fmt.Fprintln(w, t.paint("\033[38;5;245m", "  no matching lines. Components outside Kubernetes (systemd) log to the journal:"))
 		_, _ = fmt.Fprintf(w, "  %s\n", "journalctl -u kairon-node -u kairon-controller | grep "+needle)
 	}
-	_, _ = fmt.Fprintf(w, "\n  %s %s\n\n", t.paint("\033[38;5;245m", "full bundle:"), "kaironctl sysdump -o selftest-"+runID+".tar.gz")
+	_, _ = fmt.Fprintf(w, "\n  %s %s\n\n", t.paint("\033[38;5;245m", "full bundle:"), "kaironctl sysdump --file selftest-"+runID+".tar.gz")
 }
 
 // --- dashboard API helpers (serial console, usage samples) -------------

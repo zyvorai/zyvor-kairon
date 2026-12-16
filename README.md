@@ -215,7 +215,7 @@ kaironctl snapshot demo              # CSI snapshot, filesystem frozen through t
 # Relocate (needs a second node; pick cold or live)
 kaironctl migrate demo --strategy cold --target-node worker-2
 kaironctl migrate demo --strategy live --target-node worker-2 --mode pre-copy
-kaironctl evacuate worker-1 --wait
+kaironctl evacuate worker-1 --wait   # add --yes when there is no terminal (scripts, CI)
 
 # See the network from the VM's point of view
 # these go through the dashboard: set KAIRON_UI_URL (and KAIRON_UI_TOKEN)

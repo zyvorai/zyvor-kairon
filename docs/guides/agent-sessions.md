@@ -159,7 +159,7 @@ An `Ended` session still answers `events`, `artifacts` and `trajectory`.
 | Parallel attempts | `session rollout NAME --count N -- CMD` | |
 | Preview URL | `session expose PORT`, `previews`, `unexpose` | `session_preview` |
 | Ledger | `session timeline [--trajectory]`, `artifacts` | `session_trajectory` |
-| Export | `session export --out F.jsonl` or `--otlp URL` | |
+| Export | `session export --file F.jsonl` or `--otlp URL` | |
 
 **Forks.** `fork` returns FluxVM's child sessions. kairon-ui creates one
 AgentSession per child, named `<parent>-<first 8 characters of the id>`,
@@ -229,7 +229,7 @@ the guest display as a PNG and `session input` sends keyboard and mouse
 input to it, so an agent can drive a graphical app:
 
 ```bash
-kaironctl session screenshot demo -o screen.png --max-width 1280
+kaironctl session screenshot demo --file screen.png --max-width 1280
 kaironctl session input demo click 640 400 --screen-width 1280
 kaironctl session input demo type -- 'make test'
 kaironctl session input demo key enter --screenshot after.png
