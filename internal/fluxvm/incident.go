@@ -65,12 +65,10 @@ func (c *Client) Diagnostics(ctx context.Context, method, id, suffix string, bod
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if c.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.Token)
-	}
+	c.Authorize(req)
 	hc := &http.Client{}
 	if c.HTTP != nil {
 		hc.Transport = c.HTTP.Transport
 	}
-	return hc.Do(req)
+	return c.send(hc, req)
 }

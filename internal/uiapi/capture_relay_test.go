@@ -22,17 +22,25 @@ func TestNetworkCaptureRefusalKeepsReasonAndStatus(t *testing.T) {
 	token := loginToken(t, h, "root", "correct-horse")
 
 	const base = "/api/v1/machines/default/vm1/network-capture"
-	for upstream, want := range map[int]int{
-		http.StatusBadRequest: http.StatusBadRequest, http.StatusNotFound: http.StatusNotFound,
-		http.StatusConflict: http.StatusConflict, http.StatusUnauthorized: http.StatusBadGateway,
-		http.StatusInternalServerError: http.StatusBadGateway,
+	// 401 goes last: after one the node's FluxVM client backs off, and answers
+	// every later call itself without asking FluxVM.
+	for _, tc := range []struct{ upstream, want int }{
+		{http.StatusBadRequest, http.StatusBadRequest}, {http.StatusNotFound, http.StatusNotFound},
+		{http.StatusConflict, http.StatusConflict}, {http.StatusInternalServerError, http.StatusBadGateway},
+		{http.StatusUnauthorized, http.StatusBadGateway},
 	} {
+		upstream, want := tc.upstream, tc.want
 		status = upstream
+		wantText := "not attached to the eBPF dataplane"
+		if upstream == http.StatusUnauthorized {
+			// FluxVM rejecting the node's own token says how to fix it.
+			wantText = "--fluxvm-token-file"
+		}
 		for _, call := range []struct{ method, path string }{
 			{http.MethodPost, base}, {http.MethodGet, base}, {http.MethodGet, base + "/tok"},
 		} {
 			rr := doJSON(t, h, call.method, call.path, token, map[string]any{"token": "tok", "seconds": 5})
-			if rr.Code != want || !strings.Contains(rr.Body.String(), "not attached to the eBPF dataplane") {
+			if rr.Code != want || !strings.Contains(rr.Body.String(), wantText) {
 				t.Errorf("%s %s with FluxVM %d: %d %s", call.method, call.path, upstream, rr.Code, rr.Body.String())
 			}
 		}

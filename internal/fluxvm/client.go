@@ -16,16 +16,21 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zyvorai/kairon/internal/fluxtoken"
 	"github.com/zyvorai/kairon/internal/model"
 )
 
 type Client struct {
 	BaseURL string
 	Token   string
-	HTTP    *http.Client
+	// TokenSource, when set, supplies the bearer token instead of Token and
+	// follows a rotated token file. See package fluxtoken.
+	TokenSource *fluxtoken.Source
+	HTTP        *http.Client
 	// Observe, when set before first use, is told how long each request took.
 	Observe func(method, path string, d time.Duration, err error)
 	locks   runtimeLocks
+	auth    authGate
 }
 
 type Record struct {
@@ -268,6 +273,9 @@ type StatusError struct {
 }
 
 func (e *StatusError) Error() string {
+	if e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden {
+		return authStatusError(e)
+	}
 	if strings.TrimSpace(e.Body) == "" {
 		return fmt.Sprintf("fluxvm %s %s: HTTP %d", e.Method, e.Path, e.StatusCode)
 	}
@@ -290,6 +298,9 @@ func bodyReason(body string) string {
 
 // Reason is what FluxVM said: the "error" of its JSON body, else the body.
 func (e *StatusError) Reason() string {
+	if e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden {
+		return authMessage(e.StatusCode)
+	}
 	if r := bodyReason(e.Body); r != "" {
 		return r
 	}
@@ -310,6 +321,9 @@ func (c *Client) doWith(ctx context.Context, hc *http.Client, method, path strin
 }
 
 func (c *Client) roundTrip(ctx context.Context, hc *http.Client, method, path string, body any) ([]byte, error) {
+	if err := c.AuthBlocked(method, path); err != nil {
+		return nil, err
+	}
 	var r io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -325,10 +339,8 @@ func (c *Client) roundTrip(ctx context.Context, hc *http.Client, method, path st
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if c.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.Token)
-	}
-	resp, err := hc.Do(req)
+	c.Authorize(req)
+	resp, err := c.send(hc, req)
 	if err != nil {
 		return nil, err
 	}
@@ -1119,10 +1131,8 @@ func (c *Client) deleteIdempotent(ctx context.Context, path, route, resourceID s
 	if err != nil {
 		return err
 	}
-	if c.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.Token)
-	}
-	resp, err := c.HTTP.Do(req)
+	c.Authorize(req)
+	resp, err := c.send(c.HTTP, req)
 	if err != nil {
 		return err
 	}
@@ -1139,6 +1149,9 @@ func (c *Client) deleteIdempotent(ctx context.Context, path, route, resourceID s
 		return nil
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if se := authStatus(http.MethodDelete, route+"/"+resourceID, resp.StatusCode); se != nil {
+			return se
+		}
 		return fmt.Errorf("fluxvm DELETE %s/%s: HTTP %d: %s", route, resourceID, resp.StatusCode, bodyReason(string(data)))
 	}
 	return nil

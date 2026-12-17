@@ -1,3 +1,17 @@
+# Unreleased
+
+- **Kairon can talk to a FluxVM that requires authentication.** `kairon-node` and `kairon-migration-adapter-fluxvm` take
+  `--fluxvm-token-file` (re-read when the file changes, so a rotated Secret needs no restart), with
+  `$KAIRON_FLUXVM_TOKEN` as the fallback. The token is sent on every FluxVM request, including the console WebSocket and
+  the relays, and is never a flag value and never logged. A `401` is reported as `FluxVMAuthRequired` on the Machine's
+  Ready condition (the phase is kept, not set to Error), names the flag to set, and backs off instead of retrying every
+  pass. The chart has `fluxvm.tokenSecretName` / `fluxvm.tokenSecretKey` (unset by default: unchanged behaviour). See
+  `docs/guides/fluxvm-authentication.md`. Upgrade `kairon-node` and the adapter, then enable FluxVM authentication.
+- **`--help` no longer prints secret defaults.** `kairon-node --console-token` and `kairon-ui --token` showed the value
+  of `$KAIRON_NODE_CONSOLE_TOKEN` / `$KAIRON_UI_TOKEN` as the flag's default; they now show no value (the environment
+  fallback still works). The adapter's `--fluxvm-token` flag, which took the token on the command line, is replaced by
+  `--fluxvm-token-file`; `$FLUXVM_TOKEN` in its environment still works.
+
 # Kairon v0.10.12 (2026-12-10)
 
 The release after v0.10.11, with the changes that went to `main` since: dashboard fixes and forms, sign-in, backups, and a round of command-line and node fixes found by walking `kaironctl` as a first-time user.

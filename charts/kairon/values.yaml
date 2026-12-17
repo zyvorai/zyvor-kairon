@@ -145,6 +145,19 @@ controller:
     #   allowIngressFrom:
     #     - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
     allowIngressFrom: []
+# Authentication to the node-local FluxVM daemon. FluxVM requires a token on
+# EVERY request, loopback included, as soon as it has an [[auth.tokens]],
+# [[auth.users]] or OIDC entry. Empty (the default) sends no Authorization
+# header, exactly as before. See docs/guides/fluxvm-authentication.md.
+fluxvm:
+  # Name of an existing Secret in the release namespace holding the bearer
+  # token of an [[auth.tokens]] entry with role = "admin". The chart never
+  # creates it. When set, kairon-node (and the chart-managed migration
+  # adapter) mount it read-only at /etc/kairon/fluxvm-token and run with
+  # --fluxvm-token-file, so a rotated Secret is picked up without a restart.
+  #   kubectl -n kairon-system create secret generic fluxvm-token --from-file=token=./fluxvm-token.txt
+  tokenSecretName: ""
+  tokenSecretKey: token
 node:
   # Standard pod knobs, all off by default; see controller.podAnnotations.
   podAnnotations: {}
@@ -732,8 +745,10 @@ migration:
       repository: ""
       tag: ""
       pullPolicy: ""
-    # Optional Secret key holding the FluxVM admin Bearer token, exposed to
-    # the adapter as FLUXVM_TOKEN. Leave name empty for a FluxVM with no auth.
+    # Prefer the chart-wide fluxvm.tokenSecretName, which mounts the token as a
+    # file. This older knob instead exposes one Secret key to the adapter as
+    # the FLUXVM_TOKEN environment variable (no rotation without a restart).
+    # Leave name empty for a FluxVM with no auth.
     fluxvmTokenSecret:
       name: ""
       key: token

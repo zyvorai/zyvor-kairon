@@ -582,10 +582,7 @@ func (s *Server) handleTextConsole(w http.ResponseWriter, r *http.Request) {
 	}
 	runtimeID := r.PathValue("runtimeID")
 	upstreamURL := fluxWebSocketURL(s.Flux, "/v1/vms/"+url.PathEscape(runtimeID)+"/console", r.URL.RawQuery)
-	dialOpts := &websocket.DialOptions{HTTPClient: s.Flux.HTTP}
-	if s.Flux.Token != "" {
-		dialOpts.HTTPHeader = http.Header{"Authorization": {"Bearer " + s.Flux.Token}}
-	}
+	dialOpts := &websocket.DialOptions{HTTPClient: s.Flux.HTTP, HTTPHeader: s.Flux.AuthHeader()}
 	dialCtx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	upstream, resp, err := websocket.Dial(dialCtx, upstreamURL, dialOpts)
 	cancel()
@@ -640,9 +637,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if s.Flux.Token != "" {
-		upstreamReq.Header.Set("Authorization", "Bearer "+s.Flux.Token)
-	}
+	s.Flux.Authorize(upstreamReq)
 	resp, err := s.Flux.HTTP.Do(upstreamReq)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("dial fluxvm logs: %v", err), http.StatusBadGateway)
@@ -651,7 +646,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
-		http.Error(w, fmt.Sprintf("fluxvm logs: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(data))), http.StatusBadGateway)
+		http.Error(w, fluxStatusMessage("logs", resp.StatusCode, data), http.StatusBadGateway)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -705,9 +700,7 @@ func (s *Server) handleBackupRoot(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if s.Flux.Token != "" {
-		upstreamReq.Header.Set("Authorization", "Bearer "+s.Flux.Token)
-	}
+	s.Flux.Authorize(upstreamReq)
 	hc := &http.Client{Transport: s.Flux.HTTP.Transport}
 	resp, err := hc.Do(upstreamReq)
 	if err != nil {
@@ -721,7 +714,7 @@ func (s *Server) handleBackupRoot(w http.ResponseWriter, r *http.Request) {
 		if resp.StatusCode == http.StatusNotFound {
 			status = http.StatusNotFound
 		}
-		http.Error(w, fmt.Sprintf("fluxvm backup: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(data))), status)
+		http.Error(w, fluxStatusMessage("backup", resp.StatusCode, data), status)
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
@@ -730,4 +723,14 @@ func (s *Server) handleBackupRoot(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, resp.Body)
+}
+
+// fluxStatusMessage is the text of a relayed non-OK FluxVM answer. A 401/403
+// becomes the actionable "set --fluxvm-token-file" message instead of
+// whatever FluxVM wrote.
+func fluxStatusMessage(what string, code int, body []byte) string {
+	if code == http.StatusUnauthorized || code == http.StatusForbidden {
+		return fmt.Sprintf("fluxvm %s: HTTP %d: %s", what, code, (&fluxvm.StatusError{StatusCode: code}).Reason())
+	}
+	return fmt.Sprintf("fluxvm %s: HTTP %d: %s", what, code, strings.TrimSpace(string(body)))
 }

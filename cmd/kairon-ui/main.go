@@ -61,7 +61,7 @@ func run() int {
 	tlsKey := flag.String("tls-key", env("KAIRON_UI_TLS_KEY", ""), "PEM private key for -tls-cert; both are reloaded when the files change")
 	insecureHTTP := flag.Bool("insecure-http", os.Getenv("KAIRON_UI_INSECURE_HTTP") == "true", "serve plain HTTP instead of HTTPS. Logins and bearer tokens then cross the network in clear text; only for a trusted loopback or a dev setup. Also KAIRON_UI_INSECURE_HTTP=true")
 	webDir := flag.String("web-dir", env("KAIRON_UI_WEB_DIR", ""), "directory containing the built web/dist SPA; empty serves API-only")
-	token := flag.String("token", os.Getenv("KAIRON_UI_TOKEN"), "static bearer token required on every /api/v1/... request (default: $KAIRON_UI_TOKEN)")
+	token := flag.String("token", "", "static bearer token required on every /api/v1/... request; when unset, $KAIRON_UI_TOKEN is used (its value is never shown as a default)")
 	allowUnauthenticated := flag.Bool("allow-unauthenticated", env("KAIRON_UI_ALLOW_UNAUTHENTICATED", "false") == "true", "start without a token -- local development only, refused by default")
 	rateLimitRPS := flag.Float64("rate-limit-rps", 20, "requests per second allowed per remote address across every route, sustained (0 disables rate limiting entirely) -- distinct from and in addition to the per-username login lockout, which only throttles repeated failed passwords")
 	rateLimitBurst := flag.Int("rate-limit-burst", 40, "requests a remote address may burst above -rate-limit-rps before throttling kicks in")

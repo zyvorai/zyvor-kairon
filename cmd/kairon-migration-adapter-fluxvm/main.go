@@ -31,6 +31,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/zyvorai/kairon/internal/fluxtoken"
 	"github.com/zyvorai/kairon/internal/migration"
 )
 
@@ -38,12 +39,13 @@ import (
 
 type fluxClient struct {
 	baseURL string
-	token   string
+	tokens  *fluxtoken.Source
 	http    *http.Client
+	auth    authBackoff
 }
 
-func newFluxClient(baseURL, token string) *fluxClient {
-	return &fluxClient{baseURL: strings.TrimRight(baseURL, "/"), token: token, http: &http.Client{Timeout: 20 * time.Second}}
+func newFluxClient(baseURL string, tokens *fluxtoken.Source) *fluxClient {
+	return &fluxClient{baseURL: strings.TrimRight(baseURL, "/"), tokens: tokens, http: &http.Client{Timeout: 20 * time.Second}}
 }
 
 func (c *fluxClient) do(ctx context.Context, method, path string, body, out any) (int, error) {
@@ -62,14 +64,21 @@ func (c *fluxClient) do(ctx context.Context, method, path string, body, out any)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if err := c.auth.blocked(c.tokens, method, path); err != nil {
+		return http.StatusUnauthorized, err
+	}
+	if t := c.tokens.Token(); t != "" {
+		req.Header.Set("Authorization", "Bearer "+t)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	c.auth.note(c.tokens, resp.StatusCode)
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return resp.StatusCode, authError(method, path, resp.StatusCode)
+	}
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return resp.StatusCode, fmt.Errorf("fluxvm %s %s: HTTP %d: %s", method, path, resp.StatusCode, strings.TrimSpace(string(data)))
@@ -771,7 +780,7 @@ func run() int {
 	}
 	socket := flag.String("socket", os.Getenv(envSocket), "Unix socket path to listen on (required; default: $"+envSocket+")")
 	fluxURL := flag.String("fluxvm-url", "http://127.0.0.1:8080", "local FluxVM REST API base URL")
-	fluxToken := flag.String("fluxvm-token", os.Getenv("FLUXVM_TOKEN"), "FluxVM admin Bearer token (default: $FLUXVM_TOKEN)")
+	fluxTokenFile := flag.String("fluxvm-token-file", "", "file holding the bearer token of a FluxVM [[auth.tokens]] admin entry; re-read when it changes. Without it $KAIRON_FLUXVM_TOKEN (or $FLUXVM_TOKEN) is used; the token is never a flag value -- see "+fluxtoken.Guide)
 	advertiseHost := flag.String("advertise-host", envOr(envAdvertiseHost, "127.0.0.1"), "address migration peers should use to reach this host's receivers (default: $"+envAdvertiseHost+", else 127.0.0.1)")
 	bridge := flag.String("bridge", "virbr0", "ignored; receivers reuse the source VM's own network spec")
 	receiverTTL := flag.Uint64("receiver-ttl-seconds", 300, "how long an unclaimed receiver is kept before FluxVM reclaims it")
@@ -806,7 +815,12 @@ func run() int {
 			"set -migration-data-tls plus -migration-ca/-migration-cert/-migration-key to enable it")
 	}
 
-	flux := newFluxClient(*fluxURL, *fluxToken)
+	fluxTokens, err := fluxtoken.New(*fluxTokenFile)
+	if err != nil {
+		log.Error("FluxVM token", "error", err)
+		return 2
+	}
+	flux := newFluxClient(*fluxURL, fluxTokens)
 	a := newAdapter(log, flux, *advertiseHost, *bridge, *receiverTTL, migrationNetworks, *tlsCA, *tlsCert, *tlsKey)
 
 	_ = os.Remove(*socket)

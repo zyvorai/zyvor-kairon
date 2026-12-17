@@ -73,10 +73,8 @@ func (c *Client) CaptureFile(ctx context.Context, id, token string) (*http.Respo
 	if err != nil {
 		return nil, err
 	}
-	if c.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.Token)
-	}
-	return c.HTTP.Do(req)
+	c.Authorize(req)
+	return c.send(c.HTTP, req)
 }
 
 func itoa(n int) string {

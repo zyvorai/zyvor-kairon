@@ -31,10 +31,11 @@ ExecStart=/usr/bin/kairon-migration-adapter-fluxvm \
 Restart=on-failure
 RestartSec=5s
 
-# FLUXVM_TOKEN, if the local FluxVM API requires one, is read from this
-# env file (KAIRON_MIGRATION_ADAPTER_FLUXVM_TOKEN=... or FLUXVM_TOKEN=...
-# -- see cmd/kairon-migration-adapter-fluxvm/main.go's -fluxvm-token flag
-# default). Absent is fine for a FluxVM instance with no auth configured.
+# If the local FluxVM API requires a token, put KAIRON_FLUXVM_TOKEN=... in
+# this env file (mode 0600, owned by kairon), or add --fluxvm-token-file=PATH
+# to ExecStart with a drop-in; a token file is re-read when it changes. The
+# token is never a command-line value. See docs/guides/fluxvm-authentication.md.
+# Absent is fine for a FluxVM instance with no auth configured.
 EnvironmentFile=-/etc/kairon/kairon-migration-adapter-fluxvm.env
 
 User=kairon

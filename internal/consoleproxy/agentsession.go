@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/zyvorai/kairon/internal/fluxvm"
 )
 
 // agentSessionVerbs are the FluxVM agent-session routes kairon-ui may
@@ -118,9 +120,15 @@ func (s *Server) fluxReverseProxy(path string) *httputil.ReverseProxy {
 			pr.Out.Host = pr.In.Host
 			pr.Out.Header.Del("Authorization")
 			pr.Out.Header.Del("Cookie")
-			if s.Flux.Token != "" {
-				pr.Out.Header.Set("Authorization", "Bearer "+s.Flux.Token)
+			s.Flux.Authorize(pr.Out)
+		},
+		ModifyResponse: func(resp *http.Response) error {
+			// A 401 here is FluxVM rejecting the relay's token, not the
+			// browser session: do not hand it to the UI as a login failure.
+			if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+				return &fluxvm.StatusError{Method: resp.Request.Method, Path: resp.Request.URL.Path, StatusCode: resp.StatusCode}
 			}
+			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			http.Error(w, "dial fluxvm: "+err.Error(), http.StatusBadGateway)

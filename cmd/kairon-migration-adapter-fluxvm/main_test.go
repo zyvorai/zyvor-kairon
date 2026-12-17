@@ -20,7 +20,7 @@ func testAdapter(t *testing.T, fluxHandler http.HandlerFunc, migrationNetworks m
 	flux := httptest.NewServer(fluxHandler)
 	t.Cleanup(flux.Close)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	a := newAdapter(log, newFluxClient(flux.URL, ""), "203.0.113.1", "virbr0", 300, migrationNetworks, "", "", "")
+	a := newAdapter(log, newFluxClient(flux.URL, nil), "203.0.113.1", "virbr0", 300, migrationNetworks, "", "", "")
 	return a, flux
 }
 
@@ -29,7 +29,7 @@ func testAdapterWithTLS(t *testing.T, fluxHandler http.HandlerFunc) *adapter {
 	flux := httptest.NewServer(fluxHandler)
 	t.Cleanup(flux.Close)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return newAdapter(log, newFluxClient(flux.URL, ""), "203.0.113.1", "virbr0", 300, nil, "/etc/ca.pem", "/etc/cert.pem", "/etc/key.pem")
+	return newAdapter(log, newFluxClient(flux.URL, nil), "203.0.113.1", "virbr0", 300, nil, "/etc/ca.pem", "/etc/cert.pem", "/etc/key.pem")
 }
 
 func prepareSession() migration.Session {

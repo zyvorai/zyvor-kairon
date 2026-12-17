@@ -656,7 +656,7 @@ spec:
     spec:
       serviceAccountName: kairon-node{{ with include "kairon.podSpecExtras" (dict "name" "kairon-node" "v" .Values.node) }}{{ . | nindent 6 }}{{ end }}
 {{- /* The TLS Secrets are mounted 0440, readable by UID 65532 only through fsGroup. */}}
-{{ if or .Values.migration.enabled (and .Values.console.enabled .Values.console.tls.enabled) }}
+{{ if or .Values.migration.enabled (and .Values.console.enabled .Values.console.tls.enabled) .Values.fluxvm.tokenSecretName }}
       securityContext:
         fsGroup: 65532
         fsGroupChangePolicy: OnRootMismatch
@@ -848,6 +848,9 @@ spec:
             - "--interval={{ .Values.node.interval }}"
             - "--health-addr=:{{ .Values.node.healthPort }}"
             - "--fluxvm-url={{ .Values.node.fluxvmURL }}"
+{{- if .Values.fluxvm.tokenSecretName }}
+            - "--fluxvm-token-file=/etc/kairon/fluxvm-token/{{ .Values.fluxvm.tokenSecretKey | default "token" }}"
+{{- end }}
             - "--default-backend={{ .Values.node.defaultBackend }}"
             - "--image-root={{ .Values.node.imageRoot }}"
             - "--image-cache-dir={{ .Values.node.imageCacheDir }}"
@@ -980,6 +983,9 @@ spec:
             # MachineExport that converts or flattens a disk writes its copy
             # here (kairon-node --export-dir).
             - {name: export-scratch, mountPath: /var/lib/kairon-node/exports}
+{{- if .Values.fluxvm.tokenSecretName }}
+            - {name: fluxvm-token, mountPath: /etc/kairon/fluxvm-token, readOnly: true}
+{{- end }}
 {{ if .Values.migration.enabled }}
             - {name: migration-tls, mountPath: /etc/kairon/migration-tls, readOnly: true}
             - {name: migration-state, mountPath: {{ .Values.migration.stateDir | quote }}}
@@ -1046,6 +1052,12 @@ spec:
           emptyDir: {sizeLimit: {{ $scratch.sizeLimit | quote }}}
 {{- else }}
           emptyDir: {}
+{{- end }}
+{{- if .Values.fluxvm.tokenSecretName }}
+        - name: fluxvm-token
+          secret:
+            secretName: {{ .Values.fluxvm.tokenSecretName }}
+            defaultMode: 0440
 {{- end }}
 {{ if .Values.migration.enabled }}
         - name: migration-tls
