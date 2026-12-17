@@ -105,9 +105,10 @@ func TestNetworkCaptureRelaysFluxVMRefusal(t *testing.T) {
 		wantText := "no interface to capture on"
 		// FluxVM rejecting kairon-node's own credential is reported as an
 		// actionable message about the token, never as the caller's 401.
-		if upstream == http.StatusUnauthorized {
+		switch upstream {
+		case http.StatusUnauthorized:
 			wantText = "--fluxvm-token-file"
-		} else if upstream == http.StatusForbidden {
+		case http.StatusForbidden:
 			wantText = "[[auth.tokens]]"
 		}
 		for _, call := range []struct{ method, path, body string }{

@@ -68,7 +68,7 @@ spec:
       tolerations:
 {{ toYaml . | indent 8 }}
 {{- end }}
-      securityContext: {runAsUser: 65532, runAsGroup: 65532, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      securityContext: {runAsUser: 65532, runAsGroup: 65532, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}{{ if .Values.fluxvm.tokenSecretName }}, fsGroup: 65532{{ end }}}
       containers:
         - name: adapter
           image: "{{ $a.image.repository | default .Values.node.image.repository }}:{{ $a.image.tag | default .Values.node.image.tag | default (.Chart.AppVersion | trimPrefix "v" | printf "v%s") }}"
@@ -77,6 +77,9 @@ spec:
           args:
             - "--socket={{ $hostPath }}/migration-adapter.sock"
             - "--fluxvm-url={{ .Values.node.fluxvmURL }}"
+{{- if .Values.fluxvm.tokenSecretName }}
+            - "--fluxvm-token-file=/etc/kairon/fluxvm-token/{{ .Values.fluxvm.tokenSecretKey | default "token" }}"
+{{- end }}
             - "--advertise-host=$(HOST_IP)"
             - "--receiver-ttl-seconds={{ $a.receiverTTLSeconds | int64 }}"
 {{- range $name, $ip := $a.migrationNetworks }}
@@ -104,6 +107,9 @@ spec:
 {{- end }}
           volumeMounts:
             - {name: migration-adapter, mountPath: {{ $hostPath | quote }}}
+{{- if .Values.fluxvm.tokenSecretName }}
+            - {name: fluxvm-token, mountPath: /etc/kairon/fluxvm-token, readOnly: true}
+{{- end }}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}, capabilities: {drop: ["ALL"]}}
           resources:
 {{ toYaml $a.resources | indent 12 }}
@@ -112,4 +118,10 @@ spec:
           hostPath:
             path: {{ $hostPath | quote }}
             type: Directory
+{{- if .Values.fluxvm.tokenSecretName }}
+        - name: fluxvm-token
+          secret:
+            secretName: {{ .Values.fluxvm.tokenSecretName }}
+            defaultMode: 0440
+{{- end }}
 {{- end }}
