@@ -117,9 +117,7 @@ func (s *Server) handleSandboxHTTPProxy(w http.ResponseWriter, r *http.Request) 
 			upstreamReq.Header.Add(k, v)
 		}
 	}
-	if s.Flux.Token != "" {
-		upstreamReq.Header.Set("Authorization", "Bearer "+s.Flux.Token)
-	}
+	s.Flux.Authorize(upstreamReq)
 	// The guest chooses its redirects; following one here would replay
 	// FluxVM's token against whatever it names.
 	client := *s.Flux.HTTP

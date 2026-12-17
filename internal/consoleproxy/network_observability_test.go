@@ -93,16 +93,23 @@ func TestNetworkCaptureRelaysFluxVMRefusal(t *testing.T) {
 		_, _ = w.Write([]byte(`{"error":"no interface to capture on","code":"BAD_REQUEST"}`))
 	}))
 	defer fluxSrv.Close()
-	s := &Server{Flux: fluxvm.New(fluxSrv.URL, ""), Token: "secret"}
-	srv := httptest.NewServer(s.Handler())
-	defer srv.Close()
-
 	for upstream, want := range map[int]int{
 		http.StatusBadRequest: http.StatusBadRequest, http.StatusNotFound: http.StatusNotFound,
 		http.StatusConflict: http.StatusConflict, http.StatusUnauthorized: http.StatusBadGateway,
 		http.StatusForbidden: http.StatusBadGateway, http.StatusInternalServerError: http.StatusBadGateway,
 	} {
 		status = upstream
+		// A fresh client per status: a 401 puts the client into its auth backoff.
+		s := &Server{Flux: fluxvm.New(fluxSrv.URL, ""), Token: "secret"}
+		srv := httptest.NewServer(s.Handler())
+		wantText := "no interface to capture on"
+		// FluxVM rejecting kairon-node's own credential is reported as an
+		// actionable message about the token, never as the caller's 401.
+		if upstream == http.StatusUnauthorized {
+			wantText = "--fluxvm-token-file"
+		} else if upstream == http.StatusForbidden {
+			wantText = "[[auth.tokens]]"
+		}
 		for _, call := range []struct{ method, path, body string }{
 			{http.MethodPost, "/network-capture/vm-1", `{"token":"t","seconds":5}`},
 			{http.MethodGet, "/network-capture/vm-1", ""},
@@ -116,9 +123,10 @@ func TestNetworkCaptureRelaysFluxVMRefusal(t *testing.T) {
 			}
 			body, _ := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
-			if resp.StatusCode != want || !strings.Contains(string(body), "no interface to capture on") {
+			if resp.StatusCode != want || !strings.Contains(string(body), wantText) {
 				t.Errorf("%s %s with FluxVM %d: %d %s", call.method, call.path, upstream, resp.StatusCode, body)
 			}
 		}
+		srv.Close()
 	}
 }

@@ -152,6 +152,10 @@ func (s *Server) handleNetworkCaptureFile(w http.ResponseWriter, r *http.Request
 // copyCaptureResponse relays a pcap download and FluxVM's error body with it.
 func copyCaptureResponse(w http.ResponseWriter, resp *http.Response) {
 	status := resp.StatusCode
+	if status == http.StatusUnauthorized || status == http.StatusForbidden {
+		http.Error(w, fluxStatusMessage("network capture", status, nil), http.StatusBadGateway)
+		return
+	}
 	if status != http.StatusOK {
 		status = relayStatus(status)
 	}

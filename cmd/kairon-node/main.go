@@ -25,6 +25,7 @@ import (
 	"github.com/zyvorai/kairon/internal/bgp"
 	"github.com/zyvorai/kairon/internal/consoleproxy"
 	"github.com/zyvorai/kairon/internal/diskexport"
+	"github.com/zyvorai/kairon/internal/fluxtoken"
 	"github.com/zyvorai/kairon/internal/fluxvm"
 	"github.com/zyvorai/kairon/internal/health"
 	"github.com/zyvorai/kairon/internal/kube"
@@ -89,6 +90,7 @@ func run() int {
 	interval := flag.Duration("interval", defaultResyncInterval, "resync interval; watches wake reconcile for Machine and migration changes, this tick picks up everything else (guest power-off, guest IP, health probes, network policies)")
 	healthAddr := flag.String("health-addr", ":32302", "health server address")
 	fluxURL := flag.String("fluxvm-url", env("FLUXVM_URL", "http://127.0.0.1:7788"), "node-local FluxVM URL")
+	fluxTokenFile := flag.String("fluxvm-token-file", "", "file holding the bearer token of a FluxVM [[auth.tokens]] admin entry; required once FluxVM enforces authentication. Trimmed, and re-read when the file changes so a rotated Secret needs no restart. Without it $KAIRON_FLUXVM_TOKEN is used (never a flag value, so it cannot appear in a process listing) -- see "+fluxtoken.Guide+"")
 	backend := flag.String("default-backend", env("KAIRON_DEFAULT_BACKEND", osDefault("qemu", "vz")), "backend used when Machine runtime.backend is auto")
 	imageRoot := flag.String("image-root", env("KAIRON_IMAGE_ROOT", osDefault("/var/lib/fluxvm/images", macSupport("FluxVM/images"))), "allowed root for Machine image paths")
 	exportDir := flag.String("export-dir", env("KAIRON_EXPORT_DIR", osDefault("/var/lib/kairon-node/exports", macSupport("Kairon/exports"))), "directory for MachineExport copies converted to another disk format")
@@ -107,7 +109,7 @@ func run() int {
 	migrationRequireEncrypted := flag.Bool("migration-require-encrypted", false, "block a live migration whose destination reports an unencrypted data plane, instead of only warning. Off by default because the chart ships migration.dataplaneTls=false; turn on once every node reports dataPlaneEncrypted")
 	migrationHeartbeatTTL := flag.Duration("migration-heartbeat-ttl", 0, "how long a destination-side Prepared migration session may go without a heartbeat from its source before this node self-aborts it, releasing whatever it reserved -- closes the gap where a source kairon-node crashes or is fenced between a successful Prepare and ever calling Commit/Abort. Zero (the default) disables this entirely: no reaper goroutine, no behavior change from before this existed. A non-zero value should be set comfortably larger than several multiples of --interval (the source heartbeats once per reconcile tick) to tolerate transient blips; the reaper itself checks every TTL/4 (floored at 10s).")
 	consoleAddr := flag.String("console-addr", env("KAIRON_NODE_CONSOLE_ADDR", ":8090"), "VNC console relay listen address")
-	consoleToken := flag.String("console-token", os.Getenv("KAIRON_NODE_CONSOLE_TOKEN"), "shared bearer token kairon-ui must present for VNC console relay (default: $KAIRON_NODE_CONSOLE_TOKEN); empty disables the console listener")
+	consoleToken := flag.String("console-token", "", "shared bearer token kairon-ui must present for VNC console relay; when unset, $KAIRON_NODE_CONSOLE_TOKEN is used (its value is never shown as a default); empty disables the console listener")
 	consoleTLSCert := flag.String("console-tls-cert", env("KAIRON_NODE_CONSOLE_TLS_CERT", ""), "optional TLS certificate PEM for the console relay listener (server-only TLS -- the shared token already authenticates the caller, so no client cert is needed); must be set together with --console-tls-key")
 	consoleTLSKey := flag.String("console-tls-key", env("KAIRON_NODE_CONSOLE_TLS_KEY", ""), "optional TLS private key PEM for the console relay listener; must be set together with --console-tls-cert")
 	csiSocket := flag.String("csi-socket", env("KAIRON_CSI_SOCKET", ""), "kairon-csi-node's local Unix socket path (default: $KAIRON_CSI_SOCKET); empty refuses any CSI-backed (network-block) Machine volume with a clear error rather than silently failing -- see docs/guides/machine-storage-csi.md")
@@ -149,6 +151,9 @@ func run() int {
 	bgpPrefixes := flag.String("bgp-advertise-prefixes", env("KAIRON_BGP_ADVERTISE_PREFIXES", ""), "extra IPv4 prefixes to announce, comma-separated")
 	showVersion := flag.Bool("version", false, "print version")
 	flag.Parse()
+	if *consoleToken == "" {
+		*consoleToken = os.Getenv("KAIRON_NODE_CONSOLE_TOKEN")
+	}
 	if *showVersion {
 		fmt.Println(version)
 		return 0
@@ -171,7 +176,14 @@ func run() int {
 	}
 	rec := metrics.NewNodeRecorder()
 	kc.Observe = rec.ObserveAPIRequest
-	fc := fluxvm.New(*fluxURL, os.Getenv("FLUXVM_TOKEN"))
+	fluxTokens, err := fluxtoken.New(*fluxTokenFile)
+	if err != nil {
+		log.Error("FluxVM token", "error", err)
+		return 2
+	}
+	fc := fluxvm.New(*fluxURL, "")
+	fc.TokenSource = fluxTokens
+	log.Info("FluxVM authentication", "token", fluxTokens.Describe())
 	fc.Observe = func(method, path string, d time.Duration, err error) {
 		if d >= slowFluxRequest {
 			log.Warn("slow FluxVM request", "method", method, "path", path, "duration", d.Round(time.Millisecond).String(), "error", err)

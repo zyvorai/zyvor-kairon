@@ -281,10 +281,8 @@ func (c *Client) SetVMNetworkPolicy(ctx context.Context, id string, policy model
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if c.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.Token)
-	}
-	resp, err := c.HTTP.Do(req)
+	c.Authorize(req)
+	resp, err := c.send(c.HTTP, req)
 	if err != nil {
 		return err
 	}
@@ -295,6 +293,9 @@ func (c *Client) SetVMNetworkPolicy(ctx context.Context, id string, policy model
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity {
 		return fmt.Errorf("fluxvm POST %s: HTTP %d: %s: %w", path, resp.StatusCode, bodyReason(string(data)), ErrPolicyRejected)
+	}
+	if se := authStatus(http.MethodPost, path, resp.StatusCode); se != nil {
+		return se
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("fluxvm POST %s: HTTP %d: %s", path, resp.StatusCode, bodyReason(string(data)))
@@ -407,10 +408,8 @@ func (c *Client) GetNetworkServiceIfExists(ctx context.Context, name string) (*S
 	if err != nil {
 		return nil, err
 	}
-	if c.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.Token)
-	}
-	resp, err := c.HTTP.Do(req)
+	c.Authorize(req)
+	resp, err := c.send(c.HTTP, req)
 	if err != nil {
 		return nil, err
 	}
@@ -421,6 +420,9 @@ func (c *Client) GetNetworkServiceIfExists(ctx context.Context, name string) (*S
 	}
 	if resp.StatusCode == http.StatusNotFound {
 		return nil, nil
+	}
+	if se := authStatus(http.MethodGet, "/v1/network/services/"+name, resp.StatusCode); se != nil {
+		return nil, se
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("fluxvm GET /v1/network/services/%s: HTTP %d: %s", name, resp.StatusCode, bodyReason(string(data)))

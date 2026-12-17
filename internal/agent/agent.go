@@ -245,11 +245,22 @@ func (a *Agent) Reconcile(ctx context.Context) error {
 // healthy machines to Error. Past it the machine is reported as failed.
 const backendOutageGrace = 2 * time.Minute
 
+// ReasonFluxVMAuthRequired is the Ready condition reason while FluxVM answers
+// 401/403: the token is missing, wrong or lacks the admin role. The message
+// names --fluxvm-token-file and never contains the token.
+const ReasonFluxVMAuthRequired = "FluxVMAuthRequired"
+
 // keepPhaseDuringBackendOutage reports whether a reconcile error should leave
 // the machine's phase alone: the FluxVM daemon refused the connection, the
 // machine has an established phase, and the outage is still inside the grace
 // period (measured from when Ready first went False for that reason).
 func keepPhaseDuringBackendOutage(st model.MachineStatus, err error, now time.Time) bool {
+	if fluxvm.IsAuthError(err) {
+		// FluxVM is up and the guest is very likely fine; kairon just cannot
+		// authenticate. Never turn that into a failed machine: the fix is a
+		// token, and the Ready condition says so.
+		return st.Phase != "" && st.Phase != "Error"
+	}
 	if st.Phase == "" || st.Phase == "Error" || !errors.Is(err, syscall.ECONNREFUSED) {
 		return false
 	}
@@ -300,8 +311,12 @@ func (a *Agent) reconcile(ctx context.Context, t *passTimer) error {
 				// FluxVM is restarting or briefly down: the guest is very
 				// likely fine, so say the node cannot see it instead of
 				// reporting the machine as failed.
+				reason := "BackendUnavailable"
+				if fluxvm.IsAuthError(err) {
+					reason = ReasonFluxVMAuthRequired
+				}
 				status.Conditions = model.SetCondition(status.Conditions, model.Condition{
-					Type: "Ready", Status: "False", Reason: "BackendUnavailable", Message: err.Error(),
+					Type: "Ready", Status: "False", Reason: reason, Message: err.Error(),
 				})
 			} else {
 				status.Phase = "Error"

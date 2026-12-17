@@ -98,8 +98,8 @@ func (s *Server) proxyStudio(w http.ResponseWriter, r *http.Request, upstreamPat
 			req.Header.Add(k, v)
 		}
 	}
-	if authed && s.Flux.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+s.Flux.Token)
+	if authed {
+		s.Flux.Authorize(req)
 	}
 	resp, err := s.Flux.HTTP.Do(req)
 	if err != nil {
