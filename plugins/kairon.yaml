@@ -24,7 +24,7 @@ kind: Plugin
 metadata:
   name: kairon
 spec:
-  version: "v0.10.12"
+  version: "v0.10.14"
   homepage: https://github.com/zyvorai/zyvor-kairon
   shortDescription: Operate Kairon Machines on Kubernetes
   description: |
@@ -42,8 +42,8 @@ spec:
       matchLabels:
         os: darwin
         arch: arm64
-    uri: https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.12/kairon_darwin_arm64.tar.gz
-    sha256: "dcd16b74e5af4e4d972353b207df3c2442e58be7d0a2abc4f3f88edfbb468576"
+    uri: https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.14/kairon_darwin_arm64.tar.gz
+    sha256: "63c6077df0a5f612d27161d089844d1232b7f99589e6f50d7c1ea5e67658ca7e"
     files:
     - from: kubectl-kairon
       to: "."
@@ -54,8 +54,8 @@ spec:
       matchLabels:
         os: darwin
         arch: amd64
-    uri: https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.12/kairon_darwin_amd64.tar.gz
-    sha256: "34e3a322cccd14e562b49bd7c24d6a5377c91354bf15a3f1b5d49742d4b71508"
+    uri: https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.14/kairon_darwin_amd64.tar.gz
+    sha256: "80a0610b8fcc161c2a0a289b0b0f417a5de6325c5dd7de8220be5d064f039233"
     files:
     - from: kubectl-kairon
       to: "."
@@ -66,8 +66,8 @@ spec:
       matchLabels:
         os: linux
         arch: amd64
-    uri: https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.12/kairon_linux_amd64.tar.gz
-    sha256: "29554d2ef601db43166fda4ee72b4841fb43bdb3108c6de82748e6db1c3b98f5"
+    uri: https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.14/kairon_linux_amd64.tar.gz
+    sha256: "736b20edaf291d47cb8a3489de18b3746edb3703c49f755623ae0fff671b0384"
     files:
     - from: kubectl-kairon
       to: "."
@@ -78,8 +78,8 @@ spec:
       matchLabels:
         os: linux
         arch: arm64
-    uri: https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.12/kairon_linux_arm64.tar.gz
-    sha256: "c2f870792ba10e90172e5a5a8f8323d215334bd59241624dc26fe42c6a931c76"
+    uri: https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.14/kairon_linux_arm64.tar.gz
+    sha256: "adf3a44fe23445dd2eab9b2be271ea4550b6fce850392a0ef93305456161652c"
     files:
     - from: kubectl-kairon
       to: "."

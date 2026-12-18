@@ -24,7 +24,7 @@ Global flags: `-n/--namespace`, `--kubeconfig PATH`, `--context NAME` (see [Meta
 
 ### Custom index (this repository)
 
-The repository is a Krew custom index (`plugins/` at the repo root). `plugins/kairon.yaml` points at the `v0.10.13` release archives:
+The repository is a Krew custom index (`plugins/` at the repo root). `plugins/kairon.yaml` points at the `v0.10.14` release archives:
 
 ```bash
 kubectl krew index add kairon https://github.com/zyvorai/zyvor-kairon.git
@@ -40,14 +40,14 @@ kubectl kairon version
 Each release attaches the plugin archives (`kairon_{darwin,linux}_{amd64,arm64}.tar.gz`) and a manifest with their checksums (`kairon.yaml`); install from those:
 
 ```bash
-V=v0.10.13
+V=v0.10.14
 curl -fsSLO https://github.com/zyvorai/zyvor-kairon/releases/download/$V/kairon.yaml
 curl -fsSLO https://github.com/zyvorai/zyvor-kairon/releases/download/$V/kairon_linux_amd64.tar.gz   # or darwin / arm64
 kubectl krew install --manifest=kairon.yaml --archive=kairon_linux_amd64.tar.gz
 kubectl kairon version
 ```
 
-(These commands have not been run against the published v0.10.13 assets.) You can also skip Krew: the `kaironctl-linux-{amd64,arm64}` binaries on the same release page are the same command tree.
+(These commands have not been run against the published v0.10.14 assets.) You can also skip Krew: the `kaironctl-linux-{amd64,arm64}` binaries on the same release page are the same command tree.
 
 ### Local packaging test
 
