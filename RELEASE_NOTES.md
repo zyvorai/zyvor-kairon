@@ -1,5 +1,14 @@
 # Unreleased
 
+- **`kaironctl install --wait` and `upgrade --wait` now wait for the controller and the node agent.** Helm's own wait
+  counts a DaemonSet as ready when `numberReady >= desired - maxUnavailable`; with the chart's default
+  `maxUnavailable: 1` that is true with no ready pod on a one-node cluster, so the command returned while
+  `kairon-node` was still 0/1 and the next `kaironctl doctor` or `selftest` failed with "Node agent ready 0/1". After
+  Helm succeeds, `--wait` now polls the `kairon-controller` Deployment and the `kairon-node` DaemonSet until the rollout
+  has finished (new spec observed, all pods updated and ready), within the same `--timeout`, and names the workload
+  that is not ready if it times out. A node without a `kairon.zyvor.dev/capable` label (nothing to schedule) and a
+  binary/systemd install (no such workload) do not block it.
+
 # Kairon v0.10.13 (2026-12-18)
 
 The release after v0.10.12: Kairon can authenticate to a FluxVM that requires a token, and --help no longer prints secrets.
