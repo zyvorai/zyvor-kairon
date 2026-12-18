@@ -1,5 +1,9 @@
 # Unreleased
 
+# Kairon v0.10.14 (2026-12-19)
+
+The release after v0.10.13: `--wait` now waits for the controller and the node agent.
+
 - **`kaironctl install --wait` and `upgrade --wait` now wait for the controller and the node agent.** Helm's own wait
   counts a DaemonSet as ready when `numberReady >= desired - maxUnavailable`; with the chart's default
   `maxUnavailable: 1` that is true with no ready pod on a one-node cluster, so the command returned while
@@ -8,6 +12,8 @@
   has finished (new spec observed, all pods updated and ready), within the same `--timeout`, and names the workload
   that is not ready if it times out. A node without a `kairon.zyvor.dev/capable` label (nothing to schedule) and a
   binary/systemd install (no such workload) do not block it.
+
+**What was run.** The fix was run on a fresh single-node k3s VM with a `kaironctl` built from `main`: `upgrade --wait` returned only after the new `kairon-node` pod was 1/1, and `kaironctl doctor` straight afterwards had 0 failures. No release candidate of v0.10.14 was installed from the published chart.
 
 # Kairon v0.10.13 (2026-12-18)
 

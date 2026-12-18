@@ -21,10 +21,10 @@ included, as soon as it has any `[[auth.tokens]]`, `[[auth.users]]` (Studio sign
 
 | You want | Kairon you need | FluxVM state |
 |---|---|---|
-| Kairon with FluxVM **without** authentication (loopback only) | v0.10.12 (released), tested | no `[[auth.*]]`, no OIDC, no Studio users |
-| Kairon with an **authenticated** FluxVM, or Studio sign-in on the same host | **on `main`, unreleased** (no release has it yet): `--fluxvm-token-file`, chart value `fluxvm.tokenSecretName` | token, user or OIDC configured |
+| Kairon with FluxVM **without** authentication (loopback only) | v0.10.12 or newer, tested | no `[[auth.*]]`, no OIDC, no Studio users |
+| Kairon with an **authenticated** FluxVM, or Studio sign-in on the same host | **v0.10.14 or newer** (tested with v0.10.14): `--fluxvm-token-file`, chart value `fluxvm.tokenSecretName` | token, user or OIDC configured |
 
-**With the released Kairon (v0.10.12, chart 0.10.12) FluxVM must run without authentication.** That also means no
+**With Kairon v0.10.12 or earlier (chart 0.10.12 or earlier) FluxVM must run without authentication.** That also means no
 Studio sign-in on that host. This was found in a clean-room run, and it fails quietly:
 
 - the published chart 0.10.12 has **no** `fluxvm.tokenSecretName` value, so `--set fluxvm.tokenSecretName=...` is accepted
