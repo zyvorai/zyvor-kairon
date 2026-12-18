@@ -278,6 +278,11 @@ func runHelmInstall(ctx context.Context, h *helmInstallOpts, upgradeOnly bool) e
 		fmt.Println("dry run: no changes applied")
 		return nil
 	}
+	if h.Wait {
+		if err := waitReadyFn(ctx, h); err != nil {
+			return fmt.Errorf("--wait: %w", err)
+		}
+	}
 	style.Log(style.EmojiOK, "Kairon %s complete", action)
 	selftestHint()
 	if !upgradeOnly && !h.DryRun {
@@ -317,6 +322,11 @@ func runHelmCLIInstall(ctx context.Context, h *helmInstallOpts, upgradeOnly bool
 	action := "install"
 	if upgradeOnly {
 		action = "upgrade"
+	}
+	if h.Wait {
+		if err := waitReadyFn(ctx, h); err != nil {
+			return fmt.Errorf("--wait: %w", err)
+		}
 	}
 	style.Log(style.EmojiOK, "Kairon %s complete", action)
 	selftestHint()
