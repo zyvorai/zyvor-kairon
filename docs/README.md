@@ -129,6 +129,7 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | [`guides/machine-egress.md`](guides/machine-egress.md) | Outbound network policy for user-mode guests |
 | [`guides/rehearsal.md`](guides/rehearsal.md) | Rehearsal (experimental) |
 | [`guides/fluxvm-authentication.md`](guides/fluxvm-authentication.md) | Running Kairon against a FluxVM that requires a token: Secret, rollout order, rotation, rollback |
+| [`guides/kairon-with-fluxvm.md`](guides/kairon-with-fluxvm.md) | What talks to what between Kairon and FluxVM: kairon-node, hostNetwork, authentication versions, tap and netns, fork |
 | [`guides/fluxvm-studio.md`](guides/fluxvm-studio.md) · [`guides/gpu-simulation.md`](guides/gpu-simulation.md) | FluxVM Studio through the node relay; simulated GPU placement tests |
 | [`benchmarks/kairon-vs-kubevirt.md`](benchmarks/kairon-vs-kubevirt.md) · [`benchmarks/controlplane-memory.md`](benchmarks/controlplane-memory.md) | Benchmarks and their method |
 | [`guides/machine-diagnostics.md`](guides/machine-diagnostics.md) | Runtime capabilities, PSI pressure, effective CPU set, and cgroup-level freeze/thaw |
