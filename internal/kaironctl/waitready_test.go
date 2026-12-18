@@ -84,7 +84,7 @@ func fakeRolloutAPI(t *testing.T, readyAfter int32, missingNode bool) (*kube.Cli
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/deployments/kairon-controller"):
-			fmt.Fprint(w, `{"metadata":{"generation":1},"spec":{"replicas":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"readyReplicas":1}}`)
+			_, _ = fmt.Fprint(w, `{"metadata":{"generation":1},"spec":{"replicas":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"readyReplicas":1}}`)
 		case strings.HasSuffix(r.URL.Path, "/daemonsets/kairon-node"):
 			if missingNode {
 				http.NotFound(w, r)
@@ -95,7 +95,7 @@ func fakeRolloutAPI(t *testing.T, readyAfter int32, missingNode bool) (*kube.Cli
 			if n > readyAfter {
 				ready = 1
 			}
-			fmt.Fprintf(w, `{"metadata":{"generation":1},"status":{"observedGeneration":1,"desiredNumberScheduled":1,"updatedNumberScheduled":1,"numberReady":%d}}`, ready)
+			_, _ = fmt.Fprintf(w, `{"metadata":{"generation":1},"status":{"observedGeneration":1,"desiredNumberScheduled":1,"updatedNumberScheduled":1,"numberReady":%d}}`, ready)
 		default:
 			http.NotFound(w, r)
 		}
