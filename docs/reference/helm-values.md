@@ -61,6 +61,13 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `controller.networkPolicy.enabled` | `false` |
 | `controller.networkPolicy.allowIngressFrom` | `[]` |
 
+## fluxvm
+
+| Value | Default |
+|---|---|
+| `fluxvm.tokenSecretName` | `""` |
+| `fluxvm.tokenSecretKey` | `"token"` |
+
 ## node
 
 | Value | Default |
