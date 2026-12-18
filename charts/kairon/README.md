@@ -11,9 +11,9 @@ Needs a Kubernetes cluster and, on each VM node, a running FluxVM daemon (`node.
 
 ## Version requirement: FluxVM authentication
 
-The value `fluxvm.tokenSecretName` is **on `main` and unreleased**. Chart 0.10.12 does not have it: setting it there is
+The value `fluxvm.tokenSecretName` needs **chart 0.10.14 or newer** (verified with 0.10.14). Chart 0.10.12 and earlier do not have it: setting it there is
 silently ignored, the node gets no token, and a FluxVM with any `[[auth.tokens]]`, `[[auth.users]]` or OIDC entry answers
-`401` to every call (Machines go to `Error`, `kaironctl doctor` stays green). With the released chart, run FluxVM
+`401` to every call (Machines go to `Error`, `kaironctl doctor` stays green). With 0.10.12 or earlier, run FluxVM
 without authentication. See [Running Kairon against an authenticated FluxVM](../../docs/guides/fluxvm-authentication.md).
 
 ## Install

@@ -35,7 +35,7 @@ entry. The Kairon side of that is a bearer token in a Secret, mounted into `kair
 | Kairon | Authenticated FluxVM |
 |---|---|
 | v0.10.12 and earlier (released) | **Not supported.** No token flag, no chart value; the `KAIRON_FLUXVM_TOKEN` fallback is ignored. Run FluxVM without authentication, which also rules out Studio sign-in on that host |
-| `main`, unreleased (next release, not yet cut) | `kairon-node --fluxvm-token-file PATH` (fallback env `KAIRON_FLUXVM_TOKEN`, then `FLUXVM_TOKEN`), chart `fluxvm.tokenSecretName` and `fluxvm.tokenSecretKey` (default `token`) |
+| v0.10.14 and newer (released) | `kairon-node --fluxvm-token-file PATH` (fallback env `KAIRON_FLUXVM_TOKEN`, then `FLUXVM_TOKEN`), chart `fluxvm.tokenSecretName` and `fluxvm.tokenSecretKey` (default `token`) |
 
 On v0.10.12 the failure is silent from Kairon's side: Machines go to `Error` with `fluxvm GET /v1/vms?name=...: HTTP 401`
 in `kubectl -n kairon-system logs ds/kairon-node`, while `kaironctl doctor` and `/readyz` stay green. Full setup,
