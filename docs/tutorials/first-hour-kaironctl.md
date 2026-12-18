@@ -116,7 +116,7 @@ For anything longer, see [troubleshooting](../troubleshooting.md) and the runboo
 
 ## How this page was checked
 
-Command names, flags and help text were read from `kaironctl` 0.10.12 built from `main`. The install checks, `create`,
+Command names, flags and help text were read from `kaironctl` 0.10.13 built from `main`. The install checks, `create`,
 `wait`, the `ssh`/`agent` wait conditions, `freeze`, `fork` and `events` behaviour were exercised on a single-node k3s demo
 cluster during release testing. Sample output is not shown, because it was not captured for this page: run the commands
 and trust what your build prints. The table's causes come from the help text and the messages the CLI prints, not from

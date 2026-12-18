@@ -1,5 +1,10 @@
 # Unreleased
 
+# Kairon v0.10.13 (2026-12-18)
+
+The release after v0.10.12: Kairon can authenticate to a FluxVM that requires a token, and --help no longer prints secrets.
+
+
 - **Kairon can talk to a FluxVM that requires authentication.** `kairon-node` and `kairon-migration-adapter-fluxvm` take
   `--fluxvm-token-file` (re-read when the file changes, so a rotated Secret needs no restart), with
   `$KAIRON_FLUXVM_TOKEN` as the fallback. The token is sent on every FluxVM request, including the console WebSocket and
@@ -11,6 +16,8 @@
   of `$KAIRON_NODE_CONSOLE_TOKEN` / `$KAIRON_UI_TOKEN` as the flag's default; they now show no value (the environment
   fallback still works). The adapter's `--fluxvm-token` flag, which took the token on the command line, is replaced by
   `--fluxvm-token-file`; `$FLUXVM_TOKEN` in its environment still works.
+
+**What was run.** No release candidate of v0.10.13 has been installed from the published chart. The change was unit-tested in CI; its behaviour against an authenticated FluxVM is covered by the v0.10.12 clean-room run only for the unauthenticated case.
 
 # Kairon v0.10.12 (2026-12-10)
 
