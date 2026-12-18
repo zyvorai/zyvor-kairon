@@ -1,38 +1,231 @@
 ---
 sidebar_position: 2
 title: Install
-description: Install Kairon, sign in to the dashboard, upgrade and uninstall.
+description: Install Kairon on k3s on top of FluxVM, check it, boot a first Machine, upgrade and uninstall.
 ---
 
 # Install
 
-Install Kairon on a cluster, then boot [your first VM](first-vm.md).
+One linear path: prerequisites, install, health check, self-test, first Machine, upgrade, uninstall. Every command in
+the sections marked **verified** was run on a fresh machine (Ubuntu 24.04, k3s, FluxVM, `kaironctl` v0.10.12; the log
+is in the clean-room walk-through of 2026-12-18). Anything not run is labelled **not verified**. The sections after
+[Uninstall](#uninstall) are the reference for production profiles, the dashboard and the console.
 
 > This page follows `main`. The latest release is v0.10.12; what changed since is under **Unreleased** in the
 > [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) and needs a build from `main`.
 
-## Prerequisites
+## Read this first: version requirements
 
-- Kubernetes cluster and Kairon-capable nodes (label each VM node `kairon.zyvor.dev/capable=true`).
-- KVM and a reachable FluxVM service on each VM node (default `127.0.0.1:7788`).
-- VM image paths available below `--image-root`.
-- CSI snapshot stack for `MachineSnapshot`.
-- Kubernetes DRA plus administrator-approved BDFs for VFIO.
-- For the **production profile**, create these before installing (details in [Evaluation vs production](#evaluation-vs-production)):
-  the admission-webhook TLS Secret and its CA bundle (`webhook.tlsSecretName`, `webhook.caBundle`), the live-migration
-  TLS Secret `kairon-migration-tls`, and (optionally, per-node data-plane identity) the data-plane Secret named by
-  `migration.dataplaneTlsSecretName`. When **upgrading**, apply the target release's CRDs first (`kaironctl upgrade` does).
+Kairon talks to the FluxVM daemon on each node. FluxVM requires a bearer token on **every** request, loopback
+included, as soon as it has any `[[auth.tokens]]`, `[[auth.users]]` (Studio sign-in) or OIDC entry.
+
+| You want | Kairon you need | FluxVM state |
+|---|---|---|
+| Kairon with FluxVM **without** authentication (loopback only) | v0.10.12 (released), tested | no `[[auth.*]]`, no OIDC, no Studio users |
+| Kairon with an **authenticated** FluxVM, or Studio sign-in on the same host | **on `main`, unreleased** (no release has it yet): `--fluxvm-token-file`, chart value `fluxvm.tokenSecretName` | token, user or OIDC configured |
+
+**With the released Kairon (v0.10.12, chart 0.10.12) FluxVM must run without authentication.** That also means no
+Studio sign-in on that host. This was found in a clean-room run, and it fails quietly:
+
+- the published chart 0.10.12 has **no** `fluxvm.tokenSecretName` value, so `--set fluxvm.tokenSecretName=...` is accepted
+  and does nothing: the node pod gets no token;
+- the environment fallback `KAIRON_FLUXVM_TOKEN` was also ignored by the v0.10.12 `kairon-node`;
+- every FluxVM call then returns `401`, Machines go to `Error`, but `kaironctl doctor` still reports all checks ok and
+  `/readyz` stays `200`.
+
+How to recognise it is under [Troubleshooting](#troubleshooting). The authenticated setup, for a build from `main`,
+is in [Running Kairon against an authenticated FluxVM](guides/fluxvm-authentication.md). How the two products fit
+together: [Kairon with FluxVM](guides/kairon-with-fluxvm.md).
+
+### Tested with (not minimums)
+
+No minimum Kubernetes or FluxVM version is documented, and none is claimed here. What was actually run:
+
+| Component | Version tested |
+|---|---|
+| Host OS | Ubuntu 24.04, x86_64, KVM available (nested KVM worked) |
+| Kubernetes | k3s v1.37.4+k3s1, single node, Traefik disabled |
+| FluxVM | 0.4.35 built from `main` |
+| Kairon | `kaironctl` v0.10.12 and its chart 0.10.12 |
+
+[`COMPATIBILITY.md`](COMPATIBILITY.md) and [`STATUS.md`](STATUS.md) hold the dated lab evidence (a single-node k3s on
+Ubuntu 26.04, and a two-host lab); they are evidence, not a support matrix.
+
+## 1. Prerequisites (verified)
+
+You need a Linux x86_64 host with `/dev/kvm`, FluxVM running on it (loopback `127.0.0.1:7788`, **no authentication**
+for v0.10.12, see above) and `/readyz` returning 200. Install FluxVM from its own repository first:
+[install the whole stack](guides/install-the-stack.md) lists the order.
+
+Then a Kubernetes cluster. On the same host, k3s worked like this:
+
+```bash
+curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--disable traefik" sh -
+```
+
+The kubeconfig k3s writes is readable by root only, so as a normal user every `kubectl` and `kaironctl` below needs
+`sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml` in front. To save typing, run `export KUBECONFIG=...` in a root shell, or
+copy the file somewhere you own (not verified).
+
+```bash
+K='sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml'
+$K kubectl get nodes                      # Ready, about 23 s after the installer finished
+$K kubectl create namespace kairon-system
+```
+
+Also needed for the self-test and any Machine created from an image source:
+
+- an **image cache directory** on each VM node, owned by UID 65532 (`kairon-node` runs non-root and Kubernetes
+  `fsGroup` does not apply to a hostPath):
+  `sudo install -d -o 65532 -g 65532 /var/lib/kairon-node/image-cache`
+- the node label that marks a node as able to run Machines:
+  `$K kubectl label node NODE kairon.zyvor.dev/capable=true`
+
+Good to know before you start (each was met in the clean room):
+
+- The default `user` network blocks guest **outbound** traffic until the Machine has an
+  [egress policy](guides/machine-egress.md). A cloud-init that installs packages fails until then.
+- A snapshot needs a CSI VolumeSnapshot driver. k3s's `local-path` storage has none (not verified end to end).
+- `kubectl krew install kairon` does **not** work yet; use the binaries below or `krew index add` ([CLI](CLI.md#install-via-krew)).
+- `kaironctl wait --for ssh|agent|port` needs `KAIRON_UI_URL` (the dashboard must be on).
+- FluxVM images on a fresh Linux host are not fetched for you; see the FluxVM docs and [first VM](first-vm.md).
+- If FluxVM runs under AppArmor, the image cache path must be one its profile allows.
+
+## 2. Get `kaironctl` (verified)
+
+```bash
+V=v0.10.12
+BASE=https://github.com/zyvorai/zyvor-kairon/releases/download/$V
+curl -fsSLO $BASE/kaironctl-linux-amd64
+curl -fsSLO $BASE/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+sudo install -m 0755 kaironctl-linux-amd64 /usr/local/bin/kaironctl
+kaironctl version
+```
+
+The release also attaches `kubectl-kairon-linux-amd64`, the chart `kairon-0.10.12.tgz` and
+`kairon-manifests-v0.10.12.tgz` (version-pinned raw manifests). `kaironctl` embeds the chart, so no separate `helm` is
+needed. `arm64` binaries are attached too (not verified).
+
+## 3. Install (verified)
+
+```bash
+$K kaironctl install --set node.imageCacheDir=/var/lib/kairon-node/image-cache --wait --timeout 8m
+```
+
+The controller and the node DaemonSet were Running after about 95 seconds. This is the **evaluation** profile (webhook
+and namespace isolation off). If you enable the dashboard (`--set ui.enabled=true`), the end of the install prints the
+`admin` password once; see [Your first sign-in](#your-first-sign-in). For production see
+[Evaluation vs production](#evaluation-vs-production).
+
+## 4. Check it (verified)
+
+```bash
+$K kaironctl status
+$K kaironctl doctor          # 8 ok, 0 warn, 0 fail in the clean room
+```
+
+`doctor` does **not** detect a FluxVM that answers `401` (see [Troubleshooting](#troubleshooting)), so a green doctor is
+necessary, not sufficient. The self-test is the real check.
+
+## 5. Self-test (verified)
+
+```bash
+$K kaironctl selftest --profile quick
+```
+
+With FluxVM unauthenticated this passed: control plane, boot (8 s), power (16 s); the console-log step is skipped
+without the dashboard. It boots a tiny CirrOS VM through Kairon and FluxVM, so it proves the whole path. Reading the
+result: [Self-test](guides/selftest.md).
+
+## 6. First Machine
+
+[Your first VM](first-vm.md) boots one from an OCI image (not verified in the clean room; the self-test's CirrOS boot
+is the verified equivalent). To boot from a disk image already on the node:
+
+```bash
+$K kaironctl create demo --image /var/lib/fluxvm/images/ubuntu-24.04.qcow2 \
+  --ssh-key "$(cat ~/.ssh/id_ed25519.pub)" --forward=2222:22
+ssh -p 2222 cloud@127.0.0.1   # on the node itself
+```
+
+The default `user` network blocks guest outbound traffic until the Machine has an [egress policy](guides/machine-egress.md),
+which also limits a forwarded port to the node itself. `stop` discards the disk of a Machine without `spec.volumes`;
+`halt` keeps it. See [everyday operations](operations.md). Stop and delete it when done:
+`kaironctl delete machine demo`.
+
+## 7. Optional: dashboard and Veyron
+
+The dashboard is **off by default** (`ui.enabled=false`). Turn it on with `kaironctl config set ui.enabled=true` and open
+it with `kaironctl ui`; the random `admin` password and the self-signed certificate (new on every restart) are explained
+under [Deploy the web dashboard](#deploy-the-web-dashboard).
+
+[Veyron](https://github.com/zyvorai/veyron) is an optional console on top of Kairon and FluxVM. Its release binary
+works without any private image (`veyron api-serve`: console 200, `/api/v1/health` healthy and the VM backend reported
+as `kairon` in the clean room); its Helm chart and image need a pull secret because the GHCR image is private. Follow
+Veyron's own [install page](https://github.com/zyvorai/veyron/blob/main/docs/install.md); it is not repeated here.
+
+## 8. Upgrade (not verified)
+
+Not verified: not run in the clean room. The documented path:
+
+```bash
+$K kaironctl upgrade --check   # compares installed chart, this kaironctl and the latest release; changes nothing
+$K kaironctl upgrade           # keeps your values, applies the CRDs first, reports what changed
+$K kaironctl version --server
+$K kaironctl doctor
+```
+
+Details, the CRD rule, rollback and the `--reuse-values` image-pin pitfall are under
+[Upgrade, rollback and node drains](#upgrade-rollback-and-node-drains) and in the
+[chart README](https://github.com/zyvorai/zyvor-kairon/blob/main/charts/kairon/README.md). The admission webhook
+certificate made by `scripts/gen-webhook-tls-certs.sh` expires after **30 days**; with `failurePolicy: Fail` an expired
+one blocks every Machine write. Renew it before then ([admission webhook](guides/admission-webhook.md)).
+
+## Uninstall
+
+Not verified: not run in the clean room.
+
+```bash
+$K kaironctl delete machine --selector KEY=VALUE   # or: kubectl delete machines --all -A
+$K kaironctl uninstall                             # refuses while Machines exist, unless --force
+```
+
+Delete other Kairon objects first (pools, sets, backups, images): their finalizers need a running Kairon. Helm never
+deletes CRDs, so they stay, as do the namespace, the node labels and, on each node, the image cache and FluxVM with its
+data. To remove the CRDs, and with them every remaining Kairon object:
+
+```bash
+$K kubectl get crd -o name | grep kairon.zyvor.dev | xargs $K kubectl delete
+$K kubectl label node NODE kairon.zyvor.dev/capable- kairon.zyvor.dev/cbt-
+```
+
+## Troubleshooting
+
+More in [Troubleshooting](troubleshooting.md). These are the symptoms met in the clean room.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Machines go to `Error`; `kubectl -n kairon-system logs ds/kairon-node` shows `fluxvm GET /v1/vms?name=...: HTTP 401`; `kaironctl doctor` is all green; `/readyz` is 200 | FluxVM has an `[[auth.tokens]]`, `[[auth.users]]` or OIDC entry and the **released** Kairon (v0.10.12) cannot send a token | Remove FluxVM authentication (loopback only) and restart FluxVM, or run a Kairon build from `main` with `fluxvm.tokenSecretName` ([guide](guides/fluxvm-authentication.md)). On `main` the Machine shows `FluxVMAuthRequired` instead of `Error` |
+| `--set fluxvm.tokenSecretName=...` has no effect | The value is not in chart 0.10.12 | Same as above; check `helm get values` and the node pod's args |
+| Node pod does not start or the self-test cannot cache an image | Image-cache directory missing or not owned by UID 65532 | `sudo install -d -o 65532 -g 65532 DIR` on that node |
+| Machine is never scheduled | Node not labelled | `kubectl label node NODE kairon.zyvor.dev/capable=true` |
+| Guest cannot reach the internet; cloud-init package installs fail | `user` network default: no outbound until an egress policy exists | [Machine egress](guides/machine-egress.md) |
+| Every Machine create or update is rejected, production profile | Webhook certificate expired (30 days) with `failurePolicy: Fail` | Renew the certificate Secret and `webhook.caBundle` |
+| `kubectl`/`kaironctl` say they cannot reach the cluster on k3s | Kubeconfig is root-only | `sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml ...` |
+| `kaironctl wait --for ssh` fails | Needs `KAIRON_UI_URL` | Enable the dashboard and set `KAIRON_UI_URL` |
+| Snapshot fails | No CSI VolumeSnapshot driver (k3s `local-path` has none) | Install a CSI driver with snapshot support |
+| `kubectl krew install kairon` fails | Not in the public index yet | [CLI: install via Krew](CLI.md#install-via-krew) |
 
 ## Fastest path
 
-Pick the row that matches what you have. Every path ends the same way: a tiny
-CirrOS VM boots and the result is a PASS / FAIL / SKIP table.
+An alternative to steps 2 to 5 on one Linux host. With SSH access to a single Linux host that has k3s and FluxVM, `scripts/deploy-remote.sh` builds on the host and can run the self-test (not verified in the clean room):
 
-| You have | Run | Time |
-|---|---|---|
-| A Kubernetes cluster and `kubectl` | on each node: `sudo install -d -o 65532 -g 65532 /var/lib/kairon-node/image-cache`; then `kaironctl install --set node.imageCacheDir=/var/lib/kairon-node/image-cache`, `kubectl label node NODE kairon.zyvor.dev/capable=true`, `kaironctl selftest --profile quick` (the self-test downloads its CirrOS image into the node image cache; `kairon-node` runs as UID 65532 and Kubernetes `fsGroup` does not apply to hostPath, so the directory must be owned by it) | minutes |
-| One Linux host with k3s and SSH access | `./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console --apply-crds --apply-rbac --kube-url=URL --kube-token=TOKEN --kube-ca=PATH_ON_HOST --self-test=quick`. The script does not create cluster credentials: without `--kube-*` the services keep restarting (`kubernetes endpoint not configured`) | the first compile is the long part |
-| A laptop with little disk | the same command: `--remote-build` copies a small source tarball and compiles on the host, so nothing is built locally | |
+```bash
+./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console --apply-crds --apply-rbac --kube-url=URL --kube-token=TOKEN --kube-ca=PATH_ON_HOST --self-test=quick
+```
+
+It does not create cluster credentials: without `--kube-*` the services keep restarting (`kubernetes endpoint not configured`). The first compile is the long part.
 
 ```mermaid
 flowchart LR
@@ -61,20 +254,7 @@ Everything the install exposes is HTTPS by default: the dashboard serves TLS
 (self-signed until you give it `ui.tls.secretName`) and the console relay is
 TLS-pinned. Plain HTTP is always an explicitly named opt-out.
 
-## Install
-
-Preferred: `kaironctl` embeds the Helm chart, so no separate `helm` binary or chart checkout is required. Download it from the [v0.10.12 release](https://github.com/zyvorai/zyvor-kairon/releases/tag/v0.10.12) (`kaironctl-linux-{amd64,arm64}`, checked against `SHA256SUMS`), or build it from a checkout with `go build -o kaironctl ./cmd/kaironctl`; a source build reports its version as `dev` and embeds the chart in your checkout.
-
-```bash
-kaironctl install
-kubectl label node worker-1 kairon.zyvor.dev/capable=true
-kubectl label node worker-2 kairon.zyvor.dev/capable=true
-kaironctl status
-kaironctl doctor     # health checks with a hint for every problem
-kaironctl selftest   # boots a tiny CirrOS VM and checks that it all works
-```
-
-See [Self-test](guides/selftest.md) for what it checks and how to read the result.
+## Reference: production profile and chart sources
 
 ### Evaluation vs production
 
@@ -194,40 +374,6 @@ kaironctl upgrade --check   # first: compares the installed chart, this kaironct
   planned drain either scale the Deployment up first, or set
   `controller.podDisruptionBudget.enabled=false` / `ui.podDisruptionBudget.enabled=false` for the
   maintenance window.
-
-## Uninstall
-
-```bash
-kaironctl delete machine --selector KEY=VALUE   # or: kubectl delete machines --all -A
-kaironctl uninstall                             # refuses while Machines exist, unless --force
-```
-
-Delete other Kairon objects first (pools, sets, backups, images): their
-finalizers need a running Kairon. Helm never deletes CRDs, so they stay, as do
-the namespace, the node labels and, on each node, the image cache and FluxVM
-with its data. To remove the CRDs, and with them every remaining Kairon object:
-
-```bash
-kubectl get crd -o name | grep kairon.zyvor.dev | xargs kubectl delete
-kubectl label node worker-1 kairon.zyvor.dev/capable- kairon.zyvor.dev/cbt-
-```
-
-## Create a Machine
-
-[Your first VM](first-vm.md) boots one from an OCI image. To boot from a disk image already on the node,
-with an SSH key and a port forward (both only take effect at creation, see
-[networking](guides/machine-network.md)):
-
-```bash
-kaironctl create demo --image /var/lib/fluxvm/images/ubuntu-24.04.qcow2 \
-  --ssh-key "$(cat ~/.ssh/id_ed25519.pub)" --forward=2222:22
-ssh -p 2222 cloud@127.0.0.1   # on the node itself
-```
-
-The default `user` network blocks guest outbound traffic with a current FluxVM until the Machine has an
-[egress policy](guides/machine-egress.md), which also limits a forwarded port to the node itself. `stop`
-discards the disk of a Machine without `spec.volumes`; `halt` keeps it. See
-[everyday operations](operations.md).
 
 ## Migration and snapshots
 

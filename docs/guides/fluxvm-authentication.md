@@ -1,5 +1,22 @@
 # Running Kairon against an authenticated FluxVM
 
+> **Version requirement.** Everything on this page, except the problem description, is **on `main` and unreleased**:
+> `--fluxvm-token-file`, the `KAIRON_FLUXVM_TOKEN` fallback and the chart value `fluxvm.tokenSecretName` are **not** in
+> the released Kairon v0.10.12 or chart 0.10.12. With v0.10.12, `--set fluxvm.tokenSecretName=...` is silently ignored,
+> the node gets no token, every FluxVM call returns `401`, Machines go to `Error`, and `kaironctl doctor` still reports
+> all ok. **With a released Kairon, run FluxVM without authentication (loopback only); that also rules out Studio
+> sign-in on that host.** Use this page only with a Kairon built from `main` (or the next release, once cut).
+> Also, `fluxctl user` and `fluxctl token` are missing from the published FluxVM 0.4.35; check your `fluxctl` before you
+> rely on them. This was found in a clean-room run; see [Install](../getting-started.md#read-this-first-version-requirements).
+>
+> | Kairon | Authenticated FluxVM |
+> |---|---|
+> | v0.10.12 and earlier | not supported |
+> | `main`, unreleased | supported as described below |
+>
+> Symptom on a release without it: Machines in `Error` and `fluxvm GET /v1/vms?name=...: HTTP 401` in
+> `kubectl -n kairon-system logs ds/kairon-node`.
+
 Once a node's FluxVM has any `[[auth.tokens]]`, `[[auth.users]]` (Studio login) or OIDC entry, it requires
 authentication on **every** request, including requests from loopback. Without a token, `kairon-node` gets `401` and can
 no longer see or manage its Machines. This page shows how to give Kairon a token. Nothing changes if FluxVM has no
