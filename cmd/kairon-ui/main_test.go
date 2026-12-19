@@ -524,3 +524,23 @@ func TestHashPasswordReadsStdin(t *testing.T) {
 		t.Errorf("empty stdin: code=%d output=%q, want a usage error", code, hash)
 	}
 }
+
+// A client secret from `kubectl create secret --from-file` ends in a newline;
+// the identity provider answers invalid_client unless it is trimmed.
+func TestEnvTrimStripsSurroundingWhitespace(t *testing.T) {
+	t.Setenv("KAIRON_UI_OIDC_CLIENT_SECRET", "  s3cr3t-value\r\n")
+	if got := envTrim("KAIRON_UI_OIDC_CLIENT_SECRET"); got != "s3cr3t-value" {
+		t.Fatalf("envTrim = %q, want %q", got, "s3cr3t-value")
+	}
+	t.Setenv("KAIRON_UI_OIDC_CLIENT_SECRET", "a b\tc\n")
+	if got := envTrim("KAIRON_UI_OIDC_CLIENT_SECRET"); got != "a b\tc" {
+		t.Fatalf("inner whitespace must be kept, got %q", got)
+	}
+	t.Setenv("KAIRON_UI_OIDC_CLIENT_SECRET", "\n")
+	if got := envTrim("KAIRON_UI_OIDC_CLIENT_SECRET"); got != "" {
+		t.Fatalf("whitespace-only must become empty (public client), got %q", got)
+	}
+	if got := envTrim("KAIRON_UI_DOES_NOT_EXIST"); got != "" {
+		t.Fatalf("unset must be empty, got %q", got)
+	}
+}

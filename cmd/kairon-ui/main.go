@@ -80,7 +80,7 @@ func run() int {
 
 	logLevel := new(slog.LevelVar)
 	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel}))
-	atlasToken := os.Getenv("KAIRON_UI_ATLAS_TOKEN")
+	atlasToken := envTrim("KAIRON_UI_ATLAS_TOKEN")
 	if *atlasTokenFile != "" {
 		b, err := os.ReadFile(*atlasTokenFile)
 		if err != nil {
@@ -186,7 +186,7 @@ func run() int {
 	var oidcAuth *uiapi.OIDCAuth
 	if oidcConfigured {
 		discoverCtx, discoverCancel := context.WithTimeout(ctx, 15*time.Second)
-		oidcAuth, err = newOIDCAuth(discoverCtx, oidcIssuerURL, oidcClientID, os.Getenv("KAIRON_UI_OIDC_CLIENT_SECRET"), oidcRedirectURL,
+		oidcAuth, err = newOIDCAuth(discoverCtx, oidcIssuerURL, oidcClientID, envTrim("KAIRON_UI_OIDC_CLIENT_SECRET"), oidcRedirectURL,
 			env("KAIRON_UI_OIDC_USERNAME_CLAIM", "email"), env("KAIRON_UI_OIDC_GROUPS_CLAIM", "groups"),
 			strings.Split(env("KAIRON_UI_OIDC_SCOPES", "openid,profile,email"), ","), splitNonEmpty(env("KAIRON_UI_OIDC_ADMIN_GROUPS", ""), ","), namespaceGroups)
 		discoverCancel()
@@ -233,7 +233,7 @@ func run() int {
 		// ConsoleToken/ConsolePort must match the value every kairon-node
 		// is configured with (KAIRON_NODE_CONSOLE_TOKEN/-console-addr);
 		// either empty disables the VNC console feature (see console.go).
-		ConsoleToken: os.Getenv("KAIRON_NODE_CONSOLE_TOKEN"),
+		ConsoleToken: envTrim("KAIRON_NODE_CONSOLE_TOKEN"),
 		ConsolePort:  env("KAIRON_NODE_CONSOLE_PORT", "8090"),
 		ConsoleTLS:   consoleTLS,
 		// RBACConsoleCheck false (the default) is unchanged, annotation-
@@ -409,6 +409,17 @@ func loadNamespaceGroups(raw string) (map[string][]string, error) {
 		out[e.Group] = append(out[e.Group], e.Namespaces...)
 	}
 	return out, nil
+}
+
+// envTrim returns $k with surrounding whitespace removed. Credentials that
+// come from a Kubernetes Secret created with `--from-file` carry the file's
+// trailing newline; sent verbatim, an OIDC client secret makes the identity
+// provider answer invalid_client and a bearer token is an invalid HTTP header
+// value. Only use it for values that can never legitimately start or end with
+// whitespace (not for $KAIRON_UI_SESSION_SECRET, an HMAC key whose bytes
+// matter).
+func envTrim(k string) string {
+	return strings.TrimSpace(os.Getenv(k))
 }
 
 func env(k, d string) string {
