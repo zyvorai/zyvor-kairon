@@ -64,6 +64,7 @@ func (a *Agent) reconcileNetworkResources(ctx context.Context) error {
 		a.enforceNetworkDefaultDeny(ctx, policies, machines)
 	}
 	a.enforceTenantFence(ctx, policies, machines)
+	a.enforceGuestGuard(ctx, policies, machines)
 	a.pruneWrites()
 	return nil
 }
@@ -533,12 +534,12 @@ func wirePolicyKey(p model.VmNetworkPolicy) string {
 // holdsPolicy reports whether FluxVM's record for runtimeID is p.
 func (a *Agent) holdsPolicy(ctx context.Context, runtimeID string, p model.VmNetworkPolicy) bool {
 	got, err := a.Flux.GetVMNetworkPolicy(ctx, runtimeID)
-	return err == nil && wirePolicyKey(*got) == wirePolicyKey(p)
+	return err == nil && wirePolicyKey(*got) == wirePolicyKey(a.withGuestGuard(p))
 }
 
 func (a *Agent) resetVMPolicy(ctx context.Context, runtimeID string) error {
 	a.forgetWrite("policy/" + runtimeID)
-	return a.Flux.SetVMNetworkPolicy(ctx, runtimeID, model.VmNetworkPolicy{DefaultAllow: true})
+	return a.Flux.SetVMNetworkPolicy(ctx, runtimeID, a.withGuestGuard(model.VmNetworkPolicy{DefaultAllow: true}))
 }
 
 // pushVMPolicy makes runtimeID enforce posted, writing only when posted
@@ -547,6 +548,7 @@ func (a *Agent) resetVMPolicy(ctx context.Context, runtimeID string) error {
 // equals posted. A read-back failure (an older FluxVM without this route)
 // leaves confirmed false.
 func (a *Agent) pushVMPolicy(ctx context.Context, runtimeID string, posted model.VmNetworkPolicy) (confirmed bool, err error) {
+	posted = a.withGuestGuard(posted)
 	key, want := "policy/"+runtimeID, wirePolicyKey(posted)
 	if last, ok := a.recentWrite(key, want); ok {
 		if got, err := a.Flux.GetVMNetworkPolicy(ctx, runtimeID); err == nil && wirePolicyKey(*got) == last.readBack {
@@ -555,7 +557,18 @@ func (a *Agent) pushVMPolicy(ctx context.Context, runtimeID string, posted model
 	}
 	a.forgetWrite(key)
 	if err := a.Flux.SetVMNetworkPolicy(ctx, runtimeID, posted); err != nil {
-		return false, err
+		// A dataplane that cannot take IPv6 CIDRs refuses the whole policy;
+		// keep the IPv4 guard rather than lose it with the IPv6 one.
+		v4 := a.withGuestGuardV4Only(posted)
+		if !errors.Is(err, fluxvm.ErrPolicyRejected) || wirePolicyKey(v4) == want {
+			return false, err
+		}
+		if err2 := a.Flux.SetVMNetworkPolicy(ctx, runtimeID, v4); err2 != nil {
+			return false, err
+		}
+		a.log().Warn("FluxVM refused the IPv6 guest deny CIDRs; applied the IPv4 ones only (IPv6 CIDRs need the eBPF dataplane)", "runtime", runtimeID)
+		a.guardIPv4Only = true
+		want = wirePolicyKey(v4)
 	}
 	// Read the policy back rather than trusting the POST alone -- FluxVM's
 	// policy engine could normalize or reject part of what was sent without

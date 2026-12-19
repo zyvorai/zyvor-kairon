@@ -43,7 +43,7 @@ Args: dict "name" <app name> "v" <workload values>
 
 {{/*
 kairon.podSpecExtras renders optional pod-spec scheduling keys (all off by
-default): priorityClassName, terminationGracePeriodSeconds and
+default): priorityClassName, terminationGracePeriodSeconds, tolerations and
 topologySpreadConstraints. A constraint without a labelSelector gets the
 pod's own selector label. Emits nothing when none are set. Callers use it as
 `{{ with include "kairon.podSpecExtras" (dict "name" N "v" V) }}{{ . | nindent 6 }}{{ end }}`.
@@ -56,6 +56,10 @@ priorityClassName: {{ .v.priorityClassName | quote }}
 {{- end }}
 {{- if not (kindIs "invalid" .v.terminationGracePeriodSeconds) }}
 terminationGracePeriodSeconds: {{ .v.terminationGracePeriodSeconds | int64 }}
+{{- end }}
+{{- if .v.tolerations }}
+tolerations:
+{{ toYaml .v.tolerations | indent 2 }}
 {{- end }}
 {{- if .v.topologySpreadConstraints }}
 topologySpreadConstraints:

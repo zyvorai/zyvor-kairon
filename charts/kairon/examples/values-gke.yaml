@@ -1,0 +1,74 @@
+# Copyright 2026 Zyvor · https://zyvor.dev
+# SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
+
+# EXAMPLE ONLY, UNVERIFIED: Kairon on Google GKE (Standard).
+# Nothing here has been applied to a real cloud cluster. It was checked only with
+# `helm lint` and `helm template` (does it render), not for whether GKE
+# accepts it or whether /dev/kvm works. Lines marked [verify] depend on vendor
+# behaviour we could not test. Read docs/guides/cloud-deployment.md first: FluxVM
+# must already be running on every KVM node, which this chart does not do.
+#
+# Order:
+#   1. KVM node pool with FluxVM installed (docs/guides/cloud-deployment.md)
+#   2. kubectl create namespace kairon-system
+#      kubectl -n kairon-system create secret generic fluxvm-token --from-file=token=./fluxvm-token.txt
+#   3. ingress-nginx and cert-manager with a ClusterIssuer (FluxVM repo, deploy/cloud/helm/)
+#   4. helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version <chart> \
+#        -n kairon-system -f values-gke.yaml   (edit ui.ingress.host and the issuer name first)
+#   5. kaironctl doctor
+
+fluxvm:
+  tokenSecretName: fluxvm-token
+
+node:
+  nodeSelector:
+    kairon.zyvor.dev/capable: "true"
+    kairon.zyvor.dev/kvm: "true"
+  tolerations:
+    - {key: kairon.zyvor.dev/kvm, operator: Equal, value: "true", effect: NoSchedule}
+  # Not Container-Optimized OS: kairon-node needs the FluxVM host install, so use an Ubuntu node image.
+  imageCacheDir: /var/lib/kairon-node/image-cache
+  # Machine boot disks from the Persistent Disk CSI driver (not tested). Socket path [verify]; GKE
+  # manages this driver itself and may not expose its socket where kairon-node can dial it.
+  # thirdPartyCSIDrivers:
+  #   pd.csi.storage.gke.io: /var/lib/kubelet/plugins/pd.csi.storage.gke.io/csi.sock
+
+controller:
+  topologySpreadConstraints:
+    - {maxSkew: 1, topologyKey: topology.kubernetes.io/zone, whenUnsatisfiable: ScheduleAnyway}
+
+ui:
+  enabled: true
+  auth:
+    wellKnownDefault: false
+  imageStore:
+    enabled: true
+    size: 200Gi
+    # pd-ssd as a class you create yourself (below), or premium-rwo if your cluster ships it. [verify]
+    storageClassName: pd-ssd
+  # The chart has no Service annotations, so GKE's own Ingress (which needs a Service annotation for an
+  # HTTPS backend) is not an option: use ingress-nginx behind a GCP load balancer.
+  ingress:
+    enabled: true
+    className: nginx
+    host: kairon.example.com
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-staging
+      nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
+      nginx.ingress.kubernetes.io/proxy-body-size: "0"
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+      nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    tls:
+      - hosts: [kairon.example.com]
+        secretName: kairon-ui-ingress-tls
+
+# A pd-ssd StorageClass, if the cluster has none (apply it yourself, it is not part of this chart): [verify]
+#   apiVersion: storage.k8s.io/v1
+#   kind: StorageClass
+#   metadata: {name: pd-ssd}
+#   provisioner: pd.csi.storage.gke.io
+#   parameters: {type: pd-ssd}
+#   volumeBindingMode: WaitForFirstConsumer
+#   allowVolumeExpansion: true
+
+# webhook: see "Webhook certificate expiry" in docs/guides/cloud-deployment.md before enabling.

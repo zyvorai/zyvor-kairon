@@ -16,6 +16,7 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `controller.podAnnotations` | `{}` |
 | `controller.podLabels` | `{}` |
 | `controller.topologySpreadConstraints` | `[]` |
+| `controller.tolerations` | `[]` |
 | `controller.priorityClassName` | `""` |
 | `controller.terminationGracePeriodSeconds` | `null` |
 | `controller.extraEnv` | `[]` |
@@ -75,6 +76,7 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `node.podAnnotations` | `{}` |
 | `node.podLabels` | `{}` |
 | `node.topologySpreadConstraints` | `[]` |
+| `node.tolerations` | `[]` |
 | `node.priorityClassName` | `""` |
 | `node.terminationGracePeriodSeconds` | `null` |
 | `node.extraEnv` | `[]` |
@@ -111,6 +113,8 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `node.livenessLease.enabled` | `false` |
 | `node.livenessLease.duration` | `"0s"` |
 | `node.networkDefaultDeny` | `false` |
+| `node.guestMetadataGuard.enabled` | `true` |
+| `node.guestMetadataGuard.denyCidrs` | `["169.254.169.254/32", "fd00:ec2::254/128", "168.63.129.16/32"]` |
 | `node.cpuPinning.enabled` | `false` |
 | `node.cpuPinning.reservedCPUs` | `""` |
 | `node.cpuPinning.stateFile` | `"/var/lib/kubelet/cpu_manager_state"` |
@@ -185,6 +189,7 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `csiNode.podAnnotations` | `{}` |
 | `csiNode.podLabels` | `{}` |
 | `csiNode.topologySpreadConstraints` | `[]` |
+| `csiNode.tolerations` | `[]` |
 | `csiNode.priorityClassName` | `""` |
 | `csiNode.terminationGracePeriodSeconds` | `null` |
 | `csiNode.extraEnv` | `[]` |
@@ -208,6 +213,7 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `csiController.podAnnotations` | `{}` |
 | `csiController.podLabels` | `{}` |
 | `csiController.topologySpreadConstraints` | `[]` |
+| `csiController.tolerations` | `[]` |
 | `csiController.priorityClassName` | `""` |
 | `csiController.terminationGracePeriodSeconds` | `null` |
 | `csiController.extraEnv` | `[]` |
@@ -342,6 +348,7 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `ui.podAnnotations` | `{}` |
 | `ui.podLabels` | `{}` |
 | `ui.topologySpreadConstraints` | `[]` |
+| `ui.tolerations` | `[]` |
 | `ui.priorityClassName` | `""` |
 | `ui.terminationGracePeriodSeconds` | `null` |
 | `ui.extraEnv` | `[]` |

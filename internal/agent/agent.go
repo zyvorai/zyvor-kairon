@@ -185,6 +185,13 @@ type Agent struct {
 	// same disruptive-if-flipped-blind posture webhook.enabled already
 	// has, hence off by default. See docs/guides/network-policy.md.
 	NetworkDefaultDeny bool
+	// GuestDenyCIDRs are destinations denied to every guest on this node,
+	// merged into each VM network policy kairon-node posts (see guestguard.go).
+	// The chart sets the cloud metadata addresses by default
+	// (node.guestMetadataGuard); empty (the binary default) adds nothing.
+	GuestDenyCIDRs []string
+	// guardIPv4Only is set once FluxVM refused the IPv6 entries of GuestDenyCIDRs.
+	guardIPv4Only bool
 	// AtlasRBDPools lists the Ceph pools this node may boot Atlas rbd-mode
 	// volumes from. Empty refuses atlas.mode=rbd.
 	AtlasRBDPools []string

@@ -38,6 +38,11 @@ admission webhook rejects a policy FluxVM would refuse.
 NodePort is seen as the backend `pod-ip:port`; allow the backend (or its CIDR). A `hostPort` on the
 node IP is not rewritten.
 
+**On a cloud**, do not use `open` or `audit`, and keep allowlist rules away from `169.254.169.254`: a guest
+that reaches the instance-metadata service can read the host's cloud credentials. The chart's metadata guard
+([network-policy.md](network-policy.md#cloud-metadata-guard-nodeguestmetadataguard)) does not cover user-mode
+guests. See [cloud-deployment.md](cloud-deployment.md#guest-egress-and-the-metadata-endpoint).
+
 ## Reconciliation
 
 * Create: the policy rides in the FluxVM create request.

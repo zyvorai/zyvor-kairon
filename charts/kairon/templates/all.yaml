@@ -910,6 +910,9 @@ spec:
             - "--csi-chap-secret-namespace={{ .Release.Namespace }}"
 {{ end }}
             - "--network-default-deny={{ .Values.node.networkDefaultDeny }}"
+{{ if and (.Values.node.guestMetadataGuard).enabled (.Values.node.guestMetadataGuard).denyCidrs }}
+            - "--guest-deny-cidrs={{ join "," .Values.node.guestMetadataGuard.denyCidrs }}"
+{{ end }}
             - "--memory-reclaim={{ .Values.node.memoryReclaim.enabled }}"
             - "--memory-low-watermark-mib={{ .Values.node.memoryReclaim.lowWatermarkMiB }}"
             - "--memory-high-watermark-mib={{ .Values.node.memoryReclaim.highWatermarkMiB }}"

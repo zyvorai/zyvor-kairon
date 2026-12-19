@@ -1,0 +1,67 @@
+# Copyright 2026 Zyvor · https://zyvor.dev
+# SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
+
+# EXAMPLE ONLY, UNVERIFIED: Kairon on Azure AKS.
+# Nothing here has been applied to a real cloud cluster. It was checked only with
+# `helm lint` and `helm template` (does it render), not for whether AKS
+# accepts it or whether /dev/kvm works. Lines marked [verify] depend on vendor
+# behaviour we could not test. Read docs/guides/cloud-deployment.md first: FluxVM
+# must already be running on every KVM node, which this chart does not do.
+#
+# Order:
+#   1. KVM node pool with FluxVM installed (docs/guides/cloud-deployment.md)
+#   2. kubectl create namespace kairon-system
+#      kubectl -n kairon-system create secret generic fluxvm-token --from-file=token=./fluxvm-token.txt
+#   3. ingress-nginx and cert-manager with a ClusterIssuer (FluxVM repo, deploy/cloud/helm/)
+#   4. helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version <chart> \
+#        -n kairon-system -f values-aks.yaml   (edit ui.ingress.host and the issuer name first)
+#   5. kaironctl doctor
+
+fluxvm:
+  tokenSecretName: fluxvm-token
+
+node:
+  nodeSelector:
+    kairon.zyvor.dev/capable: "true"
+    kairon.zyvor.dev/kvm: "true"
+  tolerations:
+    - {key: kairon.zyvor.dev/kvm, operator: Equal, value: "true", effect: NoSchedule}
+  imageCacheDir: /var/lib/kairon-node/image-cache
+  # Machine boot disks from the Azure Disk CSI driver (not tested). Socket path [verify].
+  # thirdPartyCSIDrivers:
+  #   disk.csi.azure.com: /var/lib/kubelet/plugins/disk.csi.azure.com/csi.sock
+
+controller:
+  topologySpreadConstraints:
+    - {maxSkew: 1, topologyKey: topology.kubernetes.io/zone, whenUnsatisfiable: ScheduleAnyway}
+
+ui:
+  enabled: true
+  auth:
+    wellKnownDefault: false
+  imageStore:
+    enabled: true
+    size: 200Gi
+    # managed-csi-premium ships with AKS (Premium SSD). [verify]
+    storageClassName: managed-csi-premium
+  ingress:
+    enabled: true
+    className: nginx
+    host: kairon.example.com
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-staging
+      nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
+      nginx.ingress.kubernetes.io/proxy-body-size: "0"
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+      nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    tls:
+      - hosts: [kairon.example.com]
+        secretName: kairon-ui-ingress-tls
+  # Alternative on AKS: Application Gateway for Containers or AGIC. [verify] every key:
+  #   ingress:
+  #     className: azure-application-gateway
+  #     annotations:
+  #       appgw.ingress.kubernetes.io/backend-protocol: "https"
+  #       appgw.ingress.kubernetes.io/ssl-redirect: "true"
+
+# webhook: see "Webhook certificate expiry" in docs/guides/cloud-deployment.md before enabling.

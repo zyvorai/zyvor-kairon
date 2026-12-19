@@ -10,6 +10,7 @@ Install in this order. Netra and Kavach do not depend on the others.
 | 4 | [Netra](https://github.com/zyvorai/zyvor-netra) | Kubernetes | a cluster |
 | 5 | [Kavach](https://github.com/zyvorai/zyvor-kavach) | Kubernetes | a cluster, Docker or Podman |
 
+On AWS, Google Cloud or Azure, read [cloud-deployment.md](cloud-deployment.md) first (KVM node pools, FluxVM on the node, metadata guard; not yet run on a cloud).
 You provide the Kubernetes cluster (k3s works) and, for Kavach and Veyron builds, access to it from where you build.
 Each product's README has the details, options and uninstall steps. This page is the shortest path through them.
 

@@ -1,0 +1,91 @@
+# Copyright 2026 Zyvor · https://zyvor.dev
+# SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
+
+# EXAMPLE ONLY, UNVERIFIED: Kairon on Amazon EKS.
+# Nothing here has been applied to a real cloud cluster. It was checked only with
+# `helm lint` and `helm template` (does it render), not for whether EKS
+# accepts it or whether /dev/kvm works. Lines marked [verify] depend on vendor
+# behaviour we could not test. Read docs/guides/cloud-deployment.md first: FluxVM
+# must already be running on every KVM node, which this chart does not do.
+#
+# Order:
+#   1. KVM node pool with FluxVM installed (docs/guides/cloud-deployment.md)
+#   2. kubectl create namespace kairon-system
+#      kubectl -n kairon-system create secret generic fluxvm-token --from-file=token=./fluxvm-token.txt
+#   3. ingress-nginx and cert-manager with a ClusterIssuer (FluxVM repo, deploy/cloud/helm/)
+#   4. helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version <chart> \
+#        -n kairon-system -f values-eks.yaml   (edit ui.ingress.host and the issuer name first)
+#   5. kaironctl doctor
+
+fluxvm:
+  # Create this Secret BEFORE the install; the chart never creates it, and
+  # kairon-node pods stay in ContainerCreating until it exists.
+  tokenSecretName: fluxvm-token
+
+node:
+  # kairon-node runs only on the KVM pool. The first key is the chart default.
+  nodeSelector:
+    kairon.zyvor.dev/capable: "true"
+    kairon.zyvor.dev/kvm: "true"
+  # The pool is tainted so ordinary workloads stay off it.
+  tolerations:
+    - {key: kairon.zyvor.dev/kvm, operator: Equal, value: "true", effect: NoSchedule}
+  # hostPath on the node, owned by UID 65532:  install -d -o 65532 -g 65532 /var/lib/kairon-node/image-cache
+  # Put it on a volume big enough for your images (size it for the images you import).
+  imageCacheDir: /var/lib/kairon-node/image-cache
+  # Machine boot disks from the EBS CSI driver (PVC-backed boot disks are a first cut and not
+  # tested on EBS). Enabling this grants kairon-node get on csidrivers and get/create/delete on
+  # volumeattachments. The socket path is [verify]: it is where the driver's node plugin listens
+  # on the host.
+  # thirdPartyCSIDrivers:
+  #   ebs.csi.aws.com: /var/lib/kubelet/plugins/ebs.csi.aws.com/csi.sock
+
+controller:
+  # Spread across zones. The controller does not need KVM and may run on any pool.
+  topologySpreadConstraints:
+    - {maxSkew: 1, topologyKey: topology.kubernetes.io/zone, whenUnsatisfiable: ScheduleAnyway}
+
+ui:
+  enabled: true
+  auth:
+    wellKnownDefault: false
+  # Image uploads (kaironctl image upload): gp3 from the EBS CSI driver. [verify] the class name in your cluster.
+  imageStore:
+    enabled: true
+    size: 200Gi
+    storageClassName: gp3
+  # TLS at ingress-nginx with a cert-manager certificate. The dashboard pod itself speaks HTTPS, so
+  # the backend-protocol annotation is required. Replace the host and issuer name.
+  ingress:
+    enabled: true
+    className: nginx
+    host: kairon.example.com
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-staging
+      nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
+      # Image uploads and browser consoles (WebSocket) need these. [verify] the values for your sizes.
+      nginx.ingress.kubernetes.io/proxy-body-size: "0"
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+      nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    tls:
+      - hosts: [kairon.example.com]
+        secretName: kairon-ui-ingress-tls
+  # Alternative on EKS: an ALB with an ACM certificate instead of ingress-nginx and cert-manager
+  # (needs the AWS Load Balancer Controller). Replace the block above with, [verify] each key:
+  #   ingress:
+  #     enabled: true
+  #     className: alb
+  #     host: kairon.example.com
+  #     annotations:
+  #       alb.ingress.kubernetes.io/scheme: internal            # internet-facing only with a source-range list
+  #       alb.ingress.kubernetes.io/target-type: ip
+  #       alb.ingress.kubernetes.io/backend-protocol: HTTPS
+  #       alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+  #       alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:REGION:ACCOUNT:certificate/ID
+
+# Admission webhook (production profile): its TLS certificate is yours to rotate. See
+# "Webhook certificate expiry" in docs/guides/cloud-deployment.md before enabling.
+# webhook:
+#   enabled: true
+#   tlsSecretName: kairon-webhook-tls
+#   caBundle: <base64 CA>

@@ -206,6 +206,9 @@ func runDoctor(ctx context.Context, kc *kube.Client, d *doctorOpts) doctorReport
 		rep.add(doctorCheck{Name: "Capable nodes", Status: checkOK, Detail: fmt.Sprintf("%d node(s) labelled %s=true", nodes, model.CapableLabel)})
 	}
 
+	// 2b. Cloud provider, instance type and KVM pool (silent off cloud).
+	checkCloud(ctx, kc, &rep)
+
 	// 3. CRDs.
 	checkCRDs(ctx, kc, &rep, d.PreInstall)
 	if !d.PreInstall {
