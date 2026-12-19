@@ -1,5 +1,11 @@
 # Unreleased
 
+- **`kairon-ui` can end the identity provider's session on sign-out (OIDC RP-initiated logout).** Opt-in:
+  `ui.oidc.idpLogout=true` (`KAIRON_UI_OIDC_IDP_LOGOUT=true`), default off. Sign-out then sends the browser to the
+  provider's `end_session_endpoint` with `id_token_hint` (kept in an `HttpOnly` cookie, not in the session token),
+  `client_id` and `post_logout_redirect_uri`. The redirect comes only from `ui.oidc.postLogoutRedirectURL`
+  (default: `ui.oidc.redirectURL`). With no `end_session_endpoint`, an ID token over 3500 bytes or a logout URL over
+  3600 bytes, sign-out stays local as before. See `docs/guides/kairon-ui-oidc.md`.
 - **`kairon-ui` trims the OIDC client secret.** `KAIRON_UI_OIDC_CLIENT_SECRET` (and `KAIRON_UI_ATLAS_TOKEN`,
   `KAIRON_NODE_CONSOLE_TOKEN`) are read with surrounding whitespace removed. A Secret created with
   `kubectl create secret --from-file` has a trailing newline, which was sent to the identity provider as part of the

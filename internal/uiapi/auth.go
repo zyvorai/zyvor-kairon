@@ -606,11 +606,28 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// handleLogout revokes the caller's session token. For an OIDC session on a
+// server with provider logout enabled (OIDCAuth.IDPLogout) it also answers
+// 200 {"idpLogoutURL": ...} so the SPA can send the browser to the provider's
+// end_session_endpoint; every other case, including a provider with no
+// end_session_endpoint or an ID token too long to use, is the unchanged
+// 204 local-only sign-out.
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	var logoutURL string
 	if tok := bearerToken(r); tok != "" {
-		if _, _, expires, _, err := verifySession(s.SessionSecret, tok); err == nil {
+		if subject, _, expires, _, err := verifySession(s.SessionSecret, tok); err == nil {
 			s.revokeSession(r.Context(), tok, expires)
+			if c, cerr := r.Cookie(oidcIDTokenCookie); cerr == nil && strings.HasPrefix(subject, oidcSubjectPrefix) {
+				logoutURL = s.OIDC.idpLogoutURL(c.Value)
+			}
 		}
+	}
+	if _, cerr := r.Cookie(oidcIDTokenCookie); cerr == nil {
+		clearIDTokenCookie(w, r)
+	}
+	if logoutURL != "" {
+		writeJSON(w, http.StatusOK, map[string]string{"idpLogoutURL": logoutURL})
+		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

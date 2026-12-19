@@ -163,9 +163,13 @@ export function completeSSOCallback(): string {
   return '';
 }
 
-export async function logout(): Promise<void> {
+// logout ends this session. For an SSO session on a server with provider
+// logout on, it resolves to the identity provider's end_session URL, which the
+// caller must navigate to; otherwise it resolves to '' (local sign-out only).
+export async function logout(): Promise<string> {
   try {
-    await api('/api/v1/auth/logout', { method: 'POST' });
+    const r = await api<{ idpLogoutURL?: string } | undefined>('/api/v1/auth/logout', { method: 'POST' });
+    return r?.idpLogoutURL ?? '';
   } finally {
     setSession('', '');
   }

@@ -1179,6 +1179,19 @@ ui:
     # method.
     usernameClaim: "email"
     scopes: "openid,profile,email"
+    # idpLogout: also end the identity provider's own session on sign-out
+    # (OIDC RP-Initiated Logout: the browser is sent to the provider's
+    # end_session_endpoint with id_token_hint). Off by default -- sign-out
+    # then clears only Kairon's session. Falls back to that local sign-out
+    # when the provider's discovery document has no end_session_endpoint or
+    # the logout URL would exceed 3600 bytes. See
+    # docs/guides/kairon-ui-oidc.md.
+    idpLogout: false
+    # postLogoutRedirectURL: where the provider returns the browser after
+    # ending its session; must be registered at the provider. Empty (the
+    # default) uses redirectURL, which every provider preset already
+    # registers (Kairon sends that return to the sign-in page).
+    postLogoutRedirectURL: ""
     # groupsClaim/adminGroups: map IdP group membership to admin
     # capability. Both empty (the default) means an OIDC-authenticated
     # session is always a normal, non-admin operator identity regardless
