@@ -1,5 +1,29 @@
 # Unreleased
 
+- **Cloud deployment guide, example values and cloud-aware `kaironctl doctor` (written, not run on any cloud).**
+  New `docs/guides/cloud-deployment.md`: what Kairon needs from a cluster (KVM nodes, FluxVM on each node, labels and
+  taints, storage classes, UID 65532 ownership of the image cache, FluxVM token Secret ordering, network ports,
+  webhook certificate expiry), unverified node-pool recipes for EKS, GKE, AKS and k3s on a cloud VM (CLI and OpenTofu,
+  marked `[verify]`), a verification checklist, and what is and is not proven. New
+  `charts/kairon/examples/values-{eks,gke,aks}.yaml` (they pass `helm lint` and `helm template`; nothing was applied).
+  No cloud account was used and nothing was run on EKS, GKE or AKS.
+- **Chart: `tolerations` on every workload.** `node.tolerations`, `controller.tolerations`, `ui.tolerations`,
+  `csiNode.tolerations` and `csiController.tolerations` (default empty, nothing rendered). Before this, `kairon-node`
+  could not be scheduled onto a tainted node pool.
+- **Guest cloud-metadata guard, on by default in the chart.** `node.guestMetadataGuard.enabled=true` runs
+  `kairon-node --guest-deny-cidrs=169.254.169.254/32,fd00:ec2::254/128,168.63.129.16/32`, which adds those CIDRs to the
+  VM network policy (`denyCidrs`) of every `tap` and `macvtap` Machine on the node, with or without a
+  `MachineNetworkPolicy`, keeping a policy FluxVM already holds. **Behaviour change on upgrade:** `kairon-node` now
+  writes a VM policy to tap and macvtap Machines that no policy selects. Turn it off with
+  `node.guestMetadataGuard.enabled=false`. `user`-mode Machines are not covered (use `spec.network.egress`); IPv6
+  CIDRs need FluxVM's eBPF dataplane and fall back to IPv4 only if refused. Tested against a fake FluxVM, not a real
+  one. See `docs/guides/network-policy.md` and `docs/guides/cloud-deployment.md`.
+- **`kaironctl doctor` knows about clouds.** When a node's `spec.providerID` or labels (`eks.amazonaws.com/*`,
+  `cloud.google.com/gke-*`, `kubernetes.azure.com/*`) show AWS, Google Cloud or Azure, it prints the provider, and per
+  capable node the instance type, zone and whether the `kairon.zyvor.dev/kvm=true` pool label is set, and warns, with
+  remediation, when no node is capable or none has the pool label. It does not probe `/dev/kvm` (the node agent does not
+  publish it). No change on clusters with no recognised cloud nodes.
+
 - **`kairon-ui` can end the identity provider's session on sign-out (OIDC RP-initiated logout).** Opt-in:
   `ui.oidc.idpLogout=true` (`KAIRON_UI_OIDC_IDP_LOGOUT=true`), default off. Sign-out then sends the browser to the
   provider's `end_session_endpoint` with `id_token_hint` (kept in an `HttpOnly` cookie, not in the session token),

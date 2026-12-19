@@ -336,6 +336,18 @@ other Machines. There's no new status field for this either:
 patched by the existing status projection, reflect whatever's actually
 applied to a Machine, default-deny included.
 
+## Cloud metadata guard (`node.guestMetadataGuard`)
+
+On by default in the Helm chart. `kairon-node` (`--guest-deny-cidrs`) adds `169.254.169.254/32`,
+`fd00:ec2::254/128` and `168.63.129.16/32` (cloud instance-metadata and Azure WireServer addresses) to `denyCidrs`
+of the VM policy of every `tap` or `macvtap` Machine on the node, whether or not a `MachineNetworkPolicy`
+selects it. A policy FluxVM already holds for the Machine is kept and only the missing denies are added.
+`user`-mode Machines are not covered (they have no interface for a VM policy; see
+[`spec.network.egress`](machine-egress.md)). If FluxVM refuses the IPv6 CIDR (it needs the eBPF dataplane), the
+IPv4 denies are applied alone. Switch it off with `node.guestMetadataGuard.enabled=false` or change the list with
+`node.guestMetadataGuard.denyCidrs`. The binary default (no flag) adds nothing. Details and limits:
+[`cloud-deployment.md`](cloud-deployment.md#guest-egress-and-the-metadata-endpoint).
+
 ## Inspecting policy objects
 
 `kaironctl get networkpolicies` / `kaironctl get securitygroups` list every

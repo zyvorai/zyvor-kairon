@@ -128,6 +128,24 @@ helm-check:
 	@helm template kairon charts/kairon --namespace kairon-system --set node.pressureReport.enabled=false \
 		--set node.pressureReport.interval=1m --set node.memoryReclaim.interval=5s \
 		| grep -q -e '"--pressure-report-interval=1m"'
+	@# node.guestMetadataGuard: on by default, a switch turns it off, denyCidrs is overridable.
+	@helm template kairon charts/kairon --namespace kairon-system \
+		| grep -q -e '"--guest-deny-cidrs=169.254.169.254/32,fd00:ec2::254/128,168.63.129.16/32"'
+	@if helm template kairon charts/kairon --namespace kairon-system --set node.guestMetadataGuard.enabled=false | grep -q -e '--guest-deny-cidrs'; then \
+		echo "helm-check: --guest-deny-cidrs rendered with node.guestMetadataGuard.enabled=false" >&2; exit 1; fi
+	@helm template kairon charts/kairon --namespace kairon-system \
+		--set 'node.guestMetadataGuard.denyCidrs={169.254.169.254/32}' | grep -q -e '"--guest-deny-cidrs=169.254.169.254/32"'
+	@# tolerations: absent by default, rendered on kairon-node when set.
+	@if helm template kairon charts/kairon --namespace kairon-system | grep -q 'tolerations:'; then \
+		echo "helm-check: tolerations rendered with default values" >&2; exit 1; fi
+	@helm template kairon charts/kairon --namespace kairon-system \
+		--set 'node.tolerations[0].key=kairon.zyvor.dev/kvm' --set 'node.tolerations[0].operator=Exists' \
+		| grep -q 'key: kairon.zyvor.dev/kvm'
+	@# cloud examples render.
+	@for f in eks gke aks; do \
+		helm lint charts/kairon -f charts/kairon/examples/values-$$f.yaml >/dev/null && \
+		helm template kairon charts/kairon --namespace kairon-system -f charts/kairon/examples/values-$$f.yaml >/dev/null \
+		|| { echo "helm-check: examples/values-$$f.yaml does not lint or render" >&2; exit 1; }; done
 	helm template kairon charts/kairon --namespace kairon-system \
 		-f charts/kairon/values-production.yaml \
 		--set webhook.tlsSecretName=ci-webhook-tls \

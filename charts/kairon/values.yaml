@@ -13,6 +13,10 @@ controller:
   podAnnotations: {}
   podLabels: {}
   topologySpreadConstraints: []
+  # Pod tolerations, passed through as-is (empty renders nothing). Needed on
+  # kairon-node when its node pool is tainted, e.g. cloud KVM pools: see
+  # docs/guides/cloud-deployment.md and examples/values-{eks,gke,aks}.yaml.
+  tolerations: []
   priorityClassName: ""
   terminationGracePeriodSeconds: null
   extraEnv: []
@@ -163,6 +167,7 @@ node:
   podAnnotations: {}
   podLabels: {}
   topologySpreadConstraints: []
+  tolerations: []
   priorityClassName: ""
   terminationGracePeriodSeconds: null
   extraEnv: []
@@ -307,6 +312,25 @@ node:
   # not just cross-namespace traffic. Disruptive on an existing cluster
   # with no policies written first -- see docs/guides/network-policy.md.
   networkDefaultDeny: false
+  # guestMetadataGuard: on by default -- kairon-node adds these destinations to
+  # the VM network policy of every tap/macvtap Machine on the node (the policy
+  # FluxVM enforces at the VM edge), whether or not a MachineNetworkPolicy
+  # selects it, so a guest cannot reach the cloud instance-metadata service
+  # and read the host's cloud credentials. 169.254.169.254 is AWS, GCP, Azure
+  # and most others, fd00:ec2::254 is AWS's IPv6 endpoint, 168.63.129.16 is the
+  # Azure WireServer. An existing policy on the VM is kept; only the missing
+  # deny CIDRs are added. Notes: user-mode (slirp) Machines have no host
+  # interface for a VM policy and are governed by spec.network.egress instead;
+  # IPv6 CIDRs need FluxVM's eBPF dataplane (kairon-node falls back to the
+  # IPv4 ones if FluxVM refuses them); a rule in a MachineNetworkPolicy's
+  # allowCidrs does not override these denies. Set enabled=false to turn off.
+  # See docs/guides/cloud-deployment.md#guest-egress-and-the-metadata-endpoint.
+  guestMetadataGuard:
+    enabled: true
+    denyCidrs:
+      - 169.254.169.254/32
+      - fd00:ec2::254/128
+      - 168.63.129.16/32
   # cpuPinning: opt-in pinnable-CPU discovery -- kairon-node publishes
   # kairon.zyvor.dev/pinnable-cpus from online CPUs minus reservedCPUs and
   # kubelet's exclusive assignments. Needs kubelet's static CPU manager
@@ -456,6 +480,7 @@ csiNode:
   podAnnotations: {}
   podLabels: {}
   topologySpreadConstraints: []
+  tolerations: []
   priorityClassName: ""
   terminationGracePeriodSeconds: null
   extraEnv: []
@@ -495,6 +520,7 @@ csiController:
   podAnnotations: {}
   podLabels: {}
   topologySpreadConstraints: []
+  tolerations: []
   priorityClassName: ""
   terminationGracePeriodSeconds: null
   extraEnv: []
@@ -950,6 +976,7 @@ ui:
   podAnnotations: {}
   podLabels: {}
   topologySpreadConstraints: []
+  tolerations: []
   priorityClassName: ""
   terminationGracePeriodSeconds: null
   extraEnv: []
