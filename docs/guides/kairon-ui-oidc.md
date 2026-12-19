@@ -62,6 +62,18 @@ Secret for the client secret instead, the same escape hatch every other
 credential in this chart already has (`ui.existingSecret`,
 `migration.tlsSecretName`, ...).
 
+**A trailing newline in the client secret.** `kairon-ui` trims surrounding
+whitespace (including a trailing newline) from `KAIRON_UI_OIDC_CLIENT_SECRET`
+when it reads it. Before this, a Secret made with
+`kubectl create secret generic ... --from-file=clientSecret=./client.secret`
+(the file ends in a newline) was sent to the identity provider verbatim and the
+provider answered `invalid_client`; the same applied to `--from-literal` values
+copied with a stray newline. Trimming is safe for a client secret: no real one
+starts or ends with whitespace. `KAIRON_UI_SESSION_SECRET` is deliberately **not**
+trimmed (it is an HMAC key, and changing it would invalidate every issued
+session), so keep that one free of a trailing newline yourself
+(`printf '%s' "$value"` or `echo -n`).
+
 ## What actually happens (the flow)
 
 1. The browser hits `GET /api/v1/auth/oidc/login`. kairon-ui generates a
@@ -154,7 +166,7 @@ OIDC-issued session token exactly like a password-issued one -- there's
 no separate "OIDC logout" concept, and no round trip back to the identity
 provider (a real limitation: signing out of Kairon doesn't sign the
 operator out of the identity provider itself, or any other application
-using it).
+using it; see "Real limits today").
 
 ## Real limits today (first cut)
 
@@ -170,8 +182,17 @@ using it).
   takes effect immediately, for every already-signed-in caller, no
   re-login needed -- the two have different freshness properties, don't
   confuse them.
-- No provider-initiated (SP-initiated only) logout or single-logout (SLO)
-  propagation back to the identity provider.
+- No RP-initiated logout and no single-logout (SLO) propagation to the
+  identity provider. Signing out of Kairon revokes only the Kairon session
+  token; the identity provider's own session stays. Clicking **Sign in with
+  SSO** again therefore signs the operator straight back in without a prompt
+  (seen against Haven in the 2026-12-19 end-to-end run). Workaround: sign out
+  at the identity provider too. Not implemented because it is not small: it
+  needs the ID token (or at least `client_id`) kept for the logout request,
+  the SPA's logout action changed to follow a redirect, the discovery
+  document's `end_session_endpoint` read at startup, a
+  `post_logout_redirect_uri` registered at the provider, and an opt-in Helm
+  value; those are a design decision, not a one-line fix.
 - No refresh-token use: a kairon-ui session is a fixed 12-hour token, same
   TTL as a password login, not renewed against the identity provider in
   the background. Re-authenticating after expiry means clicking "Sign in

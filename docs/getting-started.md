@@ -8,10 +8,11 @@ description: Install Kairon on k3s on top of FluxVM, check it, boot a first Mach
 
 One linear path: prerequisites, install, health check, self-test, first Machine, upgrade, uninstall. Every command in
 the sections marked **verified** was run on a fresh machine (Ubuntu 24.04, k3s, FluxVM, `kaironctl` v0.10.12; the log
-is in the clean-room walk-through of 2026-12-18). Anything not run is labelled **not verified**. The sections after
+is in the clean-room walk-through of 2026-12-18; the install, doctor, quick self-test and FluxVM token steps were repeated
+with v0.10.14 on 2026-12-19). Anything not run is labelled **not verified**. The sections after
 [Uninstall](#uninstall) are the reference for production profiles, the dashboard and the console.
 
-> This page follows `main`. The latest release is v0.10.12; what changed since is under **Unreleased** in the
+> This page follows `main`. The latest release is v0.10.14; what changed since is under **Unreleased** in the
 > [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) and needs a build from `main`.
 
 ## Read this first: version requirements
@@ -33,7 +34,7 @@ Studio sign-in on that host. This was found in a clean-room run, and it fails qu
 - every FluxVM call then returns `401`, Machines go to `Error`, but `kaironctl doctor` still reports all checks ok and
   `/readyz` stays `200`.
 
-How to recognise it is under [Troubleshooting](#troubleshooting). The authenticated setup, for a build from `main`,
+How to recognise it is under [Troubleshooting](#troubleshooting). The authenticated setup (Kairon v0.10.14 or newer)
 is in [Running Kairon against an authenticated FluxVM](guides/fluxvm-authentication.md). How the two products fit
 together: [Kairon with FluxVM](guides/kairon-with-fluxvm.md).
 
@@ -45,16 +46,16 @@ No minimum Kubernetes or FluxVM version is documented, and none is claimed here.
 |---|---|
 | Host OS | Ubuntu 24.04, x86_64, KVM available (nested KVM worked) |
 | Kubernetes | k3s v1.37.4+k3s1, single node, Traefik disabled |
-| FluxVM | 0.4.35 built from `main` |
-| Kairon | `kaironctl` v0.10.12 and its chart 0.10.12 |
+| FluxVM | 0.4.35 built from `main` (clean room); 0.4.36 from the installer (2026-12-19) |
+| Kairon | `kaironctl` v0.10.12 and its chart 0.10.12 (clean room, 2026-12-18); `kaironctl` v0.10.14 and its chart 0.10.14 (install, doctor, quick self-test, FluxVM token, 2026-12-19) |
 
 [`COMPATIBILITY.md`](COMPATIBILITY.md) and [`STATUS.md`](STATUS.md) hold the dated lab evidence (a single-node k3s on
 Ubuntu 26.04, and a two-host lab); they are evidence, not a support matrix.
 
 ## 1. Prerequisites (verified)
 
-You need a Linux x86_64 host with `/dev/kvm`, FluxVM running on it (loopback `127.0.0.1:7788`, **no authentication**
-for v0.10.12, see above) and `/readyz` returning 200. Install FluxVM from its own repository first:
+You need a Linux x86_64 host with `/dev/kvm`, FluxVM running on it (loopback `127.0.0.1:7788`; with v0.10.14 FluxVM may
+require a token, see [Read this first](#read-this-first-version-requirements)) and `/readyz` returning 200. Install FluxVM from its own repository first:
 [install the whole stack](guides/install-the-stack.md) lists the order.
 
 Then a Kubernetes cluster. On the same host, k3s worked like this:
@@ -94,7 +95,7 @@ Good to know before you start (each was met in the clean room):
 ## 2. Get `kaironctl` (verified)
 
 ```bash
-V=v0.10.12
+V=v0.10.14
 BASE=https://github.com/zyvorai/zyvor-kairon/releases/download/$V
 curl -fsSLO $BASE/kaironctl-linux-amd64
 curl -fsSLO $BASE/SHA256SUMS
@@ -103,8 +104,8 @@ sudo install -m 0755 kaironctl-linux-amd64 /usr/local/bin/kaironctl
 kaironctl version
 ```
 
-The release also attaches `kubectl-kairon-linux-amd64`, the chart `kairon-0.10.12.tgz` and
-`kairon-manifests-v0.10.12.tgz` (version-pinned raw manifests). `kaironctl` embeds the chart, so no separate `helm` is
+The release also attaches `kubectl-kairon-linux-amd64`, the chart `kairon-0.10.14.tgz` and
+`kairon-manifests-v0.10.14.tgz` (version-pinned raw manifests). `kaironctl` embeds the chart, so no separate `helm` is
 needed. `arm64` binaries are attached too (not verified).
 
 ## 3. Install (verified)
@@ -134,7 +135,7 @@ necessary, not sufficient. The self-test is the real check.
 $K kaironctl selftest --profile quick
 ```
 
-With FluxVM unauthenticated this passed: control plane, boot (8 s), power (16 s); the console-log step is skipped
+With FluxVM unauthenticated this passed (also with v0.10.14 and an authenticated FluxVM once the token Secret was set, see [authenticated FluxVM](guides/fluxvm-authentication.md)): control plane, boot (8 s), power (16 s); the console-log step is skipped
 without the dashboard. It boots a tiny CirrOS VM through Kairon and FluxVM, so it proves the whole path. Reading the
 result: [Self-test](guides/selftest.md).
 
@@ -162,7 +163,7 @@ under [Deploy the web dashboard](#deploy-the-web-dashboard).
 
 [Veyron](https://github.com/zyvorai/veyron) is an optional console on top of Kairon and FluxVM. Its release binary
 works without any private image (`veyron api-serve`: console 200, `/api/v1/health` healthy and the VM backend reported
-as `kairon` in the clean room); its Helm chart and image need a pull secret because the GHCR image is private. Follow
+as `kairon` in the clean room); its Helm chart and image need no pull secret either: `ghcr.io/zyvorai/veyron` has been public since 2026-12-19 (the Kairon images and chart, `ghcr.io/zyvorai/kairon-*` and `oci://ghcr.io/zyvorai/charts/kairon`, are public too: anonymous pulls were checked on 2026-12-19). Follow
 Veyron's own [install page](https://github.com/zyvorai/veyron/blob/main/docs/install.md); it is not repeated here.
 
 ## 8. Upgrade (not verified)
@@ -206,7 +207,7 @@ More in [Troubleshooting](troubleshooting.md). These are the symptoms met in the
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Machines go to `Error`; `kubectl -n kairon-system logs ds/kairon-node` shows `fluxvm GET /v1/vms?name=...: HTTP 401`; `kaironctl doctor` is all green; `/readyz` is 200 | FluxVM has an `[[auth.tokens]]`, `[[auth.users]]` or OIDC entry and the **released** Kairon (v0.10.12) cannot send a token | Remove FluxVM authentication (loopback only) and restart FluxVM, or run a Kairon build from `main` with `fluxvm.tokenSecretName` ([guide](guides/fluxvm-authentication.md)). On `main` the Machine shows `FluxVMAuthRequired` instead of `Error` |
+| Machines go to `Error`; `kubectl -n kairon-system logs ds/kairon-node` shows `fluxvm GET /v1/vms?name=...: HTTP 401`; `kaironctl doctor` is all green; `/readyz` is 200 | FluxVM has an `[[auth.tokens]]`, `[[auth.users]]` or OIDC entry and the **released** Kairon (v0.10.12) cannot send a token | Upgrade to Kairon v0.10.14 or newer and set `fluxvm.tokenSecretName`, or remove FluxVM authentication (loopback only) and restart FluxVM ([guide](guides/fluxvm-authentication.md)). From v0.10.13 the Machine shows `FluxVMAuthRequired` instead of `Error` |
 | `--set fluxvm.tokenSecretName=...` has no effect | The value is not in chart 0.10.12 | Same as above; check `helm get values` and the node pod's args |
 | Node pod does not start or the self-test cannot cache an image | Image-cache directory missing or not owned by UID 65532 | `sudo install -d -o 65532 -g 65532 DIR` on that node |
 | Machine is never scheduled | Node not labelled | `kubectl label node NODE kairon.zyvor.dev/capable=true` |
@@ -316,20 +317,20 @@ Tagged releases publish the Helm chart and the images to GitHub Container Regist
 ```bash
 # Evaluation profile (chart defaults): nothing to prepare first.
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.10.12 -n kairon-system --create-namespace
+  --version 0.10.14 -n kairon-system --create-namespace
 
 # Production profile: create the Secrets from "Evaluation vs production" first.
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.10.12 -n kairon-system --create-namespace \
-  -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.12/charts/kairon/values-production.yaml \
+  --version 0.10.14 -n kairon-system --create-namespace \
+  -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.14/charts/kairon/values-production.yaml \
   --set webhook.tlsSecretName=kairon-webhook-tls --set webhook.caBundle="$(cat ./webhook-certs/ca-bundle.b64)"
 ```
 
 - Without the `-f` overlay and the two `--set webhook.*` values you get the evaluation profile. The production overlay on its own (as in earlier versions of this page) stops with `webhook.enabled=true needs webhook.tlsSecretName ...`.
 - CI lints and renders the production overlay with all three of `--set webhook.tlsSecretName=...`, `--set webhook.caBundle=...` and `--set migration.dataplaneTlsSecretName=...` (placeholders; `.github/workflows/ci.yml`, step "Helm render -- production profile"). The first two are required for the webhook to render. `migration.dataplaneTlsSecretName` is optional: leave it empty and the data plane stages the shared `kairon-migration-tls` certificate (only relevant when `migration.adapterHostPath` is set); set it to a Secret holding `<nodeName>-ca.crt`/`-tls.crt`/`-tls.key` per node for per-node identities (see [migration TLS](guides/machine-migration-tls.md)).
-- `kaironctl` installs the same published chart without Helm: `kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.12 --profile production`.
-- Helm applies `crds/` only on first install. When upgrading, apply the CRDs from the same tag first (`kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.12/deploy/crd.yaml`); see [CRD versioning](guides/crd-versioning.md#upgrading-an-existing-cluster).
-- Fetch the matching `kaironctl` from the release: `https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.12/kaironctl-linux-amd64` (check it against the release's `SHA256SUMS`). The `kubectl kairon` plugin is on the same page; Kairon is not in the public Krew index (`kubectl krew install kairon` does not work), see [CLI](CLI.md#install-via-krew) for the custom index and release-asset install paths.
+- `kaironctl` installs the same published chart without Helm: `kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.14 --profile production`.
+- Helm applies `crds/` only on first install. When upgrading, apply the CRDs from the same tag first (`kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.14/deploy/crd.yaml`); see [CRD versioning](guides/crd-versioning.md#upgrading-an-existing-cluster).
+- Fetch the matching `kaironctl` from the release: `https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.14/kaironctl-linux-amd64` (check it against the release's `SHA256SUMS`). The `kubectl kairon` plugin is on the same page; Kairon is not in the public Krew index (`kubectl krew install kairon` does not work), see [CLI](CLI.md#install-via-krew) for the custom index and release-asset install paths.
 
 Later, `kaironctl upgrade` keeps the values you installed with (`--reset-values` returns to chart defaults), `kaironctl upgrade --check` compares your release with the latest one without changing anything, `kaironctl config set KEY=VALUE` changes a single value, and `kaironctl history` / `kaironctl rollback` list and restore revisions. Add `--context NAME` or `--kubeconfig PATH` to target a specific cluster. See [CLI](CLI.md).
 
@@ -364,7 +365,7 @@ kaironctl upgrade --check   # first: compares the installed chart, this kaironct
   - a `ui.auth.users` entry whose username starts with `oidc:` stops `kairon-ui` at startup; rename it **before** upgrading (a seeded `kairon-ui-users` Secret keeps its old contents across upgrades, so edit the Secret, see [the dashboard guide](guides/kairon-ui-dashboard.md#adding-or-changing-operators-after-install));
   - with `ui.rateLimit.trustedProxyHeader` set, the client address is now the rightmost `X-Forwarded-For` entry **not** inside `ui.rateLimit.trustedProxyCidrs`; list every proxy hop in front of `kairon-ui` there, otherwise the last proxy's address becomes every client's key and all clients share one bucket;
   - `kairon-node` has a new flag `-image-max-download-bytes` (env `KAIRON_IMAGE_MAX_DOWNLOAD_BYTES`, default 256 GiB) that caps `httpURL` downloads and OCI containerDisk pulls. The chart has no value for it yet, so on a Helm install the default applies unless you add the environment variable to the `kairon-node` DaemonSet yourself (for example `kubectl -n kairon-system set env ds/kairon-node KAIRON_IMAGE_MAX_DOWNLOAD_BYTES=<bytes>`; re-check it after each `helm upgrade`, which was not tested here). On a systemd install put it in `/etc/kairon/kairon-node.env`.
-- **Upgrading from v0.10.2:** a v0.10.2 install needed `--set controller.image.tag=v0.10.2` (and the same for `node`, `ui`, and `csiNode`/`csiController` if enabled). Those overrides are kept by `--reuse-values` and by `kaironctl upgrade`, so the new chart would keep running the old images. Clear them in the same upgrade, for example `kaironctl upgrade --version 0.10.12 --chart oci://ghcr.io/zyvorai/charts/kairon --set controller.image.tag= --set node.image.tag= --set ui.image.tag=` (empty means `v` plus the chart's `appVersion`), then check `kaironctl version --server`. Dashboard OIDC sessions issued by v0.10.2 stop working once; users sign in again. If the node image cache is enabled, check that its directory is owned by UID 65532.
+- **Upgrading from v0.10.2:** a v0.10.2 install needed `--set controller.image.tag=v0.10.2` (and the same for `node`, `ui`, and `csiNode`/`csiController` if enabled). Those overrides are kept by `--reuse-values` and by `kaironctl upgrade`, so the new chart would keep running the old images. Clear them in the same upgrade, for example `kaironctl upgrade --version 0.10.14 --chart oci://ghcr.io/zyvorai/charts/kairon --set controller.image.tag= --set node.image.tag= --set ui.image.tag=` (empty means `v` plus the chart's `appVersion`), then check `kaironctl version --server`. Dashboard OIDC sessions issued by v0.10.2 stop working once; users sign in again. If the node image cache is enabled, check that its directory is owned by UID 65532.
 - **Rollback:** `kaironctl rollback [REVISION]` or `helm rollback kairon -n kairon-system` reverts the workloads but **not** the CRDs, and
   not objects already stored at a newer API version; roll back across a CRD version change only after
   reading [CRD versioning](guides/crd-versioning.md). Use `helm upgrade --atomic` to have a failed
@@ -465,7 +466,7 @@ manual way, with the chart version or path you run:
 ```bash
 kubectl -n kairon-system patch secret kairon-ui-session --type=json \
   -p '[{"op":"remove","path":"/data/defaultAdminPassword"}]'
-helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.12 -n kairon-system \
+helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.14 -n kairon-system \
   --reset-then-reuse-values --set ui.auth.wellKnownDefault=false
 kubectl -n kairon-system rollout restart deploy/kairon-ui
 ```

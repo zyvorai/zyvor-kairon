@@ -1,5 +1,14 @@
 # Unreleased
 
+- **`kairon-ui` trims the OIDC client secret.** `KAIRON_UI_OIDC_CLIENT_SECRET` (and `KAIRON_UI_ATLAS_TOKEN`,
+  `KAIRON_NODE_CONSOLE_TOKEN`) are read with surrounding whitespace removed. A Secret created with
+  `kubectl create secret --from-file` has a trailing newline, which was sent to the identity provider as part of the
+  secret and answered `invalid_client` (found signing in with Haven, 2026-12-19). `KAIRON_UI_SESSION_SECRET` is left
+  untouched. See `docs/guides/kairon-ui-oidc.md`.
+- **Docs:** `docs/getting-started.md` installs v0.10.14 (was v0.10.12), says authenticated FluxVM works from v0.10.14
+  and that the Kairon and Veyron GHCR images are public; the OIDC guide records that sign-out does not log out of the
+  identity provider (no RP-initiated logout yet).
+
 # Kairon v0.10.14 (2026-12-19)
 
 The release after v0.10.13: `--wait` now waits for the controller and the node agent.
