@@ -71,6 +71,77 @@ type OIDCAuth struct {
 	// ui.auth.users[] account's own User.Namespaces, or admin status,
 	// grants anything once scoping is on.
 	NamespaceGroups map[string][]string
+	// IDPLogout, when true, makes a sign-out of an OIDC session also end the
+	// identity provider's own session (OIDC RP-Initiated Logout 1.0). Off by
+	// default: sign-out clears only Kairon's session, as before. It only
+	// takes effect when EndSessionEndpoint is also set.
+	IDPLogout bool
+	// EndSessionEndpoint is the provider's discovered end_session_endpoint
+	// ("" when its discovery document has none, which silently keeps
+	// sign-out local).
+	EndSessionEndpoint string
+	// PostLogoutRedirectURL is where the provider sends the browser after it
+	// ends its session. It comes only from operator configuration
+	// (never from a request) and must be registered at the provider. "" omits
+	// the parameter, leaving the provider to show its own signed-out page.
+	PostLogoutRedirectURL string
+}
+
+// idpLogoutEnabled reports whether sign-out should round trip to the provider.
+func (a *OIDCAuth) idpLogoutEnabled() bool {
+	return a != nil && a.IDPLogout && a.EndSessionEndpoint != ""
+}
+
+const (
+	// oidcIDTokenCookie keeps the raw ID token (the "id_token_hint" for
+	// RP-Initiated Logout) in an HttpOnly cookie. The session token itself is
+	// deliberately not enlarged: it rides in every API request's
+	// Authorization header, and the cookie keeps the ID token out of
+	// page-readable storage and out of the callback URL fragment.
+	oidcIDTokenCookie = "kairon_oidc_idt"
+	// oidcIDTokenCookieMax is the longest ID token stored. Browsers cap one
+	// cookie near 4096 bytes including its name and attributes; a longer
+	// token is not stored and sign-out falls back to local-only.
+	oidcIDTokenCookieMax = 3500
+	// oidcLogoutURLMax caps the whole provider logout URL (the same budget
+	// Kryton uses): many proxies and providers reject request lines beyond
+	// about 4 KiB. A longer URL falls back to local-only sign-out.
+	oidcLogoutURLMax = 3600
+)
+
+// oidcIDTokenCookiePath scopes the cookie to the auth routes, so it is sent
+// to the callback and to logout only.
+const oidcIDTokenCookiePath = "/api/v1/auth/"
+
+// idpLogoutURL builds the provider's end_session URL for a stored ID token.
+// It returns "" when sign-out must stay local: the feature is off, the
+// provider has no end_session_endpoint, there is no hint, the endpoint is
+// not a usable absolute URL, or the finished URL would exceed
+// oidcLogoutURLMax. post_logout_redirect_uri is taken only from
+// PostLogoutRedirectURL (operator config), never from the request.
+func (a *OIDCAuth) idpLogoutURL(idTokenHint string) string {
+	if !a.idpLogoutEnabled() || idTokenHint == "" {
+		return ""
+	}
+	u, err := url.Parse(a.EndSessionEndpoint)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return ""
+	}
+	q := u.Query()
+	q.Set("id_token_hint", idTokenHint)
+	q.Set("client_id", a.OAuth2.ClientID)
+	if a.PostLogoutRedirectURL != "" {
+		q.Set("post_logout_redirect_uri", a.PostLogoutRedirectURL)
+	}
+	u.RawQuery = q.Encode()
+	if len(u.String()) > oidcLogoutURLMax {
+		return ""
+	}
+	return u.String()
+}
+
+func clearIDTokenCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{Name: oidcIDTokenCookie, Value: "", Path: oidcIDTokenCookiePath, MaxAge: -1, HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode})
 }
 
 // oidcStateTTL bounds how long an operator has to complete the redirect
@@ -204,6 +275,15 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		s.redirectOIDCError(w, r, errParam)
 		return
 	}
+	// With provider logout on, the provider may send the browser back here
+	// after ending its session (post_logout_redirect_uri defaults to this
+	// callback, the one URI Haven's kairon preset registers). That request
+	// carries neither a code nor a state: land on the sign-in page, not on
+	// an "invalid login attempt" error.
+	if s.OIDC.idpLogoutEnabled() && r.URL.Query().Get("code") == "" && r.URL.Query().Get("state") == "" {
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
 	state, ok := s.verifyOIDCState(r.URL.Query().Get("state"))
 	if !ok {
 		s.redirectOIDCError(w, r, "invalid or expired login attempt, please try again")
@@ -242,6 +322,19 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		}
 		s.redirectOIDCError(w, r, "sign-in failed")
 		return
+	}
+	if s.OIDC.idpLogoutEnabled() {
+		if len(rawIDToken) <= oidcIDTokenCookieMax {
+			http.SetCookie(w, &http.Cookie{
+				Name: oidcIDTokenCookie, Value: rawIDToken, Path: oidcIDTokenCookiePath,
+				MaxAge: int(sessionTTL.Seconds()), HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode,
+			})
+		} else {
+			clearIDTokenCookie(w, r)
+			if s.Log != nil {
+				s.Log.Warn("uiapi oidc id token too large to keep for provider logout; sign-out will be local only", "bytes", len(rawIDToken))
+			}
+		}
 	}
 	var claims map[string]any
 	if err := idToken.Claims(&claims); err != nil {

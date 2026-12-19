@@ -161,12 +161,46 @@ to change regardless of admin status. Only `POST /api/v1/users/{username}/passwo
 (an admin resetting *someone else's* static-account password) is
 affected by `adminGroups`.
 
-**Logout works normally.** `POST /api/v1/auth/logout` revokes an
-OIDC-issued session token exactly like a password-issued one -- there's
-no separate "OIDC logout" concept, and no round trip back to the identity
-provider (a real limitation: signing out of Kairon doesn't sign the
-operator out of the identity provider itself, or any other application
-using it; see "Real limits today").
+**Logout.** `POST /api/v1/auth/logout` revokes an OIDC-issued session
+token exactly like a password-issued one. By default that is all it does:
+signing out of Kairon does not sign the operator out of the identity
+provider, so the next **Sign in with SSO** is silent. To end the provider's
+session too, turn on provider logout (next section).
+
+### Sign out of the identity provider too (RP-initiated logout)
+
+Opt in with `ui.oidc.idpLogout: true` (env `KAIRON_UI_OIDC_IDP_LOGOUT=true`,
+default `false`). Then:
+
+1. `kairon-ui` reads `end_session_endpoint` from the provider's discovery
+   document at startup. If there is none it logs a warning and sign-out stays
+   local.
+2. At sign-in the ID token is kept in an `HttpOnly` cookie
+   (`kairon_oidc_idt`, path `/api/v1/auth/`, lifetime of the session). It is
+   not put in the session token (which travels in every API request) or in
+   page-readable storage. An ID token over 3500 bytes is not kept.
+3. On **Sign out**, Kairon revokes its session and clears the cookie.
+   `POST /api/v1/auth/logout` answers `200 {"idpLogoutURL": "..."}` and the
+   UI navigates there: the provider's `end_session_endpoint` with
+   `id_token_hint`, `client_id` and `post_logout_redirect_uri`. A valid hint
+   means the provider ends the session without an extra "sign out?" page.
+4. Any case that cannot build the URL (no endpoint, no stored token, a URL
+   over 3600 bytes, a local password session) is the plain local sign-out
+   (`204`), exactly as before.
+
+`ui.oidc.postLogoutRedirectURL` (env `KAIRON_UI_OIDC_POST_LOGOUT_REDIRECT_URL`)
+is where the provider returns the browser. It comes only from this setting and
+is never read from a request, so a crafted sign-out cannot redirect anywhere
+else. It must be registered at the provider. Empty (the default) uses
+`ui.oidc.redirectURL`, which is registered already; the callback treats a
+return with no `code` and no `state` as a finished sign-out and sends the
+browser to `/`. To land on a different page, register it at the provider and
+set this value.
+
+Haven: `haven-idp client create --product kairon` registers only the callback
+as a redirect URI, and Haven requires `post_logout_redirect_uri` to be one of
+the client's redirect URIs, so the default works with no Haven change. See
+`docs/integrations/kairon.md` in the Haven repository for the client settings.
 
 ## Real limits today (first cut)
 
@@ -182,17 +216,12 @@ using it; see "Real limits today").
   takes effect immediately, for every already-signed-in caller, no
   re-login needed -- the two have different freshness properties, don't
   confuse them.
-- No RP-initiated logout and no single-logout (SLO) propagation to the
-  identity provider. Signing out of Kairon revokes only the Kairon session
-  token; the identity provider's own session stays. Clicking **Sign in with
-  SSO** again therefore signs the operator straight back in without a prompt
-  (seen against Haven in the 2026-12-19 end-to-end run). Workaround: sign out
-  at the identity provider too. Not implemented because it is not small: it
-  needs the ID token (or at least `client_id`) kept for the logout request,
-  the SPA's logout action changed to follow a redirect, the discovery
-  document's `end_session_endpoint` read at startup, a
-  `post_logout_redirect_uri` registered at the provider, and an opt-in Helm
-  value; those are a design decision, not a one-line fix.
+- Provider logout (`ui.oidc.idpLogout`) is RP-initiated only: no
+  back-channel or front-channel single-logout *into* Kairon. If the operator
+  signs out at the provider or another application, the Kairon session stays
+  valid until its 12-hour expiry or a Kairon sign-out. It is off by default.
+  A session already open when the setting is turned on has no stored ID
+  token, so its first sign-out is local only.
 - No refresh-token use: a kairon-ui session is a fixed 12-hour token, same
   TTL as a password login, not renewed against the identity provider in
   the background. Re-authenticating after expiry means clicking "Sign in

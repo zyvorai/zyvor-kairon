@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
@@ -188,13 +189,17 @@ func run() int {
 		discoverCtx, discoverCancel := context.WithTimeout(ctx, 15*time.Second)
 		oidcAuth, err = newOIDCAuth(discoverCtx, oidcIssuerURL, oidcClientID, envTrim("KAIRON_UI_OIDC_CLIENT_SECRET"), oidcRedirectURL,
 			env("KAIRON_UI_OIDC_USERNAME_CLAIM", "email"), env("KAIRON_UI_OIDC_GROUPS_CLAIM", "groups"),
-			strings.Split(env("KAIRON_UI_OIDC_SCOPES", "openid,profile,email"), ","), splitNonEmpty(env("KAIRON_UI_OIDC_ADMIN_GROUPS", ""), ","), namespaceGroups)
+			strings.Split(env("KAIRON_UI_OIDC_SCOPES", "openid,profile,email"), ","), splitNonEmpty(env("KAIRON_UI_OIDC_ADMIN_GROUPS", ""), ","), namespaceGroups,
+			env("KAIRON_UI_OIDC_IDP_LOGOUT", "false") == "true", env("KAIRON_UI_OIDC_POST_LOGOUT_REDIRECT_URL", ""))
 		discoverCancel()
 		if err != nil {
 			log.Error("OIDC/SSO setup failed", "error", err)
 			return 1
 		}
-		log.Info("OIDC/SSO configured", "issuer", oidcIssuerURL, "clientID", oidcClientID)
+		log.Info("OIDC/SSO configured", "issuer", oidcIssuerURL, "clientID", oidcClientID, "providerLogout", oidcAuth.IDPLogout && oidcAuth.EndSessionEndpoint != "")
+		if oidcAuth.IDPLogout && oidcAuth.EndSessionEndpoint == "" {
+			log.Warn("KAIRON_UI_OIDC_IDP_LOGOUT is true but the provider's discovery document has no end_session_endpoint; sign-out stays local to Kairon")
+		}
 	}
 
 	srv := &uiapi.Server{
@@ -344,12 +349,29 @@ func consoleTLSConfig(caPath, serverName string) (*tls.Config, error) {
 // login -- a misconfigured issuer fails the container immediately (a
 // visible CrashLoopBackOff), not a confusing 500 the first time an
 // operator actually tries to sign in.
-func newOIDCAuth(ctx context.Context, issuerURL, clientID, clientSecret, redirectURL, usernameClaim, groupsClaim string, scopes, adminGroups []string, namespaceGroups map[string][]string) (*uiapi.OIDCAuth, error) {
+func newOIDCAuth(ctx context.Context, issuerURL, clientID, clientSecret, redirectURL, usernameClaim, groupsClaim string, scopes, adminGroups []string, namespaceGroups map[string][]string, idpLogout bool, postLogoutRedirectURL string) (*uiapi.OIDCAuth, error) {
 	provider, err := oidc.NewProvider(ctx, issuerURL)
 	if err != nil {
 		return nil, fmt.Errorf("OIDC discovery against %s: %w", issuerURL, err)
 	}
+	var discovered struct {
+		EndSessionEndpoint string `json:"end_session_endpoint"`
+	}
+	if err := provider.Claims(&discovered); err != nil {
+		return nil, fmt.Errorf("reading the OIDC discovery document of %s: %w", issuerURL, err)
+	}
+	if postLogoutRedirectURL == "" {
+		// The callback is the one URI every provider preset registers, so it
+		// is the default; the callback handler sends such a return to "/".
+		postLogoutRedirectURL = redirectURL
+	}
+	if u, perr := url.Parse(postLogoutRedirectURL); perr != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return nil, fmt.Errorf("$KAIRON_UI_OIDC_POST_LOGOUT_REDIRECT_URL must be an absolute http(s) URL")
+	}
 	return &uiapi.OIDCAuth{
+		IDPLogout:             idpLogout,
+		EndSessionEndpoint:    discovered.EndSessionEndpoint,
+		PostLogoutRedirectURL: postLogoutRedirectURL,
 		OAuth2: oauth2.Config{
 			ClientID:     clientID,
 			ClientSecret: clientSecret,

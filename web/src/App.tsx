@@ -218,10 +218,12 @@ export default function App() {
   }
 
   async function signOut() {
-    await logout().catch(() => {});
+    const idpLogoutURL = await logout().catch(() => '');
     // Signing out of an already rejected session is still a sign-out, not an expiry.
     clearSessionExpired();
     setSignedIn(false);
+    // SSO with provider logout on: leave to the identity provider to end its session too.
+    if (idpLogoutURL) window.location.assign(idpLogoutURL);
   }
 
   // Hooks must run on every render, so this sits above the sign-in early returns.

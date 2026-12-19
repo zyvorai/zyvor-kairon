@@ -388,6 +388,8 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `ui.oidc.redirectURL` | `""` |
 | `ui.oidc.usernameClaim` | `"email"` |
 | `ui.oidc.scopes` | `"openid,profile,email"` |
+| `ui.oidc.idpLogout` | `false` |
+| `ui.oidc.postLogoutRedirectURL` | `""` |
 | `ui.oidc.groupsClaim` | `"groups"` |
 | `ui.oidc.adminGroups` | `[]` |
 | `ui.oidc.namespaceGroups` | `[]` |

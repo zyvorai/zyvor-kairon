@@ -1808,6 +1808,14 @@ spec:
               value: {{ .Values.ui.oidc.usernameClaim | quote }}
             - name: KAIRON_UI_OIDC_SCOPES
               value: {{ .Values.ui.oidc.scopes | quote }}
+{{ if .Values.ui.oidc.idpLogout }}
+            - name: KAIRON_UI_OIDC_IDP_LOGOUT
+              value: "true"
+{{ if .Values.ui.oidc.postLogoutRedirectURL }}
+            - name: KAIRON_UI_OIDC_POST_LOGOUT_REDIRECT_URL
+              value: {{ .Values.ui.oidc.postLogoutRedirectURL | quote }}
+{{ end }}
+{{ end }}
 {{ if or .Values.ui.oidc.adminGroups .Values.ui.oidc.namespaceGroups }}
             - name: KAIRON_UI_OIDC_GROUPS_CLAIM
               value: {{ .Values.ui.oidc.groupsClaim | quote }}

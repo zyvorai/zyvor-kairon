@@ -39,6 +39,8 @@ type fakeOIDCProvider struct {
 	key        *rsa.PrivateKey
 	srv        *httptest.Server
 	nextClaims map[string]any
+	// endSession, when non-empty, is advertised as end_session_endpoint.
+	endSession string
 }
 
 func newFakeOIDCProvider(t *testing.T) *fakeOIDCProvider {
@@ -50,14 +52,18 @@ func newFakeOIDCProvider(t *testing.T) *fakeOIDCProvider {
 	p := &fakeOIDCProvider{key: key}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		doc := map[string]any{
 			"issuer":                                p.srv.URL,
 			"authorization_endpoint":                p.srv.URL + "/authorize",
 			"token_endpoint":                        p.srv.URL + "/token",
 			"jwks_uri":                              p.srv.URL + "/jwks",
 			"userinfo_endpoint":                     p.srv.URL + "/userinfo",
 			"id_token_signing_alg_values_supported": []string{"RS256"},
-		})
+		}
+		if p.endSession != "" {
+			doc["end_session_endpoint"] = p.endSession
+		}
+		_ = json.NewEncoder(w).Encode(doc)
 	})
 	mux.HandleFunc("GET /jwks", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
