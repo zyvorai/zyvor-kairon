@@ -367,7 +367,7 @@ func (c *Client) UpsertNetworkGroup(ctx context.Context, group SecurityGroup) (*
 // shared do() helper specifically to get at the raw status code; do()
 // treats every non-2xx (404 included) as an error.
 func (c *Client) DeleteNetworkGroup(ctx context.Context, name string) error {
-	return c.deleteIdempotent(ctx, "/v1/network/groups/"+url.PathEscape(name), "/v1/network/groups", name)
+	return c.deleteIdempotent(ctx, c.HTTP, "/v1/network/groups/"+url.PathEscape(name), "/v1/network/groups", name)
 }
 
 func (c *Client) ApplyCNP(ctx context.Context, doc map[string]any) error {
