@@ -1113,8 +1113,17 @@ func (c *Client) EjectCdrom(ctx context.Context, id, name string) (*Record, erro
 	return &rec, nil
 }
 
+// vmDeleteTimeout bounds DELETE /v1/vms/{id}. FluxVM stops the guest (and waits for the runtime to exit) before it
+// answers, which on a busy host takes longer than the 20 s every other call gets. Cut off at 20 s, Kairon set the
+// Machine to Error ("Client.Timeout exceeded") although the stop went through a moment later.
+const vmDeleteTimeout = 2 * time.Minute
+
 func (c *Client) Delete(ctx context.Context, id string) error {
-	return c.deleteIdempotent(ctx, "/v1/vms/"+url.PathEscape(id), "/v1/vms", id)
+	hc := *c.HTTP
+	if hc.Timeout < vmDeleteTimeout {
+		hc.Timeout = vmDeleteTimeout
+	}
+	return c.deleteIdempotent(ctx, &hc, "/v1/vms/"+url.PathEscape(id), "/v1/vms", id)
 }
 
 // deleteIdempotent implements the idempotent-404 raw DELETE shared by
@@ -1126,13 +1135,13 @@ func (c *Client) Delete(ctx context.Context, id string) error {
 // path is the full request path (already url.PathEscape'd by the
 // caller); route and resourceID are used only to format the error
 // message the same way each caller previously did.
-func (c *Client) deleteIdempotent(ctx context.Context, path, route, resourceID string) error {
+func (c *Client) deleteIdempotent(ctx context.Context, hc *http.Client, path, route, resourceID string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.BaseURL+path, nil)
 	if err != nil {
 		return err
 	}
 	c.Authorize(req)
-	resp, err := c.send(c.HTTP, req)
+	resp, err := c.send(hc, req)
 	if err != nil {
 		return err
 	}
