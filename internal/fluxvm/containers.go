@@ -64,6 +64,11 @@ func fillOCIRequest(req *sandboxCreateRequest, m model.Machine) error {
 		}
 	}
 	req.OCI = r
+	req.Runtime = o.Runtime
+	req.Trust = o.Trust
+	if o.HostNetwork {
+		req.Container = &containerOptions{Net: "host"}
+	}
 	req.Profile = o.Profile
 	req.Offline = o.Offline
 	req.AllowHosts = o.AllowHosts

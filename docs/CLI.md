@@ -334,8 +334,9 @@ Presets are starting points, not tuned for any workload: the sizes are plausible
 
 ```text
 kaironctl container run [--name N] [--wait | --rm | --detach] [--timeout 10m] [--restart no|on-failure|always] [--max-restarts N]
-                 [--node-selector K=V]... [--ttl-seconds N] [-p H:C] [-e K=V] [--cpu N] [--memory SIZE] IMAGE [CMD...]   # experimental; see guides/container-sandboxes.md
-                 # --wait waits for the process and exits with its code; --rm implies --wait and deletes the Machine afterwards; --detach (-d) returns at once; --timeout bounds the wait
+                 [--node-selector K=V]... [--ttl-seconds N] [-p H:C] [-e K=V] [--cpu N] [--memory SIZE]
+                 [--runtime container|vm|auto] [--trust dev|trusted|untrusted|agent] [--host-network] IMAGE [CMD...]   # experimental; see guides/container-sandboxes.md
+                 # --runtime container --trust dev|trusted runs a native container on a Linux node (shares the node's kernel; no -p, --health-cmd, --max-restarts or --allow-host: use --host-network to listen on the node); --wait waits for the process and exits with its code; --rm implies --wait and deletes the Machine afterwards; --detach (-d) returns at once; --timeout bounds the wait
 kaironctl container ps [-a] [-o json|yaml]   # -a includes containers that have exited
 kaironctl container inspect NAME [-o json|yaml]
 kaironctl container rm NAME...
