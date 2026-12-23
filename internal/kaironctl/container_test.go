@@ -104,6 +104,44 @@ func TestContainerFlagsBuildMachine(t *testing.T) {
 	}
 }
 
+func TestContainerFlagsBuildANativeLinuxContainer(t *testing.T) {
+	f := &containerFlags{
+		name: "web", runtime: "container", trust: "trusted", hostNetwork: true, restart: "always",
+		nodeSelector: []string{"kubernetes.io/os=linux"},
+	}
+	m, err := f.machine("nginxinc/nginx-unprivileged:1.30-alpine", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := m.Spec.Sandbox.OCI
+	if o.Runtime != "container" || o.Trust != "trusted" || !o.HostNetwork || m.Spec.Placement.NodeSelector["kubernetes.io/os"] != "linux" {
+		t.Fatalf("oci = %+v placement = %+v", o, m.Spec.Placement)
+	}
+	if err := model.ValidateSandboxOCI(m.Spec); err != nil {
+		t.Fatalf("flags produced an invalid spec: %v", err)
+	}
+	// the flags that need a runtime say so before anything is created
+	bad, err := (&containerFlags{hostNetwork: true}).machine("alpine:3.22", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.ValidateSandboxOCI(bad.Spec); err == nil || !strings.Contains(err.Error(), "needs runtime container") {
+		t.Fatalf("--host-network alone: %v", err)
+	}
+	noTrust, _ := (&containerFlags{runtime: "container"}).machine("alpine:3.22", nil, false)
+	if err := model.ValidateSandboxOCI(noTrust.Spec); err == nil || !strings.Contains(err.Error(), "trust is required") {
+		t.Fatalf("--runtime container without --trust: %v", err)
+	}
+	// and a macOS run, with none of the three flags, is what it was
+	mac, _ := (&containerFlags{publish: []string{"8080:80"}}).machine("alpine:3.22", nil, false)
+	if o := mac.Spec.Sandbox.OCI; o.Runtime != "" || o.Trust != "" || o.HostNetwork {
+		t.Fatalf("unset flags must stay unset: %+v", o)
+	}
+	if err := model.ValidateSandboxOCI(mac.Spec); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRunContainerWaitPropagatesExitCode(t *testing.T) {
 	old := containerPollInterval
 	containerPollInterval = time.Millisecond

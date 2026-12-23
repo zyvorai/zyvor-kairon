@@ -1223,6 +1223,14 @@ spec:
                         type: string
                       writableRoot:
                         type: boolean
+                      runtime:
+                        type: string
+                        enum: ["auto", "container", "vm"]
+                      trust:
+                        type: string
+                        enum: ["dev", "trusted", "untrusted", "agent"]
+                      hostNetwork:
+                        type: boolean
                       exitPolicy:
                         type: string
                         enum: ["keep", "poweroff"]

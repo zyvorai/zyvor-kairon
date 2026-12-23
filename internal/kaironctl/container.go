@@ -30,11 +30,11 @@ func (e *ExitCodeError) Error() string { return fmt.Sprintf("exit status %d", e.
 // containerFlags are the docker-style flags of `container run`.
 type containerFlags struct {
 	name, platform, workdir, user, entrypoint, restart, profile string
-	cpu, memory, healthCmd                                      string
+	cpu, memory, healthCmd, runtime, trust                      string
 	env, publish, allowHosts, nodeSelector                      []string
 	maxRestarts                                                 int32
 	healthInterval                                              uint32
-	offline, writableRoot, wait, rm, detach                     bool
+	offline, writableRoot, wait, rm, detach, hostNetwork        bool
 	ttl                                                         int64
 	timeout                                                     time.Duration
 }
@@ -44,9 +44,11 @@ func newContainerCmd(opts *Options) *cobra.Command {
 		Use:     "container",
 		Aliases: []string{"ctr"},
 		Short:   "Run OCI container images as FluxVM sandboxes (experimental)",
-		Long: `Run a container image in its own lightweight VM on a FluxVM node, with a
-docker-like CLI. No Docker daemon or Podman is involved: the image's
-root filesystem is mounted by FluxVM's own init.
+		Long: `Run a container image on a FluxVM node, with a docker-like CLI. No Docker
+daemon or Podman is involved. On a macOS node the image runs in its own
+lightweight VM (its root filesystem is mounted by FluxVM's own init); on a
+Linux node it runs as a native FluxVM container that shares the node's
+kernel (--runtime container --trust dev|trusted).
 
   kaironctl container run IMAGE [COMMAND...]    create (and with --wait, run to completion)
   kaironctl container ps [-a]                   list container Machines
@@ -54,8 +56,10 @@ root filesystem is mounted by FluxVM's own init.
   kaironctl container rm NAME...                delete container Machines
 
 A container is an ordinary Machine with spec.sandbox.oci, so quotas,
-placement, TTL, network policy and the dashboard all apply. FluxVM runs
-the container track on macOS hosts; select such nodes with --node-selector.`,
+placement, TTL, network policy and the dashboard all apply. Pick the node
+type with --node-selector (kubernetes.io/os=darwin or =linux). Native Linux
+containers have no published ports, health checks or egress allow-list yet;
+use --host-network to listen on the node's own address.`,
 	}
 	cmd.AddCommand(newContainerRunCmd(opts), newContainerPsCmd(opts), newContainerInspectCmd(opts), newContainerRmCmd(opts))
 	return cmd
@@ -69,7 +73,9 @@ func newContainerRunCmd(opts *Options) *cobra.Command {
 		Short: "Create a container Machine from an OCI image",
 		Example: `  $ kaironctl container run --wait --rm alpine:3.22 sh -c 'echo hi; exit 3'
   $ kaironctl container run -p 8080:10000 --restart always --name web envoyproxy/envoy:v1.40.0
-  $ kaironctl container run --platform linux/amd64 --wait alpine:3.22 uname -m`,
+  $ kaironctl container run --platform linux/amd64 --wait alpine:3.22 uname -m
+  $ kaironctl container run --runtime container --trust dev --node-selector kubernetes.io/os=linux --wait --rm alpine:3.22 echo hi
+  $ kaironctl container run --runtime container --trust trusted --host-network --restart always --name web nginxinc/nginx-unprivileged:1.30-alpine`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if f.rm && f.detach {
@@ -99,13 +105,16 @@ func newContainerRunCmd(opts *Options) *cobra.Command {
 	fl.StringVarP(&f.workdir, "workdir", "w", "", "working directory inside the container")
 	fl.StringVarP(&f.user, "user", "u", "", "uid[:gid] or name[:group]")
 	fl.StringVar(&f.entrypoint, "entrypoint", "", "replace the image's entrypoint (space-separated argv)")
-	fl.StringVar(&f.platform, "platform", "", "linux/arm64 (default) or linux/amd64 (Rosetta)")
+	fl.StringVar(&f.platform, "platform", "", "linux/arm64 (default on macOS) or linux/amd64 (Rosetta); a native Linux container runs the node's own architecture only")
 	fl.StringVar(&f.restart, "restart", "", "no, on-failure or always")
 	fl.Int32Var(&f.maxRestarts, "max-restarts", 0, "stop restarting after this many restarts")
 	fl.StringVar(&f.healthCmd, "health-cmd", "", "health check command (space-separated argv)")
 	fl.Uint32Var(&f.healthInterval, "health-interval", 0, "seconds between health checks")
 	fl.BoolVar(&f.offline, "offline", false, "no network card")
 	fl.StringArrayVar(&f.allowHosts, "allow-host", nil, "allow egress to HOST only (repeatable; implies offline)")
+	fl.StringVar(&f.runtime, "runtime", "", "container (native Linux container, shares the node's kernel), vm (macOS) or auto; default: the node's FluxVM setting")
+	fl.StringVar(&f.trust, "trust", "", "dev, trusted, untrusted or agent; required with --runtime container (dev or trusted)")
+	fl.BoolVar(&f.hostNetwork, "host-network", false, "--runtime container only: use the node's network instead of loopback only (trust dev or trusted)")
 	fl.BoolVar(&f.writableRoot, "writable-root", false, "mount the image's root read-write")
 	fl.StringVar(&f.profile, "profile", "", "FluxVM size class: tiny, small or standard (when --cpu/--memory are not set)")
 	fl.StringVar(&f.cpu, "cpu", "", "vCPUs, e.g. 2")
@@ -133,6 +142,7 @@ func (f *containerFlags) machine(image string, command []string, maxRestartsSet 
 		Image: image, Platform: f.platform, Command: command, Env: f.env, WorkDir: f.workdir,
 		User: f.user, WritableRoot: f.writableRoot, Ports: f.publish, Restart: f.restart,
 		Offline: f.offline, AllowHosts: f.allowHosts, Profile: f.profile,
+		Runtime: f.runtime, Trust: f.trust, HostNetwork: f.hostNetwork,
 	}
 	if f.entrypoint != "" {
 		o.Entrypoint = strings.Fields(f.entrypoint)

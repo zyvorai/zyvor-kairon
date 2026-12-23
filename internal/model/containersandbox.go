@@ -14,8 +14,10 @@ import (
 // container track (POST /v1/sandboxes with an "oci" object): the image's
 // root filesystem is mounted by a small init inside its own lightweight VM,
 // with no Docker daemon and no shared Linux VM. FluxVM provides it on macOS
-// hosts (Virtualization.framework); a node whose FluxVM cannot run it
-// reports the error on the Machine.
+// hosts (Virtualization.framework) and, as native containers, on Linux hosts
+// (runtime "container": namespaces, cgroup v2, seccomp, sharing the host
+// kernel; see FluxVM's docs/linux-runtime.md). A node whose FluxVM cannot run
+// it reports the error on the Machine.
 //
 // It excludes spec.image, spec.sandbox.templateName and spec.volumes, and
 // is immutable after creation. Secret environment values are deliberately
@@ -57,6 +59,22 @@ type OCISpec struct {
 	// Profile is FluxVM's sandbox size class (tiny, small, standard) used
 	// when spec.resources is not set.
 	Profile string `json:"profile,omitempty"`
+	// Runtime is how FluxVM runs the image: "container" (FluxVM's own Linux
+	// container runtime: namespaces, cgroup v2, seccomp, dropped
+	// capabilities, sharing the host kernel), "vm" (one lightweight VM per
+	// container: macOS) or "auto". Empty leaves the choice to the node's
+	// FluxVM configuration, which is what macOS nodes want. A Linux node
+	// needs "container".
+	Runtime string `json:"runtime,omitempty"`
+	// Trust says how far the workload is trusted: "dev", "trusted",
+	// "untrusted" or "agent". A shared-kernel container is refused for the
+	// last two, so runtime "container" needs "dev" or "trusted" here.
+	Trust string `json:"trust,omitempty"`
+	// HostNetwork runs a "container" in the node's network namespace
+	// instead of with loopback only, so a service listens on the node's own
+	// address. Native containers have no published ports, so this is how a
+	// server is reached. Trusted code only; not with offline.
+	HostNetwork bool `json:"hostNetwork,omitempty"`
 }
 
 // ContainerHealthCheck mirrors FluxVM's healthcheck object.
@@ -109,6 +127,9 @@ func ValidateSandboxOCI(s MachineSpec) error {
 	default:
 		return fmt.Errorf("spec.sandbox.oci.platform %q must be linux/arm64 or linux/amd64", o.Platform)
 	}
+	if err := validateOCIRuntime(o); err != nil {
+		return err
+	}
 	switch o.Restart {
 	case "", "no", "on-failure", "always":
 	default:
@@ -146,6 +167,48 @@ func ValidateSandboxOCI(s MachineSpec) error {
 		if mib < 512 {
 			return fmt.Errorf("spec.resources.memory must be at least 512Mi for a container sandbox")
 		}
+	}
+	return nil
+}
+
+// validateOCIRuntime checks spec.sandbox.oci.runtime, trust and hostNetwork,
+// and for runtime "container" refuses what FluxVM's native runtime does not
+// do (it would answer the same at create time, as a Machine stuck in Error).
+func validateOCIRuntime(o *OCISpec) error {
+	switch o.Runtime {
+	case "", "auto", "container", "vm":
+	default:
+		return fmt.Errorf("spec.sandbox.oci.runtime %q must be auto, container or vm", o.Runtime)
+	}
+	switch o.Trust {
+	case "", "dev", "trusted", "untrusted", "agent":
+	default:
+		return fmt.Errorf("spec.sandbox.oci.trust %q must be dev, trusted, untrusted or agent", o.Trust)
+	}
+	if o.HostNetwork && o.Runtime != "container" {
+		return fmt.Errorf("spec.sandbox.oci.hostNetwork needs runtime container")
+	}
+	if o.Runtime != "container" {
+		return nil
+	}
+	if o.Trust == "" {
+		return fmt.Errorf("spec.sandbox.oci.trust is required with runtime container: a container shares the node's kernel, so say dev or trusted (untrusted and agent workloads are refused unless the node's operator allows it)")
+	}
+	if o.HostNetwork && o.Trust != "dev" && o.Trust != "trusted" {
+		return fmt.Errorf("spec.sandbox.oci.hostNetwork is for trust dev or trusted only")
+	}
+	if o.HostNetwork && (o.Offline || len(o.AllowHosts) > 0) {
+		return fmt.Errorf("spec.sandbox.oci.hostNetwork cannot be combined with offline or allowHosts")
+	}
+	switch {
+	case len(o.Ports) > 0:
+		return fmt.Errorf("spec.sandbox.oci.ports is not supported with runtime container: native containers have no published ports (use hostNetwork to listen on the node's address)")
+	case o.HealthCheck != nil:
+		return fmt.Errorf("spec.sandbox.oci.healthCheck is not supported with runtime container yet: use restart on-failure or always")
+	case o.MaxRestarts != nil:
+		return fmt.Errorf("spec.sandbox.oci.maxRestarts is not supported with runtime container: use restart on-failure or always")
+	case len(o.AllowHosts) > 0:
+		return fmt.Errorf("spec.sandbox.oci.allowHosts is not supported with runtime container: a native container has no network (offline) or the node's network")
 	}
 	return nil
 }

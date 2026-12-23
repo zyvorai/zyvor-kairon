@@ -1,20 +1,23 @@
 # Container sandboxes (`spec.sandbox.oci`)
 
-Run an OCI container image as a Machine, in its own lightweight VM on a
-FluxVM node, with a docker-like CLI. There is no Docker daemon and no Podman: FluxVM mounts the image's root filesystem with its own
-init and runs the entrypoint. Experimental.
+Run an OCI container image as a Machine on a FluxVM node, with a docker-like CLI. There is no Docker daemon and no Podman. On a macOS node
+the image runs in its own lightweight VM; on a Linux node it runs as a native FluxVM container. Experimental.
 
 ## Where it runs
 
-FluxVM provides the container track on **macOS hosts**
-(Virtualization.framework; `linux/amd64` images run under Rosetta). The
-Linux hypervisors do not run container images, so on a mixed cluster pick
-macOS nodes with a node selector. A node whose FluxVM cannot run the track
-reports the error on the Machine. The host needs FluxVM's OCI boot
-artifacts (`oci-kernel`, `oci-initrd`; built by FluxVM's
-`scripts/build-oci-boot.sh` on Linux arm64, see FluxVM's
-`docs/oci-sandboxes.md`); without them create fails with a message naming
-the missing artifact.
+| Node | `runtime` | What you get |
+|---|---|---|
+| **macOS** (Virtualization.framework) | empty (the node's default), or `vm` | One lightweight VM per container: its own kernel, published `ports`, health checks, `offline`/`allowHosts`. `linux/amd64` images run under Rosetta. The host needs FluxVM's OCI boot artifacts (`oci-kernel`, `oci-initrd`, from FluxVM's `scripts/build-oci-boot.sh`; see FluxVM's `docs/oci-sandboxes.md`). |
+| **Linux** | `container` | FluxVM's own container runtime (`docs/linux-runtime.md` in FluxVM): namespaces, cgroup v2 limits, seccomp and dropped capabilities, managed as a transient systemd unit. **It shares the node's kernel**, so it is for code you trust: `trust` must be `dev` or `trusted`. The image's architecture must be the node's. |
+
+Pick the node type with a node selector (`kubernetes.io/os=darwin` or `linux`). A node whose FluxVM cannot run the track reports the error on
+the Machine: Linux microVMs do not run container images (FluxVM answers `runtime=vm` for an OCI image on Linux with an error), which is why a
+Linux node needs `runtime: container`.
+
+What a native Linux container does **not** have yet (Kairon refuses these at admission rather than leaving the Machine in `Error`): published
+`ports`, `healthCheck`, `maxRestarts` and `allowHosts`. It has loopback only by default; set `hostNetwork: true` (trust `dev` or `trusted`) to
+use the node's own network, which is how a server is reached. Restart policy (`restart: on-failure|always`), `env`, `user`, `workdir`,
+`writableRoot`, `exitPolicy`, `offline` and `spec.resources` work.
 
 ## The CLI
 
@@ -29,6 +32,14 @@ kaironctl container run --name web -p 8080:10000 --restart always envoyproxy/env
 # x86-64 image under Rosetta, pinned to Mac nodes
 kaironctl container run --platform linux/amd64 --node-selector kubernetes.io/os=darwin \
   --wait alpine:3.22 uname -m
+
+# A native container on a Linux node (shares the node's kernel: trust dev or trusted)
+kaironctl container run --runtime container --trust dev --node-selector kubernetes.io/os=linux \
+  --wait --rm alpine:3.22 echo hi
+
+# A service on a Linux node: no published ports, so it listens on the node's network
+kaironctl container run --runtime container --trust trusted --host-network --restart always \
+  --node-selector kubernetes.io/os=linux --name web nginxinc/nginx-unprivileged:1.30-alpine
 
 kaironctl container ps [-a]
 kaironctl container inspect web
@@ -60,13 +71,16 @@ Fields: `image` (required), `platform`, `command`, `entrypoint`, `env`
 (`KEY=value`), `workdir`, `user`, `writableRoot`, `exitPolicy` (`keep` or
 `poweroff`), `ports`, `restart` (`no`, `on-failure`, `always`),
 `maxRestarts`, `healthCheck`, `offline`, `allowHosts` (an egress allow-list),
-`profile` (`tiny`, `small`, `standard`).
+`profile` (`tiny`, `small`, `standard`), `runtime` (`auto`, `container`, `vm`), `trust` (`dev`, `trusted`, `untrusted`, `agent`) and `hostNetwork`.
 
 Rules checked at admission:
 
 - It excludes `spec.image`, `spec.sandbox.templateName` and `spec.volumes`.
 - `ports` cannot combine with `offline` or `allowHosts`, which have no
   network card to publish on.
+- `runtime: container` needs a `trust` of `dev` or `trusted` for a shared-kernel container (FluxVM refuses `untrusted` and `agent` unless
+  its operator allows it, and `hostNetwork` is only for `dev` or `trusted`); it refuses `ports`, `healthCheck`, `maxRestarts` and `allowHosts`;
+  `hostNetwork` needs `runtime: container` and cannot combine with `offline`.
 - `spec.sandbox.oci` is immutable: delete and recreate the Machine to
   change the container.
 
@@ -86,4 +100,6 @@ logs endpoint on each reconcile: `exitCode` once it has exited, `restarts`,
 - **Volumes, exec and compose:** named volumes, `container exec` and a
   Docker Engine API socket (for `DOCKER_HOST` and `podman --url`) are
   follow-ups.
-- **Linux hosts:** not supported by FluxVM's container track today.
+- **Linux:** published ports, health checks, an egress allow-list and `untrusted` workloads (these need a microVM per image, which FluxVM
+  does not do on Linux yet). Not verified on a Linux node from this repo's tests: they cover validation and the request sent to FluxVM; the run
+  itself is FluxVM's native runtime.

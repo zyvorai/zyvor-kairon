@@ -24,7 +24,7 @@ type sandboxCreateRequest struct {
 	Spec           *CreateRequest `json:"spec,omitempty"`
 	TTLSeconds     int64          `json:"ttl_seconds,omitempty"`
 	HTTPProxyPorts []uint16       `json:"http_proxy_ports,omitempty"`
-	// Container track (macOS vz): run an OCI image as the sandbox. FluxVM
+	// Container track (macOS vz, or native containers on Linux): run an OCI image as the sandbox. FluxVM
 	// refuses template/spec with oci, so only one of them is ever set.
 	OCI        *ociSandboxRequest `json:"oci,omitempty"`
 	Profile    string             `json:"profile,omitempty"`
@@ -32,6 +32,20 @@ type sandboxCreateRequest struct {
 	MemoryMiB  uint64             `json:"memory_mib,omitempty"`
 	Offline    bool               `json:"offline,omitempty"`
 	AllowHosts []string           `json:"allow_hosts,omitempty"`
+	// Runtime and Trust choose how FluxVM runs an OCI image ("container" is
+	// its native Linux container runtime, which shares the host kernel and so
+	// needs a trust of dev or trusted); Container carries the settings only
+	// that runtime has. All three are left out unless the Machine sets them,
+	// so a macOS request is unchanged.
+	Runtime   string            `json:"runtime,omitempty"`
+	Trust     string            `json:"trust,omitempty"`
+	Container *containerOptions `json:"container,omitempty"`
+}
+
+// containerOptions mirrors the part of FluxVM's ContainerOptions Kairon sets.
+type containerOptions struct {
+	// Net is "none" (loopback only, FluxVM's default) or "host".
+	Net string `json:"net,omitempty"`
 }
 
 // CreateSandboxForMachine creates m as a FluxVM sandbox (POST

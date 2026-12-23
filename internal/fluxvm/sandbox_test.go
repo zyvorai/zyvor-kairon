@@ -249,6 +249,61 @@ func TestCreateSandboxForMachineOCI(t *testing.T) {
 	}
 }
 
+func TestCreateSandboxForMachineNativeLinuxContainer(t *testing.T) {
+	var gotBody map[string]any
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotBody = nil
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		_ = json.NewEncoder(w).Encode(Record{UUID: "ctr-2", Status: "Running"})
+	}))
+	defer s.Close()
+	c := New(s.URL, "")
+	c.HTTP = s.Client()
+	machine := func(o *model.OCISpec) model.Machine {
+		return model.Machine{
+			Metadata: model.ObjectMeta{Name: "web", Namespace: "prod"},
+			Spec: model.MachineSpec{
+				Resources: model.ResourceSpec{CPU: "1", Memory: "512Mi"},
+				Sandbox:   &model.SandboxSpec{OCI: o},
+			},
+		}
+	}
+
+	// runtime, trust and the host network reach FluxVM as the fields its sandbox API defines
+	if _, err := c.CreateSandboxForMachine(context.Background(), machine(&model.OCISpec{
+		Image: "nginx:1.30", Runtime: "container", Trust: "trusted", HostNetwork: true, Restart: "always",
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if gotBody["runtime"] != "container" || gotBody["trust"] != "trusted" {
+		t.Fatalf("runtime/trust = %v / %v in %v", gotBody["runtime"], gotBody["trust"], gotBody)
+	}
+	if ct, _ := gotBody["container"].(map[string]any); ct == nil || ct["net"] != "host" {
+		t.Fatalf("container = %v", gotBody["container"])
+	}
+	if oci, _ := gotBody["oci"].(map[string]any); oci == nil || oci["image"] != "nginx:1.30" || oci["restart"] != "always" {
+		t.Fatalf("oci = %v", gotBody["oci"])
+	}
+
+	// without a host network there is no container block, and loopback only is FluxVM's default
+	if _, err := c.CreateSandboxForMachine(context.Background(), machine(&model.OCISpec{Image: "alpine:3.22", Runtime: "container", Trust: "dev"})); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := gotBody["container"]; has {
+		t.Fatalf("no container block expected: %v", gotBody)
+	}
+
+	// a Machine that sets none of the three sends none of them: a macOS request is what it was
+	if _, err := c.CreateSandboxForMachine(context.Background(), machine(&model.OCISpec{Image: "alpine:3.22"})); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"runtime", "trust", "container"} {
+		if _, has := gotBody[k]; has {
+			t.Fatalf("%s must be omitted when unset: %v", k, gotBody)
+		}
+	}
+}
+
 func TestSandboxLogsDecodesContainerState(t *testing.T) {
 	var gotQuery string
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
