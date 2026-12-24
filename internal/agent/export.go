@@ -177,10 +177,10 @@ func (a *Agent) reconcileExport(ctx context.Context, e model.MachineExport, m mo
 }
 
 // exportSourceDisk returns the host path of m's boot disk while it is not
-// running. A Halted Machine keeps its FluxVM record; a Stopped one only
-// keeps disks that live on a PersistentVolume.
+// running. A Halted Machine keeps its FluxVM record, as does a Stopped one
+// with a kept root disk.
 func (a *Agent) exportSourceDisk(ctx context.Context, m model.Machine) (string, error) {
-	if m.Status.Phase == "Halted" {
+	if m.Status.Phase == "Halted" || m.Status.RootDisk != nil {
 		rec, err := a.current(ctx, m)
 		if err != nil {
 			return "", err
@@ -190,7 +190,7 @@ func (a *Agent) exportSourceDisk(ctx context.Context, m model.Machine) (string, 
 		}
 	}
 	if len(m.Spec.Volumes) == 0 {
-		return "", fmt.Errorf("a Stopped Machine without spec.volumes has no disk left (FluxVM removes it with the VM); halt the Machine instead of stopping it")
+		return "", fmt.Errorf("this Machine has no disk left (spec.image.onStop: Discard removes it on Stop); halt the Machine instead")
 	}
 	vol := m.Spec.Volumes[0]
 	if vol.Atlas.EffectiveMode() == model.AtlasModeRBD {

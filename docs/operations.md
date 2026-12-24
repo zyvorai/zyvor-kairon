@@ -35,8 +35,10 @@ figure is the VM's host footprint, not usage inside the guest
 | Start or resume | `kaironctl start web` | | |
 | Pause | `kaironctl pause web`, then `kaironctl resume web` | kept | kept |
 | Halt (power off) | `kaironctl halt web` | lost | kept |
-| Stop (remove the runtime) | `kaironctl stop web` | lost | **discarded** |
+| Stop | `kaironctl stop web` | lost | kept (discarded with `spec.image.onStop: Discard`) |
 | Power-cycle | `kaironctl restart web` | lost | kept |
+
+A disk booted from `spec.image` stays on its node until the Machine is deleted ([details](guides/machine-halt.md#the-disk-across-stop)).
 
 `halt` and `stop` cut power at once unless you give `--grace-period N` and the Machine has a guest agent.
 

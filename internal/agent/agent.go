@@ -233,6 +233,7 @@ type Agent struct {
 	VirtualNetwork VirtualNetworkConfig
 	vnet           vnetState
 	// hibernationSweptAt throttles sweepMovedHibernations.
+	rootDiskSweptAt    time.Time
 	hibernationSweptAt time.Time
 	sessions           agentSessionState
 	// guests tracks guest-agent calls running off the loop (guestcalls.go).
@@ -345,6 +346,7 @@ func (a *Agent) reconcile(ctx context.Context, t *passTimer) error {
 	}
 	t.mark("network")
 	a.sweepMovedHibernations(ctx)
+	a.sweepRootDisks(ctx)
 	a.publishConfidentialCapability(ctx)
 	a.publishPinnableCPUs(ctx)
 	local := make(map[string]model.Machine, len(machines))
@@ -443,6 +445,8 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 			return err
 		}
 	}
+	// Taken before the disk resolution below rewrites spec.image.
+	imageKey := model.RootImageKey(m.Spec.Image)
 	if m.DesiredPowerState() == "Stopped" {
 		return a.ensureStopped(ctx, m)
 	}
@@ -605,6 +609,9 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 	}
 	rec, handled, err := a.resumeGate(ctx, m, rec)
 	if handled || err != nil {
+		return err
+	}
+	if blocked, err := a.rootDiskGate(ctx, m, rec, imageKey); blocked || err != nil {
 		return err
 	}
 	if rec == nil && model.AnnotationTrue(m.Metadata, model.AnnotationAdoptOnly) {
@@ -814,6 +821,11 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 	status.Phase = normalizePhase(rec.Status)
 	status.NodeName = a.NodeName
 	status.RuntimeID = rec.ID()
+	if freshlyCreated {
+		// A new disk, if any was recorded for an earlier one.
+		status.RootDisk = nil
+	}
+	a.recordRootDisk(m, &status, rec, imageKey)
 	if rec.Backend != "" {
 		status.Backend = rec.Backend
 	}
@@ -994,12 +1006,25 @@ func (a *Agent) ensureStopped(ctx context.Context, m model.Machine) error {
 	if wait, err := a.awaitGuestShutdown(ctx, m, rec, time.Now()); wait || err != nil {
 		return err
 	}
-	if rec != nil && rec.ID() != "" {
+	keep := keepsRuntime(m, rec)
+	if keep {
+		// Power off only: the record and its disk stay, as with Halted.
+		if normalizePhase(rec.Status) != "Stopped" {
+			if rec, err = a.Flux.Stop(ctx, rec.ID()); err != nil {
+				return err
+			}
+		}
+		if rec.Hibernation != nil {
+			if rec, err = a.Flux.DiscardHibernation(ctx, rec.ID()); err != nil {
+				return fmt.Errorf("discard hibernation: %w", err)
+			}
+		}
+	} else if rec != nil && rec.ID() != "" {
 		if err := a.Flux.Delete(ctx, rec.ID()); err != nil {
 			return err
 		}
 	}
-	if m.Status.Phase != "Stopped" {
+	if !keep && m.Status.Phase != "Stopped" {
 		if err := a.releaseMediatedDevices(ctx, m); err != nil {
 			return err
 		}
@@ -1018,6 +1043,14 @@ func (a *Agent) ensureStopped(ctx context.Context, m model.Machine) error {
 	status.Phase = "Stopped"
 	status.NodeName = a.NodeName
 	status.RuntimeID = ""
+	if keep {
+		status.RuntimeID = rec.ID()
+		a.recordRootDisk(m, &status, rec, model.RootImageKey(m.Spec.Image))
+	} else if d := status.RootDisk; d != nil && d.NodeName == a.NodeName && !m.KeepsRootDisk() {
+		// Discarded. Another node's disk is left for that node to remove,
+		// and a disk that is merely missing stays recorded.
+		status.RootDisk = nil
+	}
 	status.ShutdownDeadline = ""
 	status.Hibernation = nil
 	status.GuestIP = ""
@@ -1073,6 +1106,7 @@ func (a *Agent) ensurePaused(ctx context.Context, m model.Machine) error {
 	status.Phase = normalizePhase(rec.Status)
 	status.NodeName = a.NodeName
 	status.RuntimeID = rec.ID()
+	a.recordRootDisk(m, &status, rec, model.RootImageKey(m.Spec.Image))
 	status.GuestIP = rec.GuestIP
 	status.Message = ""
 	a.recordRuntimeControlCondition(ctx, m, &status, rec)
@@ -1151,6 +1185,7 @@ func (a *Agent) ensureHalted(ctx context.Context, m model.Machine) error {
 	status.Phase = "Halted"
 	status.NodeName = a.NodeName
 	status.RuntimeID = rec.ID()
+	a.recordRootDisk(m, &status, rec, model.RootImageKey(m.Spec.Image))
 	status.ShutdownDeadline = ""
 	status.Hibernation = nil
 	status.GuestIP = ""
@@ -1233,6 +1268,9 @@ func (a *Agent) mayRestartFailedRuntime(ctx context.Context, m model.Machine) (b
 
 func (a *Agent) cleanup(ctx context.Context, m model.Machine) error {
 	if err := a.deleteRuntimes(ctx, m); err != nil {
+		return err
+	}
+	if err := a.awaitForeignDisk(ctx, m); err != nil {
 		return err
 	}
 	if err := a.releaseMediatedDevices(ctx, m); err != nil {
@@ -1973,6 +2011,13 @@ func (a *Agent) blockLiveMigration(ctx context.Context, item model.MachineMigrat
 func (a *Agent) blockOrFallbackCold(ctx context.Context, item model.MachineMigration, status model.MachineMigrationStatus, message string) error {
 	if !item.Spec.FallbackToCold {
 		return a.blockLiveMigrationWithStatus(ctx, item, status, message)
+	}
+	machine, err := a.Kube.GetMachine(ctx, item.Namespace(), item.Spec.MachineName)
+	if err != nil {
+		return fmt.Errorf("fall back to cold: get machine: %w", err)
+	}
+	if machine.HasKeptDisk() {
+		return fmt.Errorf("live migration unavailable (%s); not falling back to cold: %s", message, model.KeptDiskBlocksMove)
 	}
 	if err := a.Kube.PatchMachine(ctx, item.Namespace(), item.Spec.MachineName, map[string]any{"spec": map[string]any{"powerState": "Stopped"}}); err != nil {
 		return fmt.Errorf("fall back to cold: stop machine: %w", err)

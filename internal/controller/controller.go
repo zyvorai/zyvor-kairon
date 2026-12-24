@@ -597,6 +597,9 @@ func (c *Controller) reconcileMigration(ctx context.Context, migration model.Mac
 		if err != nil {
 			return c.blockMigration(ctx, migration, err.Error())
 		}
+		if strategy == "cold" && machine.HasKeptDisk() {
+			return c.blockMigration(ctx, migration, model.KeptDiskBlocksMove)
+		}
 		target, err := c.migrationTarget(ctx, machine, migration.Spec.TargetNode, strategy, nodes, machineList, nodeLoad)
 		if err != nil {
 			return c.blockMigration(ctx, migration, err.Error())

@@ -81,8 +81,8 @@ Changing a disk under an existing name is refused because attached-name status
 cannot establish replacement completion. The checkpoint is retained as operator recovery material; it is not automatically
 restored. No source PVC is deleted. Choose application-aware probes, including
 actual connectivity for policy changes and filesystem behavior for disk changes.
-An image-backed VM without persistent boot volumes cannot be switched to
-`Stopped` by this workflow because that could discard its ephemeral disk.
+A VM without persistent boot volumes that discards its disk on Stop (`spec.image.onStop: Discard`) cannot be
+switched to `Stopped` by this workflow.
 
 ## Verify application recovery
 

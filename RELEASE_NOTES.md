@@ -1,5 +1,11 @@
 # Unreleased
 
+- **Stop keeps the disk of an image-booted Machine (behaviour change).** A Machine without `spec.volumes` used to lose
+  everything the guest wrote when stopped. `Stopped` now powers the VM off and keeps it until the Machine is deleted.
+  Set the new `spec.image.onStop: Discard` for the old behaviour. A kept disk is never silently replaced: the Machine
+  is `Blocked` if it moved node, the disk vanished or `spec.image` changed, and cold migration of it is refused
+  (maintenance parks it). Spec edits that need a new VM are not applied by stop/start. Apply the new CRDs
+  (`status.rootDisk`, `spec.image.onStop`) before upgrading. See `docs/guides/machine-halt.md#the-disk-across-stop`.
 - **Security: the Cluster API provider no longer puts cluster CA keys and join tokens in `Machine.spec.cloudInit`.**
   Anyone who could read Machines could read them. A Machine can now take cloud-init from a Secret
   (`spec.cloudInit.secretRef`); `kairon-node` uses it only if the Secret has type `kairon.zyvor.dev/cloud-init` and an

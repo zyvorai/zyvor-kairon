@@ -62,7 +62,7 @@ kaironctl describe machine agent-42   # Lifecycle: idle 3m12s of 10m0s, expires 
   - Pause: milliseconds.
   - Hibernate: about the time it takes to restore memory.
   - Halt: a boot.
-  - Stop: a boot from the image, losing the disk unless it is on `spec.volumes`.
+  - Stop: a boot. A `spec.sandbox` or `ttlSeconds` Machine, or `spec.image.onStop: Discard`, loses a disk that is not on `spec.volumes`.
 
 ## Paused warm pools
 

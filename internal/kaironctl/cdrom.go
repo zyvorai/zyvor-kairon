@@ -28,7 +28,7 @@ func cdromsPatch(m model.Machine, cdroms []model.MachineCdrom) map[string]any {
 
 func insertCdrom(m model.Machine, cd model.MachineCdrom) ([]model.MachineCdrom, error) {
 	if m.DesiredPowerState() != "Stopped" || m.Status.RuntimeID != "" {
-		return nil, fmt.Errorf("machine/%s has a runtime; FluxVM can eject media live but not insert it -- stop the Machine first (a Stopped Machine keeps only disks on spec.volumes)", m.Metadata.Name)
+		return nil, fmt.Errorf("machine/%s has a runtime; FluxVM can eject media live but not insert it -- stop the Machine first (a Stopped Machine booted from spec.image keeps its VM unless spec.image.onStop is Discard)", m.Metadata.Name)
 	}
 	if slices.ContainsFunc(m.Spec.Cdroms, func(c model.MachineCdrom) bool { return c.Name == cd.Name }) {
 		return nil, fmt.Errorf("machine/%s already has a cdrom %q; eject it first", m.Metadata.Name, cd.Name)

@@ -106,8 +106,9 @@ on the Machine (kairon.zyvor.dev/stop-grace-period-seconds) for later stops.
 It needs spec.guestAgent.enabled; without a guest agent the stop is
 immediate. --force stops immediately and removes a stored grace period.
 
-stop (not halt) removes the runtime: a Machine without spec.volumes next starts
-from its image again, without what the guest had written.`,
+A Machine booted from spec.image keeps its disk across stop. With
+spec.image.onStop: Discard, stop (not halt) removes it and the next start boots
+from the image again.`,
 		Example: `  $ kaironctl ` + use + ` web-1
   $ kaironctl ` + use + ` web-1 --grace-period 60
   $ kaironctl ` + use + ` web-1 --force`,
@@ -153,10 +154,10 @@ from its image again, without what the guest had written.`,
 // disk does not survive it. It never fails the stop.
 func warnDiskReset(ctx context.Context, w io.Writer, kc *kube.Client, namespace, name string) {
 	m, err := kc.GetMachine(ctx, namespace, name)
-	if err != nil || len(m.Spec.Volumes) > 0 {
+	if err != nil || len(m.Spec.Volumes) > 0 || m.KeepsRootDisk() {
 		return
 	}
-	_, _ = fmt.Fprintf(w, "warning: machine/%s has no spec.volumes boot disk, so stop discards what the guest wrote: it next starts from the image (kaironctl halt keeps the disk)\n", name)
+	_, _ = fmt.Fprintf(w, "warning: stop discards what the guest of machine/%s wrote: it next starts from the image (kaironctl halt keeps the disk)\n", name)
 }
 
 func restartPatch(now time.Time) map[string]any {
