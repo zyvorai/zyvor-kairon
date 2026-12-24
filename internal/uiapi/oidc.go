@@ -360,7 +360,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	// NamespaceGroups (Server.authorizedForNamespace); an IdP that never
 	// returns a groups claim, or a deployment using neither feature, costs
 	// nothing extra.
-	if s.OIDC.GroupsClaim != "" && (len(s.OIDC.AdminGroups) > 0 || len(s.OIDC.NamespaceGroups) > 0) {
+	if s.OIDC.GroupsClaim != "" && (len(s.OIDC.AdminGroups) > 0 || len(s.OIDC.NamespaceGroups) > 0 || s.RBACActions) {
 		groups = stringClaimSlice(claims[s.OIDC.GroupsClaim])
 	}
 	// The session subject is namespaced so an IdP-supplied name can never equal a

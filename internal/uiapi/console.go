@@ -240,8 +240,17 @@ func (s *Server) rbacAllowsConsole(ctx context.Context, m model.Machine, usernam
 	if username == "" {
 		return false
 	}
+	user, groups := username, []string(nil)
+	if s.RBACActions {
+		// One identity mapping for every review once per-action RBAC is on.
+		var err error
+		if user, groups, err = s.kubeIdentity(username, groupsFromContext(ctx)); err != nil {
+			return false
+		}
+	}
 	status, err := s.Kube.SubjectAccessReview(ctx, model.SubjectAccessReview{Spec: model.SubjectAccessReviewSpec{
-		User: username,
+		User:   user,
+		Groups: groups,
 		ResourceAttributes: &model.ResourceAttributes{
 			Verb: "get", Group: "kairon.zyvor.dev", Resource: "machines",
 			Subresource: "console", Namespace: m.Namespace(), Name: m.Metadata.Name,

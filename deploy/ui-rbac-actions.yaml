@@ -1,0 +1,20 @@
+# Copyright 2026 Zyvor · https://zyvor.dev
+# SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
+# Needed by kairon-ui when KAIRON_UI_RBAC_ACTIONS=true (or
+# KAIRON_UI_RBAC_CONSOLE_CHECK=true) on installs that use these plain
+# manifests: it may ask the API server whether a user holds a permission.
+# The Helm chart grants this itself (ui.auth.rbacActions.enabled).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: kairon-ui-access-reviews}
+rules:
+  - apiGroups: ["authorization.k8s.io"]
+    resources: ["subjectaccessreviews"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: kairon-ui-access-reviews}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: kairon-ui-access-reviews}
+subjects:
+  - {kind: ServiceAccount, name: kairon-ui, namespace: kairon-system}
