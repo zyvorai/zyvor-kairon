@@ -1,5 +1,13 @@
 # Unreleased
 
+- **Security: the Cluster API provider no longer puts cluster CA keys and join tokens in `Machine.spec.cloudInit`.**
+  Anyone who could read Machines could read them. A Machine can now take cloud-init from a Secret
+  (`spec.cloudInit.secretRef`); `kairon-node` uses it only if the Secret has type `kairon.zyvor.dev/cloud-init` and an
+  `ownerReference` to that Machine. The provider writes such a Secret and lets `kairon-node` `get` only it. Upgrade the
+  CRDs, then `kairon-node`, then the provider: an older `kairon-node` boots such a Machine without cloud-init.
+  Workload clusters created before this keep their keys in the Machine objects until their machines are replaced.
+  FluxVM's files on the node still hold the data with ordinary file permissions. Not run on a Linux node. See
+  `docs/guides/cluster-api.md`.
 - **In-cluster install of FluxVM (experimental, off by default, no image published yet).** `runtime.managed.enabled=true`
   adds the `kairon-runtime` DaemonSet: on nodes labelled `kairon.zyvor.dev/runtime=managed` it installs FluxVM as a host
   systemd service from a self-contained runtime tree, with a per-node API token, upgrade with rollback that keeps

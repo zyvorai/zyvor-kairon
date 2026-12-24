@@ -765,6 +765,11 @@ func buildCreateRequest(m model.Machine, defaultBackend string, vfioDevices []st
 		}
 	}
 	ci := m.Spec.CloudInit
+	if ci.SecretRef != nil {
+		// kairon-node reads the Secret before it gets here; anything else
+		// would boot the VM without its cloud-init.
+		return CreateRequest{}, fmt.Errorf("spec.cloudInit.secretRef was not resolved")
+	}
 	if m.Spec.Network.StaticNetwork || ci.Hostname != "" || ci.User != "" || len(ci.SSHAuthorizedKeys) > 0 || len(ci.Packages) > 0 || len(ci.RunCmd) > 0 || len(ci.WriteFiles) > 0 {
 		var writeFiles []CloudInitFile
 		for _, f := range ci.WriteFiles {

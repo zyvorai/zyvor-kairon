@@ -5,6 +5,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"time"
@@ -58,6 +59,8 @@ type MachineReconciler struct {
 	Client      client.Client
 	Scheme      *runtime.Scheme
 	WatchFilter string
+	// Node is kairon-node's ServiceAccount.
+	Node types.NamespacedName
 }
 
 // SetupWithManager registers the reconciler.
@@ -148,6 +151,17 @@ func (r *MachineReconciler) reconcile(ctx context.Context, cluster *clusterv1.Cl
 		return ctrl.Result{RequeueAfter: time.Minute}, nil
 	}
 
+	// Heals a crash between creating the VM and its Secret, and brings back a
+	// deleted one so that Kairon can still recreate the runtime.
+	if vm.GetDeletionTimestamp() == nil {
+		if name, _, _ := unstructured.NestedString(vm.Object, "spec", "cloudInit", "secretRef", "name"); name == cloudInitSecretName(km.Name) {
+			err := r.ensureCloudInit(ctx, vm, func() (bootstrap.CloudInit, error) { return r.cloudInit(ctx, machine, km) })
+			if res, handled, err := cloudInitFailed(km, err); handled && !provisioned {
+				return res, err
+			}
+		}
+	}
+
 	km.Spec.ProviderID = ProviderID(km.Namespace, km.Name)
 	km.Status.Addresses = addresses(vm)
 	phase, _, _ := unstructured.NestedString(vm.Object, "status", "phase")
@@ -171,8 +185,7 @@ func (r *MachineReconciler) create(ctx context.Context, cluster *clusterv1.Clust
 		notReady(km, ReasonWaitingForCluster, "")
 		return ctrl.Result{}, nil
 	}
-	secretName := ptr.Deref(machine.Spec.Bootstrap.DataSecretName, "")
-	if secretName == "" {
+	if ptr.Deref(machine.Spec.Bootstrap.DataSecretName, "") == "" {
 		notReady(km, ReasonWaitingForBootstrap, "")
 		return ctrl.Result{}, nil
 	}
@@ -181,18 +194,13 @@ func (r *MachineReconciler) create(ctx context.Context, cluster *clusterv1.Clust
 		notReady(km, ReasonCreateRejected, "the name is longer than 63 characters, too long for a hostname")
 		return ctrl.Result{}, nil
 	}
-	secret := &corev1.Secret{}
-	if err := r.Client.Get(ctx, types.NamespacedName{Namespace: km.Namespace, Name: secretName}, secret); err != nil {
-		return ctrl.Result{}, fmt.Errorf("get bootstrap secret: %w", err)
+	// Translate before creating anything, so bad data leaves nothing behind.
+	ci, err := r.cloudInit(ctx, machine, km)
+	if res, handled, err := cloudInitFailed(km, err); handled {
+		return res, err
 	}
-	ci, err := bootstrap.Translate(secret.Data["value"], string(secret.Data["format"]), km.Name)
-	if err != nil {
-		notReady(km, ReasonBootstrapInvalid, err.Error())
-		return ctrl.Result{}, nil
-	}
-	ci.SSHAuthorizedKeys = km.Spec.SSHAuthorizedKeys
 
-	vm, err := buildVM(cluster, machine, km, ci)
+	vm, err := buildVM(cluster, machine, km)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
@@ -209,9 +217,52 @@ func (r *MachineReconciler) create(ctx context.Context, cluster *clusterv1.Clust
 	case err != nil:
 		return ctrl.Result{}, fmt.Errorf("create Kairon Machine: %w", err)
 	}
+	// Second, because the Secret is bound to the Machine's UID. kairon-node
+	// waits until it is there.
+	err = r.ensureCloudInit(ctx, vm, func() (bootstrap.CloudInit, error) { return ci, nil })
+	if res, handled, err := cloudInitFailed(km, err); handled {
+		return res, err
+	}
 	km.Spec.ProviderID = ProviderID(km.Namespace, km.Name)
 	notReady(km, ReasonProvisioning, "Kairon Machine created")
 	return ctrl.Result{}, nil
+}
+
+// errBootstrapData is bootstrap data that cannot be carried.
+type errBootstrapData struct{ error }
+
+// cloudInit translates the Machine's bootstrap Secret.
+func (r *MachineReconciler) cloudInit(ctx context.Context, machine *clusterv1.Machine, km *infrav1.KaironMachine) (bootstrap.CloudInit, error) {
+	name := ptr.Deref(machine.Spec.Bootstrap.DataSecretName, "")
+	secret := &corev1.Secret{}
+	if err := r.Client.Get(ctx, types.NamespacedName{Namespace: km.Namespace, Name: name}, secret); err != nil {
+		return bootstrap.CloudInit{}, fmt.Errorf("get bootstrap secret: %w", err)
+	}
+	ci, err := bootstrap.Translate(secret.Data["value"], string(secret.Data["format"]), km.Name)
+	if err != nil {
+		return ci, errBootstrapData{err}
+	}
+	ci.SSHAuthorizedKeys = km.Spec.SSHAuthorizedKeys
+	return ci, nil
+}
+
+// cloudInitFailed turns a cloud-init error into a condition or a retry.
+func cloudInitFailed(km *infrav1.KaironMachine, err error) (ctrl.Result, bool, error) {
+	var bad errBootstrapData
+	switch {
+	case err == nil:
+		return ctrl.Result{}, false, nil
+	case errors.As(err, &bad):
+		notReady(km, ReasonBootstrapInvalid, bad.Error())
+		return ctrl.Result{}, true, nil
+	case errors.Is(err, errSecretTaken):
+		notReady(km, ReasonNameConflict, err.Error())
+		return ctrl.Result{RequeueAfter: time.Minute}, true, nil
+	case apierrors.IsRequestEntityTooLargeError(err) || apierrors.IsInvalid(err):
+		notReady(km, ReasonBootstrapInvalid, "the cloud-init does not fit in a Secret")
+		return ctrl.Result{RequeueAfter: time.Minute}, true, nil
+	}
+	return ctrl.Result{}, true, err
 }
 
 func (r *MachineReconciler) delete(ctx context.Context, km *infrav1.KaironMachine) (ctrl.Result, error) {
@@ -241,7 +292,7 @@ func (r *MachineReconciler) getVM(ctx context.Context, km *infrav1.KaironMachine
 	return vm, err
 }
 
-func buildVM(cluster *clusterv1.Cluster, machine *clusterv1.Machine, km *infrav1.KaironMachine, ci bootstrap.CloudInit) (*unstructured.Unstructured, error) {
+func buildVM(cluster *clusterv1.Cluster, machine *clusterv1.Machine, km *infrav1.KaironMachine) (*unstructured.Unstructured, error) {
 	placement := map[string]any{}
 	selector := map[string]string{}
 	for k, v := range km.Spec.NodeSelector {
@@ -251,16 +302,18 @@ func buildVM(cluster *clusterv1.Cluster, machine *clusterv1.Machine, km *infrav1
 		selector[corev1.LabelTopologyZone] = fd
 	}
 	spec := struct {
-		Image     infrav1.Image       `json:"image"`
-		Resources infrav1.Resources   `json:"resources"`
-		Network   infrav1.Network     `json:"network"`
-		CloudInit bootstrap.CloudInit `json:"cloudInit"`
-	}{km.Spec.Image, km.Spec.Resources, km.Spec.Network, ci}
+		Image     infrav1.Image     `json:"image"`
+		Resources infrav1.Resources `json:"resources"`
+		Network   infrav1.Network   `json:"network"`
+	}{km.Spec.Image, km.Spec.Resources, km.Spec.Network}
 	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&spec)
 	if err != nil {
 		return nil, err
 	}
 	content["powerState"] = "Running"
+	// The bootstrap data holds cluster CA keys and join tokens: it goes in a
+	// Secret, never in the Machine.
+	content["cloudInit"] = map[string]any{"secretRef": map[string]any{"name": cloudInitSecretName(km.Name)}}
 	if km.Spec.Backend != "" {
 		content["runtime"] = map[string]any{"backend": km.Spec.Backend}
 	}
