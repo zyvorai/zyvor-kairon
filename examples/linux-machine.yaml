@@ -1,6 +1,11 @@
 # Copyright 2026 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+# The image must already be on the VM host. To get it, run there:
+#   sudo mkdir -p /var/lib/fluxvm/images
+#   sudo curl -fL -o /var/lib/fluxvm/images/ubuntu-24.04.qcow2 \
+#     https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+
 apiVersion: kairon.zyvor.dev/v1
 kind: Machine
 metadata:

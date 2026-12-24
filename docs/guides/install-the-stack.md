@@ -14,6 +14,11 @@ On AWS, Google Cloud or Azure, read [cloud-deployment.md](cloud-deployment.md) f
 You provide the Kubernetes cluster (k3s works) and, for Kavach and Veyron builds, access to it from where you build.
 Each product's README has the details, options and uninstall steps. This page is the shortest path through them.
 
+> **Licence: an Order comes first.** The [Zyvor Production Licence v2.0](https://github.com/zyvorai/zyvor-kairon/blob/main/LICENSE) requires, subject to its terms (section 2),
+> a paid Order before the first local copy, build, installation, execution, modification or deployment of Kairon or FluxVM,
+> evaluation included. A 30-day trial is available on request from sales@zyvor.dev (a paid evaluation Order at no charge).
+> Check the licence of each other product in its repository.
+
 ## All dependencies in one step
 
 On Debian or Ubuntu, in an empty directory:

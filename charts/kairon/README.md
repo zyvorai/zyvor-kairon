@@ -18,6 +18,11 @@ without authentication. See [Running Kairon against an authenticated FluxVM](../
 
 ## Install
 
+> **Licence: an Order comes first.** Kairon is source-available under the [Zyvor Production Licence v2.0](https://github.com/zyvorai/zyvor-kairon/blob/main/LICENSE).
+> Subject to its terms (section 2), a paid Order is required before the first local copy, build, installation, execution,
+> modification or deployment, including for learning, development and evaluation. A 30-day trial is available on request from
+> sales@zyvor.dev (a paid evaluation Order at no charge). FluxVM is covered by the same licence. See [NOTICE](https://github.com/zyvorai/zyvor-kairon/blob/main/NOTICE).
+
 ```bash
 # before the first install, on every VM node
 sudo install -d -o 65532 -g 65532 /var/lib/kairon-node/image-cache
@@ -25,7 +30,7 @@ kubectl label node NODE kairon.zyvor.dev/capable=true
 
 kaironctl install --set node.imageCacheDir=/var/lib/kairon-node/image-cache --wait --timeout 8m
 # or with Helm and the published chart (the verified path is kaironctl, see getting-started)
-helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.12 \
+helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.14 \
   -n kairon-system --create-namespace --set node.imageCacheDir=/var/lib/kairon-node/image-cache
 ```
 
@@ -43,7 +48,7 @@ The Helm form was not run in the clean-room test; the `kaironctl install` form w
 | `node.diskDirs` | `[]` | Host directories with VM disks, read-only into the node. Needed for MachineExport and cloning a halted Machine |
 | `node.interval` | `10s` | Reconcile resync tick |
 | `node.healthPort`, `controller.healthPort` | `32302`, `32301` | Health ports; the node shares the host's port space |
-| `fluxvm.tokenSecretName`, `fluxvm.tokenSecretKey` | `""`, `token` | Bearer token for an authenticated FluxVM. **`main` only**, see above |
+| `fluxvm.tokenSecretName`, `fluxvm.tokenSecretKey` | `""`, `token` | Bearer token for an authenticated FluxVM. Needs chart 0.10.14 or newer, see above |
 | `controller.replicaCount`, `controller.leaderElection.enabled` | `1`, `true` | Controller HA (replicas are about HA, not throughput) |
 | `controller.image.tag`, `node.image.tag`, `ui.image.tag` | `""` | Empty means `v` plus the chart `appVersion`. See the upgrade pitfall below |
 | `ui.enabled` | `false` | The dashboard is off by default. With it on, a random `admin` password is made and kept in Secret `kairon-ui-session` (`kaironctl install` prints it once). The certificate is self-signed and changes on each restart unless `ui.tls.secretName` is set |

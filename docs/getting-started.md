@@ -52,6 +52,11 @@ No minimum Kubernetes or FluxVM version is documented, and none is claimed here.
 [`COMPATIBILITY.md`](COMPATIBILITY.md) and [`STATUS.md`](STATUS.md) hold the dated lab evidence (a single-node k3s on
 Ubuntu 26.04, and a two-host lab); they are evidence, not a support matrix.
 
+> **Licence: an Order comes first.** Kairon is source-available under the [Zyvor Production Licence v2.0](https://github.com/zyvorai/zyvor-kairon/blob/main/LICENSE).
+> Subject to its terms (section 2), a paid Order is required before the first local copy, build, installation, execution,
+> modification or deployment, including for learning, development and evaluation. A 30-day trial is available on request from
+> sales@zyvor.dev (a paid evaluation Order at no charge). FluxVM is covered by the same licence. See [NOTICE](https://github.com/zyvorai/zyvor-kairon/blob/main/NOTICE).
+
 ## 1. Prerequisites (verified)
 
 You need a Linux x86_64 host with `/dev/kvm`, FluxVM running on it (loopback `127.0.0.1:7788`; with v0.10.14 FluxVM may
@@ -89,7 +94,8 @@ Good to know before you start (each was met in the clean room):
 - A snapshot needs a CSI VolumeSnapshot driver. k3s's `local-path` storage has none (not verified end to end).
 - `kubectl krew install kairon` does **not** work yet; use the binaries below or `krew index add` ([CLI](CLI.md#install-via-krew)).
 - `kaironctl wait --for ssh|agent|port` needs `KAIRON_UI_URL` (the dashboard must be on).
-- FluxVM images on a fresh Linux host are not fetched for you; see the FluxVM docs and [first VM](first-vm.md).
+- Kairon does not put disk images on the host. FluxVM's installer, run as root with `--service`, fetches a Debian 13 image; the
+  Ubuntu image used in step 6 you download yourself.
 - If FluxVM runs under AppArmor, the image cache path must be one its profile allows.
 
 ## 2. Get `kaironctl` (verified)
@@ -142,7 +148,15 @@ result: [Self-test](guides/selftest.md).
 ## 6. First Machine
 
 [Your first VM](first-vm.md) boots one from an OCI image (not verified in the clean room; the self-test's CirrOS boot
-is the verified equivalent). To boot from a disk image already on the node:
+is the verified equivalent). To boot from a disk image on the node, first download one there (not part of the clean-room run):
+
+```bash
+sudo mkdir -p /var/lib/fluxvm/images
+sudo curl -fL -o /var/lib/fluxvm/images/ubuntu-24.04.qcow2 \
+  https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+```
+
+Then create the Machine:
 
 ```bash
 $K kaironctl create demo --image /var/lib/fluxvm/images/ubuntu-24.04.qcow2 \

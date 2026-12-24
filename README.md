@@ -76,6 +76,11 @@ What it is good at:
 
 ---
 
+> **Licence: an Order comes first.** Kairon is source-available under the [Zyvor Production Licence v2.0](LICENSE).
+> Subject to its terms (section 2), a paid Order is required before the first local copy, build, installation, execution,
+> modification or deployment, including for learning, development and evaluation. A 30-day trial is available on request from
+> sales@zyvor.dev (a paid evaluation Order at no charge). FluxVM is covered by the same licence. See [NOTICE](NOTICE).
+
 ## Quickstart
 
 **Install the dependencies in one step** (Debian or Ubuntu; uses `sudo`):
@@ -89,12 +94,30 @@ It installs git, openssl, make, gcc, Python 3, Go, Node 22, Helm and kubectl; to
 
 You need a Kubernetes cluster whose VM hosts are Linux with `/dev/kvm` and run [FluxVM](https://github.com/zyvorai/zyvor-fluxvm) (default `127.0.0.1:7788`), plus `helm` and a kubeconfig where you run these commands (on a k3s server: `export KUBECONFIG=/etc/rancher/k3s/k3s.yaml`, run as root).
 
-On each VM host, check that FluxVM is ready and create the image cache. `kairon-node` stays NotReady until `/readyz` answers 200 (its log says why), and the self-test needs the cache to download its test image; `kairon-node` runs as UID 65532, so it must own the directory:
+On each VM host, install FluxVM if it is not there yet (x86_64, glibc 2.35 or newer; options in [FluxVM's install guide](https://github.com/zyvorai/zyvor-fluxvm/blob/main/docs/install.md)):
+
+```bash
+sudo apt-get update
+curl -fsSL https://raw.githubusercontent.com/zyvorai/zyvor-fluxvm/main/website/static/install.sh | sudo bash -s -- --service --yes --version 0.4.36
+```
+
+Then check that FluxVM is ready and create the image cache. `kairon-node` stays NotReady until `/readyz` answers 200 (its log says why), and the self-test needs the cache to download its test image; `kairon-node` runs as UID 65532, so it must own the directory:
 
 ```bash
 curl -i http://127.0.0.1:7788/readyz
 sudo install -d -o 65532 -g 65532 /var/lib/kairon-node/image-cache
 ```
+
+**FluxVM authentication.** A fresh FluxVM with no token or user needs no extra step. If it has any `[[auth.tokens]]`, `[[auth.users]]` (Studio sign-in) or OIDC entry, every request needs a credential and Kairon needs a token (Kairon 0.10.14; `fluxctl token` needs FluxVM 0.4.36). On a single host where `kubectl` run as root reaches the cluster (for example k3s):
+
+```bash
+kubectl create namespace kairon-system --dry-run=client -o yaml | kubectl apply -f -
+sudo fluxctl --config /etc/fluxvm.toml token create kairon --role admin \
+  --kube-secret kairon-system/fluxvm-token > /dev/null
+sudo systemctl restart fluxvm                 # tokens are read at start
+```
+
+Then add `--set fluxvm.tokenSecretName=fluxvm-token` to the install command below. Without it, FluxVM answers `401` and Machines get the reason `FluxVMAuthRequired`. Several VM hosts, or `kubectl` elsewhere: [FluxVM authentication](docs/guides/fluxvm-authentication.md).
 
 Then install. The chart's defaults are the **evaluation** profile:
 
@@ -105,21 +128,27 @@ helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
   --version 0.10.14 -n kairon-system --create-namespace \
   --set node.imageCacheDir=/var/lib/kairon-node/image-cache
 
-curl -fsSL -o kaironctl https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.14/kaironctl-linux-amd64
-chmod +x kaironctl && sudo mv kaironctl /usr/local/bin/
+# kaironctl, checked against the release's checksums (x86_64 Linux)
+V=v0.10.14
+BASE=https://github.com/zyvorai/zyvor-kairon/releases/download/$V
+curl -fsSLO $BASE/kaironctl-linux-amd64
+curl -fsSLO $BASE/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS      # must print: kaironctl-linux-amd64: OK
+sudo install -m 0755 kaironctl-linux-amd64 /usr/local/bin/kaironctl
 ```
 
 `--image` names a file that already exists on the VM host. To get one, run this on the host:
 
 ```bash
-sudo curl -fL -o /var/lib/fluxvm/images/ubuntu.qcow2 \
+sudo mkdir -p /var/lib/fluxvm/images
+sudo curl -fL -o /var/lib/fluxvm/images/ubuntu-24.04.qcow2 \
   https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
 ```
 
 Then create a Machine. The command passes your SSH public key; if you have none yet (a fresh server usually has not), make one with `ssh-keygen -t ed25519`:
 
 ```bash
-kaironctl create demo --image /var/lib/fluxvm/images/ubuntu.qcow2 --cpu 2 --memory 2Gi \
+kaironctl create demo --image /var/lib/fluxvm/images/ubuntu-24.04.qcow2 --cpu 2 --memory 2Gi \
   --ssh-key "$(cat ~/.ssh/id_ed25519.pub)" --forward=2222:22
 kaironctl get machines
 ```
@@ -129,12 +158,12 @@ A cloud image has no password: without `--ssh-key` (or other cloud-init settings
 Then check it:
 
 ```bash
-kaironctl doctor      # control plane, nodes, CRDs, Helm release
+kaironctl doctor      # control plane, nodes, CRDs, Helm release; it does not call FluxVM, so a bad token shows on Machines, not here
 kaironctl selftest    # boots a tiny CirrOS VM and checks power, pause, CPU hot-add and more
                       # --profile full adds disk and NIC hot-add, snapshot restore, fork and cold migration
 ```
 
-`kaironctl install --set node.imageCacheDir=/var/lib/kairon-node/image-cache` does the Helm step without a `helm` binary. Without Helm or a laptop toolchain, `./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console` builds on the host and installs systemd services. It does not set up their cluster access: also pass `--apply-crds --apply-rbac` and `--kube-url`, `--kube-token` and `--kube-ca`, or the services keep restarting and `--self-test` fails ([all flags](docs/getting-started.md#fastest-path)).
+`kaironctl install --set node.imageCacheDir=/var/lib/kairon-node/image-cache` does the Helm step without a `helm` binary (add the same `fluxvm.tokenSecretName` setting if you made a token). Without Helm or a laptop toolchain, `./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console` builds on the host and installs systemd services. It does not set up their cluster access: also pass `--apply-crds --apply-rbac` and `--kube-url`, `--kube-token` and `--kube-ca`, or the services keep restarting and `--self-test` fails ([all flags](docs/getting-started.md#fastest-path)).
 
 **Other platforms.** `kaironctl-linux-arm64` and `kairon_darwin_{amd64,arm64}.tar.gz` (the `kubectl kairon` plugin) are on the [release page](https://github.com/zyvorai/zyvor-kairon/releases/tag/v0.10.14); verify downloads against the release's `SHA256SUMS`. To build from source instead, run `go build -o kaironctl ./cmd/kaironctl` in a checkout. `kubectl krew install kairon` is not available until a manifest is merged into the public Krew index; see [CLI](docs/CLI.md#install-via-krew) for the custom-index and release-manifest routes. Images are `ghcr.io/zyvorai/kairon-{controller,node,ui,csi-node,csi-controller,mcp}`, signed with cosign, with SBOM attestations.
 
@@ -205,7 +234,7 @@ For the eBPF edge you also need a kernel with BTF and cgroup v2, and `dataplaneM
 
 ```bash
 # Machines
-kaironctl create demo2 --image /var/lib/fluxvm/images/ubuntu.qcow2 --cpu 2 --memory 2Gi --backend qemu
+kaironctl create demo2 --image /var/lib/fluxvm/images/ubuntu-24.04.qcow2 --cpu 2 --memory 2Gi --backend qemu
 kaironctl console demo               # serial console; `kaironctl vnc demo` for graphics
                                      # both go through the dashboard: set KAIRON_UI_URL (and KAIRON_UI_TOKEN);
                                      # console also needs spec.guestAgent.console on the Machine
@@ -358,7 +387,7 @@ Two-host live migration ran on a real lab on 2026-10-14: cold, source failure, c
 
 </details>
 
-**Latest: v0.10.14.** See the [release notes](RELEASE_NOTES.md) for its behaviour changes and known issues. The v0.10.12 chart and `kaironctl` were installed (v0.10.13 was also installed on a fresh VM and passed the quick self-test against an authenticated FluxVM; v0.10.14 itself has not been installed on a host yet) on a fresh single-node K3s VM and passed `kaironctl selftest --profile standard` (6 passed, 2 skipped). A fresh 0.10.6 install upgraded with `kaironctl upgrade`, with no Machines carried across, passed the `quick` self-test afterwards. Versions 0.10.7 to 0.10.10 were skipped. v0.10.3 fixed the install and upgrade path. v0.10.2's default `helm install` cannot pull its images (it asks for `0.10.2`, the images are tagged `v0.10.2`); upgrade to v0.10.3 or later, or pin the image tags as the [release notes](RELEASE_NOTES.md) describe.
+**Latest: v0.10.14.** See the [release notes](RELEASE_NOTES.md) for its behaviour changes and known issues. The v0.10.12 chart and `kaironctl` were installed on a fresh single-node K3s VM and passed `kaironctl selftest --profile standard` (6 passed, 2 skipped). v0.10.13 and v0.10.14 were also installed and passed the `quick` self-test ([what was run](docs/getting-started.md#tested-with-not-minimums)); the `standard` and `full` profiles are not recorded for them. A fresh 0.10.6 install upgraded with `kaironctl upgrade`, with no Machines carried across, passed the `quick` self-test afterwards. Versions 0.10.7 to 0.10.10 were skipped. v0.10.3 fixed the install and upgrade path. v0.10.2's default `helm install` cannot pull its images (it asks for `0.10.2`, the images are tagged `v0.10.2`); upgrade to v0.10.3 or later, or pin the image tags as the [release notes](RELEASE_NOTES.md) describe.
 
 ---
 
