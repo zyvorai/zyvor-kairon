@@ -271,9 +271,13 @@ func (c *Controller) reconcileMachineNetworkPolicyCilium(ctx context.Context, p 
 
 	st := p.Status
 	st.CiliumNetworkPolicyRef = ref
-	st.CiliumSyncMessage = "synced"
+	st.CiliumSyncMessage = ciliumSyncedMessage
 	return c.Kube.PatchMachineNetworkPolicyStatus(ctx, p.Namespace(), p.Metadata.Name, st)
 }
+
+// ciliumSyncedMessage must not read as "enforced": the CiliumNetworkPolicy
+// selects Cilium endpoints, and a Machine is not one.
+const ciliumSyncedMessage = "written; Cilium enforces it on matching pods only, not on Machines"
 
 // buildCiliumNetworkPolicySpec prefers spec.cnp when set; otherwise translates
 // VmNetworkPolicy into a CNP-shaped endpointSelector + egress rules.

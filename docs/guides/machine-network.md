@@ -123,6 +123,10 @@ spec:
     dataplaneRequired: true
 ```
 
+Cilium removed External Workloads in 1.18, and Kairon installs no Cilium agent
+in the guest, so this alone does not attach the Machine
+([details](../design-machine-service-networking.md)).
+
 Requires Helm `network.ciliumAttach.enabled=true`. The controller creates a
 cluster-scoped `CiliumExternalWorkload` named `kairon-<ns>-<name>`, projects
 `status.network.cilium`, and sets `spec.network.podUID` from the CEW UID.
@@ -144,6 +148,16 @@ spec:
     netns: true
     podUID: "8f3c2e1a-…"   # CRI sandbox UID → FluxVM pod_uid
 ```
+
+## Kubernetes Services
+
+`kaironctl expose MACHINE` puts a Service in front of one Machine.
+`kaironctl expose --selector app=web --name web --port 80` backs it with every
+matching Machine (experimental). Both need a guest IP the cluster's nodes can
+route to, so not `user`, `netns` or `virtualNetwork` Machines.
+
+**Kubernetes NetworkPolicy does not apply to Machines**, with or without a
+Service. See [design-machine-service-networking.md](../design-machine-service-networking.md).
 
 ## Cloud-init guest customization
 
