@@ -229,7 +229,8 @@ unmeasured. Turn the publisher off with `--pressure-report=false` (Helm `node.pr
   IO stalls, but not NUMA locality or network saturation, and it moves one
   Machine per hot node per round without predicting the result.
 - Maintenance does not drain Pods. Run `kubectl drain` for those; it does not
-  touch Machines.
+  touch Machines. To make `kubectl drain` wait for Machines, turn on
+  [drain protection](node-drain.md).
 - Exit restores only what maintenance changed. It does not move Machines back
   to the node.
 - Migrating Machines to another node during maintenance, and automatic DRS

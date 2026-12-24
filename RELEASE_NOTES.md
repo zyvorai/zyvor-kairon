@@ -1,5 +1,11 @@
 # Unreleased
 
+- **Drain protection (experimental, off by default).** With `controller.drainProtection.enabled=true`, `kubectl drain`
+  waits for Machines that set `kairon.zyvor.dev/eviction-strategy` (`block`, `cold` or `live`; or
+  `defaultStrategy`): a guard Pod and PodDisruptionBudget per node refuse the eviction until those Machines have moved or
+  stopped, also while `kairon-controller` is down. A drain or cluster upgrade can then wait until someone acts; see the
+  escape hatches in `docs/guides/node-drain.md`. Nothing changes on upgrade unless enabled. Tested against a fake API
+  server only.
 - **In-cluster install of FluxVM (experimental, off by default, no image published yet).** `runtime.managed.enabled=true`
   adds the `kairon-runtime` DaemonSet: on nodes labelled `kairon.zyvor.dev/runtime=managed` it installs FluxVM as a host
   systemd service from a self-contained runtime tree, with a per-node API token, upgrade with rollback that keeps
