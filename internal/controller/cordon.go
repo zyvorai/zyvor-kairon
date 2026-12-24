@@ -109,7 +109,8 @@ func (c *Controller) reconcileCordonEvacuation(ctx context.Context, machines []m
 			continue
 		}
 		key := m.Namespace() + "/" + m.Metadata.Name
-		if inFlight[key] {
+		// A Machine with its own eviction strategy is drain protection's.
+		if inFlight[key] || (c.DrainProtection.Enabled && c.DrainProtection.strategyFor(m) != model.EvictionNone) {
 			continue
 		}
 		if attemptedAt, ok := m.Metadata.Annotations[model.AnnotationCordonEvacuateAttemptedAt]; ok {

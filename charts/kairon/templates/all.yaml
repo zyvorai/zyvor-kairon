@@ -122,7 +122,7 @@ rules:
     resources: ["dnsendpoints"]
     verbs: ["get", "create", "patch", "delete"]
 {{ end }}
-{{ if or .Values.controller.cordonEvacuation.enabled .Values.controller.memoryPressureEvacuation.enabled .Values.controller.nodeMaintenance.enabled (eq (toString .Values.controller.drs.mode) "automatic") }}
+{{ if or .Values.controller.cordonEvacuation.enabled .Values.controller.memoryPressureEvacuation.enabled .Values.controller.nodeMaintenance.enabled (eq (toString .Values.controller.drs.mode) "automatic") .Values.controller.drainProtection.enabled }}
   - apiGroups: ["kairon.zyvor.dev"]
     # cordonEvacuation, memoryPressureEvacuation, nodeMaintenance and
     # automatic DRS are the only reasons kairon-controller itself ever
@@ -498,6 +498,14 @@ spec:
             - "--node-maintenance={{ .Values.controller.nodeMaintenance.enabled }}"
             - "--node-maintenance-max-parallel={{ .Values.controller.nodeMaintenance.maxParallel }}"
             - "--node-maintenance-min-retry-interval={{ .Values.controller.nodeMaintenance.minRetryInterval }}"
+{{- if .Values.controller.drainProtection.enabled }}
+            - "--drain-protection"
+            - "--drain-default-eviction-strategy={{ .Values.controller.drainProtection.defaultStrategy }}"
+            - "--drain-guard-image={{ .Values.controller.drainProtection.image }}"
+            - "--drain-guard-priority-class={{ .Values.controller.drainProtection.priorityClassName }}"
+            - "--drain-max-parallel={{ .Values.controller.drainProtection.maxParallel }}"
+            - "--drain-min-retry-interval={{ .Values.controller.drainProtection.minRetryInterval }}"
+{{- end }}
             - "--drs-mode={{ .Values.controller.drs.mode }}"
             - "--drs-interval={{ .Values.controller.drs.interval }}"
             - "--drs-threshold-percent={{ .Values.controller.drs.thresholdPercent }}"
@@ -1649,7 +1657,7 @@ rules:
   - apiGroups: ["kairon.zyvor.dev"]
     resources: ["machinenetworkpolicies", "networksecuritygroups"]
     verbs: ["get", "list", "watch"]
-{{ if .Values.ui.auth.rbacConsoleCheck }}
+{{ if or .Values.ui.auth.rbacConsoleCheck (.Values.ui.auth.rbacActions).enabled }}
   - apiGroups: ["authorization.k8s.io"]
     # ui.auth.rbacConsoleCheck's own SubjectAccessReview call -- see
     # internal/uiapi/console.go's rbacAllowsConsole.
@@ -1870,6 +1878,14 @@ spec:
 {{ if .Values.ui.auth.rbacConsoleCheck }}
             - name: KAIRON_UI_RBAC_CONSOLE_CHECK
               value: "true"
+{{ end }}
+{{ if (.Values.ui.auth.rbacActions).enabled }}
+            - name: KAIRON_UI_RBAC_ACTIONS
+              value: "true"
+            - name: KAIRON_UI_RBAC_OIDC_USER_PREFIX
+              value: {{ .Values.ui.auth.rbacActions.oidcUserPrefix | default "oidc:" | quote }}
+            - name: KAIRON_UI_RBAC_OIDC_GROUP_PREFIX
+              value: {{ .Values.ui.auth.rbacActions.oidcGroupPrefix | default "oidc:" | quote }}
 {{ end }}
 {{ if .Values.ui.auth.sandboxOperatorExec }}
             - name: KAIRON_UI_SANDBOX_OPERATOR_EXEC

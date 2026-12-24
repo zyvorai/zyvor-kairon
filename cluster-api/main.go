@@ -10,9 +10,12 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/klog/v2"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
@@ -30,11 +33,13 @@ var version = "dev"
 
 func main() {
 	var namespace, watchFilter, metricsAddr, healthAddr string
+	var nodeSA string
 	var leaderElect, showVersion bool
 	flag.StringVar(&namespace, "namespace", "", "watch only this namespace (default: all)")
 	flag.StringVar(&watchFilter, "watch-filter", "", "reconcile only objects labelled cluster.x-k8s.io/watch-filter with this value")
 	flag.StringVar(&metricsAddr, "metrics-bind-address", "0", "metrics listen address; 0 disables")
 	flag.StringVar(&healthAddr, "health-addr", ":9440", "health probe listen address")
+	flag.StringVar(&nodeSA, "kairon-node-service-account", "kairon-system/kairon-node", "namespace/name of kairon-node's ServiceAccount, granted get on each cloud-init Secret")
 	flag.BoolVar(&leaderElect, "leader-elect", false, "enable leader election")
 	flag.BoolVar(&showVersion, "version", false, "print the version and exit")
 	klog.InitFlags(nil)
@@ -44,7 +49,13 @@ func main() {
 		return
 	}
 	ctrl.SetLogger(klog.Background())
-	if err := run(namespace, watchFilter, metricsAddr, healthAddr, leaderElect); err != nil {
+	saNamespace, saName, ok := strings.Cut(nodeSA, "/")
+	if !ok || saNamespace == "" || saName == "" {
+		ctrl.Log.Error(nil, "--kairon-node-service-account must be namespace/name")
+		os.Exit(1)
+	}
+	node := types.NamespacedName{Namespace: saNamespace, Name: saName}
+	if err := run(namespace, watchFilter, metricsAddr, healthAddr, node, leaderElect); err != nil {
 		ctrl.Log.Error(err, "manager failed")
 		os.Exit(1)
 	}
@@ -61,7 +72,7 @@ func newScheme() (*runtime.Scheme, error) {
 	return s, nil
 }
 
-func run(namespace, watchFilter, metricsAddr, healthAddr string, leaderElect bool) error {
+func run(namespace, watchFilter, metricsAddr, healthAddr string, node types.NamespacedName, leaderElect bool) error {
 	scheme, err := newScheme()
 	if err != nil {
 		return err
@@ -72,8 +83,8 @@ func run(namespace, watchFilter, metricsAddr, healthAddr string, leaderElect boo
 		HealthProbeBindAddress: healthAddr,
 		LeaderElection:         leaderElect,
 		LeaderElectionID:       "capi-kairon.infrastructure.cluster.x-k8s.io",
-		// Secrets are read one at a time, never listed or cached.
-		Client: client.Options{Cache: &client.CacheOptions{DisableFor: []client.Object{&corev1.Secret{}}}},
+		// Read one at a time, never listed or cached.
+		Client: client.Options{Cache: &client.CacheOptions{DisableFor: []client.Object{&corev1.Secret{}, &rbacv1.Role{}, &rbacv1.RoleBinding{}}}},
 	}
 	if namespace != "" {
 		opts.Cache.DefaultNamespaces = map[string]cache.Config{namespace: {}}
@@ -86,7 +97,7 @@ func run(namespace, watchFilter, metricsAddr, healthAddr string, leaderElect boo
 	if err := (&controller.ClusterReconciler{Client: mgr.GetClient(), WatchFilter: watchFilter}).SetupWithManager(ctx, mgr); err != nil {
 		return err
 	}
-	if err := (&controller.MachineReconciler{Client: mgr.GetClient(), Scheme: scheme, WatchFilter: watchFilter}).SetupWithManager(ctx, mgr); err != nil {
+	if err := (&controller.MachineReconciler{Client: mgr.GetClient(), Scheme: scheme, WatchFilter: watchFilter, Node: node}).SetupWithManager(ctx, mgr); err != nil {
 		return err
 	}
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {

@@ -132,6 +132,10 @@ func run() int {
 		log.Warn("unauthenticated mode enabled -- every /api/v1/... route is open to anyone who can reach this server")
 	}
 
+	if env("KAIRON_UI_RBAC_ACTIONS", "false") == "true" && (*token != "" || (len(users) == 0 && !oidcConfigured)) {
+		log.Warn("KAIRON_UI_RBAC_ACTIONS is on: the shared token and unauthenticated callers have no Kubernetes identity and are refused on guest and write routes")
+	}
+
 	kc, err := kube.FromEnvironment()
 	if err != nil {
 		log.Error("kubernetes client", "error", err)
@@ -244,6 +248,9 @@ func run() int {
 		// RBACConsoleCheck false (the default) is unchanged, annotation-
 		// only console authorization -- see uiapi.Server's own doc comment.
 		RBACConsoleCheck:        env("KAIRON_UI_RBAC_CONSOLE_CHECK", "false") == "true",
+		RBACActions:             env("KAIRON_UI_RBAC_ACTIONS", "false") == "true",
+		RBACOIDCUserPrefix:      rbacPrefix("KAIRON_UI_RBAC_OIDC_USER_PREFIX"),
+		RBACOIDCGroupPrefix:     rbacPrefix("KAIRON_UI_RBAC_OIDC_GROUP_PREFIX"),
 		SandboxOperatorExec:     env("KAIRON_UI_SANDBOX_OPERATOR_EXEC", "false") == "true",
 		AgentSessionPreviews:    env("KAIRON_UI_AGENT_SESSION_PREVIEWS", "false") == "true",
 		Metrics:                 rec,
@@ -555,4 +562,16 @@ func loginHint() string {
 		return "Lab default login: admin / Admin@321 \u2014 change it before exposing this dashboard."
 	}
 	return ""
+}
+
+// rbacPrefix reads a Kubernetes name prefix for OIDC identities. Unset means
+// "oidc:", which cannot collide with an existing cluster user; "-" means no
+// prefix, like kube-apiserver's --oidc-username-prefix.
+func rbacPrefix(key string) string {
+	switch v := env(key, "oidc:"); v {
+	case "-":
+		return ""
+	default:
+		return v
+	}
 }

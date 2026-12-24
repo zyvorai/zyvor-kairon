@@ -72,6 +72,7 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | [`guides/machine-migration-tls.md`](guides/machine-migration-tls.md) | Control-plane vs. data-plane migration TLS, and real per-node data-plane identity via `migration.dataplaneTlsSecretName` |
 | [`guides/kairon-ui-oidc.md`](guides/kairon-ui-oidc.md) | OIDC/SSO setup, the Authorization Code + PKCE flow, and why it breaks Go-stdlib-only |
 | [`guides/kairon-ui-console-rbac.md`](guides/kairon-ui-console-rbac.md) | Real Kubernetes RBAC (`machines/console` + `SubjectAccessReview`) for console access, opt-in alongside the annotation allowlist |
+| [`guides/kairon-ui-rbac-actions.md`](guides/kairon-ui-rbac-actions.md) | `kairon-view`/`edit`/`admin` ClusterRoles, and opt-in per-action `SubjectAccessReview` checks for every guest-reaching and changing dashboard route |
 | [`guides/machine-storage.md`](guides/machine-storage.md) · [`guides/machine-storage-csi.md`](guides/machine-storage-csi.md) | PVC-backed boot disks; Kairon's own first-cut CSI driver (iSCSI and NVMe-oF) and why it breaks Go-stdlib-only |
 | [`guides/disk-qos.md`](guides/disk-qos.md) | Per-disk IOPS and bandwidth limits (`spec.image.io.throttle`, `spec.disks[].io.throttle`) enforced by QEMU and changed live; why virtiofs DAX is not available |
 | [`guides/machine-storage-nvmeof.md`](guides/machine-storage-nvmeof.md) | NVMe-oF volumes (`nvme-tcp`, `nvme-rdma`, native multipath), raw Block boot in place, per-disk QEMU I/O and the `StoragePaths` condition (experimental) |
@@ -110,6 +111,7 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | [`guides/machine-hibernate.md`](guides/machine-hibernate.md) | `spec.powerState: Hibernated`: saving RAM and device state to disk, freeing the node, and resuming the same boot here or on a compatible node (experimental) |
 | [`guides/machine-hotplug.md`](guides/machine-hotplug.md) | Growing `spec.resources.cpu`/`.memory` (kept across stop/start, `hotplug-persist`), and hot-attaching PVC disks (`spec.disks`) and extra NICs (`spec.network.extraInterfaces`) on a `Running` Machine |
 | [`guides/node-maintenance-drs.md`](guides/node-maintenance-drs.md) | Node maintenance mode (cordon, migrate or park Machines, restore on exit) and DRS rebalancing by reserved CPU and memory or measured pressure (PSI): `kaironctl node maintenance`, `kaironctl drs plan`, `-drs-mode` (experimental) |
+| [`guides/node-drain.md`](guides/node-drain.md) | Drain protection: make `kubectl drain` wait for Machines, with per-Machine eviction strategies and escape hatches (experimental, off by default) |
 | [`guides/preemption.md`](guides/preemption.md) | Opt-in preemption: a pending higher-priority Machine halts an opted-in lower-priority one, which resumes when the preemptor is gone |
 | [`guides/tenant-fence.md`](guides/tenant-fence.md) | `spec.tenant` + `tenant-fence`: east-west deny of other tenants' observed guest addresses in a namespace |
 | [`guides/machine-resource-limits.md`](guides/machine-resource-limits.md) | `spec.resources.limits`: real, kernel-enforced cgroup v2 caps, and `status.resourceUsage` live usage |

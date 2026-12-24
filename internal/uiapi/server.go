@@ -159,6 +159,13 @@ type Server struct {
 	// own existing "no real identity" precedent for the empty-username
 	// case). See docs/guides/kairon-ui-console-rbac.md.
 	RBACConsoleCheck bool
+	// RBACActions, when true, requires a Kubernetes SubjectAccessReview for
+	// every guest-reaching and mutating route (see rbacgate.go). The OIDC
+	// prefixes map an identity-provider user and groups to the names
+	// kube-apiserver RBAC bindings use.
+	RBACActions         bool
+	RBACOIDCUserPrefix  string
+	RBACOIDCGroupPrefix string
 	// SandboxOperatorExec opens guest exec, file transfer and the sandbox
 	// HTTP proxy to non-admin operators, on Machines labelled
 	// model.LabelSandbox=true only; consoleAuthorized still applies.
@@ -258,7 +265,7 @@ func (s *Server) Handler() http.Handler {
 		top.Handle("GET /metrics", s.Metrics.Handler())
 	}
 
-	api := &routeMux{ServeMux: http.NewServeMux(), n: &s.apiRoutes}
+	api := &routeMux{ServeMux: http.NewServeMux(), n: &s.apiRoutes, gate: s.rbacGate}
 	// Overview filters every namespaced object using the caller's current grants.
 	api.HandleFunc("GET /api/v1/overview", s.handleOverview)
 	api.HandleFunc("GET /api/v1/namespaces", s.handleNamespaces)
@@ -969,11 +976,13 @@ func resourceName(s string) string {
 type routeMux struct {
 	*http.ServeMux
 	n *int
+	// gate wraps each handler with its per-route permission check.
+	gate func(pattern string, h http.HandlerFunc) http.HandlerFunc
 }
 
 func (m *routeMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
 	*m.n++
-	m.ServeMux.HandleFunc(pattern, h)
+	m.ServeMux.HandleFunc(pattern, m.gate(pattern, h))
 }
 
 // nodeTransport is the RoundTripper for requests to kairon-node's console

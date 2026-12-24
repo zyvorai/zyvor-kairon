@@ -21,6 +21,9 @@ reconcile tick, any Machine on a newly-cordoned node gets the same
 create, mirroring KubeVirt's `LiveMigrateIfPossible` eviction strategy.
 See "Automatic cordon-triggered evacuation" below.
 
+Neither makes `kubectl drain` wait for Machines. That is
+[drain protection](node-drain.md), also opt-in.
+
 **Enforcement is still client-side by default, not a server-side admission
 guarantee.** With the admission webhook below disabled (the default),
 nothing stops a `MachineMigration` created directly through the Kubernetes

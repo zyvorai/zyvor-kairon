@@ -5,6 +5,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -215,6 +216,10 @@ func (c *Controller) drainForMaintenance(ctx context.Context, n model.Node, mach
 		}
 		mStrategy := maintenanceStrategyFor(m, strategy)
 		target, terr := c.migrationTarget(ctx, m, "", mStrategy, nodes, machines, nodeLoad)
+		if mStrategy == "cold" && m.HasKeptDisk() {
+			// Parking keeps the disk here; moving would lose it.
+			terr = errors.New(model.KeptDiskBlocksMove)
+		}
 		if terr != nil {
 			if fallback == model.MaintenanceFallbackWait {
 				tally.noTarget++

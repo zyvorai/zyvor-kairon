@@ -42,6 +42,12 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `controller.nodeMaintenance.enabled` | `true` |
 | `controller.nodeMaintenance.maxParallel` | `2` |
 | `controller.nodeMaintenance.minRetryInterval` | `"2m"` |
+| `controller.drainProtection.enabled` | `false` |
+| `controller.drainProtection.defaultStrategy` | `"none"` |
+| `controller.drainProtection.image` | `"registry.k8s.io/pause:3.10"` |
+| `controller.drainProtection.priorityClassName` | `"system-node-critical"` |
+| `controller.drainProtection.maxParallel` | `2` |
+| `controller.drainProtection.minRetryInterval` | `"2m"` |
 | `controller.drs.mode` | `"off"` |
 | `controller.drs.interval` | `"5m"` |
 | `controller.drs.thresholdPercent` | `20` |
@@ -342,6 +348,13 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `otel.enabled` | `false` |
 | `otel.endpoint` | `""` |
 
+## rbac
+
+| Value | Default |
+|---|---|
+| `rbac.userRoles.create` | `true` |
+| `rbac.userRoles.aggregate` | `false` |
+
 ## ui
 
 | Value | Default |
@@ -381,6 +394,9 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `ui.auth.existingSessionSecret` | `""` |
 | `ui.auth.existingSessionSecretKey` | `"sessionSecret"` |
 | `ui.auth.rbacConsoleCheck` | `false` |
+| `ui.auth.rbacActions.enabled` | `false` |
+| `ui.auth.rbacActions.oidcUserPrefix` | `"oidc:"` |
+| `ui.auth.rbacActions.oidcGroupPrefix` | `"oidc:"` |
 | `ui.auth.sandboxOperatorExec` | `false` |
 | `ui.auth.namespaceScoping.enabled` | `false` |
 | `ui.rateLimit.rps` | `null` |

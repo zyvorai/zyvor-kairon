@@ -321,9 +321,8 @@ image:
 ## Real limits today (v1 of this feature)
 
 - **Imported data disks live and die with the runtime.** Like the boot
-  overlay, `import-diskN` loses its changes when the Machine is stopped
-  (`spec.powerState: Stopped`) and started again, because the runtime and
-  its overlays are recreated. Use `spec.disks` with a PVC for data that must
+  overlay, `import-diskN` is kept across Stop and lost when the runtime is deleted
+  (the Machine is deleted, or stopped with `spec.image.onStop: Discard`). Use `spec.disks` with a PVC for data that must
   survive that.
 - **No private sources.** No credentials-Secret mechanism for either
   `httpURL` or `oci` (a URL with embedded credentials works the same as any

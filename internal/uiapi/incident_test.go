@@ -198,3 +198,41 @@ func TestIncidentBundleFailures(t *testing.T) {
 		}
 	}
 }
+
+// A Machine that keeps its cloud-init in a Secret must not have it read back
+// through an unredacted bundle or a memory dump.
+func TestIncidentBundleRefusesUnredactedForSecretCloudInit(t *testing.T) {
+	calls := 0
+	fk := newFakeKube()
+	nodeHost, nodePort, relayToken, cleanup := nodeRelaySetup(t, func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"token":"tok","state":"running"}`))
+	})
+	defer cleanup()
+	fk.machines["vm1"] = model.Machine{
+		Metadata: model.ObjectMeta{Name: "vm1", Namespace: "default"},
+		Spec:     model.MachineSpec{CloudInit: model.CloudInitSpec{SecretRef: &model.CloudInitSecretRef{Name: "s"}}},
+		Status:   model.MachineStatus{Phase: "Running", NodeName: "worker-1", RuntimeID: "runtime-1"},
+	}
+	fk.nodes = []model.Node{{
+		Metadata: model.ObjectMeta{Name: "worker-1"},
+		Status:   model.NodeStatus{Addresses: []model.NodeAddress{{Type: "InternalIP", Address: nodeHost}}},
+	}}
+	kubeSrv := httptest.NewServer(fk.handler())
+	defer kubeSrv.Close()
+	h := (&Server{Kube: mustKubeClientAt(t, kubeSrv.URL), Users: adminUsers(t),
+		SessionSecret: []byte("test-session-secret"), ConsoleToken: relayToken, ConsolePort: nodePort}).Handler()
+	token := loginToken(t, h, "root", "correct-horse")
+	for _, body := range []map[string]any{{"redact": false}, {"memory_dump": true}} {
+		if rr := doJSON(t, h, http.MethodPost, "/api/v1/machines/default/vm1/diagnostics", token, body); rr.Code != http.StatusForbidden {
+			t.Errorf("%v: %d %s", body, rr.Code, rr.Body.String())
+		}
+	}
+	if calls != 0 {
+		t.Fatalf("FluxVM called %d times", calls)
+	}
+	if rr := doJSON(t, h, http.MethodPost, "/api/v1/machines/default/vm1/diagnostics", token, map[string]any{}); rr.Code != http.StatusAccepted {
+		t.Errorf("redacted bundle: %d %s", rr.Code, rr.Body.String())
+	}
+}

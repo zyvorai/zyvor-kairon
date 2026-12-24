@@ -18,14 +18,15 @@ describe('undoFor', () => {
 
 describe('stop warning', () => {
   it('knows which machines lose their disk', () => {
-    expect(losesDisk({ spec: {} })).toBe(true);
-    expect(losesDisk({ spec: { volumes: [] } })).toBe(true);
+    expect(losesDisk({ spec: {} })).toBe(false);
+    expect(losesDisk({ spec: { volumes: [], image: { onStop: 'Discard' } } })).toBe(true);
+    expect(losesDisk({ spec: { ttlSeconds: 60 } })).toBe(true);
     expect(losesDisk({ spec: { volumes: [{}] } })).toBe(false);
     expect(losesDisk(undefined)).toBe(false);
   });
   it('mentions the disk only when something is lost', () => {
     expect(stopBody(0)).toBe('The guest is shut down.');
     expect(stopBody(1)).toContain('Use Halt to keep the disk.');
-    expect(stopBody(2)).toContain('2 machines without a volume');
+    expect(stopBody(2)).toContain('2 machines that discard their disk');
   });
 });

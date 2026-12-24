@@ -237,7 +237,7 @@ func (e *Engine) Prepare(ctx context.Context, p Plan) (Plan, error) {
 			_ = json.Unmarshal(b, &m)
 			var power string
 			_ = json.Unmarshal(s.Changes["/spec/powerState"], &power)
-			if power == "Stopped" && len(m.Spec.Volumes) == 0 {
+			if power == "Stopped" && len(m.Spec.Volumes) == 0 && !m.KeepsRootDisk() {
 				return p, fmt.Errorf("stopped would destroy an image-backed ephemeral disk; halt it instead")
 			}
 			if s.Checkpoint != "" {

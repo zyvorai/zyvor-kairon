@@ -118,6 +118,8 @@ func forkMachine(ctx context.Context, kc *kube.Client, ns, parent string, count 
 	}
 	spec := src.Spec
 	spec.PowerState = "Running"
+	// The Secret is bound to the source Machine only; the copy has its disk.
+	spec.CloudInit.SecretRef = nil
 	annotations := map[string]string{model.AnnotationForkFrom: parent}
 	if identity != "" {
 		annotations[model.AnnotationForkIdentity] = identity

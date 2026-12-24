@@ -1,0 +1,93 @@
+{{/* Copyright 2026 Zyvor · https://zyvor.dev */}}
+{{/* SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0 */}}
+{{/*
+User-facing roles for the kairon.zyvor.dev resources. Creating them grants
+nothing until someone binds them. rbac.userRoles.aggregate adds the labels
+that merge them into the built-in view, edit and admin roles.
+
+machines/<action> and agentsessions/<action> are virtual subresources: only
+kairon-ui (ui.auth.rbacActions) and kaironctl (KAIRON_RBAC_ACTIONS) ask about
+them. They do not limit what kubectl may patch.
+*/}}
+{{- define "kairon.userRole.view" }}
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["agentsessions", "machineacceleratorprofiles", "machinebackuppolicies", "machinebackuprestores", "machinebackups", "machineclaims", "machineclusterinstancetypes", "machineclusterpreferences", "machinedisruptionbudgets", "machineexports", "machineimages", "machineinstancetypes", "machinemigrations", "machinenetworkpolicies", "machinepools", "machinepreferences", "machineprotectionplans", "machinequotas", "machines", "machinesets", "machinesnapshotrestores", "machinesnapshots", "machinesnapshotschedules", "macnetworks", "migrationpolicies", "networksecuritygroups", "nodetopologies", "virtualnetworks"]
+    verbs: ["get", "list", "watch"]
+{{- end }}
+{{- define "kairon.userRole.edit" }}
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["agentsessions", "machinebackuppolicies", "machinebackuprestores", "machinebackups", "machineclaims", "machinedisruptionbudgets", "machineinstancetypes", "machinenetworkpolicies", "machinepools", "machinepreferences", "machines", "machinesets", "machinesnapshotrestores", "machinesnapshots", "machinesnapshotschedules", "networksecuritygroups"]
+    verbs: ["create", "update", "patch", "delete", "deletecollection"]
+  # Guest access, as the built-in edit role allows pods/exec and port-forward.
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/console", "machines/logs"]
+    verbs: ["get"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/exec", "machines/portforward", "machines/proxy", "machines/fork"]
+    verbs: ["create"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/files", "machines/networkcapture", "agentsessions/exec"]
+    verbs: ["get", "create"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/vmsnapshots"]
+    verbs: ["get", "create", "delete"]
+  # Power and runtime actions.
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/start", "machines/stop", "machines/pause", "machines/resume", "machines/halt", "machines/restart", "machines/hibernate", "machines/soft-reboot", "machines/freeze", "machines/firewall", "machines/forwards", "machines/vmrestore"]
+    verbs: ["update"]
+{{- end }}
+{{- define "kairon.userRole.admin" }}
+  # Whole disks and memory, node-to-node moves, fabric-wide objects, and
+  # deciding what an agent may do.
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machineexports", "machinemigrations", "machineprotectionplans", "macnetworks", "migrationpolicies", "virtualnetworks"]
+    verbs: ["create", "update", "patch", "delete", "deletecollection"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machineexports/download"]
+    verbs: ["get"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/guestfs", "agentsessions/approve"]
+    verbs: ["create"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/diagnostics"]
+    verbs: ["get", "create", "delete"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["agentsessions/grants"]
+    verbs: ["get", "create"]
+{{- end }}
+{{- if (.Values.rbac.userRoles).create }}
+{{- range $level := list "view" "edit" "admin" }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kairon-{{ $level }}
+{{- if $.Values.rbac.userRoles.aggregate }}
+  labels:
+    rbac.authorization.k8s.io/aggregate-to-{{ $level }}: "true"
+{{- end }}
+rules:
+{{- include "kairon.userRole.view" $ }}
+{{- if ne $level "view" }}
+{{- include "kairon.userRole.edit" $ }}
+{{- end }}
+{{- if eq $level "admin" }}
+{{- include "kairon.userRole.admin" $ }}
+{{- end }}
+{{- end }}
+---
+# Node runtimes (sandboxes, templates, image catalog, warm pools) and the
+# upload store are infrastructure, so they are never aggregated. Bind with a
+# ClusterRoleBinding.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kairon-node-admin
+rules:
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["noderuntimes"]
+    verbs: ["get", "create", "update", "delete"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["imageuploads"]
+    verbs: ["create", "delete"]
+{{- end }}

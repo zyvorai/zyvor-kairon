@@ -80,6 +80,7 @@ HELM_SET_FLAGS = [
     "controller.cordonEvacuation.enabled=true",
     "controller.memoryPressureEvacuation.enabled=true",
     "controller.dr.enabled=true",
+    "controller.drainProtection.enabled=true",
     "node.livenessLease.enabled=true",
     "node.csi.chap.enabled=true",
     "node.cbtBackup.enabled=true",
@@ -135,7 +136,7 @@ VERB_PREFIXES = [
 COMPONENTS = {
     "kairon-controller": {
         "dirs": ["internal/controller", "internal/leaderelection", "cmd/kairon-controller"],
-        "rbac_names": ["kairon-controller", "kairon-controller-leader-election", "kairon-node-liveness-lease-reader", "kairon-controller-dr-peers"],
+        "rbac_names": ["kairon-controller", "kairon-controller-leader-election", "kairon-node-liveness-lease-reader", "kairon-controller-dr-peers", "kairon-controller-drain-guard"],
     },
     "kairon-node": {
         "dirs": ["internal/agent", "internal/nodeliveness", "cmd/kairon-node"],

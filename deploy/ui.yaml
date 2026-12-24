@@ -41,6 +41,10 @@ spec:
           env:
             - name: KAIRON_UI_TOKEN
               valueFrom: {secretKeyRef: {name: kairon-ui-token, key: token}}
+            # Per-action Kubernetes RBAC (docs/guides/kairon-ui-rbac-actions.md):
+            # also apply deploy/ui-rbac-actions.yaml, and use named accounts or
+            # OIDC, because the shared token above has no identity to check.
+            # - {name: KAIRON_UI_RBAC_ACTIONS, value: "true"}
           ports:
             # HTTPS by default: with no -tls-cert/-tls-key kairon-ui generates
             # a self-signed certificate at startup. Mount a kubernetes.io/tls
