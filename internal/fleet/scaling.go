@@ -9,6 +9,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/zyvorai/kairon/internal/hotplugpersist"
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
 	"github.com/zyvorai/kairon/internal/scheduler"
@@ -217,13 +218,12 @@ func (e *Engine) balance(ctx context.Context, o *model.FleetResource, machines [
 		if err != nil {
 			continue
 		}
-		cpu, err := model.ParseVCPUs(m.Spec.Resources.CPU)
+		cpu, mem, err := hotplugpersist.Spec(m.Spec.Resources)
 		if err != nil {
 			return err
 		}
-		mem, err := model.ParseMemoryMiB(m.Spec.Resources.Memory)
-		if err != nil {
-			return err
+		if cpu == 0 && mem == 0 {
+			continue // no requested size, so moving it changes no pressure
 		}
 		targetLoad := remainingLoad[targetName]
 		targetLoad.CPUMilli += int64(cpu) * 1000

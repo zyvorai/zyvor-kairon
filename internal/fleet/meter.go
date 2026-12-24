@@ -4,10 +4,12 @@
 package fleet
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
 
+	"github.com/zyvorai/kairon/internal/hotplugpersist"
 	"github.com/zyvorai/kairon/internal/model"
 )
 
@@ -38,14 +40,14 @@ func (e *Engine) meter(_ context.Context, o *model.FleetResource, machines []mod
 		}
 		// These are provisioned-resource hours sampled at reconcile time, not
 		// a claim about instantaneous CPU utilization or billable storage traffic.
-		cpu, err := model.ParseVCPUs(m.Spec.Resources.CPU)
+		cpu, mem, err := hotplugpersist.Spec(m.Spec.Resources)
 		if err != nil {
 			return err
 		}
-		mem, err := model.ParseMemoryMiB(m.Spec.Resources.Memory)
-		if err != nil {
-			return err
-		}
+		// A quantity left to the runtime is metered only when its realized
+		// size is known.
+		cpu = cmp.Or(cpu, m.Status.AppliedVCPUs)
+		mem = cmp.Or(mem, m.Status.AppliedMemoryMiB)
 		o.Status.Totals["vcpu_hours"] += float64(cpu) * seconds / 3600
 		o.Status.Totals["memory_gib_hours"] += float64(mem) / 1024 * seconds / 3600
 		o.Status.Totals["machine_hours"] += seconds / 3600
