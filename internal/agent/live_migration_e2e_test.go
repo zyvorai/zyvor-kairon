@@ -204,11 +204,13 @@ type vmInfo struct {
 
 func (h *e2eHost) vms(t *testing.T) []vmInfo {
 	code, data := h.request(t, http.MethodGet, "/v1/vms", nil)
-	var out []vmInfo
+	var out struct {
+		Items []vmInfo `json:"items"`
+	}
 	if code != http.StatusOK || json.Unmarshal(data, &out) != nil {
 		t.Fatalf("%s list: %d %s", h.name, code, data)
 	}
-	return out
+	return out.Items
 }
 
 // --- consoles ---
