@@ -40,7 +40,7 @@ Makes the transferred target runtime authoritative/runnable according to backend
 
 `POST /v1/destination/{sessionID}/abort`
 
-Destroys or invalidates the prepared target. It must be idempotent before commit, and refuses (409) after a commit succeeded.
+Destroys or invalidates the prepared target. It must be idempotent before commit, and refuses (409) after a commit succeeded. The body carries `destinationRuntimeID` (from the prepare result), so an adapter that restarted can still destroy what it created. Answer success only once the target is gone: Kairon resumes the source on the strength of it.
 
 ## Source API
 
@@ -54,7 +54,7 @@ Returns transfer progress. Terminal phases understood by Kairon are `completed`/
 
 `POST /v1/source/{sessionID}/{transferID}/abort`
 
-Cancels the source transfer where safe.
+Cancels the source transfer where safe, and answers success only once it is cancelled. Kairon calls it after the destination abort, never before: cancelling a completed transfer resumes the source.
 
 ### Optional routes
 

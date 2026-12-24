@@ -42,6 +42,8 @@ User=kairon
 Group=kairon
 RuntimeDirectory=kairon
 RuntimeDirectoryMode=0750
+# <socket>.state.json there remembers in-flight migrations across a restart.
+RuntimeDirectoryPreserve=yes
 
 NoNewPrivileges=yes
 ProtectSystem=strict
