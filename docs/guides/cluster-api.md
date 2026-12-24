@@ -1,0 +1,171 @@
+# Cluster API: Kubernetes clusters made of Kairon Machines
+
+`cluster-api/` is a Cluster API infrastructure provider. `clusterctl` creates a
+workload cluster whose nodes are Kairon Machines, with kubeadm doing the
+bootstrap.
+
+**Status: experimental and unreleased.** No image or release has been
+published, and no cluster has been booted on FluxVM VMs. What has been
+exercised is listed under [What was tested](#what-was-tested).
+
+## How it works
+
+| Object | What the provider does |
+|---|---|
+| `KaironCluster` | Creates nothing. Reports provisioned once `spec.controlPlaneEndpoint` is set. |
+| `KaironMachine` | Creates a Kairon `Machine` of the same name from the bootstrap data, copies its address and state back, deletes it on removal. |
+| `KaironMachineTemplate` | Cloned by `KubeadmControlPlane` and `MachineDeployment`. |
+
+The cluster that runs Kairon is also the Cluster API management cluster. A
+separate management cluster is not supported.
+
+Each node's `spec.providerID` is `kairon://<namespace>/<name>`. There is no
+cloud provider, so the bootstrap config must pass it to the kubelet; the shipped
+templates do:
+
+```yaml
+nodeRegistration:
+  kubeletExtraArgs:
+    - name: provider-id
+      value: 'kairon://<namespace>/{{ ds.meta_data.local_hostname }}'
+```
+
+Without it the Cluster API Machine never finds its Node.
+
+## What you must supply
+
+1. **A control plane endpoint.** Kairon creates none. Either:
+   - a load balancer you run, forwarding to port 6443 of the control plane VMs
+     (default template). The VMs do not exist yet when you choose its address,
+     so it needs a way to learn their addresses; or
+   - a free virtual IP on the VMs' network, announced by kube-vip
+     (`--flavor kube-vip`, never run on a real network).
+2. **A node image** with kubeadm, kubelet, a container runtime and cloud-init,
+   matching `--kubernetes-version`, for example one built with
+   [image-builder](https://github.com/kubernetes-sigs/image-builder). Give its
+   URL and `sha256:` digest.
+3. **A bridge** on every Kairon node, on a network with DHCP, that the
+   management cluster's pods can reach. User-mode NAT cannot form a cluster.
+4. **A CNI**, installed into the workload cluster after it starts. Nodes stay
+   `NotReady` until then.
+
+## Install
+
+Build the image, push it to a registry you control, and write a local
+`clusterctl` repository:
+
+```bash
+cd cluster-api
+make image IMAGE=registry.example.com/kairon-capi:v0.1.0
+docker push registry.example.com/kairon-capi:v0.1.0
+make release IMAGE=registry.example.com/kairon-capi:v0.1.0
+```
+
+Add to `~/.config/cluster-api/clusterctl.yaml`, with the absolute path:
+
+```yaml
+providers:
+  - name: kairon
+    type: InfrastructureProvider
+    url: /path/to/cluster-api/out/infrastructure-kairon/v0.1.0/infrastructure-components.yaml
+```
+
+Then, against the cluster where Kairon is installed:
+
+```bash
+clusterctl init --infrastructure kairon:v0.1.0
+```
+
+## Create a cluster
+
+```bash
+export CONTROL_PLANE_ENDPOINT_HOST=192.0.2.10
+export KAIRON_BRIDGE=br0
+export KAIRON_NODE_IMAGE_URL=https://images.example/node.qcow2
+export KAIRON_NODE_IMAGE_DIGEST=sha256:...
+export KAIRON_SSH_AUTHORIZED_KEY="ssh-ed25519 ..."
+
+clusterctl generate cluster demo --infrastructure kairon:v0.1.0 \
+  --kubernetes-version v1.37.0 \
+  --control-plane-machine-count 1 --worker-machine-count 2 | kubectl apply -f -
+
+clusterctl describe cluster demo
+clusterctl get kubeconfig demo > demo.kubeconfig
+```
+
+Optional: `KAIRON_CONTROL_PLANE_CPU`, `KAIRON_CONTROL_PLANE_MEMORY`,
+`KAIRON_WORKER_CPU`, `KAIRON_WORKER_MEMORY`, `KAIRON_NODE_DISK_SIZE`,
+`CONTROL_PLANE_ENDPOINT_PORT`, `POD_CIDR`, `SERVICE_CIDR`. The `kube-vip`
+flavor also needs `KAIRON_VIP_INTERFACE` (the VM's interface name) and accepts
+`KUBE_VIP_VERSION`.
+
+## Security: cluster keys are stored in the Machine
+
+A Kairon Machine has no reference to a Secret for cloud-init, so the provider
+copies the bootstrap data into `spec.cloudInit` of the `Machine`. For control
+plane nodes that includes **the workload cluster's CA private keys and service
+account signing key**, and for every node a join token. Anyone who can read
+`machines.kairon.zyvor.dev` in that namespace, or the VM's record on the host,
+can take over the workload cluster. Put each cluster in its own namespace and
+restrict who can read Machines there.
+
+## Bootstrap data that is accepted
+
+Kairon Machines take structured cloud-init, not raw user-data, so the provider
+translates what the kubeadm bootstrap provider generates and refuses the rest
+(`Ready=False`, reason `BootstrapDataUnsupported`):
+
+| `KubeadmConfig` field | Supported |
+|---|---|
+| `files`, `preKubeadmCommands`, `postKubeadmCommands` | yes (no `append`, no binary content) |
+| `{{ ds.meta_data.local_hostname }}` and `instance_id` | yes; no other template expression |
+| `users`, `ntp`, `diskSetup`, `mounts`, `bootCommands`, Ignition | no |
+
+Use `KaironMachine.spec.sshAuthorizedKeys` for SSH access. FluxVM gives that
+`cloud` user passwordless sudo.
+
+## Operations and limits
+
+- A `KaironMachine` will not take over an existing Machine of the same name.
+- A provisioned VM that disappears is not recreated. Use a
+  `MachineHealthCheck` to replace the Machine.
+- Deleting a Machine on an unreachable node waits for Kairon's own cleanup; see
+  [node fencing](../runbook-node-fence.md).
+- A Machine's failure domain selects nodes labelled
+  `topology.kubernetes.io/zone=<name>`.
+- `status.addresses` carries an IP only when Kairon can see it (for example
+  with `guestAgent: true` and qemu-guest-agent in the image).
+- Not supported: `clusterctl move`, ClusterClass, MachinePool, scaling from
+  zero, and a managed load balancer.
+- Rolling upgrades create new VMs before removing old ones, so hosts need spare
+  capacity.
+
+## What was tested
+
+- Unit tests of the translation on the output of the real kubeadm bootstrap
+  generator.
+- Controller and template tests against a real API server (envtest) with
+  Kairon's and Cluster API's CRDs.
+- Once, by hand, on a local kind cluster: `clusterctl init` and
+  `generate cluster` with Cluster API v1.15.1. There was no FluxVM: the Machine's
+  cloud-init was applied to a privileged node container standing in for the VM,
+  where `kubeadm init` succeeded (with preflight checks skipped and kind's
+  cgroup settings added) and the Node had the expected `providerID`. The
+  Machine's `Running` status was set by hand. The Cluster API Machine then
+  reached `Running` and the control plane reported initialized; scaling workers
+  to zero and deleting the cluster removed the Machines.
+
+Not tested: booting on FluxVM, the FluxVM cloud-init seed, a real node image,
+bridged networking, the load balancer and kube-vip paths, worker or additional
+control plane joins, upgrades, and Cluster API's e2e conformance suite.
+
+## Development
+
+```bash
+cd cluster-api
+make generate   # deepcopy and CRDs
+make test       # downloads an envtest API server
+```
+
+It is a separate Go module so that Cluster API and controller-runtime stay out
+of Kairon's own dependencies.

@@ -1,0 +1,285 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.21.0
+  labels:
+    cluster.x-k8s.io/provider: infrastructure-kairon
+    cluster.x-k8s.io/v1beta2: v1alpha1
+  name: kaironmachines.infrastructure.cluster.x-k8s.io
+spec:
+  group: infrastructure.cluster.x-k8s.io
+  names:
+    categories:
+    - cluster-api
+    kind: KaironMachine
+    listKind: KaironMachineList
+    plural: kaironmachines
+    singular: kaironmachine
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .metadata.labels['cluster\.x-k8s\.io/cluster-name']
+      name: Cluster
+      type: string
+    - jsonPath: .spec.providerID
+      name: ProviderID
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].reason
+      name: Reason
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: KaironMachine is one node VM.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              KaironMachineSpec is the VM to create. Only providerID changes after the VM
+              exists; Cluster API replaces Machines rather than editing them.
+            properties:
+              backend:
+                description: backend is the FluxVM backend; empty lets Kairon choose.
+                maxLength: 32
+                type: string
+              guestAgent:
+                description: |-
+                  guestAgent enables qemu-guest-agent, which the image must run, so Kairon
+                  can report the VM's address.
+                type: boolean
+              image:
+                description: |-
+                  image is a node image with kubeadm, kubelet, a container runtime and
+                  cloud-init already installed.
+                properties:
+                  catalogName:
+                    minLength: 1
+                    type: string
+                  digest:
+                    type: string
+                  diskSize:
+                    type: string
+                  imageRef:
+                    minLength: 1
+                    type: string
+                  path:
+                    minLength: 1
+                    type: string
+                  source:
+                    description: ImageSource is an image Kairon downloads.
+                    properties:
+                      format:
+                        enum:
+                        - qcow2
+                        - raw
+                        - ova
+                        - vmdk
+                        - vhd
+                        - vhdx
+                        type: string
+                      httpURL:
+                        type: string
+                      oci:
+                        type: string
+                    type: object
+                type: object
+                x-kubernetes-validations:
+                - message: set exactly one of imageRef, catalogName, path or source
+                  rule: (has(self.imageRef)?1:0) + (has(self.catalogName)?1:0) + (has(self.path)?1:0)
+                    + (has(self.source)?1:0) == 1
+              network:
+                description: |-
+                  network must give the VM an address other nodes can reach, so user-mode
+                  NAT is not offered.
+                properties:
+                  bridge:
+                    maxLength: 15
+                    type: string
+                  macvtapMode:
+                    enum:
+                    - bridge
+                    - vepa
+                    - private
+                    - passthru
+                    type: string
+                  mode:
+                    enum:
+                    - tap
+                    - macvtap
+                    type: string
+                  parent:
+                    maxLength: 15
+                    type: string
+                required:
+                - mode
+                type: object
+                x-kubernetes-validations:
+                - message: tap needs bridge
+                  rule: self.mode != 'tap' || (has(self.bridge) && size(self.bridge)
+                    > 0)
+                - message: macvtap needs parent
+                  rule: self.mode != 'macvtap' || (has(self.parent) && size(self.parent)
+                    > 0)
+              nodeSelector:
+                additionalProperties:
+                  type: string
+                description: nodeSelector restricts which hosts run the VM.
+                type: object
+              providerID:
+                description: |-
+                  providerID is set by the controller: kairon://<namespace>/<name>. The
+                  workload Node must carry the same value.
+                maxLength: 512
+                type: string
+              resources:
+                description: Resources is the VM's size.
+                properties:
+                  cpu:
+                    minLength: 1
+                    type: string
+                  memory:
+                    minLength: 1
+                    type: string
+                required:
+                - cpu
+                - memory
+                type: object
+              sshAuthorizedKeys:
+                description: sshAuthorizedKeys are added to the "cloud" user.
+                items:
+                  type: string
+                maxItems: 32
+                type: array
+                x-kubernetes-list-type: atomic
+            required:
+            - image
+            - network
+            - resources
+            type: object
+          status:
+            description: KaironMachineStatus is the observed state of a KaironMachine.
+            properties:
+              addresses:
+                items:
+                  description: MachineAddress contains information for the node's
+                    address.
+                  properties:
+                    address:
+                      description: address is the machine address.
+                      maxLength: 256
+                      minLength: 1
+                      type: string
+                    type:
+                      description: type is the machine address type, one of Hostname,
+                        ExternalIP, InternalIP, ExternalDNS or InternalDNS.
+                      enum:
+                      - Hostname
+                      - ExternalIP
+                      - InternalIP
+                      - ExternalDNS
+                      - InternalDNS
+                      type: string
+                  required:
+                  - address
+                  - type
+                  type: object
+                maxItems: 32
+                type: array
+                x-kubernetes-list-type: atomic
+              conditions:
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                maxItems: 32
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              initialization:
+                description: Initialization reports the Cluster API contract's provisioning
+                  milestones.
+                minProperties: 1
+                properties:
+                  provisioned:
+                    type: boolean
+                type: object
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

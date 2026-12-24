@@ -34,6 +34,7 @@ const GUIDE_GROUPS: Group[] = [
     description: 'Shapes, power states, memory and CPU, images and guests.',
     items: [
       'machine-sets',
+      'cluster-api',
       'machineset-conditions',
       'machineset-history',
       'machineset-autoscaling',
