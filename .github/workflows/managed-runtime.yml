@@ -7,7 +7,7 @@ name: managed-runtime
 
 on:
   pull_request:
-    paths: &paths
+    paths:
       - .github/workflows/managed-runtime.yml
       - cmd/kairon-runtime/**
       - internal/runtimeinstall/**
@@ -15,7 +15,12 @@ on:
       - scripts/test-managed-runtime.sh
   push:
     branches: [main]
-    paths: *paths
+    paths:
+      - .github/workflows/managed-runtime.yml
+      - cmd/kairon-runtime/**
+      - internal/runtimeinstall/**
+      - docker/runtime/**
+      - scripts/test-managed-runtime.sh
 
 permissions:
   contents: read
