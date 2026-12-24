@@ -1,5 +1,19 @@
 # Unreleased
 
+- **Live migration: fixes for ways it could lose or duplicate a guest, or never finish.** Cancel and the adaptive
+  abort cancelled the source (which resumes a paused one) before destroying the destination; the destination is now
+  destroyed and confirmed first, and a cancel that arrives after the transfer completed finishes the migration
+  instead. The adapter keeps its sessions across a restart, no longer reports an abort or cancel that FluxVM refused,
+  and treats a repeated adopt of an adopted VM as success. Peer, adapter and FluxVM timeouts are layered so a slow
+  commit is answered instead of cut off.
+- **Behaviour change: a plain pre-copy migration now gives up.** After 2 minutes per GiB of guest RAM (at least 10
+  minutes) without converging it is aborted and the Machine stays on the source. `kairon-node
+  --migration-precopy-timeout` changes it; a negative value waits for ever. An adaptive migration whose adapter
+  cannot be tuned now honours its completion deadline too.
+- **Behaviour change: an adaptive migration with no bandwidth limit is no longer capped at FluxVM's 1 Gbps default.**
+  Set `spec.bandwidthMbps` or a policy `bandwidthMbps` to keep a limit.
+- **CI: real QEMU live migration on one runner** (`live-migration.yml`, `test/migration/`). It is not a two-host test;
+  see `test/migration/README.md`.
 - **Services over several Machines (experimental).** `kaironctl expose --selector app=web --name web --port 80` (or a
   Service labelled `kairon.zyvor.dev/machine-service: "true"` with a `kairon.zyvor.dev/machine-selector` annotation)
   is backed by every matching Running `tap`/`macvtap` Machine with a routable IPv4 guest IP. Kubernetes NetworkPolicy

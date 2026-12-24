@@ -29,6 +29,11 @@ func NewClient(httpClient *http.Client) *Client {
 // pooled connection.
 func (c *Client) CloseIdleConnections() { c.HTTP.CloseIdleConnections() }
 
+// IsNotFound reports whether the peer answered that it has no such session.
+func IsNotFound(err error) bool {
+	return err != nil && strings.Contains(err.Error(), ": HTTP 404")
+}
+
 // IsTransportError reports whether err means the request got no HTTP
 // response at all (timeout, reset, TLS failure), as opposed to the peer
 // answering with an error status. Only the former leaves it unknown whether

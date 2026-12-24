@@ -369,6 +369,16 @@ One run per case, a single Machine and an idle guest, so this shows the
 control plane, certificates and failure handling work on this pair; it says
 nothing about convergence under load.
 
+### Single-host CI (not a lab result)
+
+`live-migration.yml` runs real QEMU migrations between two FluxVM daemons on
+one GitHub runner with the stream limited by a proxy
+([`test/migration/README.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/test/migration/README.md),
+including what it cannot show). It covers 10 repeated plain migrations, a
+load above the link rate (plain fails cleanly; auto-converge and post-copy
+complete), cancel, a cut link, cancel after completion and adapter restarts.
+It changes no row in this file.
+
 ### Repeatability, dead node, rotation and scale (2026-10-15/16)
 
 Same pair, same idle `hw-live` guest. These runs are what the single-run table

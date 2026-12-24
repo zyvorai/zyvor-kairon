@@ -284,6 +284,11 @@ func (t Telemetry) DirtyRateMbps() float64 {
 	return float64(t.DirtyPagesRate*t.PageSize) * 8 / 1e6
 }
 
+// AbortRequest is the body of the adapter's destination abort.
+type AbortRequest struct {
+	DestinationRuntimeID string `json:"destinationRuntimeID,omitempty"`
+}
+
 type SourceRequest struct {
 	Session   Session       `json:"session"`
 	RuntimeID string        `json:"runtimeID"`

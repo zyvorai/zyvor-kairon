@@ -109,6 +109,7 @@ func run() int {
 	migrationAdapterSocket := flag.String("migration-adapter-socket", env("KAIRON_MIGRATION_ADAPTER_SOCKET", ""), "optional Kairon migration adapter Unix socket")
 	migrationPort := flag.Int("migration-port", envPort("KAIRON_MIGRATION_PORT", 9443), "peer migration TCP port this node dials on a target's InternalIP; every node in the cluster must listen on it (--migration-addr)")
 	migrationRequireEncrypted := flag.Bool("migration-require-encrypted", false, "block a live migration whose destination reports an unencrypted data plane, instead of only warning. Off by default because the chart ships migration.dataplaneTls=false; turn on once every node reports dataPlaneEncrypted")
+	migrationPrecopyTimeout := flag.Duration("migration-precopy-timeout", 0, "give up on a live migration without the adaptive strategy after this long, leaving the Machine running on the source. 0 (the default) is 2m per GiB of guest RAM, at least 10m; a negative value waits for ever")
 	migrationHeartbeatTTL := flag.Duration("migration-heartbeat-ttl", 0, "how long a destination-side Prepared migration session may go without a heartbeat from its source before this node self-aborts it, releasing whatever it reserved -- closes the gap where a source kairon-node crashes or is fenced between a successful Prepare and ever calling Commit/Abort. Zero (the default) disables this entirely: no reaper goroutine, no behavior change from before this existed. A non-zero value should be set comfortably larger than several multiples of --interval (the source heartbeats once per reconcile tick) to tolerate transient blips; the reaper itself checks every TTL/4 (floored at 10s).")
 	consoleAddr := flag.String("console-addr", env("KAIRON_NODE_CONSOLE_ADDR", ":8090"), "VNC console relay listen address")
 	consoleToken := flag.String("console-token", "", "shared bearer token kairon-ui must present for VNC console relay; when unset, $KAIRON_NODE_CONSOLE_TOKEN is used (its value is never shown as a default); empty disables the console listener")
@@ -308,6 +309,7 @@ func run() int {
 		RequireEncryptedDataPlane:    *migrationRequireEncrypted,
 		Restores:                     restores,
 		SourceMigrator:               source,
+		PrecopyTimeout:               *migrationPrecopyTimeout,
 		MigrationPort:                *migrationPort,
 		CSISocketPath:                *csiSocket,
 		CSIStagingDir:                *csiStagingDir,
@@ -443,7 +445,7 @@ func configureMigration(ctx context.Context, log *slog.Logger, cancel context.Ca
 		TLSConfig:         serverTLS,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		WriteTimeout:      migration.PeerWriteTimeout,
 		IdleTimeout:       30 * time.Second,
 	}
 	listener, err := net.Listen("tcp", addr)
@@ -473,7 +475,7 @@ func configureMigration(ctx context.Context, log *slog.Logger, cancel context.Ca
 		}
 	}()
 
-	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: clientTLS}, Timeout: 20 * time.Second}
+	httpClient := &http.Client{Transport: &http.Transport{TLSClientConfig: clientTLS}, Timeout: migration.PeerTimeout}
 	return migration.NewClient(httpClient), source, nil
 }
 

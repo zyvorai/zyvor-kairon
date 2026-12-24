@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/zyvorai/kairon/internal/migration"
@@ -237,7 +239,7 @@ func TestCommitAdoptsRetryingWhileIncomingFinishesAndIsIdempotent(t *testing.T) 
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"id": "recv-1"})
 	}, nil)
-	a.destByID["sess-1"] = &destReceiver{id: "recv-1", token: "tok-1"}
+	a.destByID["sess-1"] = &destReceiver{ID: "recv-1", Token: "tok-1"}
 	for i := 0; i < 2; i++ {
 		req := httptest.NewRequest(http.MethodPost, "/v1/destination/sess-1/commit", nil)
 		req.SetPathValue("id", "sess-1")
@@ -263,7 +265,7 @@ func TestCommitFailsOnNonConflictError(t *testing.T) {
 	a, _ := testAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, io.EOF)
 	}, nil)
-	a.destByID["sess-1"] = &destReceiver{id: "recv-1", token: "tok-1"}
+	a.destByID["sess-1"] = &destReceiver{ID: "recv-1", Token: "tok-1"}
 	req := httptest.NewRequest(http.MethodPost, "/v1/destination/sess-1/commit", nil)
 	req.SetPathValue("id", "sess-1")
 	rec := httptest.NewRecorder()
@@ -507,5 +509,67 @@ func TestEnvDefaults(t *testing.T) {
 	t.Setenv("KAIRON_TEST_NETS", "storage=not-an-ip")
 	if err := envNetworksInto(make(migrationNetworkFlag), "KAIRON_TEST_NETS"); err == nil {
 		t.Fatal("bad IP in env must be an error")
+	}
+}
+
+func TestAdapterRemembersSessionsAcrossRestart(t *testing.T) {
+	f := &fakeFlux{t: t}
+	a, flux := testAdapter(t, f.handler, nil)
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := a.load(path); err != nil {
+		t.Fatal(err)
+	}
+	doPrepare(t, a, prepareSession())
+
+	b := newAdapter(a.log, newFluxClient(flux.URL, nil), "203.0.113.1", "virbr0", 300, nil, "", "", "")
+	if err := b.load(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.destByID["sess-1"]; got == nil || got.ID != "recv-1" || got.Token != "tok-1" {
+		t.Fatalf("receiver after restart = %+v", got)
+	}
+}
+
+func TestDestAbortFailsUnlessTheReceiverIsGone(t *testing.T) {
+	status := http.StatusInternalServerError
+	var deleted []string
+	a, _ := testAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		deleted = append(deleted, r.Method+" "+r.URL.Path)
+		w.WriteHeader(status)
+	}, nil)
+	abort := func() int {
+		req := httptest.NewRequest(http.MethodPost, "/v1/destination/s9/abort", strings.NewReader(`{"destinationRuntimeID":"recv-9"}`))
+		rec := httptest.NewRecorder()
+		a.handler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	// An adapter with no memory of the session still destroys the runtime
+	// Kairon names, and says so only when it is gone.
+	if code := abort(); code != http.StatusBadGateway {
+		t.Fatalf("code = %d", code)
+	}
+	status = http.StatusNoContent
+	if code := abort(); code != http.StatusOK {
+		t.Fatalf("code = %d", code)
+	}
+	if len(deleted) != 2 || deleted[0] != "DELETE /v1/migration/receivers/recv-9" {
+		t.Fatalf("calls = %v", deleted)
+	}
+}
+
+func TestCommitAfterALostAdoptAnswerSucceeds(t *testing.T) {
+	a, _ := testAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/vms/recv-1" {
+			writeJSON(w, http.StatusOK, map[string]any{"status": "running", "labels": map[string]string{}})
+			return
+		}
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "migration receiver recv-1 not found"})
+	}, nil)
+	a.destByID["s1"] = &destReceiver{ID: "recv-1", Token: "tok-1"}
+	req := httptest.NewRequest(http.MethodPost, "/v1/destination/s1/commit", nil)
+	rec := httptest.NewRecorder()
+	a.handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d body = %s", rec.Code, rec.Body)
 	}
 }

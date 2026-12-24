@@ -71,6 +71,22 @@ func (s *Server) sessionMutex(id string) *sync.Mutex {
 	return l
 }
 
+// Timeouts, each longer than the one inside it so a slow host answers rather
+// than being cut off: hypervisor call < AdapterTimeout < driverTimeout <
+// PeerTimeout < PeerWriteTimeout.
+const (
+	AdapterTimeout   = 75 * time.Second
+	driverTimeout    = 90 * time.Second
+	PeerTimeout      = 100 * time.Second
+	PeerWriteTimeout = 110 * time.Second
+)
+
+// driverContext keeps a destination operation going when its caller hangs up:
+// a commit or prepare abandoned half way leaves a runtime nobody records.
+func driverContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), driverTimeout)
+}
+
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /internal/v1/migrations/prepare", s.prepare)
@@ -142,7 +158,9 @@ func (s *Server) prepare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := s.Driver.Prepare(r.Context(), req.Session)
+	ctx, cancel := driverContext(r.Context())
+	defer cancel()
+	result, err := s.Driver.Prepare(ctx, req.Session)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, fmt.Errorf("prepare destination: %w", err))
 		return
@@ -168,7 +186,7 @@ func (s *Server) prepare(w http.ResponseWriter, r *http.Request) {
 		session.Phase = "Unsupported"
 	}
 	if err := s.Store.Put(session); err != nil {
-		_ = s.Driver.Abort(r.Context(), session)
+		_ = s.Driver.Abort(ctx, session)
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -193,11 +211,15 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) commit(w http.ResponseWriter, r *http.Request) {
-	s.transition(w, r, "Committed", func(session Session) error { return s.Driver.Commit(r.Context(), session) })
+	ctx, cancel := driverContext(r.Context())
+	defer cancel()
+	s.transition(w, r, "Committed", func(session Session) error { return s.Driver.Commit(ctx, session) })
 }
 
 func (s *Server) abort(w http.ResponseWriter, r *http.Request) {
-	s.transition(w, r, "Aborted", func(session Session) error { return s.Driver.Abort(r.Context(), session) })
+	ctx, cancel := driverContext(r.Context())
+	defer cancel()
+	s.transition(w, r, "Aborted", func(session Session) error { return s.Driver.Abort(ctx, session) })
 }
 
 func (s *Server) transition(w http.ResponseWriter, r *http.Request, desired string, fn func(Session) error) {
