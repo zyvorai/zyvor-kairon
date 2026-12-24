@@ -16,7 +16,7 @@ For per-kind field tables, status fields, safety gates, the REST/CLI surface and
 | Virtual networks | Durable IPv4/IPv6 IPAM on administrator-provisioned bridges; network/template claim binding | Overlay/VRF, DHCP/DNS services, routing and network provisioning |
 | Import campaigns | Digest-pinned OVA batches, concurrency bounds and owned Machine progress | vCenter inventory, staged cutover and migration rollback; Stopped entries are only staged |
 | Self-service templates | Immutable versions, digest-pinned sources, TTL-limited claims, optional network claims | Approval workflow UI and catalog publishing lifecycle |
-| Cluster API provider | Not implemented | Separate provider CRDs, cluster bootstrap integration and conformance tests |
+| Cluster API provider | Experimental ([cluster-api.md](cluster-api.md)); unreleased | Boot on real FluxVM hosts and Cluster API conformance |
 | Usage accounting | CAS watermarks, vCPU/memory/Machine hour totals, gap reporting and CSV | Storage/network metering and financial billing accuracy |
 
 ## Installation

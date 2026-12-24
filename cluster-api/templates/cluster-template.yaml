@@ -1,0 +1,147 @@
+# Copyright 2026 Zyvor · https://zyvor.dev
+# SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
+# Control plane endpoint: you supply a load balancer at
+# CONTROL_PLANE_ENDPOINT_HOST:CONTROL_PLANE_ENDPOINT_PORT that forwards to
+# port 6443 of the control plane Machines.
+apiVersion: cluster.x-k8s.io/v1beta2
+kind: Cluster
+metadata:
+  name: "${CLUSTER_NAME}"
+  namespace: "${NAMESPACE}"
+spec:
+  clusterNetwork:
+    pods:
+      cidrBlocks: ["${POD_CIDR:=10.244.0.0/16}"]
+    services:
+      cidrBlocks: ["${SERVICE_CIDR:=10.128.0.0/12}"]
+  infrastructureRef:
+    apiGroup: infrastructure.cluster.x-k8s.io
+    kind: KaironCluster
+    name: "${CLUSTER_NAME}"
+  controlPlaneRef:
+    apiGroup: controlplane.cluster.x-k8s.io
+    kind: KubeadmControlPlane
+    name: "${CLUSTER_NAME}-control-plane"
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1
+kind: KaironCluster
+metadata:
+  name: "${CLUSTER_NAME}"
+  namespace: "${NAMESPACE}"
+spec:
+  controlPlaneEndpoint:
+    host: "${CONTROL_PLANE_ENDPOINT_HOST}"
+    port: ${CONTROL_PLANE_ENDPOINT_PORT:=6443}
+---
+apiVersion: controlplane.cluster.x-k8s.io/v1beta2
+kind: KubeadmControlPlane
+metadata:
+  name: "${CLUSTER_NAME}-control-plane"
+  namespace: "${NAMESPACE}"
+spec:
+  replicas: ${CONTROL_PLANE_MACHINE_COUNT}
+  version: "${KUBERNETES_VERSION}"
+  machineTemplate:
+    spec:
+      infrastructureRef:
+        apiGroup: infrastructure.cluster.x-k8s.io
+        kind: KaironMachineTemplate
+        name: "${CLUSTER_NAME}-control-plane"
+  kubeadmConfigSpec:
+    initConfiguration:
+      nodeRegistration:
+        kubeletExtraArgs:
+          # Without a cloud provider the kubelet sets the Node's providerID itself.
+          - name: provider-id
+            value: 'kairon://${NAMESPACE}/{{ ds.meta_data.local_hostname }}'
+    joinConfiguration:
+      nodeRegistration:
+        kubeletExtraArgs:
+          # Without a cloud provider the kubelet sets the Node's providerID itself.
+          - name: provider-id
+            value: 'kairon://${NAMESPACE}/{{ ds.meta_data.local_hostname }}'
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1
+kind: KaironMachineTemplate
+metadata:
+  name: "${CLUSTER_NAME}-control-plane"
+  namespace: "${NAMESPACE}"
+spec:
+  template:
+    spec:
+      image:
+        source:
+          httpURL: "${KAIRON_NODE_IMAGE_URL}"
+        digest: "${KAIRON_NODE_IMAGE_DIGEST}"
+        diskSize: "${KAIRON_NODE_DISK_SIZE:=40Gi}"
+      resources:
+        cpu: "${KAIRON_CONTROL_PLANE_CPU:=2}"
+        memory: "${KAIRON_CONTROL_PLANE_MEMORY:=4Gi}"
+      backend: qemu
+      network:
+        mode: tap
+        bridge: "${KAIRON_BRIDGE}"
+      sshAuthorizedKeys:
+        - "${KAIRON_SSH_AUTHORIZED_KEY}"
+---
+apiVersion: cluster.x-k8s.io/v1beta2
+kind: MachineDeployment
+metadata:
+  name: "${CLUSTER_NAME}-md-0"
+  namespace: "${NAMESPACE}"
+spec:
+  clusterName: "${CLUSTER_NAME}"
+  replicas: ${WORKER_MACHINE_COUNT}
+  selector:
+    matchLabels: null
+  template:
+    spec:
+      clusterName: "${CLUSTER_NAME}"
+      version: "${KUBERNETES_VERSION}"
+      bootstrap:
+        configRef:
+          apiGroup: bootstrap.cluster.x-k8s.io
+          kind: KubeadmConfigTemplate
+          name: "${CLUSTER_NAME}-md-0"
+      infrastructureRef:
+        apiGroup: infrastructure.cluster.x-k8s.io
+        kind: KaironMachineTemplate
+        name: "${CLUSTER_NAME}-md-0"
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1
+kind: KaironMachineTemplate
+metadata:
+  name: "${CLUSTER_NAME}-md-0"
+  namespace: "${NAMESPACE}"
+spec:
+  template:
+    spec:
+      image:
+        source:
+          httpURL: "${KAIRON_NODE_IMAGE_URL}"
+        digest: "${KAIRON_NODE_IMAGE_DIGEST}"
+        diskSize: "${KAIRON_NODE_DISK_SIZE:=40Gi}"
+      resources:
+        cpu: "${KAIRON_WORKER_CPU:=2}"
+        memory: "${KAIRON_WORKER_MEMORY:=4Gi}"
+      backend: qemu
+      network:
+        mode: tap
+        bridge: "${KAIRON_BRIDGE}"
+      sshAuthorizedKeys:
+        - "${KAIRON_SSH_AUTHORIZED_KEY}"
+---
+apiVersion: bootstrap.cluster.x-k8s.io/v1beta2
+kind: KubeadmConfigTemplate
+metadata:
+  name: "${CLUSTER_NAME}-md-0"
+  namespace: "${NAMESPACE}"
+spec:
+  template:
+    spec:
+      joinConfiguration:
+        nodeRegistration:
+          kubeletExtraArgs:
+            # Without a cloud provider the kubelet sets the Node's providerID itself.
+            - name: provider-id
+              value: 'kairon://${NAMESPACE}/{{ ds.meta_data.local_hostname }}'

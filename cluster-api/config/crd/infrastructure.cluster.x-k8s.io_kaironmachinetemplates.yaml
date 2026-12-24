@@ -1,0 +1,231 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.21.0
+  labels:
+    cluster.x-k8s.io/provider: infrastructure-kairon
+    cluster.x-k8s.io/v1beta2: v1alpha1
+  name: kaironmachinetemplates.infrastructure.cluster.x-k8s.io
+spec:
+  group: infrastructure.cluster.x-k8s.io
+  names:
+    categories:
+    - cluster-api
+    kind: KaironMachineTemplate
+    listKind: KaironMachineTemplateList
+    plural: kaironmachinetemplates
+    singular: kaironmachinetemplate
+  scope: Namespaced
+  versions:
+  - name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: KaironMachineTemplate is cloned by MachineDeployments and control
+          planes.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: KaironMachineTemplateSpec wraps the template.
+            properties:
+              template:
+                description: KaironMachineTemplateResource is what each cloned KaironMachine
+                  starts from.
+                properties:
+                  metadata:
+                    description: |-
+                      ObjectMeta is metadata that all persisted resources must have, which includes all objects
+                      users must create. This is a copy of customizable fields from metav1.ObjectMeta.
+
+                      ObjectMeta is embedded in `Machine.Spec`, `MachineDeployment.Template` and `MachineSet.Template`,
+                      which are not top-level Kubernetes objects. Given that metav1.ObjectMeta has lots of special cases
+                      and read-only fields which end up in the generated CRD validation, having it as a subset simplifies
+                      the API and some issues that can impact user experience.
+
+                      During the [upgrade to controller-tools@v2](https://github.com/kubernetes-sigs/cluster-api/pull/1054)
+                      for v1alpha2, we noticed a failure would occur running Cluster API test suite against the new CRDs,
+                      specifically `spec.metadata.creationTimestamp in body must be of type string: "null"`.
+                      The investigation showed that `controller-tools@v2` behaves differently than its previous version
+                      when handling types from [metav1](k8s.io/apimachinery/pkg/apis/meta/v1) package.
+
+                      In more details, we found that embedded (non-top level) types that embedded `metav1.ObjectMeta`
+                      had validation properties, including for `creationTimestamp` (metav1.Time).
+                      The `metav1.Time` type specifies a custom json marshaller that, when IsZero() is true, returns `null`
+                      which breaks validation because the field isn't marked as nullable.
+
+                      In future versions, controller-tools@v2 might allow overriding the type and validation for embedded
+                      types. When that happens, this hack should be revisited.
+                    minProperties: 1
+                    properties:
+                      annotations:
+                        additionalProperties:
+                          type: string
+                        description: |-
+                          annotations is an unstructured key value map stored with a resource that may be
+                          set by external tools to store and retrieve arbitrary metadata. They are not
+                          queryable and should be preserved when modifying objects.
+                          More info: http://kubernetes.io/docs/user-guide/annotations
+                        type: object
+                      labels:
+                        additionalProperties:
+                          type: string
+                        description: |-
+                          labels is a map of string keys and values that can be used to organize and categorize
+                          (scope and select) objects. May match selectors of replication controllers
+                          and services.
+                          More info: http://kubernetes.io/docs/user-guide/labels
+                        type: object
+                    type: object
+                  spec:
+                    description: |-
+                      KaironMachineSpec is the VM to create. Only providerID changes after the VM
+                      exists; Cluster API replaces Machines rather than editing them.
+                    properties:
+                      backend:
+                        description: backend is the FluxVM backend; empty lets Kairon
+                          choose.
+                        maxLength: 32
+                        type: string
+                      guestAgent:
+                        description: |-
+                          guestAgent enables qemu-guest-agent, which the image must run, so Kairon
+                          can report the VM's address.
+                        type: boolean
+                      image:
+                        description: |-
+                          image is a node image with kubeadm, kubelet, a container runtime and
+                          cloud-init already installed.
+                        properties:
+                          catalogName:
+                            minLength: 1
+                            type: string
+                          digest:
+                            type: string
+                          diskSize:
+                            type: string
+                          imageRef:
+                            minLength: 1
+                            type: string
+                          path:
+                            minLength: 1
+                            type: string
+                          source:
+                            description: ImageSource is an image Kairon downloads.
+                            properties:
+                              format:
+                                enum:
+                                - qcow2
+                                - raw
+                                - ova
+                                - vmdk
+                                - vhd
+                                - vhdx
+                                type: string
+                              httpURL:
+                                type: string
+                              oci:
+                                type: string
+                            type: object
+                        type: object
+                        x-kubernetes-validations:
+                        - message: set exactly one of imageRef, catalogName, path
+                            or source
+                          rule: (has(self.imageRef)?1:0) + (has(self.catalogName)?1:0)
+                            + (has(self.path)?1:0) + (has(self.source)?1:0) == 1
+                      network:
+                        description: |-
+                          network must give the VM an address other nodes can reach, so user-mode
+                          NAT is not offered.
+                        properties:
+                          bridge:
+                            maxLength: 15
+                            type: string
+                          macvtapMode:
+                            enum:
+                            - bridge
+                            - vepa
+                            - private
+                            - passthru
+                            type: string
+                          mode:
+                            enum:
+                            - tap
+                            - macvtap
+                            type: string
+                          parent:
+                            maxLength: 15
+                            type: string
+                        required:
+                        - mode
+                        type: object
+                        x-kubernetes-validations:
+                        - message: tap needs bridge
+                          rule: self.mode != 'tap' || (has(self.bridge) && size(self.bridge)
+                            > 0)
+                        - message: macvtap needs parent
+                          rule: self.mode != 'macvtap' || (has(self.parent) && size(self.parent)
+                            > 0)
+                      nodeSelector:
+                        additionalProperties:
+                          type: string
+                        description: nodeSelector restricts which hosts run the VM.
+                        type: object
+                      providerID:
+                        description: |-
+                          providerID is set by the controller: kairon://<namespace>/<name>. The
+                          workload Node must carry the same value.
+                        maxLength: 512
+                        type: string
+                      resources:
+                        description: Resources is the VM's size.
+                        properties:
+                          cpu:
+                            minLength: 1
+                            type: string
+                          memory:
+                            minLength: 1
+                            type: string
+                        required:
+                        - cpu
+                        - memory
+                        type: object
+                      sshAuthorizedKeys:
+                        description: sshAuthorizedKeys are added to the "cloud" user.
+                        items:
+                          type: string
+                        maxItems: 32
+                        type: array
+                        x-kubernetes-list-type: atomic
+                    required:
+                    - image
+                    - network
+                    - resources
+                    type: object
+                required:
+                - spec
+                type: object
+            required:
+            - template
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
