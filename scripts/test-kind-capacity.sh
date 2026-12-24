@@ -53,6 +53,8 @@ scheduled() { [ "$(kubectl -n "$NS" get pod "$1" -o jsonpath='{.status.condition
 
 kubectl label node "$NODE" kairon.zyvor.dev/capable=true --overwrite
 kubectl create namespace "$NS"
+# Pods are refused until the namespace's default ServiceAccount exists.
+wait_for "the default ServiceAccount" kubectl -n "$NS" get serviceaccount default
 
 millis='def m: if . == null then 0 elif endswith("m") then (rtrimstr("m")|tonumber) else (tonumber*1000) end;'
 alloc=$(kubectl get node "$NODE" -o json | jq "$millis .status.allocatable.cpu | m")
