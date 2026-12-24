@@ -42,6 +42,15 @@ under `instances` and its backing image under `images`.
 `console.vmSocketDir` on its own exposes only the former. The same value lets `kaironctl create clone` copy a `Halted` Machine,
 which also needs `node.imageCacheDir`.
 
+Newer FluxVM versions ([zyvorai/fluxvm#1222](https://github.com/zyvorai/fluxvm/pull/1222)) keep VM disks and clone bases unreadable to
+other users (`0600`), so grant UID 65532 access with an ACL on every VM
+node. The default entries (`d:`) cover disks created later:
+
+```bash
+sudo setfacl -R -m u:65532:rwX,d:u:65532:rwX /var/lib/fluxvm/instances
+sudo setfacl -R -m u:65532:rX,d:u:65532:rX /var/lib/fluxvm/images
+```
+
 Converted copies are written to a scratch volume the chart always mounts, an
 `emptyDir` by default, so the node needs free ephemeral storage up to the
 disk's full size for each export. Filling that filesystem puts the node under
