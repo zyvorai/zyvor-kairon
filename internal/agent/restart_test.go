@@ -78,6 +78,7 @@ func restartKube(t *testing.T, m model.Machine, patches *statusPatches) *kube.Cl
 }
 
 type fakeFlux struct {
+	gone   bool // the VM no longer exists
 	mu     sync.Mutex
 	status string
 	calls  []string
@@ -101,6 +102,8 @@ func (f *fakeFlux) client(t *testing.T) *fluxvm.Client {
 		defer f.mu.Unlock()
 		f.calls = append(f.calls, r.Method+" "+r.URL.Path)
 		switch {
+		case f.gone && r.Method == http.MethodGet && r.URL.Path == "/v1/vms":
+			_, _ = w.Write([]byte("[]"))
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/vms/vm-1":
 			_ = json.NewEncoder(w).Encode(fluxvm.Record{UUID: "vm-1", Status: f.status})
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/vms/vm-1/stop":
@@ -182,6 +185,7 @@ func TestGracefulStopAsksTheGuestFirst(t *testing.T) {
 
 func TestGracefulStopStopsAtTheDeadline(t *testing.T) {
 	m := pausedMachine("Stopped")
+	m.Spec.Image.OnStop = model.DiskOnStopDiscard
 	m.Status.Phase = "Running"
 	m.Spec.GuestAgent.Enabled = true
 	m.Metadata.Annotations = map[string]string{model.AnnotationStopGracePeriod: "30"}

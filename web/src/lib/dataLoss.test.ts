@@ -6,7 +6,8 @@ import type { Machine } from '../types';
 import type { Backup } from './backup';
 import { coldMigrationBody, deleteBackupBody, deleteMachineBody, evacuationBody, parseReplicas, scaleDownBody, stopsMachine } from './dataLoss';
 
-const machine = (name: string, volumes?: unknown[]) => ({ metadata: { name }, spec: { nodeName: 'n1', volumes } }) as unknown as Machine;
+const machine = (name: string, volumes?: unknown[]) => ({ metadata: { name }, spec: { nodeName: 'n1', volumes, image: { onStop: 'Discard' } } }) as unknown as Machine;
+const kept = (name: string) => ({ metadata: { name }, spec: { nodeName: 'n1', image: {} } }) as unknown as Machine;
 const backup = (spec: object, status: object = {}) => ({ metadata: { name: 'b' }, spec: { machineName: 'web', ...spec }, status }) as unknown as Backup;
 
 describe('cold migration and evacuation', () => {
@@ -23,6 +24,10 @@ describe('cold migration and evacuation', () => {
 });
 
 describe('deletion wording', () => {
+  it('says a kept disk blocks a cold move and goes with a delete', () => {
+    expect(coldMigrationBody('web', kept('web'))).toMatch(/refused/);
+    expect(deleteMachineBody(kept('web'))).toMatch(/and its disk/);
+  });
   it('does not claim PVC disks are destroyed', () => {
     expect(deleteMachineBody(machine('db', [{}]))).toMatch(/PersistentVolumeClaims are kept/);
     expect(deleteMachineBody(machine('web'))).toMatch(/and its disk/);

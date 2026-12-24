@@ -1129,6 +1129,9 @@ func TestRunningMigrationSurvivesATransientAPIError(t *testing.T) {
 // reconcile helpers below; tests that need it set it and restore via Cleanup.
 var requireEncryptedForTest, fallbackToColdForTest bool
 
+// onStopForTest is spec.image.onStop for the cold fallback tests.
+var onStopForTest = model.DiskOnStopDiscard
+
 // machinePatchForTest records the last PATCH body sent to Machine db.
 var machinePatchForTest string
 
@@ -1143,6 +1146,9 @@ func runLiveAgentReconcileWithNetwork(t *testing.T, peerServer *httptest.Server,
 		Metadata: model.ObjectMeta{Name: "db", Namespace: "prod", Finalizers: []string{model.Finalizer}},
 		Spec:     model.MachineSpec{NodeName: "worker-1", Image: model.ImageSpec{Path: "/images/db.qcow2"}, Resources: model.ResourceSpec{CPU: "2", Memory: "2Gi"}, Runtime: model.RuntimeSpec{Backend: "qemu"}, PowerState: "Running"},
 		Status:   model.MachineStatus{RuntimeID: "vm-1", Phase: "Running", NodeName: "worker-1"},
+	}
+	if fallbackToColdForTest {
+		machine.Spec.Image.OnStop = onStopForTest
 	}
 	item := model.MachineMigration{
 		Metadata: model.ObjectMeta{Name: "move-db", Namespace: "prod", UID: "migration-uid-1"},
@@ -1742,5 +1748,19 @@ func TestRemoveMachineFinalizerRetriesOnStaleList(t *testing.T) {
 	}
 	if len(patched) != 2 || strings.Contains(patched[1], "foregroundDeletion") || !strings.Contains(patched[1], `"resourceVersion":"2"`) {
 		t.Fatalf("patches = %q", patched)
+	}
+}
+
+func TestFallbackToColdKeepsAnImageBootedDisk(t *testing.T) {
+	fallbackToColdForTest, onStopForTest, machinePatchForTest = true, "", ""
+	t.Cleanup(func() {
+		fallbackToColdForTest, onStopForTest, machinePatchForTest = false, model.DiskOnStopDiscard, ""
+	})
+	destination := &fakePeerDestination{result: migration.PrepareResult{TransferSupported: false, Reason: "adapter unavailable"}}
+	peerServer := httptest.NewServer((&migration.Server{NodeName: "worker-2", Store: migration.NewFileStore(t.TempDir()), Driver: destination}).Handler())
+	defer peerServer.Close()
+	status := runLiveAgentReconcile(t, peerServer, destination, &fakeSourceMigrator{})
+	if status.Phase != "Failed" || !strings.Contains(status.Message, "only on the source node") || machinePatchForTest != "" {
+		t.Fatalf("status=%+v patch=%q", status, machinePatchForTest)
 	}
 }

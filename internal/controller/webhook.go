@@ -200,6 +200,13 @@ func createOnlyFieldWarnings(req *admission.Request) []string {
 	if !reflect.DeepEqual(oldM.Spec.Network.Forwards, newM.Spec.Network.Forwards) {
 		w = append(w, "spec.network.forwards on an existing Machine is applied live by kairon-node only when FluxVM supports changing forwards (QEMU, user-mode networking); watch the ForwardsPending condition. Otherwise it has no effect until the Machine is deleted and recreated.")
 	}
+	if newM.HasKeptDisk() && (!reflect.DeepEqual(oldM.Spec.Image, newM.Spec.Image) && model.RootImageKey(oldM.Spec.Image) != model.RootImageKey(newM.Spec.Image)) {
+		w = append(w, "spec.image changed but the Machine has a disk made from the old image: it keeps running that disk and will not start after a stop. Set spec.image.onStop: Discard and stop it to boot the new image.")
+	}
+	if newM.HasKeptDisk() && (oldM.Spec.Network.Mode != newM.Spec.Network.Mode || !reflect.DeepEqual(oldM.Spec.Disks, newM.Spec.Disks) ||
+		!reflect.DeepEqual(oldM.Spec.Devices, newM.Spec.Devices) || !reflect.DeepEqual(oldM.Spec.Cdroms, newM.Spec.Cdroms) || oldM.Spec.Security != newM.Spec.Security) {
+		w = append(w, "this Machine keeps its VM across Stop to preserve its disk, so network mode, disks, devices, cdroms and security changes are not applied by stop and start (spec.image.onStop: Discard rebuilds the VM, and its disk, on stop).")
+	}
 	return w
 }
 

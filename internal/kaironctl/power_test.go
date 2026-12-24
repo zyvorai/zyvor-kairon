@@ -100,7 +100,7 @@ func TestWarnDiskReset(t *testing.T) {
 	for _, tc := range []struct {
 		spec string
 		warn bool
-	}{{`{"image":{"path":"/i.qcow2"}}`, true}, {`{"volumes":[{"name":"root","claimName":"c"}]}`, false}} {
+	}{{`{"image":{"path":"/i.qcow2","onStop":"Discard"}}`, true}, {`{"image":{"path":"/i.qcow2"}}`, false}, {`{"volumes":[{"name":"root","claimName":"c"}]}`, false}} {
 		spec = tc.spec
 		var b strings.Builder
 		warnDiskReset(context.Background(), &b, kc, "default", "web-1")

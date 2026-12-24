@@ -13,19 +13,23 @@ export const stopsMachine = (strategy: string): boolean => strategy === 'cold' |
 export function coldMigrationBody(name: string, m: Machine | undefined): string {
   const base = `A cold migration stops ${name}, moves it and starts it again.`;
   if (!m) return `${base} If it has no volume, what the guest wrote to disk is lost.`;
+  if (keepsLocalDisk(m)) return `${name} keeps its disk on its node, so a cold migration is refused. Give it a volume, or set spec.image.onStop: Discard to move it with a new disk.`;
   if (!losesDisk(m)) return base;
   return `${base} ${name} has no volume, so what the guest wrote to disk is lost: it starts again from its image.`;
 }
+
+/** An image-booted disk that Stop keeps: it exists only on the Machine's node. */
+const keepsLocalDisk = (m: Machine) => !m.spec.volumes?.length && !losesDisk(m);
 
 /** machines is what this view shows; evacuation covers every namespace. */
 export function evacuationBody(node: string, machines: Machine[]): string {
   const lossy = machines.filter((m) => m.spec.nodeName === node && losesDisk(m)).map((m) => m.metadata.name);
   const shown = lossy.length ? ` Among those in this view: ${lossy.join(', ')}.` : '';
-  return `This creates one cold migration for every Machine on ${node}, in every namespace: each is stopped, moved and started again. A Machine without a volume loses what the guest wrote to disk.${shown}`;
+  return `This creates one cold migration for every Machine on ${node}, in every namespace: each is stopped, moved and started again. A Machine without a volume stays on the node if it keeps its disk (the default), and loses what the guest wrote if spec.image.onStop is Discard.${shown}`;
 }
 
 export function deleteMachineBody(m: Machine | undefined): string {
-  if (m && !losesDisk(m)) return 'This deletes the VM runtime. Disks on PersistentVolumeClaims are kept. It cannot be undone.';
+  if (m?.spec.volumes?.length) return 'This deletes the VM runtime. Disks on PersistentVolumeClaims are kept. It cannot be undone.';
   return 'This deletes the VM runtime and its disk. It cannot be undone.';
 }
 

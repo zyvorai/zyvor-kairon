@@ -77,7 +77,7 @@ func TestTranslateKubeadmOutput(t *testing.T) {
 			if f, ok := file(ci, "/etc/y"); !ok || strings.TrimSpace(f.Content) != "hello" {
 				t.Errorf("/etc/y: %q", f.Content)
 			}
-			if len(ci.RunCmd) != 1 || ci.RunCmd[0] != "/bin/sh "+ScriptPath {
+			if len(ci.RunCmd) != 1 || ci.RunCmd[0] != runScript {
 				t.Fatalf("runCmd %q", ci.RunCmd)
 			}
 			script, _ := file(ci, ScriptPath)

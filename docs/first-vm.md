@@ -82,8 +82,9 @@ finishes a create after the client disconnects, otherwise the create is rolled b
 
 ## What you should know about this Machine
 
-- It has no `spec.volumes`, so **Stop discards its disk**: the next start boots from the image again.
-  **Halt** powers off and keeps the disk. See [everyday operations](operations.md#power).
+- It has no `spec.volumes`, so its disk lives only on the node it runs on. **Stop** and **Halt** both keep it;
+  deleting the Machine removes it. `spec.image.onStop: Discard` makes Stop throw it away. See
+  [the disk across Stop](guides/machine-halt.md#the-disk-across-stop).
 - The default `user` network blocks guest outbound traffic with a current FluxVM until the Machine has an
   [egress policy](guides/machine-egress.md).
 - The cloud-init user is `cloud` unless you set `spec.cloudInit.user`.

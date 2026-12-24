@@ -21,10 +21,14 @@ export function undoFor(action: PowerAction): PowerAction | undefined {
   }
 }
 
-// losesDisk reports whether stopping a Machine discards its guest disk: without
-// a spec.volumes boot disk, the next start begins from the image again.
-export function losesDisk(m?: { spec: { volumes?: unknown[] } }): boolean {
-  return !!m && !m.spec.volumes?.length;
+// losesDisk reports whether stopping a Machine discards its guest disk: no
+// spec.volumes boot disk, and either asked for (spec.image.onStop: Discard) or
+// short-lived (sandbox, ttlSeconds).
+export function losesDisk(m?: {
+  spec: { volumes?: unknown[]; image?: { onStop?: string }; sandbox?: unknown; ttlSeconds?: number };
+}): boolean {
+  if (!m || m.spec.volumes?.length) return false;
+  return m.spec.image?.onStop === 'Discard' || !!m.spec.sandbox || !!m.spec.ttlSeconds;
 }
 
 // stopBody is the text of the question asked before stopping, naming what is
@@ -32,5 +36,5 @@ export function losesDisk(m?: { spec: { volumes?: unknown[] } }): boolean {
 export function stopBody(lossy: number): string {
   const base = 'The guest is shut down.';
   if (lossy === 0) return base;
-  return `${base} ${lossy === 1 ? 'A machine without a volume' : `${lossy} machines without a volume`} will lose what the guest wrote to disk: the next start begins from the image. Use Halt to keep the disk.`;
+  return `${base} ${lossy === 1 ? 'A machine that discards its disk' : `${lossy} machines that discard their disk`} will lose what the guest wrote to disk: the next start begins from the image. Use Halt to keep the disk.`;
 }

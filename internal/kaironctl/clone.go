@@ -74,6 +74,8 @@ func cloneMachine(src model.Machine, name string, labelFilters, annotationFilter
 	spec.PowerState = "Running"
 	spec.Network.MAC = ""
 	spec.Network.TapName = ""
+	// The Secret is bound to the source Machine only; the copy has its disk.
+	spec.CloudInit.SecretRef = nil
 	if spec.CloudInit.Hostname != "" {
 		spec.CloudInit.Hostname = name
 	}
