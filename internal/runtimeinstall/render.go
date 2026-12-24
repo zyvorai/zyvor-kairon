@@ -27,6 +27,9 @@ const (
 	modprobePath = "/etc/modprobe.d/kairon-runtime.conf"
 	stateDir     = "/var/lib/fluxvm"
 	unitName     = "fluxvm.service"
+	profilePath  = "/etc/apparmor.d/kairon-runtime"
+	binDir       = runtimeDir + "/bin" // host-executed helpers
+	launcherPath = binDir + "/fluxvm-container-run"
 )
 
 // reservedDirs may not be exposed to FluxVM as extra image directories: a
@@ -56,13 +59,13 @@ func ValidateImageDir(dir string) error {
 // renderUnit follows FluxVM's packaging/systemd/fluxvm.service, run with the
 // staged tree as its root directory. KillMode=process is what keeps VMs
 // running across a restart and must not change.
-func renderUnit(root string, imageDirs []string) string {
+func renderUnit(root string, imageDirs []string, confine, containers bool) string {
 	var b strings.Builder
 	b.WriteString(Marker + ` Do not edit: changes are overwritten.
 # Put local settings in /etc/systemd/system/fluxvm.service.d/ instead.
 [Unit]
 Description=Zyvor FluxVM (managed by Kairon)
-After=network-online.target
+After=network-online.target apparmor.service
 Wants=network-online.target
 
 [Service]
@@ -78,6 +81,15 @@ BindReadOnlyPaths=/etc/fluxvm.toml -/etc/resolv.conf -/etc/hosts -/etc/ceph -/li
 `)
 	for _, d := range imageDirs {
 		fmt.Fprintf(&b, "BindPaths=%s:%s:rbind\n", d, d)
+	}
+	if confine {
+		b.WriteString("AppArmorProfile=" + apparmorName + "\n")
+	}
+	if containers {
+		// The launcher is started by the host's systemd, so it is at the same
+		// path inside and outside the tree. Without SYSTEMD_IGNORE_CHROOT,
+		// systemctl sees RootDirectory= and ignores requests.
+		b.WriteString("BindReadOnlyPaths=" + binDir + "\nEnvironment=SYSTEMD_IGNORE_CHROOT=1\n")
 	}
 	b.WriteString(`ExecStart=/usr/local/bin/fluxctl --config /etc/fluxvm.toml serve
 Restart=on-failure
@@ -98,12 +110,12 @@ WantedBy=multi-user.target
 // renderConfig writes /etc/fluxvm.toml. The API always requires the node's
 // token: an unauthenticated loopback API would let any hostNetwork pod create
 // privileged VMs.
-func renderConfig(arch, token string, dataplaneRequired bool) string {
+func renderConfig(arch, token string, dataplaneRequired, containers bool) string {
 	qemu := "qemu-system-x86_64"
 	if arch == "arm64" {
 		qemu = "qemu-system-aarch64"
 	}
-	return fmt.Sprintf(`%s Do not edit: changes are overwritten.
+	conf := fmt.Sprintf(`%s Do not edit: changes are overwritten.
 listen = "127.0.0.1:7788"
 state_dir = "/var/lib/fluxvm"
 run_dir = "/run/fluxvm"
@@ -124,6 +136,10 @@ name = "kairon"
 mode = "ebpf"
 required = %t
 `, Marker, qemu, token, dataplaneRequired)
+	if containers {
+		conf += fmt.Sprintf("\n[sandbox.container]\nlauncher = %q\n", launcherPath)
+	}
+	return conf
 }
 
 const modulesConf = Marker + "\nkvm\nnbd\ntun\nvhost_net\n"

@@ -37,3 +37,18 @@ jobs:
         run: docker build -f docker/runtime/Dockerfile -t kairon-runtime:ci .
       - name: Install, upgrade, roll back and remove
         run: sudo env KAIRON_RUNTIME_TEST_DISPOSABLE=1 scripts/test-managed-runtime.sh kairon-runtime:ci
+      # Is the namespace problem FluxVM's own too? Reproduce it under the
+      # sandboxing directives of the unit FluxVM ships, at the pinned commit.
+      - name: FluxVM's packaged unit loses named namespaces across restarts
+        run: |
+          commit=$(sed -n 's/^ARG FLUXVM_COMMIT=//p' docker/runtime/Dockerfile)
+          curl -fsSL -o packaged.service "https://raw.githubusercontent.com/zyvorai/zyvor-fluxvm/$commit/packaging/systemd/fluxvm.service"
+          props=()
+          while read -r line; do props+=(-p "$line"); done < <(grep -E '^(ProtectSystem|ProtectHome|PrivateTmp|ReadWritePaths)=' packaged.service)
+          printf '%s\n' "${props[@]}"
+          sudo systemd-run --wait --pipe "${props[@]}" ip netns add pkgtest
+          if sudo systemd-run --wait --pipe "${props[@]}" ip netns exec pkgtest true; then
+            echo "not reproduced: a second instance can enter the namespace" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "reproduced: a second instance cannot enter the namespace" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

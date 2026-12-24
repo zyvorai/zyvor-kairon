@@ -97,7 +97,8 @@ func (a HTTPAPI) Probe(ctx context.Context, token string) (int, error) {
 
 // vmRecord is the part of an entry of FluxVM's vms.json that matters here.
 type vmRecord struct {
-	PID int `json:"pid"`
+	PID   int    `json:"pid"`
+	NetNS string `json:"netns"`
 }
 
 // readRecords returns FluxVM's VM records. A missing store is empty; an

@@ -41,6 +41,7 @@ func run(args []string) int {
 	tokenGID := fs.Int("token-gid", 65532, "group kairon-node runs as")
 	dataplane := fs.Bool("dataplane-required", true, "fail VM creation when the eBPF dataplane cannot attach")
 	requireKVM := fs.Bool("require-kvm", true, "refuse to install on a node without /dev/kvm")
+	apparmor := fs.Bool("apparmor", true, "run FluxVM under the kairon-fluxvm AppArmor profile where the node has AppArmor")
 	healthTimeout := fs.Duration("health-timeout", 90*time.Second, "how long a new runtime may take to become healthy before rollback")
 	interval := fs.Duration("interval", time.Minute, "how often to re-check the node")
 	once := fs.Bool("once", false, "run once and exit")
@@ -88,6 +89,7 @@ func run(args []string) int {
 			TokenGID:          *tokenGID,
 			DataplaneRequired: *dataplane,
 			RequireKVM:        *requireKVM,
+			AppArmor:          *apparmor,
 			HealthTimeout:     *healthTimeout,
 		},
 		Run: runtimeinstall.NsenterRunner{},
