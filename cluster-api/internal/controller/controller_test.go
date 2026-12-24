@@ -4,7 +4,9 @@
 package controller
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,7 +20,9 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/yaml"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/rest"
 	"k8s.io/utils/ptr"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -29,9 +33,41 @@ import (
 )
 
 var (
-	k8s    client.Client
-	scheme = runtime.NewScheme()
+	k8s      client.Client // admin
+	provider client.Client // this provider's ServiceAccount
+	node     client.Client // kairon-node's ServiceAccount
+	scheme   = runtime.NewScheme()
+
+	nodeAccount = types.NamespacedName{Namespace: "kairon-system", Name: "kairon-node"}
 )
+
+func as(cfg *rest.Config, namespace, name string) (client.Client, error) {
+	c := rest.CopyConfig(cfg)
+	c.Impersonate = rest.ImpersonationConfig{UserName: "system:serviceaccount:" + namespace + ":" + name,
+		Groups: []string{"system:serviceaccounts", "system:authenticated"}}
+	return client.New(c, client.Options{Scheme: scheme})
+}
+
+func installRBAC(c client.Client) error {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "config", "default", "manager.yaml"))
+	if err != nil {
+		return err
+	}
+	dec := yaml.NewYAMLOrJSONDecoder(bytes.NewReader(raw), 4096)
+	for {
+		obj := &unstructured.Unstructured{}
+		if err := dec.Decode(obj); err == io.EOF {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if k := obj.GetKind(); k == "ClusterRole" || k == "ClusterRoleBinding" {
+			if err := c.Create(context.Background(), obj); err != nil {
+				return err
+			}
+		}
+	}
+}
 
 // TestMain starts a real apiserver with this provider's CRDs, Cluster API's
 // and Kairon's own, so every write is schema-checked.
@@ -72,6 +108,17 @@ func run(m *testing.M) int {
 		}
 	}
 	if k8s, err = client.New(cfg, client.Options{Scheme: scheme}); err != nil {
+		panic(err)
+	}
+	// The reconciler runs as the shipped ServiceAccount with the shipped
+	// ClusterRole, so a missing grant fails here.
+	if err := installRBAC(k8s); err != nil {
+		panic(err)
+	}
+	if provider, err = as(cfg, "capi-kairon-system", "capi-kairon-manager"); err != nil {
+		panic(err)
+	}
+	if node, err = as(cfg, nodeAccount.Namespace, nodeAccount.Name); err != nil {
 		panic(err)
 	}
 	return m.Run()
@@ -147,7 +194,7 @@ func (f *fixture) infrastructureReady() {
 // the resulting object.
 func (f *fixture) reconcile() *infrav1.KaironMachine {
 	f.t.Helper()
-	r := &MachineReconciler{Client: k8s, Scheme: scheme}
+	r := &MachineReconciler{Client: provider, Scheme: scheme, Node: nodeAccount}
 	key := types.NamespacedName{Namespace: f.ns, Name: f.km.Name}
 	for range 3 {
 		_, err := r.Reconcile(context.Background(), ctrl.Request{NamespacedName: key})
@@ -240,7 +287,7 @@ func TestMachineLifecycle(t *testing.T) {
 	}
 	spec := vm.Object["spec"].(map[string]any)
 	for path, want := range map[string]string{
-		"powerState": "Running", "cloudInit.hostname": "c1-cp-0", "network.bridge": "br0", "resources.memory": "4Gi",
+		"powerState": "Running", "network.bridge": "br0", "resources.memory": "4Gi",
 		"image.diskSize": "40Gi", "image.source.format": "qcow2", "runtime.backend": "qemu",
 	} {
 		if got, _, _ := unstructured.NestedString(spec, strings.Split(path, ".")...); got != want {
@@ -250,10 +297,6 @@ func TestMachineLifecycle(t *testing.T) {
 	selector, _, _ := unstructured.NestedStringMap(spec, "placement", "nodeSelector")
 	if selector["disk"] != "ssd" || selector[corev1.LabelTopologyZone] != "rack-a" {
 		t.Errorf("nodeSelector %v", selector)
-	}
-	files, _, _ := unstructured.NestedSlice(spec, "cloudInit", "writeFiles")
-	if len(files) != 1 || !strings.Contains(files[0].(map[string]any)["content"].(string), "echo c1-cp-0") {
-		t.Errorf("writeFiles %v", files)
 	}
 
 	f.setVMStatus("Running", "192.0.2.20", "fe80::1")

@@ -653,8 +653,16 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 		}
 		a.Log.Info("forked runtime", "machine", m.Metadata.Name, "parent", m.Metadata.Annotations[model.AnnotationForkFrom], "runtimeID", rec.ID())
 	case freshlyCreated && m.Spec.Sandbox != nil:
-		boot := withBootResources(m)
+		var boot model.Machine
+		boot, err = a.withSecretCloudInit(ctx, withBootResources(m))
+		if errors.Is(err, errCloudInitSecret) {
+			return a.reportWaitingForCloudInit(ctx, m, err)
+		}
+		if usingSandboxTemplate && m.Spec.CloudInit.SecretRef != nil {
+			return fmt.Errorf("spec.cloudInit does not apply to a sandbox template or OCI image")
+		}
 		rec, err = a.Flux.CreateSandboxForMachine(ctx, boot)
+		err = hideCloudInit(m, err)
 		if fluxvm.IsCreatePending(err) {
 			return a.reportCreating(ctx, m, nil, volStatus, err)
 		}
@@ -663,6 +671,11 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 		}
 		a.Log.Info("created sandbox runtime", "machine", m.Metadata.Name, "runtimeID", rec.ID())
 	case freshlyCreated:
+		// Before anything is allocated or attached for a VM that cannot boot yet.
+		secretBoot, err := a.withSecretCloudInit(ctx, m)
+		if errors.Is(err, errCloudInitSecret) {
+			return a.reportWaitingForCloudInit(ctx, m, err)
+		}
 		if err := model.ValidateCiliumAttach(m.Spec.Network); err != nil {
 			return err
 		}
@@ -697,7 +710,9 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 			// Machine always boots at its allocated size.
 			boot = withBootResources(m)
 		}
+		boot.Spec.CloudInit = secretBoot.Spec.CloudInit
 		rec, err = a.Flux.CreateWithVFIO(ctx, boot, a.DefaultBackend, vfioDevices, sharedFolders, dataDisks)
+		err = hideCloudInit(m, err)
 		if fluxvm.IsCreatePending(err) {
 			return a.reportCreating(ctx, m, nil, volStatus, err)
 		}

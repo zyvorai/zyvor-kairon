@@ -407,7 +407,24 @@ type CloudInitSpec struct {
 	// to FluxVM's own CloudInitSpec.write_files, which already existed
 	// and was simply never surfaced here until now.
 	WriteFiles []CloudInitFile `json:"writeFiles,omitempty"`
+	// SecretRef takes all of the above from a Secret instead, for data that
+	// must not be readable by everyone who can read Machines. It excludes
+	// every other field. See docs/guides/cluster-api.md.
+	SecretRef *CloudInitSecretRef `json:"secretRef,omitempty"`
 }
+
+// CloudInitSecretRef names a Secret in the Machine's own namespace.
+type CloudInitSecretRef struct {
+	Name string `json:"name"`
+}
+
+const (
+	// SecretTypeCloudInit is the only Secret type kairon-node takes cloud-init
+	// from. A Secret's type cannot be changed after creation.
+	SecretTypeCloudInit = "kairon.zyvor.dev/cloud-init"
+	// CloudInitSecretKey holds a CloudInitSpec as JSON.
+	CloudInitSecretKey = "cloudInit.json"
+)
 
 // CloudInitFile is one entry of CloudInitSpec.WriteFiles, mirroring
 // FluxVM's own CloudInitFile exactly.

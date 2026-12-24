@@ -36,6 +36,19 @@ func (s *Server) handleStartDiagnostics(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid diagnostics request: "+err.Error())
 		return
 	}
+	if !req.Redact || req.MemoryDump {
+		// FluxVM's record holds the cloud-init and guest memory holds the
+		// files it wrote, which this Machine keeps in a Secret on purpose.
+		m, err := s.Kube.GetMachine(r.Context(), namespace, name)
+		if err != nil {
+			writeUpstreamError(w, err)
+			return
+		}
+		if m.Spec.CloudInit.SecretRef != nil {
+			writeError(w, http.StatusForbidden, "this Machine takes its cloud-init from a Secret: unredacted bundles and memory dumps are refused")
+			return
+		}
+	}
 	body, err := json.Marshal(req)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
