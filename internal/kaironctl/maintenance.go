@@ -201,6 +201,7 @@ func newDRSCmd() *cobra.Command {
 	}
 	var cfg controller.DRS
 	var output string
+	var kaironNamespace, overhead string
 	plan := &cobra.Command{
 		Use:   "plan",
 		Short: "Show the moves DRS would make now",
@@ -223,7 +224,10 @@ changed. Flags mirror the controller's -drs-* flags.`,
 			if err != nil {
 				return err
 			}
-			p, err := drsPlan(cmd.Context(), kc, cfg)
+			if err := scheduler.SetMachineMemoryOverhead(overhead); err != nil {
+				return err
+			}
+			p, err := drsPlan(cmd.Context(), kc, cfg, kaironNamespace)
 			if err != nil {
 				return err
 			}
@@ -236,6 +240,7 @@ changed. Flags mirror the controller's -drs-* flags.`,
 			return nil
 		},
 	}
+	capacityFlags(plan, &kaironNamespace, &overhead)
 	plan.Flags().IntVar(&cfg.ThresholdPercent, "threshold-percent", scheduler.DefaultRebalanceThresholdPercent, "imbalance at which moves are planned")
 	plan.Flags().IntVar(&cfg.MinImprovementPercent, "min-improvement-percent", scheduler.DefaultRebalanceMinImprovementPercent, "how much a single move must lower the imbalance")
 	plan.Flags().IntVar(&cfg.MaxMoves, "max-moves", scheduler.DefaultRebalanceMaxMoves, "most moves to plan")
@@ -277,9 +282,17 @@ type drsLister interface {
 	ListMachines(ctx context.Context) ([]model.Machine, error)
 	ListNodes(ctx context.Context) ([]model.Node, error)
 	ListMachineMigrations(ctx context.Context) ([]model.MachineMigration, error)
+	ListCapacityPods(ctx context.Context) ([]model.Pod, error)
 }
 
-func drsPlan(ctx context.Context, kc drsLister, cfg controller.DRS) (scheduler.RebalancePlan, error) {
+// capacityFlags sets what the controller was started with and kaironctl
+// cannot see from the API.
+func capacityFlags(cmd *cobra.Command, namespace, overhead *string) {
+	cmd.Flags().StringVar(namespace, "kairon-namespace", "kairon-system", "namespace Kairon runs in (its capacity placeholder Pods are not counted)")
+	cmd.Flags().StringVar(overhead, "machine-memory-overhead", "256Mi", "the controller's -machine-memory-overhead")
+}
+
+func drsPlan(ctx context.Context, kc drsLister, cfg controller.DRS, kaironNamespace string) (scheduler.RebalancePlan, error) {
 	machines, err := kc.ListMachines(ctx)
 	if err != nil {
 		return scheduler.RebalancePlan{}, err
@@ -298,8 +311,14 @@ func drsPlan(ctx context.Context, kc drsLister, cfg controller.DRS) (scheduler.R
 			busy[mig.Namespace()+"/"+mig.Spec.MachineName] = true
 		}
 	}
+	pods, err := kc.ListCapacityPods(ctx)
+	if err != nil && !kube.IsNotFound(err) {
+		return scheduler.RebalancePlan{}, fmt.Errorf("list pods: %w", err)
+	}
+	opts := cfg.RebalanceOptions(busy, time.Now().UTC())
+	opts.Pods, opts.Migrations = scheduler.WorkloadPods(pods, kaironNamespace), migrations
 	s := scheduler.Scheduler{RequireCapableLabel: true}
-	return s.PlanRebalance(nodes, machines, cfg.RebalanceOptions(busy, time.Now().UTC())), nil
+	return s.PlanRebalance(nodes, machines, opts), nil
 }
 
 func printDRSPlan(w io.Writer, p scheduler.RebalancePlan) {

@@ -119,7 +119,8 @@ prod/vm1       worker-1  worker-2  25%
 A node's **utilization** is the larger of its reserved CPU and reserved memory,
 as a share of allocatable. This is the same accounting the scheduler places
 Machines with: requested vCPUs and memory, the memory overcommit ratio and
-elastic-memory minimums. It is not measured guest demand. The **imbalance** is
+elastic-memory minimums, plus Pod requests
+([node capacity](node-capacity.md)). It is not measured guest demand. The **imbalance** is
 the gap between the most and least utilized node.
 
 When the imbalance reaches `-drs-threshold-percent` (default 20), the planner

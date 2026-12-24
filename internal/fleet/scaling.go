@@ -163,15 +163,11 @@ func (e *Engine) autoscale(ctx context.Context, o *model.FleetResource, machines
 	return nil
 }
 func nodePressure(n model.Node, l scheduler.NodeLoad) (float64, error) {
-	cpu, err := model.ParseVCPUs(n.Status.Allocatable["cpu"])
-	if err != nil {
-		return 0, err
+	cpu, mem, ok := scheduler.Allocatable(n)
+	if !ok || cpu <= 0 || mem == 0 {
+		return 0, fmt.Errorf("node %s has no allocatable capacity", n.Metadata.Name)
 	}
-	mem, err := model.ParseMemoryMiB(n.Status.Allocatable["memory"])
-	if err != nil {
-		return 0, err
-	}
-	return math.Max(float64(l.CPUMilli)/(float64(cpu)*1000), float64(l.MemoryMiB)/float64(mem)) * 100, nil
+	return math.Max(float64(l.CPUMilli)/float64(cpu), float64(l.MemoryMiB)/float64(mem)) * 100, nil
 }
 func (e *Engine) balance(ctx context.Context, o *model.FleetResource, machines []model.Machine, nodes []model.Node, migrations []model.MachineMigration) error {
 	s, _ := decode[BalanceSpec](o.Spec)
@@ -179,7 +175,11 @@ func (e *Engine) balance(ctx context.Context, o *model.FleetResource, machines [
 	if o.Status.LastActionTime != nil && now.Sub(*o.Status.LastActionTime) < time.Duration(s.CooldownSeconds)*time.Second {
 		return nil
 	}
-	load := scheduler.BuildNodeLoad(machines)
+	if e.CapacityErr != nil {
+		return fmt.Errorf("node capacity unknown: %w", e.CapacityErr)
+	}
+	load := scheduler.BuildNodeLoad(machines, e.Pods)
+	scheduler.ReserveMigrations(load, machines, migrations)
 	byNode := map[string]model.Node{}
 	for _, n := range nodes {
 		byNode[n.Metadata.Name] = n
@@ -208,7 +208,8 @@ func (e *Engine) balance(ctx context.Context, o *model.FleetResource, machines [
 				remaining = append(remaining, v)
 			}
 		}
-		remainingLoad := scheduler.BuildNodeLoad(remaining)
+		remainingLoad := scheduler.BuildNodeLoad(remaining, e.Pods)
+		scheduler.ReserveMigrations(remainingLoad, remaining, migrations)
 		targetName, err := e.Scheduler.Choose(m, candidates, remaining, remainingLoad, "")
 		if err != nil {
 			continue

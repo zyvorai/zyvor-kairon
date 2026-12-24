@@ -109,7 +109,7 @@ func TestNodeMaintenanceCordonsAndMigrates(t *testing.T) {
 	nodes := []model.Node{maintNode("a", map[string]string{model.AnnotationMaintenance: "true"}), maintNode("b", nil)}
 	machines := []model.Machine{maintMachine("vm1", "a")}
 
-	ctl.reconcileNodeMaintenance(context.Background(), machines, nodes, nil, scheduler.BuildNodeLoad(machines))
+	ctl.reconcileNodeMaintenance(context.Background(), machines, nodes, nil, scheduler.BuildNodeLoad(machines, nil))
 
 	patches := fake.find(http.MethodPatch, "/api/v1/nodes/a")
 	if len(patches) < 2 || dig(patches[0].body, "spec", "unschedulable") != true || dig(patches[0].body, "metadata", "annotations", model.AnnotationMaintenanceCordoned) != "true" {
@@ -133,7 +133,7 @@ func TestNodeMaintenanceWaitFallbackLeavesMachineRunning(t *testing.T) {
 	nodes := []model.Node{maintNode("a", map[string]string{model.AnnotationMaintenance: "true"})}
 	machines := []model.Machine{maintMachine("vm1", "a")}
 
-	ctl.reconcileNodeMaintenance(context.Background(), machines, nodes, nil, scheduler.BuildNodeLoad(machines))
+	ctl.reconcileNodeMaintenance(context.Background(), machines, nodes, nil, scheduler.BuildNodeLoad(machines, nil))
 
 	if got := fake.find(http.MethodPost, "/machinemigrations"); len(got) != 0 {
 		t.Fatalf("migrations=%+v, want none (no other node)", got)
@@ -155,7 +155,7 @@ func TestNodeMaintenanceStopFallbackParksMachine(t *testing.T) {
 	fc.Spec.Runtime.Backend = "firecracker"
 	machines := []model.Machine{maintMachine("vm1", "a"), fc}
 
-	ctl.reconcileNodeMaintenance(context.Background(), machines, nodes, nil, scheduler.BuildNodeLoad(machines))
+	ctl.reconcileNodeMaintenance(context.Background(), machines, nodes, nil, scheduler.BuildNodeLoad(machines, nil))
 
 	for name, want := range map[string]string{"vm1": model.PowerStateHibernated, "fc": "Stopped"} {
 		got := fake.find(http.MethodPatch, "/machines/"+name)
@@ -216,7 +216,7 @@ func TestNodeMaintenanceHonorsMaxParallelAndBudgets(t *testing.T) {
 	db.Metadata.Labels = map[string]string{"app": "db"}
 	machines := []model.Machine{db, maintMachine("vm1", "a"), maintMachine("vm2", "a")}
 
-	ctl.reconcileNodeMaintenance(context.Background(), machines, nodes, nil, scheduler.BuildNodeLoad(machines))
+	ctl.reconcileNodeMaintenance(context.Background(), machines, nodes, nil, scheduler.BuildNodeLoad(machines, nil))
 
 	created := fake.find(http.MethodPost, "/machinemigrations")
 	if len(created) != 1 || dig(created[0].body, "spec", "machineName") != "vm1" {
@@ -245,7 +245,7 @@ func TestNodeMaintenanceInvalidAnnotationReportsAndDoesNothing(t *testing.T) {
 	nodes := []model.Node{maintNode("a", map[string]string{model.AnnotationMaintenance: "true", model.AnnotationMaintenanceFallback: "delete"}), maintNode("b", nil)}
 	machines := []model.Machine{maintMachine("vm1", "a")}
 
-	ctl.reconcileNodeMaintenance(context.Background(), machines, nodes, nil, scheduler.BuildNodeLoad(machines))
+	ctl.reconcileNodeMaintenance(context.Background(), machines, nodes, nil, scheduler.BuildNodeLoad(machines, nil))
 
 	if got := fake.find(http.MethodPost, "/machinemigrations"); len(got) != 0 {
 		t.Fatalf("migrations=%+v", got)

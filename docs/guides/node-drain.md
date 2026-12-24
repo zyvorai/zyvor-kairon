@@ -7,6 +7,9 @@ replacement that follows kills them. **Drain protection** makes the drain wait.
 Experimental and **off by default**. Tested against a fake API server only: it
 has not been run against a real cluster or a real `kubectl drain`.
 
+The [capacity placeholder Pods](node-capacity.md) are not the guard: drain
+evicts them and no VM stops.
+
 ## Enable it
 
 ```sh

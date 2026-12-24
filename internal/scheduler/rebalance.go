@@ -47,6 +47,9 @@ type RebalanceOptions struct {
 	// PressureMaxAge is how old a node's pressure sample may be before the
 	// node is treated as unmeasured.
 	PressureMaxAge time.Duration
+	// Pods (see WorkloadPods) and Migrations count toward node usage.
+	Pods       []model.Pod
+	Migrations []model.MachineMigration
 }
 
 func (o RebalanceOptions) threshold() int {
@@ -131,7 +134,7 @@ func (s Scheduler) PlanRebalance(nodes []model.Node, machines []model.Machine, o
 		return s.planPressure(pool, nodes, machines, opts)
 	}
 	sim := append([]model.Machine(nil), machines...)
-	load := BuildNodeLoad(sim)
+	load := loadFor(sim, opts.Pods, opts.Migrations)
 	plan := RebalancePlan{Signal: RebalanceSignalReserved, Nodes: utilizations(pool, load)}
 	plan.ImbalanceBefore = imbalance(plan.Nodes)
 	plan.ImbalanceAfter = plan.ImbalanceBefore
@@ -282,7 +285,7 @@ func utilizations(pool []model.Node, load map[string]NodeLoad) []NodeUtilization
 			u.CPUPercent = int(l.CPUMilli * 100 / cpu)
 		}
 		if mem > 0 {
-			limit := uint64(float64(mem) * MemoryOvercommitRatio(n))
+			limit := overcommitLimit(mem, l.PodMemoryMiB, MemoryOvercommitRatio(n))
 			u.MemoryPercent = 100 - remainingPercent(l.MemoryMiB, limit)
 			if g := 100 - remainingPercent(l.GuaranteedMemoryMiB, mem); g > u.MemoryPercent {
 				u.MemoryPercent = g
@@ -313,4 +316,10 @@ func percentOf(util []NodeUtilization, node string) int {
 		}
 	}
 	return 0
+}
+
+func loadFor(machines []model.Machine, pods []model.Pod, migrations []model.MachineMigration) map[string]NodeLoad {
+	load := BuildNodeLoad(machines, pods)
+	ReserveMigrations(load, machines, migrations)
+	return load
 }

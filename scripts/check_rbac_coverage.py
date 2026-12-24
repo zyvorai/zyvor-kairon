@@ -103,6 +103,9 @@ OVERRIDES = {
     # "this is an Event *reader*"), so it needs the same explicit override
     # SubjectAccessReview above does.
     "RecordEvent": ("", "events", "create"),
+    # Core Pod paths built by hand (a query string, or podsPath).
+    "ListCapacityPods": ("", "pods", "list"),
+    "ListReservationPods": ("", "pods", "list"),
     # Thin wrappers that only delegate to *WithSelector helpers (v0.6
     # node-scoped list). Bodies have no path literal for the regex to read.
     "ListMachines": ("kairon.zyvor.dev", "machines", "list"),

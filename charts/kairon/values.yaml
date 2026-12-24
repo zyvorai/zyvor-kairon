@@ -99,6 +99,19 @@ controller:
     enabled: true
     maxParallel: 2
     minRetryInterval: 2m
+  capacityReservation:
+    # Machines run outside any Pod, so kube-scheduler cannot see them. For
+    # each one kairon-controller keeps a placeholder Pod on its node
+    # requesting the same CPU and memory. On by default: without it a node
+    # can be filled twice. Turning it off deletes the placeholders. See
+    # docs/guides/node-capacity.md.
+    enabled: true
+    # Only has to keep running; mirror it for air-gapped clusters.
+    image: registry.k8s.io/pause:3.10
+  # Host memory counted per Machine on top of guest memory, for the
+  # hypervisor process, in both Kairon's and kube-scheduler's accounting.
+  # "0" counts guest memory only.
+  machineMemoryOverhead: 256Mi
   drainProtection:
     # Makes `kubectl drain` wait for Machines. For each node holding a
     # Machine with an eviction strategy, kairon-controller runs a small

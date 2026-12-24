@@ -39,9 +39,12 @@ import (
 // Server wires a *kube.Client into the /api/v1/... route table and,
 // optionally, static file serving for the built SPA.
 type Server struct {
-	Kube  *kube.Client
-	Log   *slog.Logger
-	Token string
+	Kube *kube.Client
+	// KaironNamespace holds the capacity placeholder Pods, which node usage
+	// must not count; "" means kairon-system.
+	KaironNamespace string
+	Log             *slog.Logger
+	Token           string
 	// WebDir, when set, serves the built web/dist SPA for any request
 	// that doesn't match an /api/v1/... route -- KAIRON_UI_WEB_DIR, not
 	// go:embed, so `go build`/the dep-free Go CI job never needs Node.

@@ -21,6 +21,11 @@ import (
 )
 
 type Controller struct {
+	// Reservation shows Machines to kube-scheduler.
+	Reservation CapacityReservation
+	usage       tickUsage
+	// reservationFailed dedupes placeholder failure events.
+	reservationFailed map[string]bool
 	// invalid dedupes log lines about unreadable quota/budget specs.
 	invalid invalidSpecs
 	Kube    *kube.Client
@@ -182,7 +187,8 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 		return err
 	}
 	c.reconcileMachineAccess(ctx, machines, nodes)
-	nodeLoad := scheduler.BuildNodeLoad(machines)
+	c.usage = c.readUsage(ctx)
+	nodeLoad := scheduler.BuildNodeLoad(machines, c.usage.pods)
 	agentSessions, err := c.listAgentSessions(ctx)
 	if err != nil {
 		return err
@@ -193,6 +199,11 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 	migrations, err := c.Kube.ListMachineMigrations(ctx)
 	if err != nil && !kube.IsNotFound(err) {
 		return err
+	}
+	c.usage.sessions, c.usage.migrations = agentSessions, migrations
+	scheduler.ReserveMigrations(nodeLoad, machines, migrations)
+	if c.usage.err != nil {
+		scheduler.MarkUnknown(nodeLoad, nodes, "cannot list Pods, so free node capacity is unknown: "+c.usage.err.Error())
 	}
 	c.syncMigrationSourceLabels(ctx, migrations)
 	if c.Metrics != nil {
@@ -477,7 +488,12 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 		c.Log.Info("scheduled machine", "namespace", m.Namespace(), "machine", m.Metadata.Name, "node", node)
 	}
 	c.reconcileAgentSessions(ctx, agentSessions, nodes, machines, nodeLoad, quotaTrackers)
-	c.preemptForPending(ctx, unschedulable, machines, migrations)
+	c.reconcileCapacityReservations(ctx, machines, nodes, migrations, agentSessions)
+	// Halting a victim because Pods could not be listed would stop a VM
+	// for nothing.
+	if c.usage.err == nil {
+		c.preemptForPending(ctx, unschedulable, machines, migrations)
+	}
 
 	// observedQuotas carries each tracker's final Spec/Status pair (seeded
 	// usage plus whatever this same tick's scheduling loop admitted) --
@@ -642,6 +658,8 @@ func (c *Controller) reconcileMigration(ctx context.Context, migration model.Mac
 		status.EffectiveStrategy = strategy
 		status.Message = ""
 		load.admit(status.SourceNode, status.TargetNode)
+		// Later placements this pass must see the target as taken.
+		scheduler.Reserve(nodeLoad, target, machine)
 		load.byMachine[machineKey(migration.Namespace(), migration.Spec.MachineName)] = fmt.Sprintf("%s (%s)", migration.Metadata.Name, "Starting")
 		if strategy == "live" {
 			status.Phase = "Starting"
@@ -729,7 +747,6 @@ func (c *Controller) reconcileMigration(ctx context.Context, migration model.Mac
 			return err
 		}
 		markColdMoved(machineList, machine, status.TargetNode, spec)
-		scheduler.Reserve(nodeLoad, status.TargetNode, machine)
 		status.Phase = "Restarting"
 		status.Message = "source stopped; Machine reassigned to target"
 		return c.Kube.PatchMachineMigrationStatus(ctx, migration.Namespace(), migration.Metadata.Name, status)

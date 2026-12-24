@@ -76,7 +76,7 @@ func TestReconcileAgentSessionsSchedulesOnCapableNode(t *testing.T) {
 	mac := sessionNode("mac-1", true)
 	mac.Spec.Taints = []model.Taint{{Key: model.TaintVMOnly, Effect: model.TaintEffectNoSchedule}}
 	nodes := []model.Node{sessionNode("linux-1", false), mac}
-	load := scheduler.BuildNodeLoad(nil)
+	load := scheduler.BuildNodeLoad(nil, nil)
 	c.reconcileAgentSessions(t.Context(), []model.AgentSession{testSession("s1")}, nodes, nil, load, nil)
 
 	p := fake.patches["s1"]
@@ -95,7 +95,7 @@ func TestReconcileAgentSessionsSchedulesOnCapableNode(t *testing.T) {
 
 func TestReconcileAgentSessionsPendingWithoutCapableNode(t *testing.T) {
 	c, fake := newSessionTestController(t)
-	c.reconcileAgentSessions(t.Context(), []model.AgentSession{testSession("s1")}, []model.Node{sessionNode("linux-1", false)}, nil, scheduler.BuildNodeLoad(nil), nil)
+	c.reconcileAgentSessions(t.Context(), []model.AgentSession{testSession("s1")}, []model.Node{sessionNode("linux-1", false)}, nil, scheduler.BuildNodeLoad(nil, nil), nil)
 	st := fake.status["s1"]
 	if st["phase"] != model.AgentSessionPending || !strings.Contains(st["message"].(string), model.LabelAgentSessionsCapable) {
 		t.Fatalf("status = %v", st)
@@ -116,7 +116,7 @@ func TestReconcileAgentSessionsQuota(t *testing.T) {
 	running.Spec.NodeName = "mac-1"
 	running.Status.Phase = model.AgentSessionRunning
 	seedQuotaWithAgentSessions(trackers, []model.AgentSession{running})
-	c.reconcileAgentSessions(t.Context(), []model.AgentSession{running, testSession("s2")}, []model.Node{sessionNode("mac-1", true)}, nil, scheduler.BuildNodeLoad(nil), trackers)
+	c.reconcileAgentSessions(t.Context(), []model.AgentSession{running, testSession("s2")}, []model.Node{sessionNode("mac-1", true)}, nil, scheduler.BuildNodeLoad(nil, nil), trackers)
 	if st := fake.status["s2"]; st["phase"] != model.AgentSessionPending || !strings.Contains(st["message"].(string), "maxMachines") {
 		t.Fatalf("status = %v, want quota blocked", st)
 	}
@@ -126,7 +126,7 @@ func TestReserveAgentSessionsSkipsEnded(t *testing.T) {
 	active, ended := testSession("a"), testSession("b")
 	active.Spec.NodeName, ended.Spec.NodeName = "n", "n"
 	ended.Status.Phase = model.AgentSessionEnded
-	load := scheduler.BuildNodeLoad(nil)
+	load := scheduler.BuildNodeLoad(nil, nil)
 	reserveAgentSessions(load, []model.AgentSession{active, ended})
 	if load["n"].Count != 1 {
 		t.Fatalf("load = %+v, want only the active session", load["n"])
@@ -139,7 +139,7 @@ func TestReconcileAgentSessionsDropsUnscheduledFinalizer(t *testing.T) {
 	now := time.Now()
 	s.Metadata.DeletionTimestamp = &now
 	s.Metadata.Finalizers = []string{model.FinalizerAgentSession, "other"}
-	c.reconcileAgentSessions(t.Context(), []model.AgentSession{s}, nil, nil, scheduler.BuildNodeLoad(nil), nil)
+	c.reconcileAgentSessions(t.Context(), []model.AgentSession{s}, nil, nil, scheduler.BuildNodeLoad(nil, nil), nil)
 	meta, _ := fake.patches["gone"]["metadata"].(map[string]any)
 	if fins, _ := meta["finalizers"].([]any); len(fins) != 1 || fins[0] != "other" {
 		t.Fatalf("finalizers = %v", meta["finalizers"])

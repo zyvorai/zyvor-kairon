@@ -142,7 +142,12 @@ func (c *Controller) reconcileDRS(ctx context.Context, machines []model.Machine,
 			drsInFlight++
 		}
 	}
-	plan := c.Scheduler.PlanRebalance(nodes, machines, c.DRS.RebalanceOptions(busy, now))
+	if c.usage.err != nil {
+		return
+	}
+	opts := c.DRS.RebalanceOptions(busy, now)
+	opts.Pods, opts.Migrations = c.usage.pods, migrations
+	plan := c.Scheduler.PlanRebalance(nodes, withSessions(machines, c.usage.sessions), opts)
 	if c.Metrics != nil {
 		c.Metrics.ObserveDRSPlan(plan)
 	}

@@ -122,3 +122,19 @@ jobs:
           # and the run created no Machine
           test -z "$(kubectl get machines.kairon.zyvor.dev -A --no-headers 2>/dev/null)"
           echo "kind selftest: OK"
+      - name: Pods and Machines share node capacity
+        # A real kube-scheduler and kubelet, with the controller built from
+        # this commit. Scheduling needs no KVM.
+        run: |
+          set -euo pipefail
+          cluster="kairon-ci-${{ github.run_id }}-${{ github.run_attempt }}"
+          docker build --target controller -t "kairon-controller:$cluster" .
+          kind load docker-image --name "$cluster" "kairon-controller:$cluster"
+          helm upgrade kairon charts/kairon -n kairon-system --skip-crds --reset-values \
+            --set controller.image.repository=kairon-controller \
+            --set controller.image.tag="$cluster" \
+            --set controller.replicaCount=1
+          kubectl -n kairon-system delete daemonset kairon-node
+          kubectl -n kairon-system rollout status deploy/kairon-controller --timeout=180s
+          scripts/test-kind-capacity.sh
+          docker image rm "kairon-controller:$cluster" >/dev/null || true

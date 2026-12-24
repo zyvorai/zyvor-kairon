@@ -42,6 +42,9 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `controller.nodeMaintenance.enabled` | `true` |
 | `controller.nodeMaintenance.maxParallel` | `2` |
 | `controller.nodeMaintenance.minRetryInterval` | `"2m"` |
+| `controller.capacityReservation.enabled` | `true` |
+| `controller.capacityReservation.image` | `"registry.k8s.io/pause:3.10"` |
+| `controller.machineMemoryOverhead` | `"256Mi"` |
 | `controller.drainProtection.enabled` | `false` |
 | `controller.drainProtection.defaultStrategy` | `"none"` |
 | `controller.drainProtection.image` | `"registry.k8s.io/pause:3.10"` |

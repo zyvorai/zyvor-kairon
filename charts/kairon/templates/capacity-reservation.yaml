@@ -1,0 +1,43 @@
+# Copyright 2026 Zyvor · https://zyvor.dev
+# SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
+
+{{/*
+Placeholder Pods show Machines to kube-scheduler. The ConfigMap owns every one
+of them, so disabling the feature or uninstalling removes them by garbage
+collection. See docs/guides/node-capacity.md.
+*/}}
+{{- if .Values.controller.capacityReservation.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: kairon-reservations, namespace: {{ .Release.Namespace }}}
+data: {}
+---
+# Below 2000000000 on purpose: kubelet evicts other Pods to admit a "critical"
+# one, which a placeholder must never cause.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: {name: kairon-machine-reservation}
+value: 1000000000
+globalDefault: false
+preemptionPolicy: Never
+description: Placeholder Pods for Kairon Machines. Not preemptible by ordinary workloads.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: kairon-controller-capacity, namespace: {{ .Release.Namespace }}}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["kairon-reservations"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: kairon-controller-capacity, namespace: {{ .Release.Namespace }}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: kairon-controller-capacity}
+subjects:
+  - {kind: ServiceAccount, name: kairon-controller, namespace: {{ .Release.Namespace }}}
+{{- end }}

@@ -1,5 +1,12 @@
 # Unreleased
 
+- **Fix: a node could be filled twice.** Kairon's scheduler ignored Pod requests, and kube-scheduler cannot see
+  Machines. Placement, migration and evacuation targets, DRS, fleet balancing and the capacity views now subtract Pod
+  requests, and `kairon-controller` keeps a placeholder Pod per Machine (on by default,
+  `controller.capacityReservation.enabled`). See `docs/guides/node-capacity.md`.
+- **Behaviour change on upgrade:** nothing running is stopped or evicted, but new placements on busy nodes are now
+  refused, each Machine counts `256Mi` of hypervisor overhead (`controller.machineMemoryOverhead`), the controller
+  needs `list` on Pods (without it nothing new is placed), and placeholder Pods appear in Kairon's namespace.
 - **Live migration: fixes for ways it could lose or duplicate a guest, or never finish.** Cancel and the adaptive
   abort cancelled the source (which resumes a paused one) before destroying the destination; the destination is now
   destroyed and confirmed first, and a cancel that arrives after the transfer completed finishes the migration

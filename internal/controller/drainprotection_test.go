@@ -104,7 +104,7 @@ func newDrainController(t *testing.T, def string) (*Controller, *drainAPI) {
 }
 
 func (c *Controller) drainTick(machines []model.Machine, nodes []model.Node, migrations []model.MachineMigration) {
-	c.reconcileDrainProtection(context.Background(), machines, nodes, migrations, scheduler.BuildNodeLoad(machines))
+	c.reconcileDrainProtection(context.Background(), machines, nodes, migrations, scheduler.BuildNodeLoad(machines, nil))
 }
 
 func evictable(name, node, strategy string) model.Machine {

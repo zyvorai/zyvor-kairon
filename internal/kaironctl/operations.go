@@ -229,6 +229,7 @@ func newOperationalRehearsal(verb, purpose string) *cobra.Command {
 func newNetworkPlacementCmd() *cobra.Command {
 	var telemetryFile string
 	var options scheduler.NetworkPlacementOptions
+	var kaironNamespace, overhead string
 	root := &cobra.Command{Use: "placement", Short: "Traffic-weighted placement recommendations (experimental; no migrations applied)"}
 	recommend := &cobra.Command{Use: "recommend", Args: cobra.NoArgs, Short: "Combine measured VM traffic/RTTs with live capacity, constraints and host pressure", RunE: func(cmd *cobra.Command, _ []string) error {
 		var telemetry scheduler.NetworkTelemetry
@@ -257,6 +258,14 @@ func newNetworkPlacementCmd() *cobra.Command {
 				options.Busy[m.Namespace()+"/"+m.Spec.MachineName] = true
 			}
 		}
+		if err := scheduler.SetMachineMemoryOverhead(overhead); err != nil {
+			return err
+		}
+		pods, err := kc.ListCapacityPods(cmd.Context())
+		if err != nil {
+			return fmt.Errorf("list pods: %w", err)
+		}
+		options.Pods, options.Migrations = scheduler.WorkloadPods(pods, kaironNamespace), migrations
 		report, err := (scheduler.Scheduler{RequireCapableLabel: true}).PlanNetworkPlacement(nodes, machines, telemetry, options, time.Now().UTC())
 		if err != nil {
 			return err
@@ -272,6 +281,7 @@ func newNetworkPlacementCmd() *cobra.Command {
 	recommend.Flags().IntVar(&options.MaxAgeSeconds, "max-age", 120, "maximum telemetry and pressure age in seconds")
 	recommend.Flags().IntVar(&options.CooldownSeconds, "cooldown", 3600, "seconds since the last DRS move")
 	recommend.Flags().Float64Var(&options.MigrationPenalty, "migration-penalty", 0, "minimum saved byte-ms/s above migration cost")
+	capacityFlags(recommend, &kaironNamespace, &overhead)
 	_ = recommend.MarkFlagRequired("telemetry")
 	root.AddCommand(recommend, newPlacementCollectCmd())
 	return root
