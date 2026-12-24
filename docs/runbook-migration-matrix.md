@@ -284,7 +284,14 @@ Setting every input still leaves two failures that no secret fixes; see
   - Use a link that is clearly faster than the guest's dirty rate.
 
   The plain `live` row is meant to measure pre-copy alone, so it stays
-  `fail` until the lab's link or load changes.
+  `fail` until the lab's link or load changes. A plain migration now gives
+  up by itself after 2 minutes per GiB of guest RAM (at least 10 minutes),
+  leaving the Machine on the source; before, it ran until cancelled. The
+  adaptive rows also no longer start under FluxVM's 1 Gbps default cap, so
+  set `KAIRON_HW_ADAPTIVE_BANDWIDTH_MBPS` if they should be capped.
+- **The nightly needs the lab runner to be online.** On 2026-12-24 the one
+  `kairon-lab` runner was offline and scheduled runs were being cancelled
+  after waiting 24 hours for it, so no migration was exercised.
 - **FluxVM receiver race (zyvor-fluxvm#417): the fix is not on the lab
   yet.** The fix is merged on FluxVM `main` but has not been released. Until
   the lab's FluxVM is rebuilt from `main`, every case that makes a live
