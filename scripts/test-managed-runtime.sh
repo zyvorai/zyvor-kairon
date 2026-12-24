@@ -86,7 +86,7 @@ same_vm "a restart"
 
 echo "== a native Linux container"
 oci=docker.io/library/alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
-ctr=$(auth -X POST "$api/v1/sandboxes" -d "{\"name\":\"runtime-ctr\",\"runtime\":\"container\",\"oci\":{\"image\":\"$oci\",\"command\":[\"sleep\",\"900\"],\"read_only_root\":true}}")
+ctr=$(auth -X POST "$api/v1/sandboxes" -d "{\"name\":\"runtime-ctr\",\"runtime\":\"container\",\"trust\":\"trusted\",\"oci\":{\"image\":\"$oci\",\"command\":[\"sleep\",\"900\"],\"read_only_root\":true}}")
 ctr_id=$(field id <<<"$ctr") || fail "create container: $ctr"
 exec_ctr() { auth -X POST "$api/v1/sandboxes/$ctr_id/process" -d '{"command":"echo container-ok; cat /etc/alpine-release"}'; }
 out=$(exec_ctr)
