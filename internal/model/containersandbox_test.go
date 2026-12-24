@@ -4,6 +4,7 @@
 package model
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -109,7 +110,7 @@ func TestValidateSandboxOCIRuntime(t *testing.T) {
 		{"hostNetwork is not for untrusted code", container(func(o *OCISpec) { o.Trust, o.HostNetwork = "untrusted", true }), "dev or trusted only"},
 		{"hostNetwork is not for agents", container(func(o *OCISpec) { o.Trust, o.HostNetwork = "agent", true }), "dev or trusted only"},
 		{"hostNetwork with offline", container(func(o *OCISpec) { o.HostNetwork, o.Offline = true, true }), "cannot be combined with offline"},
-		{"ports", container(func(o *OCISpec) { o.Ports = []string{"8080:80"} }), "no published ports"},
+		{"ports", container(func(o *OCISpec) { o.Ports = []string{"8080:80"} }), ""},
 		{"health check", container(func(o *OCISpec) { o.HealthCheck = &ContainerHealthCheck{Command: []string{"true"}} }), "healthCheck is not supported"},
 		{"max restarts", container(func(o *OCISpec) { o.MaxRestarts = &retries }), "maxRestarts is not supported"},
 		{"allow hosts", container(func(o *OCISpec) { o.AllowHosts = []string{"example.com"} }), "allowHosts is not supported"},
@@ -122,6 +123,69 @@ func TestValidateSandboxOCIRuntime(t *testing.T) {
 			t.Errorf("%s: want an error containing %q, got none", tc.name, tc.want)
 		case tc.want != "" && !strings.Contains(err.Error(), tc.want):
 			t.Errorf("%s: error %q does not contain %q", tc.name, err, tc.want)
+		}
+	}
+}
+
+func TestValidateSandboxOCINativePortsAndMounts(t *testing.T) {
+	container := func(mut func(*OCISpec)) MachineSpec {
+		return ociSpec(func(s *MachineSpec) {
+			o := s.Sandbox.OCI
+			o.Runtime, o.Trust = "container", "dev"
+			mut(o)
+		})
+	}
+	ports := func(p ...string) MachineSpec { return container(func(o *OCISpec) { o.Ports = p }) }
+	mounts := func(m ...ContainerMount) MachineSpec { return container(func(o *OCISpec) { o.Mounts = m }) }
+	data := ContainerMount{Source: "/srv/data", Target: "/data"}
+	many := make([]string, 0, 33)
+	manyMounts := make([]ContainerMount, 0, 33)
+	for i := range 33 {
+		many = append(many, fmt.Sprint(8000+i))
+		manyMounts = append(manyMounts, ContainerMount{Source: "/srv/data", Target: fmt.Sprint("/m", i)})
+	}
+	for _, tc := range []struct {
+		name string
+		spec MachineSpec
+		want string
+	}{
+		{"every port form", ports("8080:80", "80", "443:8443/TCP", "0.0.0.0:53:53/udp", "127.0.0.2:8080:80", "[::1]:8080:80", "53:53/udp", "53:53"), ""},
+		{"32 ports", ports(many[:32]...), ""},
+		{"ports while offline", container(func(o *OCISpec) { o.Offline, o.Ports = true, []string{"8080:80"} }), ""},
+		{"33 ports", ports(many...), "at most 32"},
+		{"sctp", ports("80:80/sctp"), "only tcp and udp"},
+		{"port zero", ports("0:80"), "is not [HOSTIP:]"},
+		{"port too large", ports("65536:80"), "is not [HOSTIP:]"},
+		{"host name", ports("localhost:80:80"), "is not [HOSTIP:]"},
+		{"address without a container port", ports("127.0.0.1:80"), "is not [HOSTIP:]"},
+		{"unbracketed IPv6", ports("::1:80:80"), "is not [HOSTIP:]"},
+		{"IPv6 zone", ports("[fe80::1%eth0]:80:80"), "is not [HOSTIP:]"},
+		{"same listener twice", ports("8080:80", "127.0.0.1:8080:81"), "twice"},
+		{"ports with host network", container(func(o *OCISpec) { o.HostNetwork, o.Ports = true, []string{"8080:80"} }), "cannot be combined with ports"},
+		{"vm keeps no host address", ociSpec(func(s *MachineSpec) { s.Sandbox.OCI.Ports = []string{"0.0.0.0:8080:80"} }), "is not PORT or HOST:CONTAINER"},
+
+		{"mounts", mounts(data, ContainerMount{Source: "/etc/app.conf", Target: "/etc/app.conf", ReadOnly: true}), ""},
+		{"16 mounts", mounts(manyMounts[:16]...), ""},
+		{"17 mounts", mounts(manyMounts[:17]...), "at most 16"},
+		{"mounts need the container runtime", ociSpec(func(s *MachineSpec) { s.Sandbox.OCI.Mounts = []ContainerMount{data} }), "needs runtime container"},
+		{"mounts not for untrusted", container(func(o *OCISpec) { o.Trust, o.Mounts = "untrusted", []ContainerMount{data} }), "dev or trusted only"},
+		{"mounts not for agents", container(func(o *OCISpec) { o.Trust, o.Mounts = "agent", []ContainerMount{data} }), "dev or trusted only"},
+		{"relative source", mounts(ContainerMount{Source: "srv", Target: "/d"}), "source"},
+		{"root source", mounts(ContainerMount{Source: "/", Target: "/d"}), "source"},
+		{"dot-dot source", mounts(ContainerMount{Source: "/srv/../etc", Target: "/d"}), "source"},
+		{"trailing slash source", mounts(ContainerMount{Source: "/srv/", Target: "/d"}), "source"},
+		{"relative target", mounts(ContainerMount{Source: "/srv", Target: "d"}), "target"},
+		{"root target", mounts(ContainerMount{Source: "/srv", Target: "//"}), "container's root"},
+		{"dot-dot target", mounts(ContainerMount{Source: "/srv", Target: "/a/../b"}), "must not contain"},
+		{"target under proc", mounts(ContainerMount{Source: "/srv", Target: "/proc/x"}), "under /proc"},
+		{"same target twice", mounts(data, ContainerMount{Source: "/srv/b", Target: "//data/"}), "two mounts"},
+	} {
+		err := ValidateSandboxOCI(tc.spec)
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%s: unexpected error %v", tc.name, err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("%s: err=%v want %q", tc.name, err, tc.want)
 		}
 	}
 }

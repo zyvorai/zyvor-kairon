@@ -39,6 +39,7 @@ The Helm form was not run in the clean-room test; the `kaironctl install` form w
 | `node.fluxvmURL` | `http://127.0.0.1:7788` | Where `kairon-node` finds the FluxVM daemon. The DaemonSet runs with `hostNetwork: true`, so this is the host's loopback |
 | `node.nodeSelector` | `kairon.zyvor.dev/capable: "true"` | Only labelled nodes get a `kairon-node` |
 | `node.imageRoot` | `/var/lib/fluxvm/images` | Directory image paths must be under |
+| `node.containerMountAllow` | `[]` | `namespace=/path` (or `*=/path`) host paths native container Machines may bind mount. Empty refuses all |
 | `node.diskDirs` | `[]` | Host directories with VM disks, read-only into the node. Needed for MachineExport and cloning a halted Machine |
 | `node.interval` | `10s` | Reconcile resync tick |
 | `node.healthPort`, `controller.healthPort` | `32302`, `32301` | Health ports; the node shares the host's port space |

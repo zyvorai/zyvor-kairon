@@ -1,5 +1,12 @@
 # Unreleased
 
+- **Published ports and bind mounts for native Linux containers.** With `runtime: container`, `spec.sandbox.oci.ports`
+  now accepts `[HOSTIP:]HOST:CONTAINER[/udp]` (`127.0.0.1` without `HOSTIP`, at most 32, not with `hostNetwork`), and
+  the new `spec.sandbox.oci.mounts` (`source`, `target`, `readOnly`; `kaironctl container run --mount SRC:DST[:ro]`)
+  binds node paths, for trust `dev` or `trusted`. Mounts are refused unless the node's operator lists the exact path for
+  the Machine's namespace (`kairon-node --container-mount-allow`, Helm `node.containerMountAllow`, default empty) and
+  FluxVM's `sandbox.container.mount_roots` covers it. Apply the new CRDs before using `mounts`. Tested against a fake
+  FluxVM, not run on a Linux node. See `docs/guides/container-sandboxes.md`.
 - **Cloud deployment guide, example values and cloud-aware `kaironctl doctor` (written, not run on any cloud).**
   New `docs/guides/cloud-deployment.md`: what Kairon needs from a cluster (KVM nodes, FluxVM on each node, labels and
   taints, storage classes, UID 65532 ownership of the image cache, FluxVM token Secret ordering, network ports,

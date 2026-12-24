@@ -31,7 +31,7 @@ func (e *ExitCodeError) Error() string { return fmt.Sprintf("exit status %d", e.
 type containerFlags struct {
 	name, platform, workdir, user, entrypoint, restart, profile string
 	cpu, memory, healthCmd, runtime, trust                      string
-	env, publish, allowHosts, nodeSelector                      []string
+	env, publish, mounts, allowHosts, nodeSelector              []string
 	maxRestarts                                                 int32
 	healthInterval                                              uint32
 	offline, writableRoot, wait, rm, detach, hostNetwork        bool
@@ -58,8 +58,9 @@ kernel (--runtime container --trust dev|trusted).
 A container is an ordinary Machine with spec.sandbox.oci, so quotas,
 placement, TTL, network policy and the dashboard all apply. Pick the node
 type with --node-selector (kubernetes.io/os=darwin or =linux). Native Linux
-containers have no published ports, health checks or egress allow-list yet;
-use --host-network to listen on the node's own address.`,
+containers can publish ports (-p) and bind mount node paths the node's
+operator allows (--mount); they have no health checks or egress allow-list
+yet.`,
 	}
 	cmd.AddCommand(newContainerRunCmd(opts), newContainerPsCmd(opts), newContainerInspectCmd(opts), newContainerRmCmd(opts))
 	return cmd
@@ -75,7 +76,7 @@ func newContainerRunCmd(opts *Options) *cobra.Command {
   $ kaironctl container run -p 8080:10000 --restart always --name web envoyproxy/envoy:v1.40.0
   $ kaironctl container run --platform linux/amd64 --wait alpine:3.22 uname -m
   $ kaironctl container run --runtime container --trust dev --node-selector kubernetes.io/os=linux --wait --rm alpine:3.22 echo hi
-  $ kaironctl container run --runtime container --trust trusted --host-network --restart always --name web nginxinc/nginx-unprivileged:1.30-alpine`,
+  $ kaironctl container run --runtime container --trust trusted --restart always -p 8080:8080 --mount /srv/web:/usr/share/nginx/html:ro --name web nginxinc/nginx-unprivileged:1.30-alpine`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if f.rm && f.detach {
@@ -101,7 +102,8 @@ func newContainerRunCmd(opts *Options) *cobra.Command {
 	fl.SetInterspersed(false) // everything after IMAGE is the container's command
 	fl.StringVar(&f.name, "name", "", "Machine name (default: ctr-<random>)")
 	fl.StringArrayVarP(&f.env, "env", "e", nil, "KEY=value (repeatable)")
-	fl.StringArrayVarP(&f.publish, "publish", "p", nil, "publish a TCP port, HOST:CONTAINER (repeatable; host port 1024+)")
+	fl.StringArrayVarP(&f.publish, "publish", "p", nil, "publish a port, HOST:CONTAINER (repeatable); macOS: TCP, host port 1024+; --runtime container: [HOSTIP:]HOST:CONTAINER[/udp], 127.0.0.1 unless HOSTIP is given")
+	fl.StringArrayVar(&f.mounts, "mount", nil, "--runtime container only: bind mount a node path, SRC:DST[:ro] (repeatable; trust dev or trusted; the node must allow SRC)")
 	fl.StringVarP(&f.workdir, "workdir", "w", "", "working directory inside the container")
 	fl.StringVarP(&f.user, "user", "u", "", "uid[:gid] or name[:group]")
 	fl.StringVar(&f.entrypoint, "entrypoint", "", "replace the image's entrypoint (space-separated argv)")
@@ -143,6 +145,13 @@ func (f *containerFlags) machine(image string, command []string, maxRestartsSet 
 		User: f.user, WritableRoot: f.writableRoot, Ports: f.publish, Restart: f.restart,
 		Offline: f.offline, AllowHosts: f.allowHosts, Profile: f.profile,
 		Runtime: f.runtime, Trust: f.trust, HostNetwork: f.hostNetwork,
+	}
+	for _, spec := range f.mounts {
+		mount, err := parseMountFlag(spec)
+		if err != nil {
+			return model.Machine{}, err
+		}
+		o.Mounts = append(o.Mounts, mount)
 	}
 	if f.entrypoint != "" {
 		o.Entrypoint = strings.Fields(f.entrypoint)
@@ -189,6 +198,15 @@ func (f *containerFlags) machine(image string, command []string, maxRestartsSet 
 		}
 	}
 	return m, nil
+}
+
+// parseMountFlag reads --mount SRC:DST[:ro], as fluxctl does.
+func parseMountFlag(spec string) (model.ContainerMount, error) {
+	parts := strings.Split(spec, ":")
+	if len(parts) < 2 || len(parts) > 3 || parts[0] == "" || parts[1] == "" || (len(parts) == 3 && parts[2] != "ro") {
+		return model.ContainerMount{}, fmt.Errorf("--mount %q must be SRC:DST or SRC:DST:ro", spec)
+	}
+	return model.ContainerMount{Source: parts[0], Target: parts[1], ReadOnly: len(parts) == 3}, nil
 }
 
 // containerAPI is the slice of the kube client run/ps/rm use, so the

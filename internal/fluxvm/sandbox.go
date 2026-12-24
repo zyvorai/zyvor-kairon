@@ -46,6 +46,16 @@ type sandboxCreateRequest struct {
 type containerOptions struct {
 	// Net is "none" (loopback only, FluxVM's default) or "host".
 	Net string `json:"net,omitempty"`
+	// Mounts are bind mounts of host paths; FluxVM refuses them unless the
+	// source is under its sandbox.container.mount_roots.
+	Mounts []containerMount `json:"mounts,omitempty"`
+}
+
+// containerMount mirrors FluxVM's Mount.
+type containerMount struct {
+	Source   string `json:"source"`
+	Target   string `json:"target"`
+	ReadOnly bool   `json:"read_only"`
 }
 
 // CreateSandboxForMachine creates m as a FluxVM sandbox (POST
