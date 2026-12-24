@@ -151,7 +151,9 @@ does: reboot, upgrade and forced rollback with running VMs, and leaving a
 foreign `/etc/fluxvm.toml` alone.
 [`scripts/test-managed-runtime.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/test-managed-runtime.sh)
 repeats install, upgrade, rollback and removal on a disposable machine, and the
-`managed-runtime` workflow runs it on amd64.
+`managed-runtime` workflow runs it on amd64 with KVM, where it also checks a
+native container before and after a FluxVM restart, `ip netns exec` after two
+restarts, and that FluxVM and the VM are AppArmor-enforced with no denials.
 
 Not tested: a multi-node rollout, a physical server, any distribution other than
 Ubuntu 24.04, Kubeza, SELinux, CSI or Ceph disks under a managed FluxVM, and an
