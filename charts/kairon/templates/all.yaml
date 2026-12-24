@@ -851,6 +851,9 @@ spec:
 {{- if .Values.fluxvm.tokenSecretName }}
             - "--fluxvm-token-file=/etc/kairon/fluxvm-token/{{ .Values.fluxvm.tokenSecretKey | default "token" }}"
 {{- end }}
+{{- if .Values.runtime.managed.enabled }}
+            - "--fluxvm-managed-token-file=/var/lib/kairon/runtime/shared/token"
+{{- end }}
             - "--default-backend={{ .Values.node.defaultBackend }}"
             - "--image-root={{ .Values.node.imageRoot }}"
             - "--image-cache-dir={{ .Values.node.imageCacheDir }}"
@@ -986,6 +989,9 @@ spec:
             # MachineExport that converts or flattens a disk writes its copy
             # here (kairon-node --export-dir).
             - {name: export-scratch, mountPath: /var/lib/kairon-node/exports}
+{{- if .Values.runtime.managed.enabled }}
+            - {name: managed-runtime, mountPath: /var/lib/kairon/runtime/shared, readOnly: true}
+{{- end }}
 {{- if .Values.fluxvm.tokenSecretName }}
             - {name: fluxvm-token, mountPath: /etc/kairon/fluxvm-token, readOnly: true}
 {{- end }}
@@ -1055,6 +1061,10 @@ spec:
           emptyDir: {sizeLimit: {{ $scratch.sizeLimit | quote }}}
 {{- else }}
           emptyDir: {}
+{{- end }}
+{{- if .Values.runtime.managed.enabled }}
+        - name: managed-runtime
+          hostPath: {path: /var/lib/kairon/runtime/shared, type: DirectoryOrCreate}
 {{- end }}
 {{- if .Values.fluxvm.tokenSecretName }}
         - name: fluxvm-token

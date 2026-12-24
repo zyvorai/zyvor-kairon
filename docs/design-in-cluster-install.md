@@ -1,6 +1,9 @@
-# Design (not implemented): installing FluxVM from inside the cluster
+# Design: installing FluxVM from inside the cluster
 
-**Status: proposal, nothing built.** This is a design for making a Kairon
+**Status: partly built.** The fresh install, upgrade, rollback and removal
+described here exist as an experimental feature; what differs and what is still
+missing is listed in [the guide](guides/managed-runtime.md). The text below is
+the original proposal and This is a design for making a Kairon
 install work the way a KubeVirt install does: apply one manifest, label the
 nodes that should run VMs, and the cluster puts the VM runtime on them. No
 code, chart value or manifest named here as new exists yet. Facts about

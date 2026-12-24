@@ -1,5 +1,10 @@
 # Unreleased
 
+- **In-cluster install of FluxVM (experimental, off by default, no image published yet).** `runtime.managed.enabled=true`
+  adds the `kairon-runtime` DaemonSet: on nodes labelled `kairon.zyvor.dev/runtime=managed` it installs FluxVM as a host
+  systemd service from a self-contained runtime tree, with a per-node API token, upgrade with rollback that keeps
+  running VMs, and removal by relabelling. A node that already has FluxVM is left alone. amd64 only. See
+  `docs/guides/managed-runtime.md`.
 - **Cloud deployment guide, example values and cloud-aware `kaironctl doctor` (written, not run on any cloud).**
   New `docs/guides/cloud-deployment.md`: what Kairon needs from a cluster (KVM nodes, FluxVM on each node, labels and
   taints, storage classes, UID 65532 ownership of the image cache, FluxVM token Secret ordering, network ports,

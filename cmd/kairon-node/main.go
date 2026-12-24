@@ -91,6 +91,7 @@ func run() int {
 	healthAddr := flag.String("health-addr", ":32302", "health server address")
 	fluxURL := flag.String("fluxvm-url", env("FLUXVM_URL", "http://127.0.0.1:7788"), "node-local FluxVM URL")
 	fluxTokenFile := flag.String("fluxvm-token-file", "", "file holding the bearer token of a FluxVM [[auth.tokens]] admin entry; required once FluxVM enforces authentication. Trimmed, and re-read when the file changes so a rotated Secret needs no restart. Without it $KAIRON_FLUXVM_TOKEN is used (never a flag value, so it cannot appear in a process listing) -- see "+fluxtoken.Guide+"")
+	managedTokenFile := flag.String("fluxvm-managed-token-file", "", "token file kairon-runtime writes on nodes it installs FluxVM on; used when it exists, otherwise --fluxvm-token-file and the environment apply")
 	backend := flag.String("default-backend", env("KAIRON_DEFAULT_BACKEND", osDefault("qemu", "vz")), "backend used when Machine runtime.backend is auto")
 	imageRoot := flag.String("image-root", env("KAIRON_IMAGE_ROOT", osDefault("/var/lib/fluxvm/images", macSupport("FluxVM/images"))), "allowed root for Machine image paths")
 	exportDir := flag.String("export-dir", env("KAIRON_EXPORT_DIR", osDefault("/var/lib/kairon-node/exports", macSupport("Kairon/exports"))), "directory for MachineExport copies converted to another disk format")
@@ -181,6 +182,9 @@ func run() int {
 	if err != nil {
 		log.Error("FluxVM token", "error", err)
 		return 2
+	}
+	if *managedTokenFile != "" {
+		fluxTokens = fluxtoken.Prefer(*managedTokenFile, fluxTokens)
 	}
 	fc := fluxvm.New(*fluxURL, "")
 	fc.TokenSource = fluxTokens

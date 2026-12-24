@@ -152,6 +152,16 @@ helm-check:
 		--set webhook.caBundle=Y2ktY2EtYnVuZGxl \
 		--set migration.dataplaneTlsSecretName=ci-migration-dataplane \
 		>/dev/null
+	@# runtime.managed: nothing privileged by default, refused without an image digest, opt-in label when enabled.
+	@if helm template kairon charts/kairon --namespace kairon-system | grep -q -e 'kairon-runtime' -e 'fluxvm-managed-token-file'; then \
+		echo "helm-check: managed runtime rendered with default values" >&2; exit 1; fi
+	@if helm template kairon charts/kairon --namespace kairon-system --set runtime.managed.enabled=true >/dev/null 2>&1; then \
+		echo "helm-check: managed runtime accepted without an image digest" >&2; exit 1; fi
+	@out="$$(helm template kairon charts/kairon --namespace kairon-system --set runtime.managed.enabled=true \
+		--set runtime.managed.image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000)" && \
+		printf '%s\n' "$$out" | grep -q 'kairon.zyvor.dev/runtime: managed' && \
+		printf '%s\n' "$$out" | grep -q -- '--fluxvm-managed-token-file=' && \
+		printf '%s\n' "$$out" | grep -q 'kubernetes.io/arch: amd64'
 	@# node.imageMaxDownloadBytes: absent by default, passed through as a plain integer when set.
 	@if helm template kairon charts/kairon --namespace kairon-system | grep -q -- '--image-max-download-bytes'; then \
 		echo "helm-check: --image-max-download-bytes rendered with default values" >&2; exit 1; fi

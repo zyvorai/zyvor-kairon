@@ -1356,3 +1356,35 @@ fleet:
   redfishOrigins: []
   redfishSecretNames: []
   isolatedTestBridges: []
+# Let the cluster install FluxVM on nodes (docs/guides/managed-runtime.md).
+# Experimental. Off by default. When enabled, a privileged DaemonSet -- root on
+# every node it runs on -- installs FluxVM as a host systemd service, but only
+# on nodes labelled kairon.zyvor.dev/runtime=managed:
+#   kubectl label node NODE kairon.zyvor.dev/capable=true kairon.zyvor.dev/runtime=managed
+# Relabel to kairon.zyvor.dev/runtime=remove to uninstall (refused while FluxVM
+# has any VM). A node that already has FluxVM is left alone.
+runtime:
+  managed:
+    enabled: false
+    image:
+      repository: ghcr.io/zyvorai/kairon-runtime
+      # Required, sha256:<64 hex>. There is deliberately no tag.
+      digest: ""
+    # false lets VMs be created on a kernel that cannot attach FluxVM's eBPF
+    # dataplane, without its network enforcement.
+    dataplaneRequired: true
+    # Extra host directories FluxVM may read and write (disk images outside
+    # /var/lib/fluxvm). System directories are refused.
+    imageDirs: []
+    # How long a new runtime has to become healthy before it is rolled back.
+    healthTimeout: 90s
+    updateStrategy: RollingUpdate  # or OnDelete, to upgrade nodes by hand
+    # Added to the opt-in label. amd64 only by default: FluxVM 0.4.36 starts
+    # QEMU with -machine q35, which aarch64 QEMU does not have.
+    nodeSelector:
+      kubernetes.io/arch: amd64
+    priorityClassName: ""
+    tolerations: []
+    resources:
+      requests: {cpu: 20m, memory: 32Mi}
+      limits: {cpu: "1", memory: 512Mi}

@@ -442,3 +442,22 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `fleet.redfishOrigins` | `[]` |
 | `fleet.redfishSecretNames` | `[]` |
 | `fleet.isolatedTestBridges` | `[]` |
+
+## runtime
+
+| Value | Default |
+|---|---|
+| `runtime.managed.enabled` | `false` |
+| `runtime.managed.image.repository` | `"ghcr.io/zyvorai/kairon-runtime"` |
+| `runtime.managed.image.digest` | `""` |
+| `runtime.managed.dataplaneRequired` | `true` |
+| `runtime.managed.imageDirs` | `[]` |
+| `runtime.managed.healthTimeout` | `"90s"` |
+| `runtime.managed.updateStrategy` | `"RollingUpdate"` |
+| `runtime.managed.nodeSelector.kubernetes.io/arch` | `"amd64"` |
+| `runtime.managed.priorityClassName` | `""` |
+| `runtime.managed.tolerations` | `[]` |
+| `runtime.managed.resources.requests.cpu` | `"20m"` |
+| `runtime.managed.resources.requests.memory` | `"32Mi"` |
+| `runtime.managed.resources.limits.cpu` | `"1"` |
+| `runtime.managed.resources.limits.memory` | `"512Mi"` |
