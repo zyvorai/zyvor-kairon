@@ -793,6 +793,11 @@ func runColdMigration(ctx context.Context, s *session) error {
 		Metadata: model.ObjectMeta{Name: "kairon-selftest-" + s.runID + "-mig", Namespace: s.env.Namespace, Labels: map[string]string{LabelKey: s.runID}},
 		Spec:     model.MachineMigrationSpec{MachineName: s.vm, Strategy: "cold", TargetNode: target},
 	}
+	// A cold move leaves a kept root disk behind, so it is refused; the test
+	// Machine's disk is disposable.
+	if err := s.patch(ctx, s.vm, map[string]any{"spec": map[string]any{"image": map[string]any{"onStop": model.DiskOnStopDiscard}}}); err != nil {
+		return err
+	}
 	s.logf(LevelInfo, "migrating %s from %s to %s (cold)", s.vm, cur.Status.NodeName, target)
 	if _, err := s.env.Kube.CreateMachineMigration(ctx, s.env.Namespace, mig); err != nil {
 		return fmt.Errorf("create migration: %w", err)

@@ -28,6 +28,7 @@ import (
 	"github.com/zyvorai/kairon/internal/leaderelection"
 	"github.com/zyvorai/kairon/internal/loglevel"
 	"github.com/zyvorai/kairon/internal/metrics"
+	"github.com/zyvorai/kairon/internal/model"
 	"github.com/zyvorai/kairon/internal/oteltrace"
 	"github.com/zyvorai/kairon/internal/scheduler"
 	"github.com/zyvorai/kairon/internal/tlsreload"
@@ -65,6 +66,13 @@ func run() int {
 	nodeMaintenance := flag.Bool("node-maintenance", envBool("KAIRON_NODE_MAINTENANCE", true), "act on Nodes annotated kairon.zyvor.dev/maintenance=true: cordon, migrate their Machines away, park the ones with no target per kairon.zyvor.dev/maintenance-fallback, and undo it when the annotation is removed (see internal/controller/maintenance.go)")
 	nodeMaintenanceMaxParallel := flag.Int("node-maintenance-max-parallel", controller.DefaultMaintenanceMaxParallel, "most in-flight maintenance migrations per node")
 	nodeMaintenanceMinRetryInterval := flag.Duration("node-maintenance-min-retry-interval", controller.DefaultMaintenanceMinRetryInterval, "minimum time between maintenance migration attempts for the same Machine")
+	drainProtection := flag.Bool("drain-protection", false, "make kubectl drain wait for Machines with an eviction strategy, through a guard Pod and PodDisruptionBudget per node (see internal/controller/drainprotection.go); off by default")
+	drainDefaultStrategy := flag.String("drain-default-eviction-strategy", "none", "eviction strategy of a Machine that sets none: none|block|cold|live")
+	drainNamespace := flag.String("drain-guard-namespace", os.Getenv("KAIRON_CONTROLLER_NAMESPACE"), "namespace for drain guard Pods; it must hold the kairon-drain-guard ConfigMap (defaults to KAIRON_CONTROLLER_NAMESPACE)")
+	drainImage := flag.String("drain-guard-image", controller.DefaultDrainGuardImage, "image of the drain guard Pod; it only has to keep running")
+	drainPriorityClass := flag.String("drain-guard-priority-class", "system-node-critical", "priorityClassName of the drain guard Pod (empty = none)")
+	drainMaxParallel := flag.Int("drain-max-parallel", controller.DefaultMaintenanceMaxParallel, "most in-flight drain migrations per node")
+	drainMinRetryInterval := flag.Duration("drain-min-retry-interval", controller.DefaultMaintenanceMinRetryInterval, "minimum time between drain migration attempts for the same Machine")
 	drsMode := flag.String("drs-mode", envDefault("KAIRON_DRS_MODE", controller.DRSModeOff), "rebalance Machines across nodes by reserved CPU/memory: off|recommend|automatic (see internal/controller/drs.go); recommend only records Events and metrics")
 	drsInterval := flag.Duration("drs-interval", controller.DefaultDRSInterval, "how often DRS plans a rebalancing round")
 	drsThreshold := flag.Int("drs-threshold-percent", scheduler.DefaultRebalanceThresholdPercent, "imbalance, in percentage points between the most and least utilized node, at which DRS plans moves")
@@ -162,6 +170,10 @@ func run() int {
 		log.Error("fleet automation requires admission webhook TLS configuration")
 		return 1
 	}
+	if *drainProtection && (*drainNamespace == "" || !model.ValidEvictionStrategy(*drainDefaultStrategy)) {
+		log.Error("startup refused", "reason", "-drain-protection needs -drain-guard-namespace and a -drain-default-eviction-strategy of none|block|cold|live")
+		return 1
+	}
 	atlasCfg, err := atlasConfig(*atlasURL, *atlasTokenFile, *atlasTenant, *atlasPolicy)
 	if err != nil {
 		log.Error("atlas client", "error", err)
@@ -209,6 +221,15 @@ func run() int {
 			Enabled:          *cordonEvacuate,
 			Strategy:         *cordonEvacuateStrategy,
 			MinRetryInterval: *cordonEvacuateMinRetryInterval,
+		},
+		DrainProtection: controller.DrainProtection{
+			Enabled:           *drainProtection,
+			Namespace:         *drainNamespace,
+			DefaultStrategy:   *drainDefaultStrategy,
+			Image:             *drainImage,
+			PriorityClassName: *drainPriorityClass,
+			MaxParallel:       *drainMaxParallel,
+			MinRetryInterval:  *drainMinRetryInterval,
 		},
 		MemoryEvacuation: controller.MemoryPressureEvacuation{
 			Enabled:          *memoryEvacuate,

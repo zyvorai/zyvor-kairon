@@ -49,6 +49,8 @@ type phaseState struct {
 type Recorder struct {
 	registry *prometheus.Registry
 
+	rootDisks *rootDiskMetrics
+
 	// Migration-lifecycle metrics -- only registered by NewRecorder
 	// (kairon-controller), see ObserveMigrations.
 	phaseCount         *prometheus.GaugeVec
@@ -284,6 +286,7 @@ func NewRecorder() *Recorder {
 	r.sandbox = newSandboxMetrics(reg)
 	r.dr = newDRMetrics(reg)
 	r.accel = newAcceleratorMetrics(reg)
+	r.rootDisks = newRootDiskMetrics(reg)
 	return r
 }
 

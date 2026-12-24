@@ -962,7 +962,7 @@ func TestCleanupFailsClosedWhenServiceFabricDeregistrationFails(t *testing.T) {
 func TestEnsureStoppedDeregistersServiceFabricBackend(t *testing.T) {
 	m := model.Machine{
 		Metadata: model.ObjectMeta{Name: "web", Namespace: "default"},
-		Spec:     model.MachineSpec{ServiceFabric: model.ServiceFabricSpec{Services: []model.ServiceFabricMembership{{Name: "web-vip", Port: 8080}}}},
+		Spec:     model.MachineSpec{Image: model.ImageSpec{OnStop: model.DiskOnStopDiscard}, ServiceFabric: model.ServiceFabricSpec{Services: []model.ServiceFabricMembership{{Name: "web-vip", Port: 8080}}}},
 		Status:   model.MachineStatus{RuntimeID: "vm-9", GuestIP: "10.44.0.9", AppliedServiceFabricMemberships: []model.AppliedServiceFabricMembership{{Name: "web-vip", Port: 8080, GuestIP: "10.44.0.9"}}},
 	}
 	var postSeen bool

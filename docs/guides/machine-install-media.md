@@ -83,8 +83,8 @@ kaironctl start win2022
 kaironctl cdrom eject win2022 virtio   # live
 ```
 
-A Stopped Machine keeps only disks on `spec.volumes`; one booting from `spec.image` starts again
-from the image.
+A Stopped Machine booting from `spec.image` keeps its VM and disk, so `cdrom insert` is refused for it. Set
+`spec.image.onStop: Discard` to rebuild the VM (and its disk) on Stop, or boot from a volume.
 
 ## Persistent installs on a volume
 

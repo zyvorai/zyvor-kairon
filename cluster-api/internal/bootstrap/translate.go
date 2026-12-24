@@ -26,6 +26,13 @@ import (
 // ScriptPath is where the joined runcmd is written in the guest.
 const ScriptPath = "/run/cluster-api/kairon-bootstrap.sh"
 
+// LogPath receives the script's output in the guest, readable by root only.
+// kubeadm prints join tokens, which must not reach the serial console: that is
+// readable through Kairon's logs and incident bundles.
+const LogPath = "/var/log/kairon-bootstrap.log"
+
+const runScript = "install -m 0600 /dev/null " + LogPath + " && /bin/sh " + ScriptPath + " >>" + LogPath + " 2>&1"
+
 const maxFileSize = 1 << 20
 
 // CloudInit is a Kairon Machine's spec.cloudInit.
@@ -143,7 +150,7 @@ func Translate(data []byte, format, hostname string) (CloudInit, error) {
 	// own shell, hence one script file.
 	if len(script) > 0 {
 		out.WriteFiles = append(out.WriteFiles, File{Path: ScriptPath, Permissions: "0700", Content: "#!/bin/sh\n" + strings.Join(script, "\n") + "\n"})
-		out.RunCmd = []string{"/bin/sh " + ScriptPath}
+		out.RunCmd = []string{runScript}
 	}
 	return out, nil
 }

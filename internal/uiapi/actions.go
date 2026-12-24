@@ -87,6 +87,8 @@ func (s *Server) handleForkMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	spec := src.Spec
 	spec.PowerState = "Running"
+	// The Secret is bound to the source Machine only; the copy has its disk.
+	spec.CloudInit.SecretRef = nil
 	created := make([]string, 0, len(names))
 	annotations := map[string]string{model.AnnotationForkFrom: parent}
 	if req.Identity != "" {

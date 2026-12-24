@@ -48,7 +48,8 @@ kaironctl node maintenance exit worker-2
    - **A target exists:** it creates `MachineMigration`
      `maintenance-<node>-<machine>-<time>` with the node's strategy. With
      `live`, Machines live migration refuses (passthrough devices, non-qemu
-     backends) are migrated `cold` instead. At most
+     backends) are migrated `cold` instead. A Machine that keeps an image-booted
+     disk on this node is never moved cold; the no-target fallback applies to it. At most
      `-node-maintenance-max-parallel` (default 2) of these run per node.
      `MachineDisruptionBudget`s are honored. A Machine whose migration was
      blocked or ended without moving it is retried after
@@ -229,7 +230,8 @@ unmeasured. Turn the publisher off with `--pressure-report=false` (Helm `node.pr
   IO stalls, but not NUMA locality or network saturation, and it moves one
   Machine per hot node per round without predicting the result.
 - Maintenance does not drain Pods. Run `kubectl drain` for those; it does not
-  touch Machines.
+  touch Machines. To make `kubectl drain` wait for Machines, turn on
+  [drain protection](node-drain.md).
 - Exit restores only what maintenance changed. It does not move Machines back
   to the node.
 - Migrating Machines to another node during maintenance, and automatic DRS

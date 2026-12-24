@@ -122,13 +122,13 @@ export function restoreWarning(b: Backup, m: Machine | undefined, checkpoints: s
   );
   if (checkpoints?.length) lines.push(`Checkpoints on it now: ${checkpoints.join(', ')}.`);
   else if (checkpoints) lines.push('It has no checkpoints right now.');
-  if (m?.status?.phase === 'Stopped' || m?.spec.powerState === 'Stopped') {
+  if ((m?.status?.phase === 'Stopped' || m?.spec.powerState === 'Stopped') && !m.status?.runtimeID) {
     lines.push(`${name} is Stopped, so it has no VM to restore into and the restore will fail. Start it first, then Halt it.`);
   } else if (m?.status?.phase === 'Halted') {
     lines.push(`${name} is Halted, so the copy starts right away. Resume it afterwards.`);
   } else {
     lines.push(
-      `Nothing is written until ${name} is Halted; then the copy starts without asking again. Halt it from this page (not Stop, which discards the VM and its disk), and Resume it afterwards.`,
+      `Nothing is written until ${name} is Halted; then the copy starts without asking again. Halt it from this page (not Stop), and Resume it afterwards.`,
     );
   }
   return { overwrites, lines };

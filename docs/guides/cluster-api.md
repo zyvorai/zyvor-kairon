@@ -99,15 +99,104 @@ Optional: `KAIRON_CONTROL_PLANE_CPU`, `KAIRON_CONTROL_PLANE_MEMORY`,
 flavor also needs `KAIRON_VIP_INTERFACE` (the VM's interface name) and accepts
 `KUBE_VIP_VERSION`.
 
-## Security: cluster keys are stored in the Machine
+## Cluster keys and join tokens
 
-A Kairon Machine has no reference to a Secret for cloud-init, so the provider
-copies the bootstrap data into `spec.cloudInit` of the `Machine`. For control
-plane nodes that includes **the workload cluster's CA private keys and service
-account signing key**, and for every node a join token. Anyone who can read
-`machines.kairon.zyvor.dev` in that namespace, or the VM's record on the host,
-can take over the workload cluster. Put each cluster in its own namespace and
-restrict who can read Machines there.
+The bootstrap data of a control plane node holds the workload cluster's CA
+private keys and service account signing key; every node's holds a join token.
+The provider puts it in a Secret, never in the `Machine`:
+
+| Object | Content |
+|---|---|
+| `Machine` `<name>` | `spec.cloudInit.secretRef.name: <name>-cloudinit`, nothing else |
+| Secret `<name>-cloudinit` | the cloud-init, type `kairon.zyvor.dev/cloud-init`, owned by that `Machine`, immutable |
+| Role and RoleBinding `kairon-cloudinit-<name>` | `kairon-node` may `get` that one Secret |
+
+All three go away with the `Machine`. The provider's `KAIRON_NAMESPACE`
+variable (default `kairon-system`) says where `kairon-node`'s ServiceAccount is.
+
+**Upgrade order:** Kairon's CRDs, then every `kairon-node`, then the provider.
+An older `kairon-node` ignores `secretRef` and boots the VM with no cloud-init.
+An older CRD rejects the `Machine`.
+
+**Clusters created before this change** keep the keys in `Machine.spec.cloudInit`,
+and the reference cannot be added to an existing `Machine`. Replace their
+machines (`clusterctl alpha rollout restart` for the control plane and each
+MachineDeployment), and treat the old keys as readable by anyone who could read
+those Machines; rotate the cluster CA if that matters.
+
+### Cloud-init from a Secret for your own Machines
+
+`spec.cloudInit.secretRef` works for any Machine. It excludes every other
+`spec.cloudInit` field and can only be set when the Machine is created. Naming a
+Secret is not enough: `kairon-node` uses it only if the Secret has type
+`kairon.zyvor.dev/cloud-init` **and** an `ownerReference` to that Machine's UID,
+so someone who can create Machines cannot have another Secret delivered into
+their VM. The Machine waits (`Ready=False`,
+`WaitingForCloudInitSecret`) until you create the Secret:
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db-cloudinit
+  ownerReferences:
+    - apiVersion: kairon.zyvor.dev/v1
+      kind: Machine
+      name: db
+      uid: <kubectl get machine db -o jsonpath='{.metadata.uid}'>
+type: kairon.zyvor.dev/cloud-init
+stringData:
+  cloudInit.json: |
+    {"hostname":"db","writeFiles":[{"path":"/etc/app.key","content":"...","permissions":"0600"}]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: db-cloudinit}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [db-cloudinit]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: db-cloudinit}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: db-cloudinit}
+subjects:
+  - {kind: ServiceAccount, name: kairon-node, namespace: kairon-system}
+```
+
+`cloudInit.json` takes the fields of `spec.cloudInit`, at most 1 MiB. The Secret
+is read when the VM is created, including again after a cold migration or a lost
+runtime, not when a stopped or halted VM starts. A copy made by clone or fork
+drops the reference; a Machine restored elsewhere has a new UID and waits for a
+new Secret.
+
+### What is still exposed
+
+- **Any node's `kairon-node`** can read the cloud-init Secrets of all live
+  Machines that have a grant, because all nodes share one ServiceAccount. It
+  cannot list Secrets or read the cluster's other Secrets through these grants.
+  `node.cbtBackup.enabled` separately gives `kairon-node` cluster-wide Secret
+  `get`, which removes that limit.
+- **The node's disk.** FluxVM writes the cloud-init to `user-data`, the seed
+  image and its `vms.json` under `/var/lib/fluxvm` with its ordinary file mode,
+  normally readable by every local user on the node. Kairon cannot change that;
+  treat node shell access as access to the keys.
+- **FluxVM's API** returns the whole create request to holders of the node's API
+  token, and an unredacted diagnostics bundle taken there includes it.
+  `kairon-ui` refuses unredacted bundles and memory dumps for these Machines,
+  and a failed create reports no reason from FluxVM.
+- **Whoever controls the VM controls its contents.** Permission to update the
+  `Machine`, open its console, run guest commands, or copy, fork, snapshot or
+  export its disk reaches what is inside. Creating Machines in the namespace
+  includes forking or cloning one, so give each workload cluster its own
+  namespace and restrict it.
+- **In the guest**, the seed disk stays attached. The bootstrap script's output
+  goes to `/var/log/kairon-bootstrap.log` (root only) so join tokens stay off
+  the serial console; output of commands in your own Secret does not.
+- Cluster API's own `<cluster>-ca`, `-kubeconfig` and bootstrap Secrets are in
+  the same namespace, as with every provider.
 
 ## Bootstrap data that is accepted
 
@@ -154,6 +243,10 @@ Use `KaironMachine.spec.sshAuthorizedKeys` for SSH access. FluxVM gives that
   Machine's `Running` status was set by hand. The Cluster API Machine then
   reached `Running` and the control plane reported initialized; scaling workers
   to zero and deleting the cluster removed the Machines.
+
+The kind run predates the Secret reference. Since then the grants are checked
+with a real API server's RBAC (envtest), but the end-to-end run was not
+repeated.
 
 Not tested: booting on FluxVM, the FluxVM cloud-init seed, a real node image,
 bridged networking, the load balancer and kube-vip paths, worker or additional

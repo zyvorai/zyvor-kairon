@@ -70,6 +70,8 @@ spec:
               message: "spec.resources.elasticMemory cannot be added or removed after creation"
             - rule: "!has(self.apple) || !has(self.runtime) || !has(self.runtime.backend) || self.runtime.backend in ['auto', 'vz']"
               message: "spec.apple needs the vz backend"
+            - rule: "!has(self.cloudInit) || !has(self.cloudInit.secretRef) || (has(oldSelf.cloudInit) && has(oldSelf.cloudInit.secretRef) && self.cloudInit.secretRef.name == oldSelf.cloudInit.secretRef.name)"
+              message: "spec.cloudInit.secretRef can only be set when the Machine is created"
             properties:
               nodeName:
                 type: string
@@ -157,6 +159,12 @@ spec:
                     description: Boot an empty root disk of diskSize (an
                       install from spec.cdroms). Excludes path, source,
                       catalogName and imageRef.
+                  onStop:
+                    type: string
+                    enum: ["Keep", "Discard"]
+                    description: What powerState Stopped does with the node-local root
+                      disk. Keep (default) keeps it until the Machine is deleted; Discard
+                      removes it, so the next start boots from the image again.
                   diskSize:
                     type: string
                     minLength: 1
@@ -506,7 +514,23 @@ spec:
                   FluxVM's own cloud-init NoCloud seed image. Only applied when
                   the FluxVM runtime is first created -- editing it on an existing
                   Machine has no effect, same as network.forwards and resources.
+                x-kubernetes-validations:
+                - rule: "!has(self.secretRef) || (!has(self.hostname) && !has(self.user) && !has(self.sshAuthorizedKeys) && !has(self.packages) && !has(self.runCmd) && !has(self.writeFiles))"
+                  message: "spec.cloudInit.secretRef excludes every other spec.cloudInit field"
                 properties:
+                  secretRef:
+                    type: object
+                    description: Takes cloud-init from a Secret of type
+                      kairon.zyvor.dev/cloud-init that has an ownerReference to
+                      this Machine, key cloudInit.json. Set at creation only.
+                      See docs/guides/cluster-api.md.
+                    required:
+                    - name
+                    properties:
+                      name:
+                        type: string
+                        minLength: 1
+                        maxLength: 253
                   hostname:
                     type: string
                   user:
@@ -1375,6 +1399,15 @@ spec:
                 format: int64
               message:
                 type: string
+              rootDisk:
+                type: object
+                description: The image-booted root disk a node is keeping.
+                properties:
+                  nodeName:
+                    type: string
+                  image:
+                    type: string
+                    description: Fingerprint of the spec.image the disk was made from.
               appliedVCPUs:
                 type: integer
               appliedMemoryMiB:

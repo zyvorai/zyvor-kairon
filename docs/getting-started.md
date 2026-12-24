@@ -151,8 +151,8 @@ ssh -p 2222 cloud@127.0.0.1   # on the node itself
 ```
 
 The default `user` network blocks guest outbound traffic until the Machine has an [egress policy](guides/machine-egress.md),
-which also limits a forwarded port to the node itself. `stop` discards the disk of a Machine without `spec.volumes`;
-`halt` keeps it. See [everyday operations](operations.md). Stop and delete it when done:
+which also limits a forwarded port to the node itself. `stop` and `halt` both keep the disk; deleting the Machine removes it.
+See [everyday operations](operations.md). Stop and delete it when done:
 `kaironctl delete machine demo`.
 
 ## 7. Optional: dashboard and Veyron
@@ -375,6 +375,8 @@ kaironctl upgrade --check   # first: compares the installed chart, this kaironct
   planned drain either scale the Deployment up first, or set
   `controller.podDisruptionBudget.enabled=false` / `ui.podDisruptionBudget.enabled=false` for the
   maintenance window.
+- **Draining a node with Machines:** by default the drain does not wait for them. See
+  [drain protection](guides/node-drain.md).
 
 ## Migration and snapshots
 

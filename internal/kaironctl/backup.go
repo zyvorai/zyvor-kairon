@@ -318,7 +318,7 @@ func inheritCBTTarget(ctx context.Context, kc *kube.Client, b *model.MachineBack
 
 // backupWarning says why a disk backup of m is likely to fail on the node, or "".
 func backupWarning(m model.Machine) string {
-	if m.Spec.PowerState == "Stopped" {
+	if m.Spec.PowerState == "Stopped" && len(m.Spec.Volumes) == 0 && !m.KeepsRootDisk() {
 		return "machine/" + m.Metadata.Name + " has powerState Stopped, which deletes its FluxVM VM, so a disk backup has nothing to copy (use Halted)"
 	}
 	return ""
