@@ -1657,7 +1657,7 @@ rules:
   - apiGroups: ["kairon.zyvor.dev"]
     resources: ["machinenetworkpolicies", "networksecuritygroups"]
     verbs: ["get", "list", "watch"]
-{{ if .Values.ui.auth.rbacConsoleCheck }}
+{{ if or .Values.ui.auth.rbacConsoleCheck (.Values.ui.auth.rbacActions).enabled }}
   - apiGroups: ["authorization.k8s.io"]
     # ui.auth.rbacConsoleCheck's own SubjectAccessReview call -- see
     # internal/uiapi/console.go's rbacAllowsConsole.
@@ -1878,6 +1878,14 @@ spec:
 {{ if .Values.ui.auth.rbacConsoleCheck }}
             - name: KAIRON_UI_RBAC_CONSOLE_CHECK
               value: "true"
+{{ end }}
+{{ if (.Values.ui.auth.rbacActions).enabled }}
+            - name: KAIRON_UI_RBAC_ACTIONS
+              value: "true"
+            - name: KAIRON_UI_RBAC_OIDC_USER_PREFIX
+              value: {{ .Values.ui.auth.rbacActions.oidcUserPrefix | default "oidc:" | quote }}
+            - name: KAIRON_UI_RBAC_OIDC_GROUP_PREFIX
+              value: {{ .Values.ui.auth.rbacActions.oidcGroupPrefix | default "oidc:" | quote }}
 {{ end }}
 {{ if .Values.ui.auth.sandboxOperatorExec }}
             - name: KAIRON_UI_SANDBOX_OPERATOR_EXEC

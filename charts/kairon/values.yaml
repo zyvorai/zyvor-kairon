@@ -996,6 +996,17 @@ metrics:
 otel:
   enabled: false
   endpoint: ""
+# User-facing ClusterRoles for the kairon.zyvor.dev resources (kairon-view,
+# kairon-edit, kairon-admin, kairon-node-admin). See
+# docs/guides/kairon-ui-rbac-actions.md.
+rbac:
+  userRoles:
+    # create the roles. They grant nothing until bound.
+    create: true
+    # aggregate labels kairon-view/edit/admin so that everyone already bound to
+    # the built-in view, edit or admin role gets these permissions too. Off by
+    # default: turning it on widens existing bindings.
+    aggregate: false
 ui:
   # Standard pod knobs, all off by default; see controller.podAnnotations.
   podAnnotations: {}
@@ -1140,6 +1151,18 @@ ui:
     # has no real Kubernetes User to check RBAC against, so it's denied
     # outright when this is true. See docs/guides/kairon-ui-console-rbac.md.
     rbacConsoleCheck: false
+    # rbacActions requires a Kubernetes SubjectAccessReview for every route
+    # that reaches a guest or changes something, on top of every existing
+    # check. Off by default. The shared ui.token and unauthenticated mode have
+    # no identity and are refused on those routes. See
+    # docs/guides/kairon-ui-rbac-actions.md.
+    rbacActions:
+      enabled: false
+      # Prefixes that turn an OIDC user name and groups into the names your
+      # RBAC bindings use; match kube-apiserver's --oidc-username-prefix and
+      # --oidc-groups-prefix to share bindings with kubectl. "-" means none.
+      oidcUserPrefix: "oidc:"
+      oidcGroupPrefix: "oidc:"
     # sandboxOperatorExec, when true, lets a non-admin operator who may
     # open a Machine's console also exec, transfer files and use the
     # sandbox HTTP proxy -- but only on Machines labelled

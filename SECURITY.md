@@ -161,6 +161,15 @@ Known limitations of the username/password mode: with `ui.replicaCount > 1`, ses
 
 Known gaps in v0.10.4 (not addressed): changing your own password does not revoke your other sessions; Machines created directly with `kubectl` bypass the dashboard's privileged-port-forward check; OIDC against a real identity provider, the admission webhook against a real API server and the dashboard's behaviour in a browser after these changes were not verified (see [`TEST_REPORT.md`](TEST_REPORT.md)).
 
+## Per-action Kubernetes RBAC (opt-in)
+
+`ui.auth.rbacActions.enabled` adds a `SubjectAccessReview` to every guest-reaching and changing `kairon-ui` route, in
+addition to the gates described in the sections below, never instead of them. Review errors refuse the request. It does
+not filter read-only listing routes, does not close connections already open, and its virtual `machines/<action>`
+subresources do not stop anyone who may `patch` Machines with `kubectl`. The `kairon-view`/`edit`/`admin` roles are only
+merged into the built-in roles with `rbac.userRoles.aggregate=true`. See
+[`docs/guides/kairon-ui-rbac-actions.md`](docs/guides/kairon-ui-rbac-actions.md).
+
 ## VNC console (`console.enabled`)
 
 Graphical VNC access to a Machine's QEMU display is a relay, not a new capability FluxVM itself exposes remotely: `browser (noVNC) -> kairon-ui -> kairon-node -> <workspace>/vnc.sock`. Understand the trust chain before enabling this on a shared cluster:

@@ -1,5 +1,12 @@
 # Unreleased
 
+- **Kubernetes RBAC roles and per-action checks (both opt-in).** New ClusterRoles `kairon-view`, `kairon-edit`,
+  `kairon-admin` and `kairon-node-admin` (created by default, bound to nothing; `rbac.userRoles.aggregate=true` merges
+  the first three into the built-in `view`/`edit`/`admin`). `ui.auth.rbacActions.enabled=true` makes `kairon-ui` ask a
+  `SubjectAccessReview` for every guest-reaching and changing request, on top of its existing checks, mapping local
+  accounts to `kairon-ui:<name>` and OIDC users and groups to `oidc:...`; the shared token is refused on those routes
+  and session preview URLs are off. `KAIRON_RBAC_ACTIONS=true` adds the check to `kaironctl` power and freeze verbs.
+  Defaults are unchanged. Tested against a fake API server only. See `docs/guides/kairon-ui-rbac-actions.md`.
 - **Drain protection (experimental, off by default).** With `controller.drainProtection.enabled=true`, `kubectl drain`
   waits for Machines that set `kairon.zyvor.dev/eviction-strategy` (`block`, `cold` or `live`; or
   `defaultStrategy`): a guard Pod and PodDisruptionBudget per node refuse the eviction until those Machines have moved or

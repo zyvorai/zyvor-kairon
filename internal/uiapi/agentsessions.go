@@ -287,7 +287,7 @@ func (s *Server) rewritePreview(sess model.AgentSession, p map[string]any) {
 		return
 	}
 	p["url"] = "/preview/" + sess.Metadata.Namespace + "/" + sess.Metadata.Name + "/" + token + "/"
-	p["served"] = s.AgentSessionPreviews
+	p["served"] = s.AgentSessionPreviews && !s.RBACActions
 }
 
 // createForkChildren creates one AgentSession per child FluxVM made,
@@ -340,7 +340,9 @@ func (s *Server) createForkChildren(ctx context.Context, parent model.AgentSessi
 func (s *Server) handleAgentSessionPreview(w http.ResponseWriter, r *http.Request) {
 	notFound := func() { http.Error(w, "preview not found", http.StatusNotFound) }
 	token := r.PathValue("token")
-	if !s.AgentSessionPreviews || s.ConsoleToken == "" || s.ConsolePort == "" || !previewTokenPattern.MatchString(token) {
+	// A preview URL carries no identity to review, so rbacActions turns
+	// previews off rather than leaving an unchecked way into a guest.
+	if !s.AgentSessionPreviews || s.RBACActions || s.ConsoleToken == "" || s.ConsolePort == "" || !previewTokenPattern.MatchString(token) {
 		notFound()
 		return
 	}
@@ -367,7 +369,7 @@ func (s *Server) handleAgentSessionPreview(w http.ResponseWriter, r *http.Reques
 // handleAgentSessionPreviewRoot sends /preview/{ns}/{name}/{token} to the
 // trailing-slash form so the app's relative URLs resolve under the token.
 func (s *Server) handleAgentSessionPreviewRoot(w http.ResponseWriter, r *http.Request) {
-	if !s.AgentSessionPreviews || !previewTokenPattern.MatchString(r.PathValue("token")) {
+	if !s.AgentSessionPreviews || s.RBACActions || !previewTokenPattern.MatchString(r.PathValue("token")) {
 		http.Error(w, "preview not found", http.StatusNotFound)
 		return
 	}

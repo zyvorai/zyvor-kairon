@@ -72,6 +72,7 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | [`guides/machine-migration-tls.md`](guides/machine-migration-tls.md) | Control-plane vs. data-plane migration TLS, and real per-node data-plane identity via `migration.dataplaneTlsSecretName` |
 | [`guides/kairon-ui-oidc.md`](guides/kairon-ui-oidc.md) | OIDC/SSO setup, the Authorization Code + PKCE flow, and why it breaks Go-stdlib-only |
 | [`guides/kairon-ui-console-rbac.md`](guides/kairon-ui-console-rbac.md) | Real Kubernetes RBAC (`machines/console` + `SubjectAccessReview`) for console access, opt-in alongside the annotation allowlist |
+| [`guides/kairon-ui-rbac-actions.md`](guides/kairon-ui-rbac-actions.md) | `kairon-view`/`edit`/`admin` ClusterRoles, and opt-in per-action `SubjectAccessReview` checks for every guest-reaching and changing dashboard route |
 | [`guides/machine-storage.md`](guides/machine-storage.md) · [`guides/machine-storage-csi.md`](guides/machine-storage-csi.md) | PVC-backed boot disks; Kairon's own first-cut CSI driver (iSCSI and NVMe-oF) and why it breaks Go-stdlib-only |
 | [`guides/disk-qos.md`](guides/disk-qos.md) | Per-disk IOPS and bandwidth limits (`spec.image.io.throttle`, `spec.disks[].io.throttle`) enforced by QEMU and changed live; why virtiofs DAX is not available |
 | [`guides/machine-storage-nvmeof.md`](guides/machine-storage-nvmeof.md) | NVMe-oF volumes (`nvme-tcp`, `nvme-rdma`, native multipath), raw Block boot in place, per-disk QEMU I/O and the `StoragePaths` condition (experimental) |

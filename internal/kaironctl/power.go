@@ -70,6 +70,9 @@ func hibernateCheck(m model.Machine) error {
 }
 
 func setPowerState(ctx context.Context, kc *kube.Client, namespace, name, state string) error {
+	if err := requireMachineAction(ctx, kc, namespace, name, powerSubresources(state)...); err != nil {
+		return err
+	}
 	return kc.PatchMachine(ctx, namespace, name, map[string]any{"spec": map[string]any{"powerState": state}})
 }
 
@@ -129,6 +132,9 @@ from the image again.`,
 				}
 				okf("machine/%s -> %s (server dry run: admission accepted it, nothing changed)", args[0], state)
 				return nil
+			}
+			if err := requireMachineAction(cmd.Context(), kc, opts.Namespace, args[0], powerSubresources(state)...); err != nil {
+				return err
 			}
 			if err := kc.PatchMachine(cmd.Context(), opts.Namespace, args[0], patch); err != nil {
 				return err
@@ -207,6 +213,9 @@ image.`,
 				}
 				okf("machine/%s restart would be requested (server dry run, nothing changed)", args[0])
 				return nil
+			}
+			if err := requireMachineAction(cmd.Context(), kc, opts.Namespace, args[0], "restart"); err != nil {
+				return err
 			}
 			if err := kc.PatchMachine(cmd.Context(), opts.Namespace, args[0], restartPatch(time.Now())); err != nil {
 				return err

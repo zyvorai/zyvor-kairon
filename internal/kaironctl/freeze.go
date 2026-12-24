@@ -107,6 +107,9 @@ it runs; the freeze is restored afterwards.`,
 			if m.Status.Phase != "Running" {
 				return fmt.Errorf("machine/%s is %s; freeze needs Running", args[0], m.Status.Phase)
 			}
+			if err := requireMachineAction(cmd.Context(), kc, opts.Namespace, args[0], "freeze"); err != nil {
+				return err
+			}
 			if err := kc.PatchMachine(cmd.Context(), opts.Namespace, args[0], freezePatch(time.Now(), timeout)); err != nil {
 				return err
 			}
@@ -154,6 +157,9 @@ func newUnfreezeCmd(opts *Options) *cobra.Command {
 				// freeze/unfreeze had worked, right after freeze refused it.
 				fmt.Printf("machine/%s is not frozen; nothing to do\n", args[0])
 				return nil
+			}
+			if err := requireMachineAction(cmd.Context(), kc, opts.Namespace, args[0], "freeze"); err != nil {
+				return err
 			}
 			if err := kc.PatchMachine(cmd.Context(), opts.Namespace, args[0], unfreezePatch()); err != nil {
 				return err

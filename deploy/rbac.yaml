@@ -45,6 +45,105 @@ rules:
     resources: [machinehaprofiles/status, nodefencerequests/status, machinebalancepolicies/status, machineautoscalers/status, machinerecoveryplans/status, machinebackupgroups/status, machineimportplans/status, machinetemplateclaims/status, machinevirtualnetworks/status, machinenetworkclaims/status, machineusageledgers/status]
     verbs: [get, patch]
 ---
+# Node runtimes (sandboxes, templates, image catalog, warm pools) and the
+# upload store are infrastructure, so they are never aggregated. Bind with a
+# ClusterRoleBinding.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kairon-node-admin
+rules:
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["noderuntimes"]
+    verbs: ["get", "create", "update", "delete"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["imageuploads"]
+    verbs: ["create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kairon-admin
+rules:
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["agentsessions", "machineacceleratorprofiles", "machinebackuppolicies", "machinebackuprestores", "machinebackups", "machineclaims", "machineclusterinstancetypes", "machineclusterpreferences", "machinedisruptionbudgets", "machineexports", "machineimages", "machineinstancetypes", "machinemigrations", "machinenetworkpolicies", "machinepools", "machinepreferences", "machineprotectionplans", "machinequotas", "machines", "machinesets", "machinesnapshotrestores", "machinesnapshots", "machinesnapshotschedules", "macnetworks", "migrationpolicies", "networksecuritygroups", "nodetopologies", "virtualnetworks"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["agentsessions", "machinebackuppolicies", "machinebackuprestores", "machinebackups", "machineclaims", "machinedisruptionbudgets", "machineinstancetypes", "machinenetworkpolicies", "machinepools", "machinepreferences", "machines", "machinesets", "machinesnapshotrestores", "machinesnapshots", "machinesnapshotschedules", "networksecuritygroups"]
+    verbs: ["create", "update", "patch", "delete", "deletecollection"]
+  # Guest access, as the built-in edit role allows pods/exec and port-forward.
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/console", "machines/logs"]
+    verbs: ["get"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/exec", "machines/portforward", "machines/proxy", "machines/fork"]
+    verbs: ["create"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/files", "machines/networkcapture", "agentsessions/exec"]
+    verbs: ["get", "create"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/vmsnapshots"]
+    verbs: ["get", "create", "delete"]
+  # Power and runtime actions.
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/start", "machines/stop", "machines/pause", "machines/resume", "machines/halt", "machines/restart", "machines/hibernate", "machines/soft-reboot", "machines/freeze", "machines/firewall", "machines/forwards", "machines/vmrestore"]
+    verbs: ["update"]
+  # Whole disks and memory, node-to-node moves, fabric-wide objects, and
+  # deciding what an agent may do.
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machineexports", "machinemigrations", "machineprotectionplans", "macnetworks", "migrationpolicies", "virtualnetworks"]
+    verbs: ["create", "update", "patch", "delete", "deletecollection"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machineexports/download"]
+    verbs: ["get"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/guestfs", "agentsessions/approve"]
+    verbs: ["create"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/diagnostics"]
+    verbs: ["get", "create", "delete"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["agentsessions/grants"]
+    verbs: ["get", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kairon-edit
+rules:
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["agentsessions", "machineacceleratorprofiles", "machinebackuppolicies", "machinebackuprestores", "machinebackups", "machineclaims", "machineclusterinstancetypes", "machineclusterpreferences", "machinedisruptionbudgets", "machineexports", "machineimages", "machineinstancetypes", "machinemigrations", "machinenetworkpolicies", "machinepools", "machinepreferences", "machineprotectionplans", "machinequotas", "machines", "machinesets", "machinesnapshotrestores", "machinesnapshots", "machinesnapshotschedules", "macnetworks", "migrationpolicies", "networksecuritygroups", "nodetopologies", "virtualnetworks"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["agentsessions", "machinebackuppolicies", "machinebackuprestores", "machinebackups", "machineclaims", "machinedisruptionbudgets", "machineinstancetypes", "machinenetworkpolicies", "machinepools", "machinepreferences", "machines", "machinesets", "machinesnapshotrestores", "machinesnapshots", "machinesnapshotschedules", "networksecuritygroups"]
+    verbs: ["create", "update", "patch", "delete", "deletecollection"]
+  # Guest access, as the built-in edit role allows pods/exec and port-forward.
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/console", "machines/logs"]
+    verbs: ["get"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/exec", "machines/portforward", "machines/proxy", "machines/fork"]
+    verbs: ["create"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/files", "machines/networkcapture", "agentsessions/exec"]
+    verbs: ["get", "create"]
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/vmsnapshots"]
+    verbs: ["get", "create", "delete"]
+  # Power and runtime actions.
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["machines/start", "machines/stop", "machines/pause", "machines/resume", "machines/halt", "machines/restart", "machines/hibernate", "machines/soft-reboot", "machines/freeze", "machines/firewall", "machines/forwards", "machines/vmrestore"]
+    verbs: ["update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kairon-view
+rules:
+  - apiGroups: ["kairon.zyvor.dev"]
+    resources: ["agentsessions", "machineacceleratorprofiles", "machinebackuppolicies", "machinebackuprestores", "machinebackups", "machineclaims", "machineclusterinstancetypes", "machineclusterpreferences", "machinedisruptionbudgets", "machineexports", "machineimages", "machineinstancetypes", "machinemigrations", "machinenetworkpolicies", "machinepools", "machinepreferences", "machineprotectionplans", "machinequotas", "machines", "machinesets", "machinesnapshotrestores", "machinesnapshots", "machinesnapshotschedules", "macnetworks", "migrationpolicies", "networksecuritygroups", "nodetopologies", "virtualnetworks"]
+    verbs: ["get", "list", "watch"]
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata: {name: kairon-action-consumer}

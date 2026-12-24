@@ -1,5 +1,8 @@
 # Real Kubernetes RBAC for console access
 
+For exec, power actions, port-forward and the rest, see
+[per-action RBAC](kairon-ui-rbac-actions.md).
+
 `ui.auth.rbacConsoleCheck` (Helm chart, off by default) layers a real
 Kubernetes `SubjectAccessReview` on top of the existing
 `kairon.zyvor.dev/console-allowed-users` annotation allowlist
@@ -44,7 +47,9 @@ kind: ClusterRoleBinding
 metadata: {name: alice-console-access}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: kairon-console-viewer}
 subjects:
-  - {kind: User, name: alice, apiGroup: rbac.authorization.k8s.io}
+  # An OIDC operator is reviewed as "oidc:<user name>"; a local
+  # ui.auth.users[] account under its bare name.
+  - {kind: User, name: "oidc:alice@example.com", apiGroup: rbac.authorization.k8s.io}
 ```
 
 2. Enable the check:
@@ -71,21 +76,15 @@ cluster-admin deployment choice, entirely outside this chart's control).
 
 Concretely:
 
-- **A local `ui.auth.users[]` account has no real Kubernetes `User` at
-  all.** With `rbacConsoleCheck` on, a `SubjectAccessReview` for that
-  username's literal string will find no matching `RoleBinding` (unless
-  you've coincidentally created a `User` subject with that exact name) and
-  simply come back `Allowed: false` -- denied, fail closed, same as any
-  other unrecognized identity.
-- **An OIDC-authenticated operator only gets real RBAC enforcement if
-  `kube-apiserver`'s own `--oidc-username-claim`/`--oidc-groups-claim`
-  point at the same identity provider and claims `ui.oidc.usernameClaim`
-  does** ([`docs/guides/kairon-ui-oidc.md`](kairon-ui-oidc.md)). If they
-  don't line up, every OIDC operator is denied the same way a local
-  account is.
+- **The name reviewed for an OIDC operator is `oidc:<username claim>`**, and no
+  groups are sent. Bind that exact `User`.
+- **A local `ui.auth.users[]` account is reviewed under its bare name.** It is
+  denied unless a binding names a `User` spelled that way.
 
-Treat `rbacConsoleCheck` as an **additional** gate for a cluster that has
-already wired OIDC identity through to `kube-apiserver` itself, not a
-replacement for the annotation allowlist -- both are enforced together
-when both are configured; either one denying is enough to deny console
-access.
+[Per-action RBAC](kairon-ui-rbac-actions.md) maps both kinds of account to
+distinct names, sends OIDC groups and lets you choose the OIDC prefixes; with
+it on, this check uses that mapping too.
+
+Treat `rbacConsoleCheck` as an **additional** gate, not a replacement for the
+annotation allowlist -- both are enforced together when both are configured;
+either one denying is enough to deny console access.
