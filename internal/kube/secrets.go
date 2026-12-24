@@ -58,3 +58,21 @@ func (c *Client) RestartDeployment(ctx context.Context, ns, name string, now tim
 	}}}}
 	return c.request(ctx, http.MethodPatch, path, body, nil, "application/strategic-merge-patch+json")
 }
+
+// CloudInitSecret is what kairon-node checks before it hands a Secret's
+// content to a VM. Callers must never log Data.
+type CloudInitSecret struct {
+	Type     string `json:"type"`
+	Metadata struct {
+		OwnerReferences []OwnerReference `json:"ownerReferences"`
+	} `json:"metadata"`
+	Data map[string][]byte `json:"data"`
+}
+
+// GetCloudInitSecret reads one Secret by name.
+func (c *Client) GetCloudInitSecret(ctx context.Context, ns, name string) (CloudInitSecret, error) {
+	var s CloudInitSecret
+	path := fmt.Sprintf("/api/v1/namespaces/%s/secrets/%s", url.PathEscape(ns), url.PathEscape(name))
+	err := c.request(ctx, http.MethodGet, path, nil, &s, "")
+	return s, err
+}

@@ -19,6 +19,9 @@ been tested. This page records why it looks the way it does.
   an error. The kubeadm commands are written to one script, because cloud-init
   runs `runcmd` as a single shell script while FluxVM runs each entry in its own
   shell.
+- **Bootstrap data in a Secret.** `kairon-node` reads it through
+  `spec.cloudInit.secretRef`, with a per-Secret Role rather than namespace or
+  cluster Secret read, and checks the Secret's type and owner itself.
 - **providerID from the kubelet.** There is no cloud controller manager, so the
   templates set `--provider-id` from the hostname.
 - **The user supplies the control plane endpoint.** Kairon has no load balancer
@@ -28,7 +31,9 @@ been tested. This page records why it looks the way it does.
 
 ## Open
 
-- Cluster key material is stored in `Machine.spec.cloudInit`. Fixing that needs
-  a Secret reference on the `Machine`, read by `kairon-node`.
+- Cluster key material reaches the node's disk in FluxVM's files, which need
+  owner-only modes in FluxVM.
+- `kairon-node` shares one ServiceAccount across nodes, so a grant to read a
+  cloud-init Secret is a grant to every node.
 - ClusterClass, MachinePool, scale from zero, `clusterctl move`, a release and
   published images, and Cluster API's e2e conformance suite.

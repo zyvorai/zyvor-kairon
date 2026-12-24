@@ -35,10 +35,16 @@ rules:
   - apiGroups: [kairon.zyvor.dev]
     resources: [machines]
     verbs: [get, list, watch, create, delete]
-  # Bootstrap data, read by name. No list or watch.
+  # Bootstrap data is read by name, and the cloud-init Secret made from it.
+  # No list or watch.
   - apiGroups: [""]
     resources: [secrets]
-    verbs: [get]
+    verbs: [get, create, delete]
+  # Per-Machine grants for kairon-node to read its one cloud-init Secret. The
+  # API server only lets this account grant what it holds itself.
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles, rolebindings]
+    verbs: [get, create, update]
   - apiGroups: ["", events.k8s.io]
     resources: [events]
     verbs: [create, patch]
@@ -120,7 +126,9 @@ spec:
       containers:
         - name: manager
           image: ghcr.io/zyvorai/kairon-capi:v0.1.0
-          args: [--leader-elect]
+          args:
+            - --leader-elect
+            - --kairon-node-service-account=${KAIRON_NAMESPACE:=kairon-system}/kairon-node
           ports:
             - name: health
               containerPort: 9440
