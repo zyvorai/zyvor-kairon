@@ -452,6 +452,10 @@ type ImageSpec struct {
 	// DiskSize grows the root disk to this quantity (e.g. 60Gi) at creation.
 	// Required with Blank; creation-time-only like the rest of spec.image.
 	DiskSize string `json:"diskSize,omitempty"`
+	// OnStop is what powerState Stopped does with the node-local root disk:
+	// Keep (default) keeps it until the Machine is deleted; Discard removes
+	// it, so the next start boots from the image again.
+	OnStop string `json:"onStop,omitempty"`
 	// Storage is the FluxVM storage backend kairon-node chose for this boot
 	// disk (e.g. ceph-rbd-in-place for an Atlas RBD volume). Never read
 	// from or written to the API, so a Machine author can't select it.
@@ -1230,6 +1234,8 @@ type MachineStatus struct {
 	// Hibernation is set while the guest's state is saved
 	// (spec.powerState: Hibernated) and until it has resumed.
 	Hibernation *HibernationStatus `json:"hibernation,omitempty"`
+	// RootDisk is set while a node holds this Machine's image-booted disk.
+	RootDisk *RootDiskStatus `json:"rootDisk,omitempty"`
 	// LastRestartRequest is the kairon.zyvor.dev/restart-requested value
 	// kairon-node last acted on.
 	LastRestartRequest string `json:"lastRestartRequest,omitempty"`

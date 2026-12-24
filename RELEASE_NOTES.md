@@ -1,5 +1,11 @@
 # Unreleased
 
+- **Stop keeps the disk of an image-booted Machine (behaviour change).** A Machine without `spec.volumes` used to lose
+  everything the guest wrote when stopped. `Stopped` now powers the VM off and keeps it until the Machine is deleted.
+  Set the new `spec.image.onStop: Discard` for the old behaviour. A kept disk is never silently replaced: the Machine
+  is `Blocked` if it moved node, the disk vanished or `spec.image` changed, and cold migration of it is refused
+  (maintenance parks it). Spec edits that need a new VM are not applied by stop/start. Apply the new CRDs
+  (`status.rootDisk`, `spec.image.onStop`) before upgrading. See `docs/guides/machine-halt.md#the-disk-across-stop`.
 - **In-cluster install of FluxVM (experimental, off by default, no image published yet).** `runtime.managed.enabled=true`
   adds the `kairon-runtime` DaemonSet: on nodes labelled `kairon.zyvor.dev/runtime=managed` it installs FluxVM as a host
   systemd service from a self-contained runtime tree, with a per-node API token, upgrade with rollback that keeps

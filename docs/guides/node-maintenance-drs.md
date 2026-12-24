@@ -48,7 +48,8 @@ kaironctl node maintenance exit worker-2
    - **A target exists:** it creates `MachineMigration`
      `maintenance-<node>-<machine>-<time>` with the node's strategy. With
      `live`, Machines live migration refuses (passthrough devices, non-qemu
-     backends) are migrated `cold` instead. At most
+     backends) are migrated `cold` instead. A Machine that keeps an image-booted
+     disk on this node is never moved cold; the no-target fallback applies to it. At most
      `-node-maintenance-max-parallel` (default 2) of these run per node.
      `MachineDisruptionBudget`s are honored. A Machine whose migration was
      blocked or ended without moving it is retried after

@@ -3843,6 +3843,12 @@ spec:
                     description: Boot an empty root disk of diskSize (an
                       install from spec.cdroms). Excludes path, source,
                       catalogName and imageRef.
+                  onStop:
+                    type: string
+                    enum: ["Keep", "Discard"]
+                    description: What powerState Stopped does with the node-local root
+                      disk. Keep (default) keeps it until the Machine is deleted; Discard
+                      removes it, so the next start boots from the image again.
                   diskSize:
                     type: string
                     minLength: 1
@@ -5061,6 +5067,15 @@ spec:
                 format: int64
               message:
                 type: string
+              rootDisk:
+                type: object
+                description: The image-booted root disk a node is keeping.
+                properties:
+                  nodeName:
+                    type: string
+                  image:
+                    type: string
+                    description: Fingerprint of the spec.image the disk was made from.
               appliedVCPUs:
                 type: integer
               appliedMemoryMiB:

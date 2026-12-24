@@ -72,8 +72,13 @@ func TestSnapshotRefusesMachineWithoutVolumes(t *testing.T) {
 func TestBackupWarningForStoppedMachine(t *testing.T) {
 	m := machineIn("Stopped")
 	m.Spec.PowerState = "Stopped"
+	m.Spec.Image.OnStop = model.DiskOnStopDiscard
 	if w := backupWarning(m); !strings.Contains(w, "Halted") {
 		t.Fatalf("got %q", w)
+	}
+	m.Spec.Image.OnStop = ""
+	if w := backupWarning(m); w != "" {
+		t.Fatalf("a kept disk can be backed up, got %q", w)
 	}
 	m.Spec.PowerState = "Running"
 	if w := backupWarning(m); w != "" {
