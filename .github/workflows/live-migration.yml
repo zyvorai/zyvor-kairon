@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      FLUXVM_REF: ${{ inputs.fluxvm_ref }}
+      FLUXVM_REF: ${{ inputs.fluxvm_ref || 'fix/migration-receiver-paused' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7
@@ -79,4 +79,4 @@ jobs:
           (cd src && cargo build --locked --release -p fluxctl)
           echo "FLUXVM_BIN=$RUNNER_TEMP/src/target/release/fluxctl" >> "$GITHUB_ENV"
       - name: Migrate real guests
-        run: sudo env "PATH=$PATH" "FLUXVM_BIN=$FLUXVM_BIN" GOFLAGS=-buildvcs=false test/migration/run.sh
+        run: sudo env "PATH=$PATH" "FLUXVM_BIN=$FLUXVM_BIN" "E2E_PAUSED_RECEIVER=${FLUXVM_REF:+1}" GOFLAGS=-buildvcs=false test/migration/run.sh

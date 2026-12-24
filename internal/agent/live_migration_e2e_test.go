@@ -102,8 +102,9 @@ func (l *link) copy(dst, src net.Conn) {
 		n, err := src.Read(buf)
 		if n > 0 {
 			l.mu.Lock()
-			if now := time.Now(); l.free.Before(now) {
-				l.free = now
+			// A little credit, so late wake-ups do not lower the rate.
+			if floor := time.Now().Add(-20 * time.Millisecond); l.free.Before(floor) {
+				l.free = floor
 			}
 			l.free = l.free.Add(time.Duration(n) * 8 * time.Microsecond / linkMbps)
 			wait := time.Until(l.free)
@@ -288,6 +289,19 @@ func (c *consoles) get(id string) console {
 		return *l
 	}
 	return console{}
+}
+
+// elsewhere counts the beats of one guest seen on consoles other than id's.
+func (c *consoles) elsewhere(id string) (n int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	mine := c.logs[id]
+	for other, l := range c.logs {
+		if other != id && mine != nil && l.boot == mine.boot {
+			n += l.beats
+		}
+	}
+	return n
 }
 
 // forked reports two consoles that ran the same stretch of one guest's life.
@@ -668,6 +682,14 @@ func TestLiveMigrationE2E(t *testing.T) {
 				t.Fatalf("not completed: %+v", ts)
 			}
 			time.Sleep(200 * time.Millisecond)
+		}
+		// Nobody has committed yet. A receiver that started the guest by
+		// itself is running it while the source can still be resumed.
+		time.Sleep(3 * time.Second)
+		ran := w.consoles.elsewhere(w.runtime)
+		t.Logf("beats on the destination before commit: %d", ran)
+		if os.Getenv("E2E_PAUSED_RECEIVER") != "" && ran != 0 {
+			t.Fatalf("the destination ran the guest before commit (%d beats)", ran)
 		}
 		r.item.Spec.Cancel = true
 		r.succeeded(r.drive(time.Minute, nil))
