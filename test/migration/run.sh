@@ -52,6 +52,10 @@ for h in a b; do
 listen = "127.0.0.1:$port"
 state_dir = "$dir/$h/state"
 run_dir = "$dir/$h/run"
+# The receiver refuses a VM whose dataplane policy cannot be applied; these
+# hosts have no eBPF objects installed.
+[sandbox.dataplane]
+mode = "legacy"
 CFG
   "$FLUXVM_BIN" --config "$dir/$h.toml" serve > "$dir/fluxvm-$h.log" 2>&1 &
   pids+=($!)
