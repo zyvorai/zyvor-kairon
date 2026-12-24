@@ -99,6 +99,25 @@ controller:
     enabled: true
     maxParallel: 2
     minRetryInterval: 2m
+  drainProtection:
+    # Makes `kubectl drain` wait for Machines. For each node holding a
+    # Machine with an eviction strategy, kairon-controller runs a small
+    # guard Pod under a PodDisruptionBudget that allows no disruption, and
+    # removes both once those Machines have left or stopped. Off by
+    # default. See docs/guides/node-drain.md before enabling: a drain can
+    # then wait until someone acts.
+    enabled: false
+    # Strategy of a Machine that has no
+    # kairon.zyvor.dev/eviction-strategy annotation or label:
+    # none (unprotected) | block | cold (migrate, with downtime) | live.
+    # Live migration is experimental: do not default to it.
+    defaultStrategy: none
+    # Must keep running; mirror it for air-gapped clusters. A guard that
+    # cannot start protects nothing.
+    image: registry.k8s.io/pause:3.10
+    priorityClassName: system-node-critical
+    maxParallel: 2
+    minRetryInterval: 2m
   drs:
     # Rebalances Machines across nodes by reserved CPU and memory, or by
     # measured pressure (signal: pressure).

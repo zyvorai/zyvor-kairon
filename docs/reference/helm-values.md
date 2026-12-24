@@ -42,6 +42,12 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `controller.nodeMaintenance.enabled` | `true` |
 | `controller.nodeMaintenance.maxParallel` | `2` |
 | `controller.nodeMaintenance.minRetryInterval` | `"2m"` |
+| `controller.drainProtection.enabled` | `false` |
+| `controller.drainProtection.defaultStrategy` | `"none"` |
+| `controller.drainProtection.image` | `"registry.k8s.io/pause:3.10"` |
+| `controller.drainProtection.priorityClassName` | `"system-node-critical"` |
+| `controller.drainProtection.maxParallel` | `2` |
+| `controller.drainProtection.minRetryInterval` | `"2m"` |
 | `controller.drs.mode` | `"off"` |
 | `controller.drs.interval` | `"5m"` |
 | `controller.drs.thresholdPercent` | `20` |

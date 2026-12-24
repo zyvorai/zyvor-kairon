@@ -1,5 +1,11 @@
 # Unreleased
 
+- **Drain protection (experimental, off by default).** With `controller.drainProtection.enabled=true`, `kubectl drain`
+  waits for Machines that set `kairon.zyvor.dev/eviction-strategy` (`block`, `cold` or `live`; or
+  `defaultStrategy`): a guard Pod and PodDisruptionBudget per node refuse the eviction until those Machines have moved or
+  stopped, also while `kairon-controller` is down. A drain or cluster upgrade can then wait until someone acts; see the
+  escape hatches in `docs/guides/node-drain.md`. Nothing changes on upgrade unless enabled. Tested against a fake API
+  server only.
 - **Stop keeps the disk of an image-booted Machine (behaviour change).** A Machine without `spec.volumes` used to lose
   everything the guest wrote when stopped. `Stopped` now powers the VM off and keeps it until the Machine is deleted.
   Set the new `spec.image.onStop: Discard` for the old behaviour. A kept disk is never silently replaced: the Machine

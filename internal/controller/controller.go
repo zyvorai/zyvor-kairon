@@ -58,6 +58,9 @@ type Controller struct {
 	// today's unchanged behavior: cordoning a node does nothing to
 	// already-running Machines.
 	CordonEvacuation CordonEvacuation
+	// DrainProtection guards nodes with protected Machines against
+	// `kubectl drain` -- see drainprotection.go.
+	DrainProtection DrainProtection
 	// MemoryEvacuation, when Enabled, migrates Machines off nodes whose
 	// KaironMemoryPressure condition stays True -- see memoryevac.go.
 	MemoryEvacuation MemoryPressureEvacuation
@@ -524,6 +527,7 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 	c.reconcileAttestation(ctx, machines, nodes)
 	c.reconcileAgentStatus(ctx, machines, nodes)
 	c.reconcileNodeMaintenance(ctx, machines, nodes, migrations, nodeLoad)
+	c.reconcileDrainProtection(ctx, machines, nodes, migrations, nodeLoad)
 	c.reconcileCordonEvacuation(ctx, machines, nodes, migrations)
 	c.reconcileMemoryPressureEvacuation(ctx, machines, nodes, migrations)
 	c.reconcileDRS(ctx, machines, nodes, migrations)

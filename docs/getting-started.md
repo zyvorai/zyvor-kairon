@@ -375,6 +375,8 @@ kaironctl upgrade --check   # first: compares the installed chart, this kaironct
   planned drain either scale the Deployment up first, or set
   `controller.podDisruptionBudget.enabled=false` / `ui.podDisruptionBudget.enabled=false` for the
   maintenance window.
+- **Draining a node with Machines:** by default the drain does not wait for them. See
+  [drain protection](guides/node-drain.md).
 
 ## Migration and snapshots
 
