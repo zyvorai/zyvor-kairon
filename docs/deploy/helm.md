@@ -8,6 +8,11 @@ title: Helm (Kubernetes)
 The chart and images are published to GitHub Container Registry on every release.
 `kaironctl` embeds the same chart, so you do not need a `helm` binary either.
 
+> **Licence: an Order comes first.** Kairon is source-available under the [Zyvor Production Licence v2.0](https://github.com/zyvorai/zyvor-kairon/blob/main/LICENSE).
+> Subject to its terms (section 2), a paid Order is required before the first local copy, build, installation, execution,
+> modification or deployment, including for learning, development and evaluation. A 30-day trial is available on request from
+> sales@zyvor.dev (a paid evaluation Order at no charge). FluxVM is covered by the same licence. See [NOTICE](https://github.com/zyvorai/zyvor-kairon/blob/main/NOTICE).
+
 ```bash
 kubectl label node worker-1 kairon.zyvor.dev/capable=true
 
