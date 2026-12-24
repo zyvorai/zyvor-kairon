@@ -1421,6 +1421,9 @@ runtime:
     # false lets VMs be created on a kernel that cannot attach FluxVM's eBPF
     # dataplane, without its network enforcement.
     dataplaneRequired: true
+    # Load the kairon-fluxvm AppArmor profile and run FluxVM under it, on nodes
+    # that have AppArmor.
+    apparmor: true
     # Extra host directories FluxVM may read and write (disk images outside
     # /var/lib/fluxvm). System directories are refused.
     imageDirs: []

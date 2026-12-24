@@ -468,6 +468,7 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `runtime.managed.image.repository` | `"ghcr.io/zyvorai/kairon-runtime"` |
 | `runtime.managed.image.digest` | `""` |
 | `runtime.managed.dataplaneRequired` | `true` |
+| `runtime.managed.apparmor` | `true` |
 | `runtime.managed.imageDirs` | `[]` |
 | `runtime.managed.healthTimeout` | `"90s"` |
 | `runtime.managed.updateStrategy` | `"RollingUpdate"` |

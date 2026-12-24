@@ -62,6 +62,7 @@ spec:
             - {{ $mode }}
             {{- if eq $mode "install" }}
             - "--dataplane-required={{ $rt.dataplaneRequired }}"
+            - "--apparmor={{ $rt.apparmor }}"
             - "--health-timeout={{ $rt.healthTimeout }}"
             {{- with $rt.imageDirs }}
             - {{ printf "--image-dirs=%s" (join "," .) | quote }}

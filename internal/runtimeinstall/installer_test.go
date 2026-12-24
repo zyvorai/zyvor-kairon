@@ -31,6 +31,8 @@ type node struct {
 	onRestart func()
 	running   string // RootDirectory of the running daemon
 	runErr    error
+	apparmor  bool // the host has AppArmor
+	loaded    bool // the profile is loaded
 }
 
 func newNode(t *testing.T) *node {
@@ -93,6 +95,18 @@ func (n *node) Run(_ context.Context, name string, args ...string) (string, erro
 	switch {
 	case name == "uname":
 		return "6.8.0-generic", nil
+	case name == "sh" && strings.Contains(args[1], "parameters/enabled"):
+		if n.apparmor {
+			return "yes", nil
+		}
+	case name == "sh" && strings.Contains(args[1], "apparmor/profiles"):
+		if n.loaded {
+			return "yes", nil
+		}
+	case name == "apparmor_parser":
+		n.loaded = args[0] == "--replace"
+	case name == "sh" && strings.Contains(args[1], "mount --bind"):
+		return "", nil
 	case name == "sh" && len(args) > 2:
 		return strings.Join(n.present, "\n"), nil
 	case line == "systemctl is-active --quiet fluxvm.service" && !n.active:
@@ -167,7 +181,7 @@ func payload(t *testing.T, version string) string {
 
 func (n *node) installer(pay string) *Installer {
 	return &Installer{
-		Config: Config{HostRoot: n.root, Payload: pay, ProcDir: n.proc, TokenGID: 65532, DataplaneRequired: true, RequireKVM: true, HealthTimeout: 20 * time.Millisecond},
+		Config: Config{HostRoot: n.root, Payload: pay, ProcDir: n.proc, TokenGID: 65532, DataplaneRequired: true, RequireKVM: true, AppArmor: true, HealthTimeout: 20 * time.Millisecond},
 		Run:    n, API: n, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		arch: "amd64", unprivileged: true, pollEvery: time.Millisecond,
 	}

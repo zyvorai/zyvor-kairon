@@ -115,17 +115,24 @@ its VMs running. To remove FluxVM, relabel **before** uninstalling the chart.
 
 ## Limits
 
-- **Network namespaces after a FluxVM restart.** For `tap` + `netns` Machines,
-  the namespace FluxVM created is not visible to the restarted daemon, so
-  commands that enter it (`ip netns exec`) fail until the VM is stopped and
-  started. Stop, start and delete worked. The same mount propagation applies to
-  FluxVM's own packaged unit (`ProtectSystem=strict`).
-- FluxVM runs **without an AppArmor profile**: FluxVM's profile is written for
-  `/usr/local/bin` on the host and is not loaded by the installer. SELinux
-  enforcing hosts have not been tried.
-- **Native Linux containers** (`sandbox.oci` with the container runtime) do not
-  work: the `fluxvm-container-run` launcher is not in FluxVM's release tarball,
-  and a transient unit on the host could not run it from the tree.
+- **AppArmor.** Where the node has it, FluxVM and its VMs run under the
+  `kairon-fluxvm` profile (`/etc/apparmor.d/kairon-runtime`, removed with the
+  runtime). A file there without the `# Managed by kairon-runtime.` first line is
+  yours and is never changed. Add local rules in
+  `/etc/apparmor.d/local/kairon-runtime`. On a node without AppArmor FluxVM runs
+  unconfined and the installer's status says so;
+  `runtime.managed.apparmor=false` turns confinement off. SELinux enforcing hosts
+  have not been tried.
+- **Network namespaces.** A `tap` + `netns` Machine's namespace is mounted on the
+  host by the installer, within one `--interval` of the VM starting, so
+  `ip netns exec` keeps working after a FluxVM restart. A restart sooner than
+  that still loses the handle until the next pass.
+- **Native Linux containers** use `fluxvm-container-run`, built into the runtime
+  image from the pinned FluxVM source and installed at
+  `/var/lib/kairon/runtime/bin`; the host's systemd runs each container. Each
+  container's own confinement is FluxVM's, not the profile above. Rootless mode
+  is not set up. Container published ports and bind mounts need a newer FluxVM
+  than 0.4.36 or `mount_roots`, which the managed configuration does not set.
 - No Cloud Hypervisor or Firecracker binaries: QEMU backend only.
 - Not combinable with `migration.adapter.enabled` (the adapter does not read the
   node token). Live migration between a managed and a hand-installed node is
@@ -144,7 +151,9 @@ does: reboot, upgrade and forced rollback with running VMs, and leaving a
 foreign `/etc/fluxvm.toml` alone.
 [`scripts/test-managed-runtime.sh`](https://github.com/zyvorai/zyvor-kairon/blob/main/scripts/test-managed-runtime.sh)
 repeats install, upgrade, rollback and removal on a disposable machine, and the
-`managed-runtime` workflow runs it on amd64.
+`managed-runtime` workflow runs it on amd64 with KVM, where it also checks a
+native container before and after a FluxVM restart, `ip netns exec` after two
+restarts, and that FluxVM and the VM are AppArmor-enforced with no denials.
 
 Not tested: a multi-node rollout, a physical server, any distribution other than
 Ubuntu 24.04, Kubeza, SELinux, CSI or Ceph disks under a managed FluxVM, and an

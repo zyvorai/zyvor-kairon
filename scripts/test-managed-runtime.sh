@@ -15,8 +15,14 @@ set -euo pipefail
 [[ ! -e /etc/fluxvm.toml && ! -e /etc/systemd/system/fluxvm.service ]] || { echo "FluxVM is already configured here" >&2; exit 2; }
 image=${1:?usage: $0 IMAGE}
 work=$(mktemp -d)
+started=$(date '+%Y-%m-%d %H:%M:%S')
 api=http://127.0.0.1:7788
-fail() { echo "FAIL: $*" >&2; journalctl -u fluxvm --no-pager -n 40 >&2 || true; exit 1; }
+fail() {
+  echo "FAIL: $*" >&2
+  journalctl -u fluxvm --no-pager -n 40 >&2 || true
+  journalctl -k --no-pager | grep 'apparmor="DENIED"' | tail -n 40 >&2 || true
+  exit 1
+}
 
 runtime() {
   local img=$1
@@ -60,7 +66,44 @@ install -m 0644 "$work/cirros.img" /var/lib/fluxvm/images/kairon-runtime-test.im
 vm=$(auth -X POST "$api/v1/vms" -d '{"name":"runtime-test","backend":"qemu","image":"/var/lib/fluxvm/images/kairon-runtime-test.img","vcpus":1,"memory_mib":256,"network":{"mode":"tap","netns":true,"mac":"52:54:00:12:34:56"}}' | field id) || fail "create VM"
 pid=$(auth "$api/v1/vms/$vm" | field pid)
 kill -0 "$pid" || fail "VM is not running"
+ns=$(auth "$api/v1/vms/$vm" | field netns)
+daemon() { systemctl show -p MainPID --value fluxvm.service; }
+in_daemon_netns() { nsenter -t "$(daemon)" -m -n ip netns exec "$ns" true; }
+ready() { for _ in $(seq 60); do curl -fs "$api/readyz" >/dev/null && return 0; sleep 1; done; fail "FluxVM did not come back"; }
 same_vm() { [[ $(auth "$api/v1/vms/$vm" | field pid) == "$pid" ]] && kill -0 "$pid" || fail "the VM did not survive $1"; }
+
+echo "== network namespace after a FluxVM restart"
+in_daemon_netns || fail "no access to the namespace before any restart"
+if ip netns exec "$ns" true 2>/dev/null; then echo "note: the host already sees $ns"; fi
+runtime "$image" install --once || fail "reconcile"
+ip netns exec "$ns" true || fail "the namespace was not pinned on the host"
+for i in 1 2; do
+  systemctl restart fluxvm.service
+  ready
+  in_daemon_netns || fail "ip netns exec fails after restart $i"
+done
+same_vm "a restart"
+
+echo "== a native Linux container"
+oci=docker.io/library/alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+ctr=$(auth -X POST "$api/v1/sandboxes" -d "{\"name\":\"runtime-ctr\",\"runtime\":\"container\",\"trust\":\"trusted\",\"oci\":{\"image\":\"$oci\",\"command\":[\"sleep\",\"900\"],\"read_only_root\":true}}")
+ctr_id=$(field id <<<"$ctr") || fail "create container: $ctr"
+exec_ctr() { auth -X POST "$api/v1/sandboxes/$ctr_id/process" -d '{"command":"echo container-ok; cat /etc/alpine-release"}'; }
+out=$(exec_ctr)
+[[ $out == *container-ok* ]] || fail "exec in the container: $out $(auth "$api/v1/sandboxes/$ctr_id/logs")"
+systemctl restart fluxvm.service
+ready
+out=$(exec_ctr)
+[[ $out == *container-ok* ]] || fail "exec in the container after a restart: $out"
+auth -f -X DELETE "$api/v1/vms/$ctr_id" >/dev/null || fail "delete the container"
+
+if [[ $(cat /sys/module/apparmor/parameters/enabled 2>/dev/null) == Y ]]; then
+  echo "== AppArmor"
+  [[ $(cat "/proc/$(daemon)/attr/current") == "kairon-fluxvm (enforce)" ]] || fail "the daemon is not confined: $(cat "/proc/$(daemon)/attr/current")"
+  [[ $(cat "/proc/$pid/attr/current") == "kairon-fluxvm (enforce)" ]] || fail "the VMM is not confined: $(cat "/proc/$pid/attr/current")"
+fi
+
+if journalctl -u fluxvm --no-pager | grep -m1 "TCX unavailable"; then echo "note: see above"; fi
 
 echo "== upgrade"
 before=$(cat /etc/systemd/system/fluxvm.service)
@@ -80,10 +123,14 @@ if runtime kairon-runtime-test:upgrade remove --once; then fail "removed with a 
 same_vm "a refused removal"
 
 echo "== remove"
-auth -X DELETE "$api/v1/vms/$vm" >/dev/null || fail "delete VM"
+auth -f -X DELETE "$api/v1/vms/$vm" >/dev/null || fail "delete VM"
 vm=
 runtime kairon-runtime-test:upgrade remove --once || fail remove
 [[ ! -e /etc/fluxvm.toml && ! -e /etc/systemd/system/fluxvm.service ]] || fail "files left behind"
 [[ -e /var/lib/fluxvm/vms.json ]] || fail "FluxVM state was removed"
+[[ ! -e /etc/apparmor.d/kairon-runtime && ! -e /var/lib/kairon/runtime/bin/fluxvm-container-run ]] || fail "profile or launcher left behind"
+if grep -q '^kairon-fluxvm' /sys/kernel/security/apparmor/profiles 2>/dev/null; then fail "profile still loaded"; fi
+denials=$(journalctl -k --since "$started" --no-pager | grep 'apparmor="DENIED"' | grep kairon- || true)
+[[ -z "$denials" ]] || fail "AppArmor denials: $denials"
 rm -f /var/lib/fluxvm/images/kairon-runtime-test.img
 echo "PASS"

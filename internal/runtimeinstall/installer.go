@@ -39,6 +39,7 @@ type Status struct {
 	Message   string    `json:"message,omitempty"`
 	Version   string    `json:"fluxvmVersion,omitempty"`
 	Digest    string    `json:"digest,omitempty"`
+	AppArmor  string    `json:"apparmor,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
@@ -66,6 +67,7 @@ type Config struct {
 	TokenGID          int // group kairon-node reads the token as
 	DataplaneRequired bool
 	RequireKVM        bool
+	AppArmor          bool // confine FluxVM where the node has AppArmor
 	HealthTimeout     time.Duration
 }
 
@@ -143,18 +145,44 @@ func (i *Installer) reconcile(ctx context.Context) (Status, error) {
 	if err != nil {
 		return st, err
 	}
+	i.pinNetns(ctx)
+	aa, err := i.apparmor(ctx)
+	if err != nil {
+		return st, fmt.Errorf("check AppArmor: %w", err)
+	}
+	st.AppArmor = aa.String()
+	launcher, err := launcherBody(filepath.Join(i.Payload, "root"))
+	if err != nil {
+		return st, err
+	}
+	containers := launcher != ""
 	name := man.Version + "-" + digest[:12]
 	root := runtimeDir + "/" + name + "/root"
 	binds := i.ImageDirs
 	if i.ImageCacheDir != "" {
 		binds = append(append([]string(nil), binds...), i.ImageCacheDir)
 	}
-	unit := renderUnit(root, binds)
-	conf := renderConfig(man.Arch, token, i.DataplaneRequired)
-	sum := sha256.Sum256([]byte(digest + "\x00" + unit + "\x00" + conf))
+	unit := renderUnit(root, binds, aa.confine, containers)
+	conf := renderConfig(man.Arch, token, i.DataplaneRequired, containers)
+	sum := sha256.Sum256([]byte(digest + "\x00" + unit + "\x00" + conf + "\x00" + aa.profile))
 	want := &install{Version: man.Version, Dir: name, Key: hex.EncodeToString(sum[:])}
 
-	if rec.Current != nil && rec.Current.Key == want.Key && rec.Pending == "" && sameContent(i.host(unitPath), unit) && sameContent(i.host(configPath), conf) {
+	if rec.Current != nil && rec.Current.Key == want.Key && rec.Pending == "" && sameContent(i.host(unitPath), unit) && sameContent(i.host(configPath), conf) &&
+		(aa.profile == "" || sameContent(i.host(profilePath), aa.profile)) {
+		if aa.profile != "" {
+			loaded, err := i.profileLoaded(ctx)
+			if err != nil {
+				return st, err
+			}
+			if !loaded {
+				if err := i.loadProfile(ctx, aa.profile); err != nil {
+					return st, err
+				}
+			}
+		}
+		if err := i.installLauncher(name); err != nil {
+			return st, err
+		}
 		if _, err := i.Run.Run(ctx, "systemctl", "is-active", "--quiet", unitName); err != nil {
 			i.Log.Warn("managed FluxVM is not running; starting it")
 			if _, err := i.Run.Run(ctx, "systemctl", "start", unitName); err != nil {
@@ -184,11 +212,14 @@ func (i *Installer) reconcile(ctx context.Context) (Status, error) {
 	if err := i.prepareHost(ctx); err != nil {
 		return st, err
 	}
-	if err := i.switchTo(ctx, rec, want, root, unit, conf, token); err != nil {
+	if err := i.switchTo(ctx, rec, want, root, files{unit: unit, conf: conf, profile: aa.profile, tree: name}, token); err != nil {
 		return st, err
 	}
 	i.collectGarbage(rec)
 	st.State, st.Message = StateReady, ""
+	if !aa.confine {
+		st.Message = "FluxVM is " + aa.String()
+	}
 	return st, nil
 }
 
@@ -331,17 +362,23 @@ func (i *Installer) prepareHost(ctx context.Context) error {
 	return nil
 }
 
+// files is what a switch puts on the host.
+type files struct {
+	unit, conf, profile string
+	tree                string // whose launcher to install
+}
+
 // switchTo points the unit at the staged tree and restarts it, restoring what
 // was there before if the new runtime does not come up with every VM alive.
-func (i *Installer) switchTo(ctx context.Context, rec *record, want *install, root, unit, conf, token string) error {
+func (i *Installer) switchTo(ctx context.Context, rec *record, want *install, root string, f files, token string) error {
 	// A crash part-way leaves Pending set; the saved copies then already hold
 	// the last good files and must not be overwritten by half-switched ones.
 	if rec.Pending == "" {
-		for _, file := range []string{unitPath, configPath} {
+		for _, file := range []string{unitPath, configPath, profilePath} {
 			saved := i.host(prevDir + "/" + filepath.Base(file))
 			b, err := os.ReadFile(i.host(file))
 			switch {
-			case errors.Is(err, fs.ErrNotExist) || rec.Current == nil:
+			case errors.Is(err, fs.ErrNotExist) || rec.Current == nil || err == nil && !strings.HasPrefix(string(b), Marker):
 				if err := os.Remove(saved); err != nil && !errors.Is(err, fs.ErrNotExist) {
 					return err
 				}
@@ -362,7 +399,7 @@ func (i *Installer) switchTo(ctx context.Context, rec *record, want *install, ro
 	if err := i.save(rec); err != nil {
 		return err
 	}
-	err = i.apply(ctx, unit, conf)
+	err = i.apply(ctx, f)
 	if err == nil {
 		err = i.waitHealthy(ctx, root, token, running)
 	}
@@ -378,7 +415,7 @@ func (i *Installer) switchTo(ctx context.Context, rec *record, want *install, ro
 	}
 	i.Log.Error("new runtime failed; rolling back", "error", err)
 	rec.Pending, rec.Failed, rec.FailedAt = "", want.Key, err.Error()
-	rerr := i.rollback(ctx)
+	rerr := i.rollback(ctx, rec.Current)
 	if serr := i.save(rec); serr != nil {
 		rerr = errors.Join(rerr, serr)
 	}
@@ -388,11 +425,20 @@ func (i *Installer) switchTo(ctx context.Context, rec *record, want *install, ro
 	return fmt.Errorf("%w; rolled back", err)
 }
 
-func (i *Installer) apply(ctx context.Context, unit, conf string) error {
-	if err := writeAtomic(i.host(configPath), conf, 0o600); err != nil {
+func (i *Installer) apply(ctx context.Context, f files) error {
+	// The unit names the profile, so it is loaded first.
+	if err := i.loadProfile(ctx, f.profile); err != nil {
 		return err
 	}
-	if err := writeAtomic(i.host(unitPath), unit, 0o644); err != nil {
+	if f.tree != "" {
+		if err := i.installLauncher(f.tree); err != nil {
+			return err
+		}
+	}
+	if err := writeAtomic(i.host(configPath), f.conf, 0o600); err != nil {
+		return err
+	}
+	if err := writeAtomic(i.host(unitPath), f.unit, 0o644); err != nil {
 		return err
 	}
 	for _, args := range [][]string{{"daemon-reload"}, {"enable", unitName}, {"restart", unitName}} {
@@ -403,11 +449,26 @@ func (i *Installer) apply(ctx context.Context, unit, conf string) error {
 	return nil
 }
 
-func (i *Installer) rollback(ctx context.Context) error {
+func (i *Installer) rollback(ctx context.Context, last *install) error {
 	unit, uerr := os.ReadFile(i.host(prevDir + "/" + filepath.Base(unitPath)))
 	conf, cerr := os.ReadFile(i.host(prevDir + "/" + filepath.Base(configPath)))
 	if uerr == nil && cerr == nil {
-		return i.apply(ctx, string(unit), string(conf))
+		old := files{unit: string(unit), conf: string(conf)}
+		if last != nil {
+			old.tree = last.Dir
+		}
+		prof, perr := os.ReadFile(i.host(prevDir + "/" + filepath.Base(profilePath)))
+		if perr == nil {
+			old.profile = string(prof)
+		}
+		if err := i.apply(ctx, old); err != nil {
+			return err
+		}
+		// The last good unit ran without a profile.
+		if !strings.Contains(old.unit, "AppArmorProfile=") {
+			return i.removeProfile(ctx)
+		}
+		return nil
 	}
 	// Nothing was here before: leave nothing behind. Stopping does not stop
 	// VMs (KillMode=process).
@@ -416,7 +477,7 @@ func (i *Installer) rollback(ctx context.Context) error {
 		_, err := i.Run.Run(ctx, "systemctl", args...)
 		errs = append(errs, err)
 	}
-	errs = append(errs, removeOwned(i.host(unitPath)), removeOwned(i.host(configPath)))
+	errs = append(errs, removeOwned(i.host(unitPath)), removeOwned(i.host(configPath)), i.removeProfile(ctx))
 	_, err := i.Run.Run(ctx, "systemctl", "daemon-reload")
 	return errors.Join(append(errs, err)...)
 }
@@ -613,8 +674,11 @@ func (i *Installer) remove(ctx context.Context) (Status, error) {
 	if _, err := i.Run.Run(ctx, "systemctl", "daemon-reload"); err != nil {
 		return st, err
 	}
+	if err := i.removeProfile(ctx); err != nil {
+		return st, err
+	}
 	i.removeTrees(nil)
-	for _, f := range []string{tokenPath, statePath, prevDir + "/fluxvm.service", prevDir + "/fluxvm.toml"} {
+	for _, f := range []string{tokenPath, statePath, launcherPath, prevDir + "/fluxvm.service", prevDir + "/fluxvm.toml", prevDir + "/kairon-runtime"} {
 		if err := os.Remove(i.host(f)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return st, err
 		}
