@@ -1,0 +1,54 @@
+# Copyright 2026 Zyvor · https://zyvor.dev
+# SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
+
+# The Cluster API provider is its own Go module, which the ci workflow does not
+# reach. Nothing here publishes an image or a release.
+name: cluster-api
+
+on:
+  push:
+    branches: [main]
+    paths: ['cluster-api/**', 'deploy/crd.yaml', '.github/workflows/cluster-api.yml']
+  pull_request:
+    paths: ['cluster-api/**', 'deploy/crd.yaml', '.github/workflows/cluster-api.yml']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cluster-api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7
+        with:
+          go-version-file: cluster-api/go.mod
+          cache-dependency-path: cluster-api/go.sum
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6  # v10.0.0
+        with:
+          version: v2.14
+          working-directory: cluster-api
+      - name: Format check
+        run: test -z "$(gofmt -l .)"
+      - name: Vet
+        run: go vet ./...
+      - name: Module files are tidy
+        run: go mod tidy -diff
+      - name: Generated files are current
+        run: |
+          make generate
+          git diff --exit-code -- .
+          test -z "$(git status --porcelain -- .)"
+      - name: Test against a real API server (envtest)
+        run: make test
+      - name: Release manifests and image build
+        run: |
+          make release
+          make image

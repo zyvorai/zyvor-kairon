@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -229,5 +230,30 @@ func TestContainerPsAndRmOnlyTouchContainers(t *testing.T) {
 	}
 	if len(api.deleted) != 1 || api.deleted[0] != "web" {
 		t.Fatalf("deleted = %v", api.deleted)
+	}
+}
+
+func TestContainerRunPublishAndMountFlags(t *testing.T) {
+	cmd := newContainerRunCmd(&Options{})
+	if cmd.Flags().Lookup("mount") == nil || cmd.Flags().ShorthandLookup("p") == nil {
+		t.Fatal("container run is missing --mount or -p")
+	}
+	f := &containerFlags{runtime: "container", trust: "dev", publish: []string{"0.0.0.0:8080:80"}, mounts: []string{"/srv/d:/data", "/srv/c:/etc/c:ro"}}
+	m, err := f.machine("alpine:3.22", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.ValidateSandboxOCI(m.Spec); err != nil {
+		t.Fatal(err)
+	}
+	want := []model.ContainerMount{{Source: "/srv/d", Target: "/data"}, {Source: "/srv/c", Target: "/etc/c", ReadOnly: true}}
+	if got := m.Spec.Sandbox.OCI.Mounts; !reflect.DeepEqual(got, want) {
+		t.Errorf("mounts = %+v", got)
+	}
+	for _, bad := range []string{"/srv/d", "/srv/d:", ":/data", "/srv/d:/data:rw", "/a:/b:ro:x"} {
+		f.mounts = []string{bad}
+		if _, err := f.machine("alpine:3.22", nil, false); err == nil {
+			t.Errorf("--mount %q: want an error", bad)
+		}
 	}
 }

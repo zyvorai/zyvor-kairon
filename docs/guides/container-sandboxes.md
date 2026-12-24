@@ -14,10 +14,58 @@ Pick the node type with a node selector (`kubernetes.io/os=darwin` or `linux`). 
 the Machine: Linux microVMs do not run container images (FluxVM answers `runtime=vm` for an OCI image on Linux with an error), which is why a
 Linux node needs `runtime: container`.
 
-What a native Linux container does **not** have yet (Kairon refuses these at admission rather than leaving the Machine in `Error`): published
-`ports`, `healthCheck`, `maxRestarts` and `allowHosts`. It has loopback only by default; set `hostNetwork: true` (trust `dev` or `trusted`) to
-use the node's own network, which is how a server is reached. Restart policy (`restart: on-failure|always`), `env`, `user`, `workdir`,
+What a native Linux container does **not** have yet (Kairon refuses these at admission rather than leaving the Machine in `Error`):
+`healthCheck`, `maxRestarts` and `allowHosts`. It has loopback only by default; reach a server with published `ports` or with `hostNetwork: true`
+(trust `dev` or `trusted`, the node's own network). `ports`, `mounts`, restart policy (`restart: on-failure|always`), `env`, `user`, `workdir`,
 `writableRoot`, `exitPolicy`, `offline` and `spec.resources` work.
+
+## Published ports
+
+| | macOS (`vm`, or `runtime` empty) | Linux (`runtime: container`) |
+|---|---|---|
+| Syntax | `HOST:CONTAINER` or `PORT`, optional `/tcp` | `[HOSTIP:]HOST:CONTAINER[/udp]` or `PORT` |
+| Listens on | the node's `127.0.0.1` | `127.0.0.1` unless `HOSTIP` is given (`0.0.0.0:8080:80`, `[::1]:8080:80`) |
+| Host ports | 1024 and up | any; at most 32 entries |
+| With `offline` | refused | allowed: the container needs no network card |
+| With `hostNetwork` | not applicable | refused |
+
+Admission applies the Linux rules only when `runtime` is `container`; an empty or `auto` runtime keeps the macOS ones. On Linux, the FluxVM
+daemon serves the ports and must run as root. The app inside sees every client as `127.0.0.1`. A port already taken on the node fails the
+create. The port is on the node, not on a Service or a guest IP, so `NetworkPolicy` does not filter it.
+
+**A non-loopback `HOSTIP` exposes the container on the node's network**, to anyone who can reach the node. Whoever may create a Machine may
+ask for that (as with `hostNetwork`); Kairon has no further gate on it.
+
+## Bind mounts
+
+```yaml
+  sandbox:
+    oci:
+      image: alpine:3.22
+      runtime: container
+      trust: dev
+      mounts:
+        - {source: /srv/kairon/team-a, target: /data}
+        - {source: /srv/kairon/app.conf, target: /etc/app.conf, readOnly: true}
+```
+
+A bind mount gives the container part of the node, so it is refused until **both** of these allow it:
+
+1. **Kairon**, per namespace: `kairon-node --container-mount-allow=team-a=/srv/kairon/team-a,*=/srv/kairon/app.conf`
+   (Helm: `node.containerMountAllow`; env `KAIRON_CONTAINER_MOUNT_ALLOW`). Empty, the default, refuses every mount. `source` must **equal** a
+   listed path: a sub-directory needs its own entry, and no listed path may lie inside another. `*` means every namespace. Give one path to
+   two namespaces only if they may read and change each other's data.
+2. **FluxVM**, on the node: `sandbox.container.mount_roots` must contain the source after symbolic links are resolved. FluxVM also refuses a
+   source holding its own state, a tenant-scoped token, and `untrusted` or `agent` trust.
+
+Why exact paths: a container with a writable mount can create a symbolic link below it, and FluxVM follows links before checking
+`mount_roots`, which is one list for the whole node. A sub-path rule would let that link lead into another namespace's directory. Keep the
+parents of every listed path writable only by the operator.
+
+Anyone who can create a Machine in a listed namespace can use its entries. Without `readOnly`, a container running as root (`user: "0"`) writes
+to the host path as root, including set-uid files; prefer `readOnly: true`. At most 16 mounts; `target` must be absolute, without `.` or `..`,
+not `/` and not under `/proc`, `/sys` or `/dev`. A node checks its list when it creates or starts a container; removing an entry does not stop
+a running one.
 
 ## The CLI
 
@@ -37,9 +85,14 @@ kaironctl container run --platform linux/amd64 --node-selector kubernetes.io/os=
 kaironctl container run --runtime container --trust dev --node-selector kubernetes.io/os=linux \
   --wait --rm alpine:3.22 echo hi
 
-# A service on a Linux node: no published ports, so it listens on the node's network
-kaironctl container run --runtime container --trust trusted --host-network --restart always \
+# A service on a Linux node: a published port (127.0.0.1 only unless you name an address) and a read-only mount
+kaironctl container run --runtime container --trust trusted --restart always \
+  -p 0.0.0.0:8080:8080 --mount /srv/kairon/web:/usr/share/nginx/html:ro \
   --node-selector kubernetes.io/os=linux --name web nginxinc/nginx-unprivileged:1.30-alpine
+
+# Or listen on the node's own network
+kaironctl container run --runtime container --trust trusted --host-network --restart always \
+  --node-selector kubernetes.io/os=linux --name web-host nginxinc/nginx-unprivileged:1.30-alpine
 
 kaironctl container ps [-a]
 kaironctl container inspect web
@@ -70,17 +123,18 @@ spec:
 Fields: `image` (required), `platform`, `command`, `entrypoint`, `env`
 (`KEY=value`), `workdir`, `user`, `writableRoot`, `exitPolicy` (`keep` or
 `poweroff`), `ports`, `restart` (`no`, `on-failure`, `always`),
-`maxRestarts`, `healthCheck`, `offline`, `allowHosts` (an egress allow-list),
+`mounts` (`source`, `target`, `readOnly`), `maxRestarts`, `healthCheck`, `offline`, `allowHosts` (an egress allow-list),
 `profile` (`tiny`, `small`, `standard`), `runtime` (`auto`, `container`, `vm`), `trust` (`dev`, `trusted`, `untrusted`, `agent`) and `hostNetwork`.
 
 Rules checked at admission:
 
 - It excludes `spec.image`, `spec.sandbox.templateName` and `spec.volumes`.
-- `ports` cannot combine with `offline` or `allowHosts`, which have no
-  network card to publish on.
+- Without `runtime: container`, `ports` cannot combine with `offline` or
+  `allowHosts`, which have no network card to publish on.
 - `runtime: container` needs a `trust` of `dev` or `trusted` for a shared-kernel container (FluxVM refuses `untrusted` and `agent` unless
-  its operator allows it, and `hostNetwork` is only for `dev` or `trusted`); it refuses `ports`, `healthCheck`, `maxRestarts` and `allowHosts`;
-  `hostNetwork` needs `runtime: container` and cannot combine with `offline`.
+  its operator allows it, and `hostNetwork` is only for `dev` or `trusted`); it refuses `healthCheck`, `maxRestarts` and `allowHosts`;
+  `hostNetwork` needs `runtime: container` and cannot combine with `offline` or `ports`.
+- `mounts` needs `runtime: container` and trust `dev` or `trusted`.
 - `spec.sandbox.oci` is immutable: delete and recreate the Machine to
   change the container.
 
@@ -100,6 +154,6 @@ logs endpoint on each reconcile: `exitCode` once it has exited, `restarts`,
 - **Volumes, exec and compose:** named volumes, `container exec` and a
   Docker Engine API socket (for `DOCKER_HOST` and `podman --url`) are
   follow-ups.
-- **Linux:** published ports, health checks, an egress allow-list and `untrusted` workloads (these need a microVM per image, which FluxVM
-  does not do on Linux yet). Not verified on a Linux node from this repo's tests: they cover validation and the request sent to FluxVM; the run
+- **Linux:** health checks, an egress allow-list and `untrusted` workloads (these need a microVM per image, which FluxVM
+  does not do on Linux yet). Not verified on a Linux node from this repo's tests (published ports and bind mounts included): they cover validation, the node's mount gate and the request sent to FluxVM; the run
   itself is FluxVM's native runtime.

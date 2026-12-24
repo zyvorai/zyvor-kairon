@@ -236,6 +236,12 @@ node:
   imageMaxDownloadBytes: 0
   # Comma-separated PCI BDFs, e.g. 0000:65:00.0. Empty is fail-closed for DeviceClaims.
   vfioAllowlist: ""
+  # Host paths native container Machines may bind mount
+  # (spec.sandbox.oci.mounts), as "namespace=/path" or "*=/path". A source must
+  # equal a listed path and no listed path may lie inside another. Each also
+  # needs to be under FluxVM's sandbox.container.mount_roots on the node. Empty
+  # refuses every bind mount. See docs/guides/container-sandboxes.md.
+  containerMountAllow: []
   # Mediated device (vGPU) parents the scheduler may create instances on:
   # comma-separated PCI BDFs or names (e.g. mbochs). Empty allows every
   # parent FluxVM reports.

@@ -5,6 +5,18 @@
   systemd service from a self-contained runtime tree, with a per-node API token, upgrade with rollback that keeps
   running VMs, and removal by relabelling. A node that already has FluxVM is left alone. amd64 only. See
   `docs/guides/managed-runtime.md`.
+- **Published ports and bind mounts for native Linux containers.** With `runtime: container`, `spec.sandbox.oci.ports`
+  now accepts `[HOSTIP:]HOST:CONTAINER[/udp]` (`127.0.0.1` without `HOSTIP`, at most 32, not with `hostNetwork`), and
+  the new `spec.sandbox.oci.mounts` (`source`, `target`, `readOnly`; `kaironctl container run --mount SRC:DST[:ro]`)
+  binds node paths, for trust `dev` or `trusted`. Mounts are refused unless the node's operator lists the exact path for
+  the Machine's namespace (`kairon-node --container-mount-allow`, Helm `node.containerMountAllow`, default empty) and
+  FluxVM's `sandbox.container.mount_roots` covers it. Apply the new CRDs before using `mounts`. Tested against a fake
+  FluxVM, not run on a Linux node. See `docs/guides/container-sandboxes.md`.
+- **Fixed: `kairon-node` no longer logs `parse spec.resources.cpu: cpu quantity is empty` on every reconcile** for a
+  Machine that leaves `spec.resources.cpu` or `memory` unset (typical for container sandboxes, where FluxVM picks the
+  size). An unset quantity is never hotplugged, never written back by `kairon.zyvor.dev/hotplug-persist`, and gets no
+  `status.appliedVCPUs`/`appliedMemoryMiB` unless FluxVM's record reports its size. The same empty value no longer stops
+  a `MachineUsageLedger` (it meters what is known) or aborts a fleet balancing pass.
 - **Cloud deployment guide, example values and cloud-aware `kaironctl doctor` (written, not run on any cloud).**
   New `docs/guides/cloud-deployment.md`: what Kairon needs from a cluster (KVM nodes, FluxVM on each node, labels and
   taints, storage classes, UID 65532 ownership of the image cache, FluxVM token Secret ordering, network ports,

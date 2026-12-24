@@ -1195,7 +1195,7 @@ spec:
                   oci:
                     type: object
                     description: Run a container image as the sandbox (FluxVM container
-                      track, macOS hosts). Immutable after creation.
+                      track; native containers on Linux). Immutable after creation.
                     required:
                     - image
                     properties:
@@ -1238,6 +1238,27 @@ spec:
                         type: array
                         items:
                           type: string
+                      mounts:
+                        type: array
+                        maxItems: 16
+                        description: Bind mounts of node paths (runtime container only;
+                          the node must allow each source).
+                        items:
+                          type: object
+                          required:
+                          - source
+                          - target
+                          properties:
+                            source:
+                              type: string
+                              minLength: 2
+                              pattern: "^/"
+                            target:
+                              type: string
+                              minLength: 2
+                              pattern: "^/"
+                            readOnly:
+                              type: boolean
                       restart:
                         type: string
                         enum: ["no", "on-failure", "always"]
