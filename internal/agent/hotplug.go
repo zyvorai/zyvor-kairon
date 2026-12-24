@@ -4,6 +4,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -22,14 +23,14 @@ import (
 // spec.resources has actually been realized, and this function is the only
 // thing that advances it. Only grows: FluxVM has no CPU/DIMM unplug, so a
 // spec.resources decrease is logged and ignored rather than attempted.
+//
+// cpu and memory may each be unset (a container sandbox takes FluxVM's
+// profile size). An unset one is never hotplugged, and its applied value is
+// left as it was (zero on a fresh runtime) rather than made up.
 func (a *Agent) reconcileHotplug(ctx context.Context, m model.Machine, rec *fluxvm.Record, freshlyCreated bool) (appliedVCPUs uint32, appliedMemoryMiB uint64, err error) {
-	targetVCPUs, err := model.ParseVCPUs(m.Spec.Resources.CPU)
+	targetVCPUs, targetMemoryMiB, err := hotplugpersist.Spec(m.Spec.Resources)
 	if err != nil {
-		return m.Status.AppliedVCPUs, m.Status.AppliedMemoryMiB, fmt.Errorf("parse spec.resources.cpu: %w", err)
-	}
-	targetMemoryMiB, err := model.ParseMemoryMiB(m.Spec.Resources.Memory)
-	if err != nil {
-		return m.Status.AppliedVCPUs, m.Status.AppliedMemoryMiB, fmt.Errorf("parse spec.resources.memory: %w", err)
+		return m.Status.AppliedVCPUs, m.Status.AppliedMemoryMiB, fmt.Errorf("parse %w", err)
 	}
 	if freshlyCreated {
 		// Create used hotplugpersist.Boot, so the new runtime is already
@@ -43,13 +44,27 @@ func (a *Agent) reconcileHotplug(ctx context.Context, m model.Machine, rec *flux
 		return size.VCPUs, size.MemoryMiB, nil
 	}
 	appliedVCPUs, appliedMemoryMiB = m.Status.AppliedVCPUs, m.Status.AppliedMemoryMiB
-	if appliedVCPUs == 0 && appliedMemoryMiB == 0 {
+	if m.Spec.Resources.CPU == "" && m.Spec.Resources.Memory == "" {
+		return appliedVCPUs, appliedMemoryMiB, nil
+	}
+	container := m.Spec.Sandbox != nil && m.Spec.Sandbox.OCI != nil
+	bothSet := m.Spec.Resources.CPU != "" && m.Spec.Resources.Memory != ""
+	if appliedVCPUs == 0 && appliedMemoryMiB == 0 && bothSet && !container {
 		// No recorded baseline -- a Machine adopted from an existing
 		// runtime, or reconciled for the first time by a kairon-node build
 		// that predates this tracking. Assume spec.resources is already
 		// fully realized rather than attempting a hotplug FluxVM would see
 		// as a bogus zero-or-negative delta.
 		return targetVCPUs, targetMemoryMiB, nil
+	}
+	// One quantity can lack a baseline on its own: it was unset until now.
+	// The record's boot size is the real one; without it, assume the spec is
+	// realized, as above. Never hotplug a whole size on top of zero.
+	if appliedVCPUs == 0 && targetVCPUs != 0 {
+		appliedVCPUs = cmp.Or(rec.Request.VCPUs, targetVCPUs)
+	}
+	if appliedMemoryMiB == 0 && targetMemoryMiB != 0 {
+		appliedMemoryMiB = cmp.Or(rec.Request.MemoryMiB, targetMemoryMiB)
 	}
 
 	growingCPU := targetVCPUs > appliedVCPUs
@@ -88,7 +103,7 @@ func (a *Agent) reconcileHotplug(ctx context.Context, m model.Machine, rec *flux
 			return appliedVCPUs, appliedMemoryMiB, fmt.Errorf("hotplug cpu: %w", err)
 		}
 		appliedVCPUs = newTotal
-	} else if targetVCPUs < appliedVCPUs {
+	} else if targetVCPUs != 0 && targetVCPUs < appliedVCPUs {
 		a.Log.Warn("spec.resources.cpu requests fewer vCPUs than already hotplugged; shrinking a running Machine is not supported, ignoring",
 			"machine", m.Metadata.Name, "applied", appliedVCPUs, "requested", targetVCPUs)
 	}
@@ -99,7 +114,7 @@ func (a *Agent) reconcileHotplug(ctx context.Context, m model.Machine, rec *flux
 			return appliedVCPUs, appliedMemoryMiB, fmt.Errorf("hotplug memory: %w", err)
 		}
 		appliedMemoryMiB = newTotal
-	} else if targetMemoryMiB < appliedMemoryMiB {
+	} else if targetMemoryMiB != 0 && targetMemoryMiB < appliedMemoryMiB {
 		a.Log.Warn("spec.resources.memory requests less memory than already hotplugged; shrinking a running Machine is not supported, ignoring",
 			"machine", m.Metadata.Name, "applied", appliedMemoryMiB, "requested", targetMemoryMiB)
 	}
@@ -120,6 +135,13 @@ func (a *Agent) reconcileHotplug(ctx context.Context, m model.Machine, rec *flux
 // tells the truth instead of the pre-halt size.
 func (a *Agent) reconcileHotplugAfterRestart(ctx context.Context, m model.Machine, rec *fluxvm.Record) (uint32, uint64, error) {
 	bootVCPUs, bootMemoryMiB := rec.Request.VCPUs, rec.Request.MemoryMiB
+	// Whatever was applied to an unset quantity before the halt is gone.
+	if m.Spec.Resources.CPU == "" {
+		m.Status.AppliedVCPUs = bootVCPUs
+	}
+	if m.Spec.Resources.Memory == "" {
+		m.Status.AppliedMemoryMiB = bootMemoryMiB
+	}
 	if bootVCPUs == 0 || bootMemoryMiB == 0 {
 		return a.reconcileHotplug(ctx, m, rec, false)
 	}
