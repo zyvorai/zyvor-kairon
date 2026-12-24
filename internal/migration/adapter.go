@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 )
 
 // Adapter is Kairon's stable local extension point for hypervisor-specific
@@ -31,7 +30,7 @@ func NewAdapter(socket string) *Adapter {
 		var d net.Dialer
 		return d.DialContext(ctx, "unix", socket)
 	}}
-	return &Adapter{Socket: socket, HTTP: &http.Client{Transport: transport, Timeout: 20 * time.Second}}
+	return &Adapter{Socket: socket, HTTP: &http.Client{Transport: transport, Timeout: AdapterTimeout}}
 }
 
 func (a *Adapter) Prepare(ctx context.Context, session Session) (PrepareResult, error) {
@@ -43,7 +42,9 @@ func (a *Adapter) Commit(ctx context.Context, session Session) error {
 	return a.do(ctx, http.MethodPost, "/v1/destination/"+url.PathEscape(session.ID)+"/commit", map[string]any{}, nil)
 }
 func (a *Adapter) Abort(ctx context.Context, session Session) error {
-	return a.do(ctx, http.MethodPost, "/v1/destination/"+url.PathEscape(session.ID)+"/abort", map[string]any{}, nil)
+	// The runtime id lets an adapter that restarted since prepare still
+	// destroy what it created.
+	return a.do(ctx, http.MethodPost, "/v1/destination/"+url.PathEscape(session.ID)+"/abort", AbortRequest{DestinationRuntimeID: session.DestinationRuntimeID}, nil)
 }
 func (a *Adapter) Start(ctx context.Context, req SourceRequest) (TransferStatus, error) {
 	var out TransferStatus

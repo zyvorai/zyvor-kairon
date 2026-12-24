@@ -15,6 +15,9 @@ import (
 	"github.com/zyvorai/kairon/internal/model"
 )
 
+// unlimitedBandwidthMbps is far above any migration link, so it limits nothing.
+const unlimitedBandwidthMbps = 1_000_000
+
 // sourceCapabilities asks the source adapter what it can do mid-transfer.
 // Adapters without the optional routes report nothing.
 func (a *Agent) sourceCapabilities(ctx context.Context) (migration.Capabilities, migration.Tuner) {
@@ -125,6 +128,11 @@ func sourceStartOptions(item model.MachineMigration, mode string, plan liveStrea
 		}
 	}
 	if spec != nil {
+		// FluxVM applies QEMU's 128 MiB/s default when no limit is asked for,
+		// which would have the engine throttle the guest on an idle faster link.
+		if opts.BandwidthMbps == 0 && (spec.Bandwidth == nil || spec.Bandwidth.MaxMbps == 0) {
+			opts.BandwidthMbps = unlimitedBandwidthMbps
+		}
 		opts.MaxDowntimeMs = adaptive.StartDowntimeMs(item.Spec.MaxDowntimeMs)
 		if autoConvergeAvailable(spec, caps) {
 			// Off until the engine tunes it: QEMU's auto-converge capability

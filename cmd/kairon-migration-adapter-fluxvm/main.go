@@ -17,12 +17,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
@@ -35,6 +37,9 @@ import (
 	"github.com/zyvorai/kairon/internal/migration"
 )
 
+// fluxTimeout covers a receiver launch or adopt on a loaded host.
+const fluxTimeout = 60 * time.Second
+
 // --- FluxVM REST API client (only the endpoints this adapter needs) ---
 
 type fluxClient struct {
@@ -45,7 +50,7 @@ type fluxClient struct {
 }
 
 func newFluxClient(baseURL string, tokens *fluxtoken.Source) *fluxClient {
-	return &fluxClient{baseURL: strings.TrimRight(baseURL, "/"), tokens: tokens, http: &http.Client{Timeout: 20 * time.Second}}
+	return &fluxClient{baseURL: strings.TrimRight(baseURL, "/"), tokens: tokens, http: &http.Client{Timeout: fluxTimeout}}
 }
 
 func (c *fluxClient) do(ctx context.Context, method, path string, body, out any) (int, error) {
@@ -270,6 +275,11 @@ type adapter struct {
 	mu         sync.Mutex
 	destByID   map[string]*destReceiver // session.ID -> fluxvm receiver
 	sourceRTID map[string]string        // session.ID -> source runtimeID (for status/abort)
+	// attempted holds runtimes a start was sent for, whether or not FluxVM
+	// answered, so an abort can still cancel one.
+	attempted map[string]string
+	// statePath keeps the maps above across a restart; "" keeps them in memory.
+	statePath string
 
 	// adoptWait bounds how long commit retries adopt while FluxVM reports
 	// the incoming side still finishing (409).
@@ -277,9 +287,60 @@ type adapter struct {
 }
 
 type destReceiver struct {
-	id        string
-	token     string
-	committed bool
+	ID        string `json:"id"`
+	Token     string `json:"token"`
+	Committed bool   `json:"committed,omitempty"`
+}
+
+type adapterState struct {
+	Destinations map[string]*destReceiver `json:"destinations"`
+	Sources      map[string]string        `json:"sources"`
+	Attempted    map[string]string        `json:"attempted"`
+}
+
+// load restores the sessions a previous process was handling. Without them a
+// restart mid-migration could neither commit, poll nor cancel.
+func (a *adapter) load(path string) error {
+	a.statePath = path
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var st adapterState
+	if err := json.Unmarshal(data, &st); err != nil {
+		return fmt.Errorf("parse %s: %w", path, err)
+	}
+	for k, v := range st.Destinations {
+		a.destByID[k] = v
+	}
+	for k, v := range st.Sources {
+		a.sourceRTID[k] = v
+	}
+	for k, v := range st.Attempted {
+		a.attempted[k] = v
+	}
+	return nil
+}
+
+// save writes the state file; the caller holds a.mu. It carries receiver
+// tokens, so it is owner-only.
+func (a *adapter) save() {
+	if a.statePath == "" {
+		return
+	}
+	data, err := json.Marshal(adapterState{Destinations: a.destByID, Sources: a.sourceRTID, Attempted: a.attempted})
+	if err == nil {
+		tmp := a.statePath + ".tmp"
+		if err = os.WriteFile(tmp, data, 0o600); err == nil {
+			err = os.Rename(tmp, a.statePath)
+		}
+	}
+	if err != nil {
+		a.log.Error("saving adapter state failed; a restart would lose track of in-flight migrations", "path", a.statePath, "error", err)
+	}
 }
 
 func newAdapter(log *slog.Logger, flux *fluxClient, advertiseHost, bridge string, ttl uint64, migrationNetworks map[string]string, tlsCA, tlsCert, tlsKey string) *adapter {
@@ -289,6 +350,7 @@ func newAdapter(log *slog.Logger, flux *fluxClient, advertiseHost, bridge string
 		tlsCA:             tlsCA, tlsCert: tlsCert, tlsKey: tlsKey,
 		destByID:   map[string]*destReceiver{},
 		sourceRTID: map[string]string{},
+		attempted:  map[string]string{},
 		adoptWait:  15 * time.Second,
 	}
 }
@@ -373,7 +435,8 @@ func (a *adapter) prepare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.mu.Lock()
-	a.destByID[session.ID] = &destReceiver{id: info.ID, token: info.Token}
+	a.destByID[session.ID] = &destReceiver{ID: info.ID, Token: info.Token}
+	a.save()
 	a.mu.Unlock()
 	a.log.Info("fluxvm: receiver armed", "session", session.ID, "receiverID", info.ID, "uri", info.URI, "migrationNetwork", session.MigrationNetwork)
 	writeJSON(w, http.StatusOK, migration.PrepareResult{
@@ -426,14 +489,19 @@ func (a *adapter) destCommit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, fmt.Errorf("unknown destination session %q", id))
 		return
 	}
-	if recv.committed {
+	if recv.Committed {
 		writeJSON(w, http.StatusOK, map[string]any{})
 		return
 	}
 	deadline := time.Now().Add(a.adoptWait)
 	for {
-		code, err := a.flux.do(r.Context(), http.MethodPost, "/v1/migration/receivers/"+recv.id+"/adopt", receiverToken{Token: recv.token}, nil)
+		code, err := a.flux.do(r.Context(), http.MethodPost, "/v1/migration/receivers/"+recv.ID+"/adopt", receiverToken{Token: recv.Token}, nil)
 		if err == nil {
+			break
+		}
+		// An earlier adopt whose answer was lost has already used up the
+		// receiver; the runtime itself says whether it was adopted.
+		if code != http.StatusConflict && a.adopted(r.Context(), recv.ID) {
 			break
 		}
 		if code != http.StatusConflict || time.Now().After(deadline) {
@@ -448,26 +516,59 @@ func (a *adapter) destCommit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.mu.Lock()
-	recv.committed = true
+	recv.Committed = true
+	a.save()
 	a.mu.Unlock()
-	a.log.Info("fluxvm: receiver adopted", "session", id, "runtimeID", recv.id)
+	a.log.Info("fluxvm: receiver adopted", "session", id, "runtimeID", recv.ID)
 	writeJSON(w, http.StatusOK, map[string]any{})
 }
 
+// adopted reports whether runtime id is a running VM that is no longer a
+// receiver placeholder.
+func (a *adapter) adopted(ctx context.Context, id string) bool {
+	var vm struct {
+		Status string            `json:"status"`
+		Labels map[string]string `json:"labels"`
+	}
+	if _, err := a.flux.do(ctx, http.MethodGet, "/v1/vms/"+id, nil, &vm); err != nil {
+		return false
+	}
+	_, incoming := vm.Labels["fluxvm.dev/migrating-from"]
+	return !incoming && strings.EqualFold(vm.Status, "running")
+}
+
+// destAbort destroys the receiver. It answers OK only once FluxVM confirmed,
+// because Kairon resumes the source on the strength of that answer.
 func (a *adapter) destAbort(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	var req migration.AbortRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
 	a.mu.Lock()
 	recv, ok := a.destByID[id]
-	if ok && recv.committed {
-		a.mu.Unlock()
+	committed := ok && recv.Committed
+	a.mu.Unlock()
+	if committed {
 		writeError(w, http.StatusConflict, fmt.Errorf("destination session %q is already committed", id))
 		return
 	}
-	delete(a.destByID, id)
-	a.mu.Unlock()
+	receiverID := req.DestinationRuntimeID
 	if ok {
-		a.deleteReceiver(r.Context(), id, recv.id)
+		receiverID = recv.ID
 	}
+	if receiverID != "" {
+		code, err := a.flux.do(r.Context(), http.MethodDelete, "/v1/migration/receivers/"+url.PathEscape(receiverID), nil, nil)
+		if err != nil && code != http.StatusNotFound {
+			writeError(w, http.StatusBadGateway, err)
+			return
+		}
+	}
+	a.mu.Lock()
+	delete(a.destByID, id)
+	a.save()
+	a.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{})
 }
 
@@ -521,6 +622,10 @@ func (a *adapter) sourceStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, toTransferStatus(transferID, status))
 		return
 	}
+	a.mu.Lock()
+	a.attempted[transferID] = req.RuntimeID
+	a.save()
+	a.mu.Unlock()
 	var status migrationStatus
 	if _, err := a.flux.do(r.Context(), http.MethodPost, "/v1/vms/"+req.RuntimeID+"/migration/start", startReq, &status); err != nil {
 		writeError(w, http.StatusBadGateway, err)
@@ -528,6 +633,7 @@ func (a *adapter) sourceStart(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Lock()
 	a.sourceRTID[transferID] = req.RuntimeID
+	a.save()
 	a.mu.Unlock()
 	a.log.Info("fluxvm: source migration started", "session", req.Session.ID, "runtimeID", req.RuntimeID, "destination", req.Endpoint)
 	writeJSON(w, http.StatusOK, toTransferStatus(transferID, status))
@@ -560,10 +666,16 @@ func (a *adapter) sourceAbort(w http.ResponseWriter, r *http.Request) {
 	transferID := r.PathValue("transferID")
 	a.mu.Lock()
 	runtimeID, ok := a.sourceRTID[transferID]
+	if !ok {
+		runtimeID, ok = a.attempted[transferID]
+	}
 	a.mu.Unlock()
 	if ok {
-		if _, err := a.flux.do(r.Context(), http.MethodPost, "/v1/vms/"+runtimeID+"/migration/cancel", nil, nil); err != nil {
+		code, err := a.flux.do(r.Context(), http.MethodPost, "/v1/vms/"+runtimeID+"/migration/cancel", nil, nil)
+		if err != nil && code != http.StatusNotFound {
 			a.log.Warn("fluxvm: source migration cancel failed", "runtimeID", runtimeID, "error", err)
+			writeError(w, http.StatusBadGateway, err)
+			return
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{})
@@ -637,6 +749,8 @@ func (a *adapter) sourceFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Lock()
 	delete(a.sourceRTID, r.PathValue("transferID"))
+	delete(a.attempted, r.PathValue("transferID"))
+	a.save()
 	a.mu.Unlock()
 	a.log.Info("fluxvm: source runtime finished", "runtimeID", runtimeID)
 	writeJSON(w, http.StatusOK, map[string]any{})
@@ -822,6 +936,10 @@ func run() int {
 	}
 	flux := newFluxClient(*fluxURL, fluxTokens)
 	a := newAdapter(log, flux, *advertiseHost, *bridge, *receiverTTL, migrationNetworks, *tlsCA, *tlsCert, *tlsKey)
+	if err := a.load(*socket + ".state.json"); err != nil {
+		log.Error("adapter state", "error", err)
+		return 1
+	}
 
 	_ = os.Remove(*socket)
 	listener, err := net.Listen("unix", *socket)

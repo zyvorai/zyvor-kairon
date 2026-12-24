@@ -46,9 +46,14 @@ func TestStartWithoutTunerOrPostCopyIsUnsupported(t *testing.T) {
 	if st.Stage != model.AdaptiveStageUnsupported || st.Message != UnsupportedMessage {
 		t.Fatalf("st = %+v", st)
 	}
-	st, actions := Decide(Settings{}, st, stalled(ram), t0.Add(time.Hour))
+	st, actions := Decide(Settings{}, st, stalled(ram), t0.Add(time.Minute))
 	if len(actions) != 0 || st.Stage != model.AdaptiveStageUnsupported {
-		t.Fatalf("unsupported must stay inert, got %+v %+v", st, actions)
+		t.Fatalf("unsupported must not be tuned, got %+v %+v", st, actions)
+	}
+	// It cannot be steered, but it must not run for ever.
+	st, actions = Decide(Settings{}, st, stalled(ram), t0.Add(time.Hour))
+	if len(actions) != 1 || actions[0].Kind != ActionAbort {
+		t.Fatalf("deadline on an untunable transfer: %+v %+v", st, actions)
 	}
 }
 
@@ -188,8 +193,10 @@ func TestNoRemediesLeftWaitsForDeadline(t *testing.T) {
 	if st.Stage != model.AdaptiveStageAbort || len(actions) != 1 || actions[0].Kind != ActionAbort {
 		t.Fatalf("deadline: st=%+v actions=%+v", st, actions)
 	}
-	if _, actions = Decide(s, st, stalled(ram/2), t0.Add(9*time.Minute)); len(actions) != 0 {
-		t.Fatalf("abort must be emitted once, got %+v", actions)
+	logged := len(st.Actions)
+	st, actions = Decide(s, st, stalled(ram/2), t0.Add(9*time.Minute))
+	if len(actions) != 1 || actions[0].Kind != ActionAbort || len(st.Actions) != logged {
+		t.Fatalf("an unconfirmed abort must be asked again without logging again, got %+v", actions)
 	}
 }
 

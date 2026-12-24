@@ -137,16 +137,22 @@ func Decide(s Settings, st model.MachineMigrationAdaptiveStatus, sample Sample, 
 		st.Message = "post-copy: the guest runs on the destination while remaining pages are fetched"
 		return st, nil
 	}
-	if st.Stage == model.AdaptiveStageUnsupported || st.Stage == model.AdaptiveStageAbort {
-		return st, nil
+	if st.Stage == model.AdaptiveStageAbort {
+		// Asked again until the caller confirms the transfer stopped.
+		return st, []Action{{Kind: ActionAbort, Reason: st.Message}}
 	}
 
+	// The deadline holds even for an adapter that cannot be tuned.
 	if deadline := completionDeadline(s.Spec, sample.RAMTotal); deadline > 0 && now.Sub(*st.StartedAt) >= deadline {
 		setStage(&st, model.AdaptiveStageAbort, now)
 		reason := fmt.Sprintf("no convergence within the %s completion deadline", deadline)
-		st.Message = reason + "; aborting with the source left running"
+		st.Message = reason
 		record(&st, now, string(ActionAbort), reason)
 		return st, []Action{{Kind: ActionAbort, Reason: reason}}
+	}
+
+	if st.Stage == model.AdaptiveStageUnsupported {
+		return st, nil
 	}
 
 	progressed := trackProgress(&st, sample.RAMRemaining, now)

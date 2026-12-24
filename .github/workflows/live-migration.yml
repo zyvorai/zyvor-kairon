@@ -1,0 +1,82 @@
+# Copyright 2026 Zyvor · https://zyvor.dev
+# SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
+
+# Real QEMU/KVM live migration between two FluxVM daemons on one runner,
+# through Kairon's migration reconciler and adapter. What it cannot prove is
+# listed in test/migration/README.md; the two-host matrix is
+# hardware-migration.yml.
+name: live-migration
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/live-migration.yml
+      - cmd/kairon-migration-adapter-fluxvm/**
+      - internal/agent/**
+      - internal/migration/**
+      - test/migration/**
+      - docker/runtime/Dockerfile
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/live-migration.yml
+      - cmd/kairon-migration-adapter-fluxvm/**
+      - internal/agent/**
+      - internal/migration/**
+      - test/migration/**
+      - docker/runtime/Dockerfile
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+    inputs:
+      fluxvm_ref:
+        description: Build FluxVM from this git ref instead of the pinned release
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  single-host:
+    # A throwaway GitHub-hosted runner: the test runs root daemons that
+    # create VMs on the machine.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      FLUXVM_REF: ${{ inputs.fluxvm_ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7
+        with:
+          go-version-file: go.mod
+      - name: Install QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 qemu-utils ipxe-qemu cpio iproute2 nftables libhivex0 libsystemd0
+          test -e /dev/kvm
+      - name: FluxVM from the pinned release
+        if: env.FLUXVM_REF == ''
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^ARG FLUXVM_VERSION=//p' docker/runtime/Dockerfile | head -n1)
+          sha=$(sed -n 's/^ADD --checksum=sha256:\([0-9a-f]*\) .*linux-x86_64.*/\1/p' docker/runtime/Dockerfile)
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o fluxvm.tar.gz "https://github.com/zyvorai/zyvor-fluxvm/releases/download/v$version/fluxvm-$version-linux-x86_64.tar.gz"
+          echo "$sha  fluxvm.tar.gz" | sha256sum -c -
+          mkdir fluxvm && tar -xzf fluxvm.tar.gz -C fluxvm --strip-components=1
+          echo "FLUXVM_BIN=$RUNNER_TEMP/fluxvm/bin/fluxctl" >> "$GITHUB_ENV"
+      - name: FluxVM from source
+        if: env.FLUXVM_REF != ''
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends libsystemd-dev libhivex-dev clang llvm libbpf-dev linux-libc-dev
+          cd "$RUNNER_TEMP"
+          git clone -q https://github.com/zyvorai/zyvor-fluxvm.git src
+          git -C src checkout -q "$FLUXVM_REF"
+          git -C src log -1 --oneline
+          git clone -q --depth 1 --branch v1 https://github.com/zyvorai/guestkit.git guestkit
+          (cd src && cargo build --locked --release -p fluxctl)
+          echo "FLUXVM_BIN=$RUNNER_TEMP/src/target/release/fluxctl" >> "$GITHUB_ENV"
+      - name: Migrate real guests
+        run: sudo env "PATH=$PATH" "FLUXVM_BIN=$FLUXVM_BIN" GOFLAGS=-buildvcs=false test/migration/run.sh

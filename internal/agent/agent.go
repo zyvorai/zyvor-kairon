@@ -29,6 +29,7 @@ import (
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/metrics"
 	"github.com/zyvorai/kairon/internal/migration"
+	"github.com/zyvorai/kairon/internal/migration/adaptive"
 	"github.com/zyvorai/kairon/internal/model"
 	"github.com/zyvorai/kairon/internal/nodeliveness"
 	"github.com/zyvorai/kairon/internal/oteltrace"
@@ -62,8 +63,12 @@ type Agent struct {
 	RequireEncryptedDataPlane bool
 	// Restores is shared with the destination migration server. Nil skips
 	// conntrack result projection.
-	Restores         *migration.RestoreStore
-	SourceMigrator   migration.SourceDriver
+	Restores       *migration.RestoreStore
+	SourceMigrator migration.SourceDriver
+	// PrecopyTimeout bounds a live migration without the adaptive strategy.
+	// Zero is 2 minutes per GiB of guest RAM, at least 10 minutes; negative
+	// removes the bound.
+	PrecopyTimeout   time.Duration
 	MigrationPort    int
 	MigrationPeerURL func(context.Context, string) (string, error)
 	Log              *slog.Logger
@@ -1613,10 +1618,16 @@ func (a *Agent) reconcileMigration(ctx context.Context, item model.MachineMigrat
 			Options:   opts,
 		})
 		if err != nil {
-			_ = a.MigrationPeer.Abort(ctx, targetURL, session.ID)
-			a.resumeSourceNetworkQuiesce(ctx, rec.ID())
 			if errors.Is(err, migration.ErrUnsupported) {
+				_ = a.MigrationPeer.Abort(ctx, targetURL, session.ID)
+				a.resumeSourceNetworkQuiesce(ctx, rec.ID())
 				return a.blockOrFallbackCold(ctx, item, status, err.Error()+"; prepared target was aborted and source runtime was left untouched")
+			}
+			// A start whose answer was lost may still be running, or may
+			// already have paused the source. Staying in Starting retries:
+			// the adapter then reports the transfer it has.
+			if stopErr := a.stopTransfer(ctx, targetURL, session, session.ID); stopErr != nil {
+				return fmt.Errorf("start source transfer: %v; %w", err, stopErr)
 			}
 			status.Phase = "Failed"
 			status.TransferPhase = "start-failed"
@@ -1704,15 +1715,21 @@ func (a *Agent) projectTransfer(ctx context.Context, item model.MachineMigration
 	default:
 		status.Phase = "Running"
 		status.Message = "live migration transfer in progress"
-		if abort, reason := a.applyAdaptive(ctx, item, &status, session, transfer); abort {
-			if err := a.SourceMigrator.Abort(ctx, session, status.TransferID); err != nil {
-				a.Log.Warn("adaptive abort: source transfer abort failed", "migration", item.Metadata.Name, "namespace", item.Namespace(), "error", err)
+		abort, reason := a.applyAdaptive(ctx, item, &status, session, transfer)
+		if abort {
+			reason = "adaptive engine aborted the transfer: " + reason
+		} else if item.Spec.Adaptive == nil && !postCopyStarted(status) {
+			abort, reason = a.precopyDeadlineExceeded(transfer)
+		}
+		if abort {
+			if err := a.stopTransfer(ctx, targetURL, session, status.TransferID); err != nil {
+				a.Log.Warn("abort of a live migration is not confirmed; retrying", "migration", item.Metadata.Name, "namespace", item.Namespace(), "error", err)
+				status.Message = reason + "; abort pending, will retry: " + err.Error()
+			} else {
+				status.Phase = "Failed"
+				status.TransferPhase = "aborted"
+				status.Message = reason + "; prepared target aborted and source runtime left running"
 			}
-			_ = a.MigrationPeer.Abort(ctx, targetURL, session.ID)
-			a.resumeSourceNetworkQuiesce(ctx, session.RuntimeID)
-			status.Phase = "Failed"
-			status.TransferPhase = "aborted"
-			status.Message = "adaptive engine aborted the transfer: " + reason + "; prepared target aborted and source runtime left running"
 		} else if status.Adaptive != nil && status.Adaptive.Stage != "" {
 			status.Message = "live migration transfer in progress (" + status.Adaptive.Stage + ")"
 		}
@@ -1971,15 +1988,10 @@ func (a *Agent) cancelLiveMigration(ctx context.Context, item model.MachineMigra
 	if sessionID == "" {
 		sessionID = migrationSessionID(item)
 	}
-	session := migration.Session{ID: sessionID}
+	session := migration.Session{ID: sessionID, RuntimeID: status.RuntimeID}
 
-	if a.SourceMigrator != nil && status.TransferID != "" {
-		if err := a.SourceMigrator.Abort(ctx, session, status.TransferID); err != nil {
-			a.Log.Warn("cancel: source transfer abort failed", "migration", item.Metadata.Name, "namespace", item.Namespace(), "error", err)
-		}
-	}
+	var targetURL string
 	if a.MigrationPeer != nil && status.SessionID != "" {
-		var targetURL string
 		var err error
 		if a.MigrationPeerURL != nil {
 			targetURL, err = a.MigrationPeerURL(ctx, item.Status.TargetNode)
@@ -1987,17 +1999,87 @@ func (a *Agent) cancelLiveMigration(ctx context.Context, item model.MachineMigra
 			targetURL, err = a.targetControlURL(ctx, item.Status.TargetNode)
 		}
 		if err != nil {
-			a.Log.Warn("cancel: resolving target control URL failed; destination session may be left dangling until its own heartbeat/TTL reaper cleans it up", "migration", item.Metadata.Name, "namespace", item.Namespace(), "error", err)
-		} else if err := a.MigrationPeer.Abort(ctx, targetURL, status.SessionID); err != nil {
-			a.Log.Warn("cancel: destination abort failed", "migration", item.Metadata.Name, "namespace", item.Namespace(), "error", err)
+			return fmt.Errorf("cancel: resolve target control URL: %w", err)
 		}
 	}
-	a.resumeSourceNetworkQuiesce(ctx, status.RuntimeID)
+
+	if a.SourceMigrator != nil && status.TransferID != "" {
+		transfer, err := a.SourceMigrator.Status(ctx, session, status.TransferID)
+		if err == nil {
+			switch strings.ToLower(transfer.Phase) {
+			case "completed", "transferred":
+				// The destination holds the guest and may already be
+				// running it: finishing is the only way to keep one copy.
+				return a.projectTransfer(ctx, item, status, session, targetURL, transfer)
+			}
+			if transfer.PostCopyActive {
+				return a.projectTransfer(ctx, item, status, session, targetURL, transfer)
+			}
+		}
+	}
+	if status.TransferID != "" || targetURL != "" {
+		if err := a.stopTransfer(ctx, targetURL, session, status.TransferID); err != nil {
+			a.Log.Warn("cancel is not confirmed; retrying", "migration", item.Metadata.Name, "namespace", item.Namespace(), "error", err)
+			status.Message = "cancel pending, will retry: " + err.Error()
+			return a.Kube.PatchMachineMigrationStatus(ctx, item.Namespace(), item.Metadata.Name, status)
+		}
+	} else {
+		a.resumeSourceNetworkQuiesce(ctx, status.RuntimeID)
+	}
 
 	status.Phase = "Cancelled"
 	status.Message = "operator requested cancel (spec.cancel); in-flight live migration aborted before target commit, source runtime was left untouched"
 	return a.Kube.PatchMachineMigrationStatus(ctx, item.Namespace(), item.Metadata.Name, status)
 }
+
+// stopTransfer ends a live transfer that has not switched to post-copy and
+// leaves the guest running on the source. The order is what keeps one copy of
+// the guest running: the destination is destroyed, and confirmed destroyed,
+// before anything lets the source execute again. A destination runs the guest
+// as soon as the stream completes, so cancelling the source first (which
+// resumes a completed, paused source) would run it twice on a shared disk. On
+// error nothing on the source has been resumed and the caller retries.
+func (a *Agent) stopTransfer(ctx context.Context, targetURL string, session migration.Session, transferID string) error {
+	if a.MigrationPeer != nil && targetURL != "" {
+		if err := a.MigrationPeer.Abort(ctx, targetURL, session.ID); err != nil && !migration.IsNotFound(err) {
+			return fmt.Errorf("destination abort not confirmed, source not touched: %w", err)
+		}
+	}
+	if a.SourceMigrator != nil && transferID != "" {
+		if err := a.SourceMigrator.Abort(ctx, session, transferID); err != nil {
+			return fmt.Errorf("destination aborted but source transfer not cancelled: %w", err)
+		}
+	}
+	// A source whose transfer completed is paused; cancelling does not resume
+	// it when post-copy was armed. Resuming a running guest does nothing.
+	a.resumeSourceRuntime(ctx, session.RuntimeID)
+	a.resumeSourceNetworkQuiesce(ctx, session.RuntimeID)
+	return nil
+}
+
+// precopyDeadlineExceeded bounds a plain pre-copy migration, which has no
+// adaptive engine to give up for it: a guest that dirties memory as fast as
+// the link carries it never converges. elapsed is the hypervisor's own
+// transfer time, so the deadline survives an agent restart.
+func (a *Agent) precopyDeadlineExceeded(transfer migration.TransferStatus) (bool, string) {
+	limit := a.PrecopyTimeout
+	if limit == 0 {
+		gib := (transfer.RAMTotal + 1<<30 - 1) >> 30
+		limit = max(time.Duration(gib)*adaptive.DefaultCompletionTimeoutPerGiB, minPrecopyTimeout)
+	}
+	elapsed := time.Duration(transfer.TotalTimeMs) * time.Millisecond
+	if limit < 0 || elapsed < limit {
+		return false, ""
+	}
+	reason := fmt.Sprintf("pre-copy did not converge within %s", limit)
+	if t := transfer.Telemetry; t != nil && t.Mbps > 0 {
+		reason += fmt.Sprintf(" (guest dirtying %.0f Mbps, transfer %.0f Mbps)", t.DirtyRateMbps(), t.Mbps)
+	}
+	return true, reason + "; use an adaptive migration (auto-converge or post-copy) or a faster migration network"
+}
+
+// minPrecopyTimeout is the least time a plain pre-copy migration is given.
+const minPrecopyTimeout = 10 * time.Minute
 
 func (a *Agent) blockLiveMigration(ctx context.Context, item model.MachineMigration, message string) error {
 	return a.blockLiveMigrationWithStatus(ctx, item, item.Status, message)
@@ -2395,7 +2477,13 @@ func (a *Agent) resumeSourceRuntime(ctx context.Context, runtimeID string) bool 
 // left to NeedsRecovery as before.
 func (a *Agent) recoverFailedDestination(ctx context.Context, item model.MachineMigration, targetURL string, session migration.Session, status *model.MachineMigrationStatus, commitErr error) bool {
 	d, err := a.MigrationPeer.Diagnose(ctx, targetURL, session.ID)
-	if err != nil || d.SessionPhase != "Prepared" || !d.DestinationRuntimeFound || !strings.EqualFold(d.DestinationRuntimeStatus, "failed") {
+	if err != nil || postCopyStarted(*status) {
+		return false
+	}
+	failed := d.SessionPhase == "Prepared" && d.DestinationRuntimeFound && strings.EqualFold(d.DestinationRuntimeStatus, "failed")
+	// An Aborted session's runtime was destroyed and it can never commit.
+	aborted := d.SessionPhase == "Aborted" && !strings.EqualFold(d.DestinationRuntimeStatus, "running")
+	if !failed && !aborted {
 		return false
 	}
 	if err := a.MigrationPeer.Abort(ctx, targetURL, session.ID); err != nil {
