@@ -100,6 +100,7 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `node.exportScratch.sizeLimit` | `""` |
 | `node.imageMaxDownloadBytes` | `0` |
 | `node.vfioAllowlist` | `""` |
+| `node.containerMountAllow` | `[]` |
 | `node.mdevParents` | `""` |
 | `node.nodeSelector.kairon.zyvor.dev/capable` | `"true"` |
 | `node.csi.socketDir` | `"/var/lib/kubelet/plugins/csi.kairon.zyvor.dev"` |

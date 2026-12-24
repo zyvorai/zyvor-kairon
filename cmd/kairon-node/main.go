@@ -97,6 +97,7 @@ func run() int {
 	imageMaxBytes := flag.Int64("image-max-download-bytes", envInt64("KAIRON_IMAGE_MAX_DOWNLOAD_BYTES", 0), "maximum size of one spec.image.source.httpURL download in bytes (0 = 256 GiB); larger bodies fail the download")
 	imageCacheDir := flag.String("image-cache-dir", env("KAIRON_IMAGE_CACHE_DIR", ""), "directory kairon-node downloads/caches spec.image.source images into, keyed by digest -- empty (the default) refuses any Machine that sets spec.image.source; see docs/guides/machine-image-import.md")
 	vfioAllowlistRaw := flag.String("vfio-allowlist", env("KAIRON_VFIO_ALLOWLIST", ""), "comma-separated PCI BDFs this node permits for DRA-backed VFIO passthrough")
+	containerMountAllowRaw := flag.String("container-mount-allow", env("KAIRON_CONTAINER_MOUNT_ALLOW", ""), "comma-separated NAMESPACE=/path (or *=/path) host paths a native container Machine of that namespace may bind mount; empty (the default) refuses spec.sandbox.oci.mounts")
 	mdevParentsRaw := flag.String("mdev-parents", env("KAIRON_MDEV_PARENTS", ""), "comma-separated mediated device parents (PCI BDFs or names such as mbochs) the scheduler may create vGPUs on; empty allows every parent")
 	migrationAddr := flag.String("migration-addr", env("KAIRON_MIGRATION_ADDR", ":9443"), "mTLS migration peer listen address")
 	migrationCA := flag.String("migration-ca", env("KAIRON_MIGRATION_CA", ""), "CA PEM used to verify Kairon node peers")
@@ -193,6 +194,11 @@ func run() int {
 	vfioAllowlist, err := agent.ParseVFIOAllowlist(*vfioAllowlistRaw)
 	if err != nil {
 		log.Error("invalid VFIO allowlist", "error", err)
+		return 2
+	}
+	containerMounts, err := agent.ParseContainerMountAllowlist(*containerMountAllowRaw)
+	if err != nil {
+		log.Error("invalid container mount allow list", "error", err)
 		return 2
 	}
 	thirdPartyCSIDrivers, err := agent.ParseThirdPartyCSIDrivers(*thirdPartyCSIDriversRaw)
@@ -292,6 +298,7 @@ func run() int {
 		Exports:                      exports,
 		ExportDir:                    *exportDir,
 		VFIOAllowlist:                vfioAllowlist,
+		ContainerMounts:              containerMounts,
 		MdevParents:                  agent.ParseMdevParents(*mdevParentsRaw),
 		MigrationPeer:                peer,
 		RequireEncryptedDataPlane:    *migrationRequireEncrypted,

@@ -858,6 +858,9 @@ spec:
             - "--image-max-download-bytes={{ .Values.node.imageMaxDownloadBytes | int64 }}"
 {{ end }}
             - "--vfio-allowlist={{ .Values.node.vfioAllowlist }}"
+{{- if .Values.node.containerMountAllow }}
+            - {{ printf "--container-mount-allow=%s" (join "," .Values.node.containerMountAllow) | quote }}
+{{- end }}
             - "--mdev-parents={{ .Values.node.mdevParents }}"
 {{ if .Values.migration.enabled }}
             - "--migration-addr=:{{ .Values.migration.port }}"

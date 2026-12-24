@@ -332,3 +332,37 @@ func TestSandboxLogsDecodesContainerState(t *testing.T) {
 		t.Fatal("a non-container sandbox must have no container status")
 	}
 }
+
+func TestCreateSandboxForMachineSendsPortsAndMounts(t *testing.T) {
+	var got map[string]any
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_ = json.NewEncoder(w).Encode(Record{UUID: "sb"})
+	}))
+	defer s.Close()
+	c := New(s.URL, "")
+	c.HTTP = s.Client()
+
+	m := sandboxMachine("web")
+	m.Spec.Sandbox.OCI = &model.OCISpec{
+		Image: "alpine:3.22", Runtime: "container", Trust: "dev",
+		Ports: []string{"8080:80", "0.0.0.0:53:53/udp"},
+		Mounts: []model.ContainerMount{
+			{Source: "/srv/data", Target: "/data"},
+			{Source: "/srv/app.conf", Target: "/etc/app.conf", ReadOnly: true},
+		},
+	}
+	if _, err := c.CreateSandboxForMachine(context.Background(), m); err != nil {
+		t.Fatal(err)
+	}
+	ports, _ := json.Marshal(got["oci"].(map[string]any)["ports"])
+	if string(ports) != `["8080:80","0.0.0.0:53:53/udp"]` {
+		t.Errorf("ports = %s", ports)
+	}
+	// FluxVM's ContainerOptions refuses unknown fields, so the object is exact.
+	container, _ := json.Marshal(got["container"])
+	want := `{"mounts":[{"read_only":false,"source":"/srv/data","target":"/data"},{"read_only":true,"source":"/srv/app.conf","target":"/etc/app.conf"}]}`
+	if string(container) != want {
+		t.Errorf("container = %s\nwant %s", container, want)
+	}
+}

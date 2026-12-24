@@ -1,5 +1,12 @@
 # Unreleased
 
+- **Published ports and bind mounts for native Linux containers.** With `runtime: container`, `spec.sandbox.oci.ports`
+  now accepts `[HOSTIP:]HOST:CONTAINER[/udp]` (`127.0.0.1` without `HOSTIP`, at most 32, not with `hostNetwork`), and
+  the new `spec.sandbox.oci.mounts` (`source`, `target`, `readOnly`; `kaironctl container run --mount SRC:DST[:ro]`)
+  binds node paths, for trust `dev` or `trusted`. Mounts are refused unless the node's operator lists the exact path for
+  the Machine's namespace (`kairon-node --container-mount-allow`, Helm `node.containerMountAllow`, default empty) and
+  FluxVM's `sandbox.container.mount_roots` covers it. Apply the new CRDs before using `mounts`. Tested against a fake
+  FluxVM, not run on a Linux node. See `docs/guides/container-sandboxes.md`.
 - **Fixed: `kairon-node` no longer logs `parse spec.resources.cpu: cpu quantity is empty` on every reconcile** for a
   Machine that leaves `spec.resources.cpu` or `memory` unset (typical for container sandboxes, where FluxVM picks the
   size). An unset quantity is never hotplugged, never written back by `kairon.zyvor.dev/hotplug-persist`, and gets no

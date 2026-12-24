@@ -66,8 +66,15 @@ func fillOCIRequest(req *sandboxCreateRequest, m model.Machine) error {
 	req.OCI = r
 	req.Runtime = o.Runtime
 	req.Trust = o.Trust
+	var opts containerOptions
 	if o.HostNetwork {
-		req.Container = &containerOptions{Net: "host"}
+		opts.Net = "host"
+	}
+	for _, mount := range o.Mounts {
+		opts.Mounts = append(opts.Mounts, containerMount{Source: mount.Source, Target: mount.Target, ReadOnly: mount.ReadOnly})
+	}
+	if opts.Net != "" || len(opts.Mounts) > 0 {
+		req.Container = &opts
 	}
 	req.Profile = o.Profile
 	req.Offline = o.Offline

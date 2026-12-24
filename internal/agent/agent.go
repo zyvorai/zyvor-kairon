@@ -50,6 +50,9 @@ type Agent struct {
 	DefaultBackend   string
 	ImageRoot        string
 	VFIOAllowlist    map[string]struct{}
+	// ContainerMounts is the host paths each namespace may bind into a
+	// native container; empty refuses every bind mount.
+	ContainerMounts ContainerMountAllowlist
 	// MdevParents limits which mediated device parents NodeTopology marks
 	// allocatable; nil allows all.
 	MdevParents   map[string]struct{}
@@ -628,6 +631,12 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 		}
 	}
 	freshlyCreated := rec == nil
+	// Before every path that creates or starts the runtime.
+	if freshlyCreated || normalizePhase(rec.Status) != "Running" {
+		if err := a.checkContainerMounts(m); err != nil {
+			return err
+		}
+	}
 	restarted := false
 	switch {
 	case freshlyCreated && m.Metadata.Annotations[model.AnnotationForkFrom] != "":

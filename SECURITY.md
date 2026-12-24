@@ -286,6 +286,15 @@ through:
 
 See `docs/guides/machine-sandboxes.md`.
 
+## Container bind mounts and published ports (`spec.sandbox.oci`)
+
+- **Bind mounts are off by default.** `mounts` needs the node's `--container-mount-allow` entry for the Machine's
+  namespace and FluxVM's `sandbox.container.mount_roots`. The node checks it, so it holds with the admission webhook
+  off. Sources match exactly and listed paths cannot nest, because FluxVM follows symbolic links under its node-wide
+  roots. Anyone who can create a Machine in an allowed namespace can use that namespace's entries.
+- **A published port with a non-loopback `HOSTIP`** (runtime `container`) is reachable from the node's network and is
+  not filtered by `NetworkPolicy`. Like `hostNetwork`, it is open to anyone who can create a Machine.
+
 ## Image catalog (`spec.image.catalogName`)
 
 FluxVM's own node-local image catalog -- a named, checksummed (and
