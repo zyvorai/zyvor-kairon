@@ -15,6 +15,7 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | Run Kairon on EKS, GKE, AKS or k3s on a cloud VM (KVM node pools, metadata guard; written, not run on a cloud) | [guides/cloud-deployment.md](guides/cloud-deployment.md) |
 | See the product landing | [Root README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) |
 | Install and run a first Machine | [getting-started.md](getting-started.md) |
+| Let the cluster install FluxVM on labelled nodes (experimental) | [guides/managed-runtime.md](guides/managed-runtime.md) |
 | Deploy to a host in one command, no local build | [getting-started.md#fastest-path](getting-started.md#fastest-path) |
 | Check that it all works | [guides/selftest.md](guides/selftest.md) (`kaironctl selftest`) |
 | See what was last tested, and known issues | [Root README, Maturity](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md#maturity) |

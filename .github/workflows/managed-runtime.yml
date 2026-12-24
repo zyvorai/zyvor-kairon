@@ -1,0 +1,39 @@
+# Copyright 2026 Zyvor · https://zyvor.dev
+# SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
+
+# Builds the kairon-runtime image and installs, upgrades, rolls back and
+# removes FluxVM with it, with a running VM. Nothing is published.
+name: managed-runtime
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/managed-runtime.yml
+      - cmd/kairon-runtime/**
+      - internal/runtimeinstall/**
+      - docker/runtime/**
+      - scripts/test-managed-runtime.sh
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/managed-runtime.yml
+      - cmd/kairon-runtime/**
+      - internal/runtimeinstall/**
+      - docker/runtime/**
+      - scripts/test-managed-runtime.sh
+
+permissions:
+  contents: read
+
+jobs:
+  install-upgrade-remove:
+    # Always a throwaway GitHub-hosted runner, never a self-hosted one: the
+    # test installs a root systemd service on the machine it runs on.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - name: Build the runtime image
+        run: docker build -f docker/runtime/Dockerfile -t kairon-runtime:ci .
+      - name: Install, upgrade, roll back and remove
+        run: sudo env KAIRON_RUNTIME_TEST_DISPOSABLE=1 scripts/test-managed-runtime.sh kairon-runtime:ci

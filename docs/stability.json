@@ -16,6 +16,7 @@
     {"id": "cross-cluster-dr", "name": "Cross-cluster DR", "label": "experimental", "sections": ["Cross-cluster DR"], "readme": "Cross-cluster DR", "guide": "docs/guides/cross-cluster-dr.md"},
     {"id": "mac-fabric", "name": "Mac Fabric", "label": "experimental", "sections": ["Mac Fabric"], "readme": "Mac Fabric", "guide": "docs/guides/mac-fabric.md"},
     {"id": "agent-sessions", "name": "Agent sessions", "label": "experimental", "sections": ["Agent sessions"], "readme": "Agent sessions", "guide": "docs/guides/agent-sessions.md"},
-    {"id": "fleet-automation", "name": "Fleet automation", "label": "experimental", "sections": [], "readme": "Fleet automation", "guide": "docs/guides/enterprise-fleet.md"}
+    {"id": "fleet-automation", "name": "Fleet automation", "label": "experimental", "sections": [], "readme": "Fleet automation", "guide": "docs/guides/enterprise-fleet.md"},
+    {"id": "managed-runtime", "name": "In-cluster FluxVM install", "label": "experimental", "sections": [], "guide": "docs/guides/managed-runtime.md"}
   ]
 }

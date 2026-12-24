@@ -1,0 +1,96 @@
+# Copyright 2026 Zyvor · https://zyvor.dev
+# SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
+
+{{- /*
+The opt-in FluxVM installer (docs/guides/managed-runtime.md). The pods are root
+on their node, so: off by default, scheduled only on labelled nodes, no
+ServiceAccount token, and an image referenced by digest only.
+*/}}
+{{- $rt := .Values.runtime.managed }}
+{{- if $rt.enabled }}
+{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" (toString $rt.image.digest)) }}
+{{- fail "runtime.managed.enabled=true needs runtime.managed.image.digest=sha256:<64 hex> (the image runs as root on your nodes, so a tag is not accepted). No image is published yet; build one from docker/runtime/Dockerfile: docs/guides/managed-runtime.md" }}
+{{- end }}
+{{- if and .Values.migration.enabled .Values.migration.adapter.enabled }}
+{{- fail "runtime.managed.enabled cannot be combined with migration.adapter.enabled yet: the adapter does not read the per-node FluxVM token. See docs/guides/managed-runtime.md" }}
+{{- end }}
+{{- range $mode, $name := dict "install" "kairon-runtime" "remove" "kairon-runtime-remove" }}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels: {app.kubernetes.io/name: {{ $name }}}
+spec:
+  selector: {matchLabels: {app.kubernetes.io/name: {{ $name }}}}
+  # One node at a time; a node that fails stays unready and stops the rollout.
+  updateStrategy:
+    type: {{ $rt.updateStrategy }}
+    {{- if eq $rt.updateStrategy "RollingUpdate" }}
+    rollingUpdate: {maxUnavailable: 1}
+    {{- end }}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: {{ $name }}}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with $rt.priorityClassName }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
+      # hostPID: systemctl runs in PID 1's namespaces, and old runtime trees are
+      # kept while a process runs from them. hostNetwork: the health check is
+      # FluxVM's loopback API. Nothing in the pod listens.
+      hostPID: true
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      nodeSelector:
+        kubernetes.io/os: linux
+        {{- with $rt.nodeSelector }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        kairon.zyvor.dev/runtime: {{ ternary "managed" "remove" (eq $mode "install") }}
+      {{- with $rt.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: runtime
+          image: "{{ $rt.image.repository }}@{{ $rt.image.digest }}"
+          imagePullPolicy: IfNotPresent
+          args:
+            - {{ $mode }}
+            {{- if eq $mode "install" }}
+            - "--dataplane-required={{ $rt.dataplaneRequired }}"
+            - "--health-timeout={{ $rt.healthTimeout }}"
+            {{- with $rt.imageDirs }}
+            - {{ printf "--image-dirs=%s" (join "," .) | quote }}
+            {{- end }}
+            {{- with $.Values.node.imageCacheDir }}
+            - {{ printf "--image-cache-dir=%s" . | quote }}
+            {{- end }}
+            {{- end }}
+          securityContext:
+            privileged: true
+            runAsUser: 0
+            readOnlyRootFilesystem: true
+          readinessProbe:
+            exec: {command: ["/kairon-runtime", "ready"]}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml $rt.resources | nindent 12 }}
+          volumeMounts:
+            - {name: etc, mountPath: /host/etc}
+            - {name: kairon, mountPath: /host/var/lib/kairon}
+            - {name: fluxvm-state, mountPath: /host/var/lib/fluxvm}
+      volumes:
+        - name: etc
+          hostPath: {path: /etc, type: Directory}
+        - name: kairon
+          hostPath: {path: /var/lib/kairon, type: DirectoryOrCreate}
+        - name: fluxvm-state
+          hostPath: {path: /var/lib/fluxvm, type: DirectoryOrCreate}
+{{- end }}
+{{- end }}

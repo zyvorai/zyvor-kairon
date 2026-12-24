@@ -47,6 +47,7 @@ type Source struct {
 	checked  time.Time
 	nowFn    func() time.Time
 	fileInfo os.FileInfo
+	fallback *Source // used while path has never yielded a token
 }
 
 // New builds a Source. A non-empty file wins and must be readable and
@@ -75,6 +76,15 @@ func New(file string) (*Source, error) {
 	s.modTime, s.size = info.ModTime(), info.Size()
 	s.checked = s.nowFn()
 	return s, nil
+}
+
+// Prefer returns a Source that reads file once it exists and uses fallback
+// until then. Unlike New, a missing file is not an error: one DaemonSet serves
+// nodes with and without a managed FluxVM.
+func Prefer(file string, fallback *Source) *Source {
+	s := &Source{path: file, nowFn: time.Now, fallback: fallback}
+	s.refreshLocked(true)
+	return s
 }
 
 // Static is a Source with a fixed token (tests, callers that already hold one).
@@ -115,6 +125,9 @@ func (s *Source) Token() string {
 	if s.path != "" {
 		s.refreshLocked(false)
 	}
+	if s.token == "" {
+		return s.fallback.Token()
+	}
 	return s.token
 }
 
@@ -129,7 +142,7 @@ func (s *Source) Generation() uint64 {
 	if s.path != "" {
 		s.refreshLocked(false)
 	}
-	return s.gen
+	return s.gen + s.fallback.Generation()
 }
 
 // Refresh forces a re-read now, ignoring the once-a-second throttle.
@@ -137,6 +150,7 @@ func (s *Source) Refresh() {
 	if s == nil || s.path == "" {
 		return
 	}
+	s.fallback.Refresh()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.refreshLocked(true)
@@ -174,6 +188,8 @@ func (s *Source) Describe() string {
 	switch {
 	case s == nil:
 		return "none"
+	case s.path != "" && s.fallback != nil:
+		return "file " + s.path + " when present, else " + s.fallback.Describe()
 	case s.path != "":
 		return "file " + s.path
 	case s.Token() != "":

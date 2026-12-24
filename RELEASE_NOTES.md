@@ -1,5 +1,10 @@
 # Unreleased
 
+- **In-cluster install of FluxVM (experimental, off by default, no image published yet).** `runtime.managed.enabled=true`
+  adds the `kairon-runtime` DaemonSet: on nodes labelled `kairon.zyvor.dev/runtime=managed` it installs FluxVM as a host
+  systemd service from a self-contained runtime tree, with a per-node API token, upgrade with rollback that keeps
+  running VMs, and removal by relabelling. A node that already has FluxVM is left alone. amd64 only. See
+  `docs/guides/managed-runtime.md`.
 - **Published ports and bind mounts for native Linux containers.** With `runtime: container`, `spec.sandbox.oci.ports`
   now accepts `[HOSTIP:]HOST:CONTAINER[/udp]` (`127.0.0.1` without `HOSTIP`, at most 32, not with `hostNetwork`), and
   the new `spec.sandbox.oci.mounts` (`source`, `target`, `readOnly`; `kaironctl container run --mount SRC:DST[:ro]`)

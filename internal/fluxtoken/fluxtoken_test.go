@@ -108,3 +108,19 @@ func TestNilSourceIsAnonymous(t *testing.T) {
 	}
 	s.Refresh()
 }
+
+func TestPreferFallsBackUntilTheFileAppears(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "token")
+	s := Prefer(file, Static("shared"))
+	if got := s.Token(); got != "shared" {
+		t.Fatalf("token = %q", got)
+	}
+	gen := s.Generation()
+	if err := os.WriteFile(file, []byte("node\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.Refresh()
+	if got := s.Token(); got != "node" || s.Generation() == gen {
+		t.Fatalf("token = %q, generation %d", got, s.Generation())
+	}
+}
