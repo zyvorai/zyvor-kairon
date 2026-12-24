@@ -313,7 +313,7 @@ func printPolicyHints(ctx context.Context, kc *kube.Client, m model.Machine) {
 		style.Log(style.EmojiOK, "Matched policy %s phase=%s", p.Metadata.Name, phase)
 		if p.Spec.Cilium != nil && p.Spec.Cilium.Sync {
 			if p.Status.CiliumNetworkPolicyRef != "" {
-				style.Log(style.EmojiOK, "CNP sync → %s (%s)", p.Status.CiliumNetworkPolicyRef, dash(p.Status.CiliumSyncMessage))
+				style.Log(style.EmojiOK, "CNP written → %s (%s)", p.Status.CiliumNetworkPolicyRef, dash(p.Status.CiliumSyncMessage))
 			} else {
 				style.Log(style.EmojiWarn, "CNP sync enabled but not projected yet (%s)", dash(p.Status.CiliumSyncMessage))
 			}

@@ -1,5 +1,13 @@
 # Unreleased
 
+- **Services over several Machines (experimental).** `kaironctl expose --selector app=web --name web --port 80` (or a
+  Service labelled `kairon.zyvor.dev/machine-service: "true"` with a `kairon.zyvor.dev/machine-selector` annotation)
+  is backed by every matching Running `tap`/`macvtap` Machine with a routable IPv4 guest IP. Kubernetes NetworkPolicy
+  still does not apply to Machines, and user-mode, `netns` and `VirtualNetwork` Machines are not reachable this way.
+  Unit tests only; not run on a cluster. See `docs/design-machine-service-networking.md`.
+- **Cilium status wording and limits.** `status.ciliumSyncMessage` no longer says only `synced`: the written
+  `CiliumNetworkPolicy` is never enforced on Machines (it does apply to Pods that match). Cilium removed External
+  Workloads in 1.18, so `spec.network.ciliumAttach` does not attach a Machine there.
 - **In-cluster install of FluxVM (experimental, off by default, no image published yet).** `runtime.managed.enabled=true`
   adds the `kairon-runtime` DaemonSet: on nodes labelled `kairon.zyvor.dev/runtime=managed` it installs FluxVM as a host
   systemd service from a self-contained runtime tree, with a per-node API token, upgrade with rollback that keeps

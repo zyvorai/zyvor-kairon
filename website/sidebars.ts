@@ -293,6 +293,7 @@ const sidebars: SidebarsConfig = {
         'telecom-dpdk-gap',
         'design-cluster-api-provider',
         'design-in-cluster-install',
+        'design-machine-service-networking',
       ],
     },
     {

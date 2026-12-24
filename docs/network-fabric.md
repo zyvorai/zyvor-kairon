@@ -9,8 +9,8 @@ Kairon declares Kubernetes desired state for VM-edge networking. **FluxVM** owns
 TAP/netns, TC/eBPF attach, maps, CNP compile, and Service Fabric VIPs.
 **Fabric** owns UX/SDN labels and proxies FluxVM dataplane APIs. Kairon does
 **not** own BPF programs or PacketWolf. Multus NAD remains non-primary; the
-supported path onto the cluster Cilium network is **Cilium ExternalWorkload**
-(`spec.network.ciliumAttach`), not Multus as the primary attach.
+only Cilium hook is **Cilium ExternalWorkload**
+(`spec.network.ciliumAttach`, [limited](#cilium-enablement)), not Multus as the primary attach.
 
 ```mermaid
 flowchart TB
@@ -72,6 +72,13 @@ All cluster-side Cilium features are **off by default** (bare-metal / non-Cilium
 | `network.ciliumDataplane` | Documentation-only flag; set FluxVM `/etc/fluxvm.toml` `sandbox.dataplane.mode = "cilium"` on each node |
 | `network.ciliumAttach.enabled` | Controller flag `--cilium-attach`; RBAC for `ciliumexternalworkloads` |
 | `network.ciliumPolicySync.enabled` | Controller flag `--cilium-policy-sync`; RBAC for `ciliumnetworkpolicies` |
+
+**Limit:** Cilium deprecated External Workloads in 1.17 and
+[removed it in 1.18](https://docs.cilium.io/en/v1.18/operations/upgrade/). On
+older releases it needs a Cilium agent inside the guest, which Kairon does not
+install, so `ciliumAttach` alone does not put a Machine on the cluster network
+and no Cilium policy applies to it. See
+[design-machine-service-networking.md](design-machine-service-networking.md).
 
 Per-Machine: `spec.network.dataplaneMode: cilium` (with `dataplaneRequired: true` to fail closed), and optionally `ciliumAttach: true` (requires `mode: tap` + `netns: true`). Per-policy: `spec.cilium.sync: true`.
 

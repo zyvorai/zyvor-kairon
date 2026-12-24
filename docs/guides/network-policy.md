@@ -4,6 +4,11 @@ Declarative VM-edge policy for Machines. The node agent applies objects only
 for Machines scheduled on its node. Enforcement runs in FluxVM (TC/eBPF), not
 in Kairon.
 
+**A Kubernetes `NetworkPolicy` does not apply to Machines.** A Machine is not a
+Pod. The resources below are the only policy Kairon applies, and their
+`allowCidrs` / `allowPorts` match what the guest sends out, not who connects to
+it. See [design-machine-service-networking.md](../design-machine-service-networking.md).
+
 ## Concepts
 
 | CRD | FluxVM route | Purpose |
@@ -17,6 +22,10 @@ It also does **not** own BPF. On a Cilium cluster, an opt-in path can copy
 the same intent onto a real `CiliumNetworkPolicy` (below).
 
 ## Sync onto Cilium (`spec.cilium.sync`)
+
+**This does not enforce anything on a Machine.** Cilium applies the written
+policy to Pods and other Cilium endpoints only, and a selector such as
+`app: web` also selects, and restricts, Pods with that label in the namespace.
 
 Off unless both of these are set:
 

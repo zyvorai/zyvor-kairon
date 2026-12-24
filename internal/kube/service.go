@@ -214,8 +214,11 @@ func SameEndpoints(a, b EndpointSlice) bool {
 // SyncExposeSlice creates or updates svc's managed EndpointSlice to match
 // machine m (nil when the Machine is gone).
 func (c *Client) SyncExposeSlice(ctx context.Context, svc Service, m *model.Machine) (EndpointSlice, error) {
-	ns := svc.Metadata.Namespace
-	want := DesiredExposeSlice(svc, m)
+	return c.SyncSlice(ctx, svc.Metadata.Namespace, DesiredExposeSlice(svc, m))
+}
+
+// SyncSlice creates or updates the EndpointSlice named by want.
+func (c *Client) SyncSlice(ctx context.Context, ns string, want EndpointSlice) (EndpointSlice, error) {
 	cur, err := c.GetEndpointSlice(ctx, ns, want.Metadata.Name)
 	if IsNotFound(err) {
 		return c.CreateEndpointSlice(ctx, ns, want)
