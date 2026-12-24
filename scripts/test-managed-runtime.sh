@@ -95,13 +95,15 @@ systemctl restart fluxvm.service
 ready
 out=$(exec_ctr)
 [[ $out == *container-ok* ]] || fail "exec in the container after a restart: $out"
-auth -X DELETE "$api/v1/sandboxes/$ctr_id" >/dev/null || fail "delete the container"
+auth -f -X DELETE "$api/v1/vms/$ctr_id" >/dev/null || fail "delete the container"
 
 if [[ $(cat /sys/module/apparmor/parameters/enabled 2>/dev/null) == Y ]]; then
   echo "== AppArmor"
   [[ $(cat "/proc/$(daemon)/attr/current") == "kairon-fluxvm (enforce)" ]] || fail "the daemon is not confined: $(cat "/proc/$(daemon)/attr/current")"
   [[ $(cat "/proc/$pid/attr/current") == "kairon-fluxvm (enforce)" ]] || fail "the VMM is not confined: $(cat "/proc/$pid/attr/current")"
 fi
+
+if journalctl -u fluxvm --no-pager | grep -m1 "TCX unavailable"; then echo "note: see above"; fi
 
 echo "== upgrade"
 before=$(cat /etc/systemd/system/fluxvm.service)
@@ -121,7 +123,7 @@ if runtime kairon-runtime-test:upgrade remove --once; then fail "removed with a 
 same_vm "a refused removal"
 
 echo "== remove"
-auth -X DELETE "$api/v1/vms/$vm" >/dev/null || fail "delete VM"
+auth -f -X DELETE "$api/v1/vms/$vm" >/dev/null || fail "delete VM"
 vm=
 runtime kairon-runtime-test:upgrade remove --once || fail remove
 [[ ! -e /etc/fluxvm.toml && ! -e /etc/systemd/system/fluxvm.service ]] || fail "files left behind"
