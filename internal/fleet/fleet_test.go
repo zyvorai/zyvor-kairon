@@ -332,3 +332,30 @@ func TestRedfishFencingWaitsForObservedOffAndVerifiesTLS(t *testing.T) {
 		t.Fatal("replaced host fenced")
 	}
 }
+
+// A Machine that leaves its size to the runtime must not stall the ledger.
+func TestMeterUnsetResources(t *testing.T) {
+	now := time.Now()
+	e := Engine{Now: func() time.Time { return now }}
+	o := object("MachineUsageLedger", LedgerSpec{Selector: map[string]string{"team": "eng"}, MaxGapSeconds: 60})
+	machine := func(name string, res model.ResourceSpec, status model.MachineStatus) model.Machine {
+		status.Phase = "Running"
+		return model.Machine{Metadata: model.ObjectMeta{Name: name, Namespace: "default", Labels: map[string]string{"team": "eng"}}, Spec: model.MachineSpec{NodeName: "host", Resources: res}, Status: status}
+	}
+	machines := []model.Machine{
+		machine("unsized", model.ResourceSpec{}, model.MachineStatus{}),
+		machine("known", model.ResourceSpec{}, model.MachineStatus{AppliedVCPUs: 1, AppliedMemoryMiB: 512}),
+		machine("sized", model.ResourceSpec{CPU: "2", Memory: "2Gi"}, model.MachineStatus{}),
+	}
+	if err := e.meter(context.Background(), &o, machines); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(30 * time.Second)
+	if err := e.meter(context.Background(), &o, machines); err != nil {
+		t.Fatal(err)
+	}
+	got := o.Status.Totals
+	if got["vcpu_hours"] != 3*30.0/3600 || got["memory_gib_hours"] != 2.5*30/3600 || got["machine_hours"] != 3*30.0/3600 {
+		t.Fatal(got)
+	}
+}

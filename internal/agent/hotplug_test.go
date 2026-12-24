@@ -410,3 +410,78 @@ func TestReconcileHotplugAfterRestartAtFullSizeDoesNothing(t *testing.T) {
 		t.Fatalf("got vcpus=%d memMiB=%d err=%v, want 4/4096", vcpus, memMiB, err)
 	}
 }
+
+// cpu and memory are optional for a container sandbox. An unset one is not an
+// error, is never hotplugged and gets no made-up applied size.
+func TestReconcileHotplugUnsetResources(t *testing.T) {
+	container := &model.SandboxSpec{OCI: &model.OCISpec{Image: "nginx"}}
+	booted := func(vcpus uint32, memMiB uint64) *fluxvm.Record {
+		rec := &fluxvm.Record{UUID: "vm-1"}
+		rec.Request.VCPUs, rec.Request.MemoryMiB = vcpus, memMiB
+		return rec
+	}
+	cases := []struct {
+		name                      string
+		cpu, memory               string
+		sandbox                   *model.SandboxSpec
+		appliedCPU                uint32
+		appliedMem                uint64
+		rec                       *fluxvm.Record
+		freshlyCreated, restarted bool
+		wantCPU                   uint32
+		wantMem                   uint64
+	}{
+		{name: "container, both unset, new", sandbox: container, rec: booted(0, 0), freshlyCreated: true},
+		{name: "container, both unset", sandbox: container, rec: booted(1, 512)},
+		{name: "machine, both unset", rec: booted(0, 0)},
+		{name: "new runtime drops an old applied size", sandbox: container, appliedCPU: 4, appliedMem: 4096, rec: booted(0, 0), freshlyCreated: true},
+		{name: "cpu only, new", cpu: "2", sandbox: container, rec: booted(0, 0), freshlyCreated: true, wantCPU: 2},
+		{name: "cpu only", cpu: "2", sandbox: container, appliedCPU: 2, rec: booted(2, 512), wantCPU: 2},
+		{name: "memory only, new", memory: "1Gi", sandbox: container, rec: booted(0, 0), freshlyCreated: true, wantMem: 1024},
+		{name: "memory only", memory: "1Gi", sandbox: container, appliedMem: 1024, rec: booted(1, 1024), wantMem: 1024},
+		{name: "cpu only, adopted", cpu: "2", rec: booted(0, 0), wantCPU: 2},
+		{name: "memory set after boot keeps the real size", cpu: "2", memory: "512Mi", sandbox: container, appliedCPU: 2, rec: booted(2, 512), wantCPU: 2, wantMem: 512},
+		{name: "both set after boot keep the real size", cpu: "1", memory: "512Mi", sandbox: container, rec: booted(2, 1024), wantCPU: 2, wantMem: 1024},
+		{name: "restart, both unset", sandbox: container, appliedCPU: 4, appliedMem: 4096, rec: booted(1, 512), restarted: true, wantCPU: 1, wantMem: 512},
+		{name: "restart, both unset, unknown boot size", sandbox: container, appliedCPU: 4, appliedMem: 4096, rec: booted(0, 0), restarted: true},
+		{name: "restart, cpu only", cpu: "2", sandbox: container, appliedCPU: 2, rec: booted(2, 512), restarted: true, wantCPU: 2, wantMem: 512},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				t.Errorf("FluxVM should not be called, got %s %s", r.Method, r.URL.Path)
+				http.Error(w, "unexpected", http.StatusInternalServerError)
+			}))
+			defer fs.Close()
+			fc := fluxvm.New(fs.URL, "")
+			fc.HTTP = fs.Client()
+			a := &Agent{Flux: fc, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+			m := hotplugMachine(tc.cpu, tc.memory, tc.appliedCPU, tc.appliedMem)
+			m.Spec.Sandbox = tc.sandbox
+
+			var cpu uint32
+			var mem uint64
+			var err error
+			if tc.restarted {
+				cpu, mem, err = a.reconcileHotplugAfterRestart(context.Background(), m, tc.rec)
+			} else {
+				cpu, mem, err = a.reconcileHotplug(context.Background(), m, tc.rec, tc.freshlyCreated)
+			}
+			if err != nil {
+				t.Fatalf("reconcile: %v", err)
+			}
+			if cpu != tc.wantCPU || mem != tc.wantMem {
+				t.Fatalf("applied = %d/%d, want %d/%d", cpu, mem, tc.wantCPU, tc.wantMem)
+			}
+		})
+	}
+}
+
+// A quantity that is set and wrong is still reported.
+func TestReconcileHotplugInvalidQuantity(t *testing.T) {
+	a := &Agent{Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	_, _, err := a.reconcileHotplug(context.Background(), hotplugMachine("lots", "", 0, 0), &fluxvm.Record{}, false)
+	if err == nil || !strings.Contains(err.Error(), "spec.resources.cpu") {
+		t.Fatalf("err = %v", err)
+	}
+}

@@ -54,3 +54,34 @@ func TestSpecPatchOnlyWhenOptedInAndGrown(t *testing.T) {
 		t.Fatalf("patch = %#v", res)
 	}
 }
+
+func TestBootLeavesUnsetQuantitiesUnset(t *testing.T) {
+	for _, tc := range []struct {
+		res  model.ResourceSpec
+		want Size
+	}{
+		{model.ResourceSpec{}, Size{}},
+		{model.ResourceSpec{CPU: "2"}, Size{VCPUs: 4, CPU: "4"}},
+		{model.ResourceSpec{Memory: "1Gi"}, Size{MemoryMiB: 4096, Memory: "4096Mi"}},
+	} {
+		got, err := Boot(tc.res, 4, 4096)
+		if err != nil || got != tc.want {
+			t.Errorf("Boot(%+v) = %+v, %v; want %+v", tc.res, got, err, tc.want)
+		}
+	}
+}
+
+func TestSpecPatchNeverWritesAnUnsetQuantity(t *testing.T) {
+	m := model.Machine{
+		Metadata: model.ObjectMeta{Annotations: map[string]string{AnnPersist: "true"}},
+		Spec:     model.MachineSpec{Resources: model.ResourceSpec{CPU: "2"}},
+	}
+	patch := SpecPatch(m, 4, 4096)
+	if patch == nil {
+		t.Fatal("no patch for a grown cpu")
+	}
+	res := patch["spec"].(map[string]any)["resources"].(map[string]any)
+	if len(res) != 1 || res["cpu"] != "4" {
+		t.Fatalf("patch = %v", res)
+	}
+}

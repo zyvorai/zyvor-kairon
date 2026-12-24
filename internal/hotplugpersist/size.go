@@ -20,7 +20,8 @@ import (
 // size, but spec stays at whatever GitOps set.
 const AnnPersist = "kairon.zyvor.dev/hotplug-persist"
 
-// Size is the boot size and the spec strings that encode it.
+// Size is the boot size and the spec strings that encode it. A quantity
+// unset in spec.resources is zero and "" here.
 type Size struct {
 	VCPUs     uint32
 	MemoryMiB uint64
@@ -30,22 +31,21 @@ type Size struct {
 
 // Boot is max(spec, last applied), clamped to maxCpu/maxMemory when those
 // are set. A zero applied value means there is no realized size yet.
+//
+// cpu and memory may each be unset (a container sandbox then takes FluxVM's
+// profile size). An unset one stays unset, whatever was applied before.
 func Boot(res model.ResourceSpec, appliedVCPUs uint32, appliedMemoryMiB uint64) (Size, error) {
-	specCPU, err := model.ParseVCPUs(res.CPU)
+	specCPU, specMem, err := Spec(res)
 	if err != nil {
-		return Size{}, fmt.Errorf("spec.resources.cpu: %w", err)
+		return Size{}, err
 	}
-	specMem, err := model.ParseMemoryMiB(res.Memory)
-	if err != nil {
-		return Size{}, fmt.Errorf("spec.resources.memory: %w", err)
+	var cpu uint32
+	if res.CPU != "" {
+		cpu = max(specCPU, appliedVCPUs)
 	}
-	cpu := specCPU
-	if appliedVCPUs > cpu {
-		cpu = appliedVCPUs
-	}
-	mem := specMem
-	if appliedMemoryMiB > mem {
-		mem = appliedMemoryMiB
+	var mem uint64
+	if res.Memory != "" {
+		mem = max(specMem, appliedMemoryMiB)
 	}
 	if res.MaxCPU != "" {
 		maxCPU, err := model.ParseVCPUs(res.MaxCPU)
@@ -65,7 +65,29 @@ func Boot(res model.ResourceSpec, appliedVCPUs uint32, appliedMemoryMiB uint64) 
 			mem = maxMem
 		}
 	}
-	return Size{VCPUs: cpu, MemoryMiB: mem, CPU: strconv.FormatUint(uint64(cpu), 10), Memory: fmt.Sprintf("%dMi", mem)}, nil
+	size := Size{VCPUs: cpu, MemoryMiB: mem}
+	if res.CPU != "" {
+		size.CPU = strconv.FormatUint(uint64(cpu), 10)
+	}
+	if res.Memory != "" {
+		size.Memory = fmt.Sprintf("%dMi", mem)
+	}
+	return size, nil
+}
+
+// Spec parses spec.resources.cpu and memory. An unset one is zero.
+func Spec(res model.ResourceSpec) (vcpus uint32, memoryMiB uint64, err error) {
+	if res.CPU != "" {
+		if vcpus, err = model.ParseVCPUs(res.CPU); err != nil {
+			return 0, 0, fmt.Errorf("spec.resources.cpu: %w", err)
+		}
+	}
+	if res.Memory != "" {
+		if memoryMiB, err = model.ParseMemoryMiB(res.Memory); err != nil {
+			return 0, 0, fmt.Errorf("spec.resources.memory: %w", err)
+		}
+	}
+	return vcpus, memoryMiB, nil
 }
 
 // WantsSpecWrite reports whether the controller-side writeback is requested.
@@ -84,27 +106,27 @@ func SpecPatch(m model.Machine, appliedVCPUs uint32, appliedMemoryMiB uint64) ma
 	if err != nil {
 		return nil
 	}
-	specCPU, err := model.ParseVCPUs(m.Spec.Resources.CPU)
+	specCPU, specMem, err := Spec(m.Spec.Resources)
 	if err != nil {
 		return nil
 	}
-	specMem, err := model.ParseMemoryMiB(m.Spec.Resources.Memory)
-	if err != nil {
-		return nil
-	}
+	// size is zero for an unset quantity, so it never grows and is never
+	// written; a set one that did not grow is rewritten as it was.
 	if size.VCPUs <= specCPU && size.MemoryMiB <= specMem {
 		return nil
 	}
-	cpu, mem := m.Spec.Resources.CPU, m.Spec.Resources.Memory
-	if size.VCPUs > specCPU {
-		cpu = size.CPU
+	resources := map[string]any{}
+	if cpu := m.Spec.Resources.CPU; cpu != "" {
+		if size.VCPUs > specCPU {
+			cpu = size.CPU
+		}
+		resources["cpu"] = cpu
 	}
-	if size.MemoryMiB > specMem {
-		mem = size.Memory
+	if mem := m.Spec.Resources.Memory; mem != "" {
+		if size.MemoryMiB > specMem {
+			mem = size.Memory
+		}
+		resources["memory"] = mem
 	}
-	return map[string]any{
-		"spec": map[string]any{
-			"resources": map[string]any{"cpu": cpu, "memory": mem},
-		},
-	}
+	return map[string]any{"spec": map[string]any{"resources": resources}}
 }

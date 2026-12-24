@@ -1,5 +1,10 @@
 # Unreleased
 
+- **Fixed: `kairon-node` no longer logs `parse spec.resources.cpu: cpu quantity is empty` on every reconcile** for a
+  Machine that leaves `spec.resources.cpu` or `memory` unset (typical for container sandboxes, where FluxVM picks the
+  size). An unset quantity is never hotplugged, never written back by `kairon.zyvor.dev/hotplug-persist`, and gets no
+  `status.appliedVCPUs`/`appliedMemoryMiB` unless FluxVM's record reports its size. The same empty value no longer stops
+  a `MachineUsageLedger` (it meters what is known) or aborts a fleet balancing pass.
 - **Cloud deployment guide, example values and cloud-aware `kaironctl doctor` (written, not run on any cloud).**
   New `docs/guides/cloud-deployment.md`: what Kairon needs from a cluster (KVM nodes, FluxVM on each node, labels and
   taints, storage classes, UID 65532 ownership of the image cache, FluxVM token Secret ordering, network ports,
