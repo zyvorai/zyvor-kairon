@@ -1,5 +1,9 @@
 # Unreleased
 
+- **Guest agent after live migration.** FluxVM leaves the guest agent token out of VM records unless asked, and
+  `kairon-node` did not ask, so an agent-enabled Machine moved by the FluxVM adapter kept running but its agent
+  rejected the destination node (`unauthorized: missing or incorrect token`). `kairon-node` now requests the token
+  for the migration receiver.
 - **Per-Machine UEFI boot.** `spec.firmware: uefi` (qemu backend) boots a Machine with the node's `kairon-node --uefi-firmware` image (chart: `node.uefiFirmware`), so BIOS and UEFI Machines can share a node. `kaironctl import ova` sets it for an OVF with `firmware=efi`, and the KubeVirt converters map `firmware.bootloader.efi`. Unit tests only; not booted on a host ([guide](docs/guides/machine-image-import.md#uefi-guests)).
 - **Upgrade note:** apply the new CRDs. Machines that `kaironctl` now creates from a UEFI source need `--uefi-firmware` on the node; setting only FluxVM's `qemu_ovmf_code` is no longer enough for them. Existing Machines are unchanged.
 - **Upgrade fix.** The documented `kubectl apply --server-side` of the CRDs was refused on a Helm install
