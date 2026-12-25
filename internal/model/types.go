@@ -259,14 +259,18 @@ type MachineSpec struct {
 	// PreferenceName names a MachinePreference (same namespace) or, with
 	// PreferenceKind MachineClusterPreference, a cluster-scoped one.
 	// kairon-controller fills still-unset guest-OS fields from it once.
-	PreferenceName string            `json:"preferenceName,omitempty"`
-	PreferenceKind string            `json:"preferenceKind,omitempty"`
-	Image          ImageSpec         `json:"image"`
-	Resources      ResourceSpec      `json:"resources"`
-	Runtime        RuntimeSpec       `json:"runtime,omitempty"`
-	Network        NetworkSpec       `json:"network,omitempty"`
-	CloudInit      CloudInitSpec     `json:"cloudInit,omitempty"`
-	ServiceFabric  ServiceFabricSpec `json:"serviceFabric,omitempty"`
+	PreferenceName string    `json:"preferenceName,omitempty"`
+	PreferenceKind string    `json:"preferenceKind,omitempty"`
+	Image          ImageSpec `json:"image"`
+	// Firmware is "uefi" to boot this Machine with UEFI (qemu backend), using
+	// kairon-node's --uefi-firmware image. Empty leaves the node's FluxVM
+	// default, which is BIOS unless its qemu_ovmf_code is set.
+	Firmware      string            `json:"firmware,omitempty"`
+	Resources     ResourceSpec      `json:"resources"`
+	Runtime       RuntimeSpec       `json:"runtime,omitempty"`
+	Network       NetworkSpec       `json:"network,omitempty"`
+	CloudInit     CloudInitSpec     `json:"cloudInit,omitempty"`
+	ServiceFabric ServiceFabricSpec `json:"serviceFabric,omitempty"`
 	// Access asks kairon-controller to publish machine access (SSH/RDP)
 	// through a Gateway API route. Opt-in; see docs/guides/machine-gateway-access.md.
 	Access     *AccessSpec `json:"access,omitempty"`
@@ -907,6 +911,10 @@ const (
 	WhenUnsatisfiableDoNotSchedule  = "DoNotSchedule"
 	WhenUnsatisfiableScheduleAnyway = "ScheduleAnyway"
 )
+
+// FirmwareUEFI is the one explicit MachineSpec.Firmware value. There is no
+// "bios": FluxVM cannot override a node's qemu_ovmf_code per VM.
+const FirmwareUEFI = "uefi"
 
 type SecuritySpec struct {
 	SecureBoot bool `json:"secureBoot,omitempty"`

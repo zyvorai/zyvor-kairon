@@ -205,6 +205,43 @@ upgrading, delete such a Machine, then the record
 `<imageCacheDir>/imported/kairon-<digest>*.json` and the directory of the same
 name under FluxVM's `images/imported/`, and create the Machine again.
 
+## UEFI guests
+
+A guest installed on VMware with EFI firmware needs UEFI to boot. Set it per Machine:
+
+```yaml
+spec:
+  firmware: uefi
+  runtime: {backend: qemu}
+```
+
+On each node that should run such Machines:
+
+1. Install OVMF (AAVMF on arm64).
+2. In FluxVM's config set `qemu_ovmf_vars_template` to the vars file that matches
+   the code image (a 4M code image needs the 4M vars file).
+3. Give kairon-node the code image: `--uefi-firmware=/usr/share/OVMF/OVMF_CODE_4M.fd`,
+   `KAIRON_UEFI_FIRMWARE`, or the chart's `node.uefiFirmware`. It is a path on the
+   node as FluxVM sees it; kairon-node passes it on and does not open it.
+
+Without step 3 the Machine fails with an error naming the flag. The scheduler does
+not know which nodes are set up, so use `spec.placement.nodeSelector` or label the
+nodes consistently. Use the same path on nodes you migrate between.
+
+What this does not do:
+
+- There is no `firmware: bios`. An unset field keeps the node's FluxVM default,
+  and a node whose FluxVM sets `qemu_ovmf_code` boots every qemu VM with UEFI.
+  Leave `qemu_ovmf_code` unset to run BIOS and UEFI Machines on one node.
+- With `spec.security.secureBoot: true`, kairon-node sends no firmware path:
+  Secure Boot keeps using FluxVM's `qemu_ovmf_code` and vars template.
+- VMware's NVRAM is not imported. The new variable store has no boot entries, so
+  the guest needs a bootloader at the fallback path (`EFI/BOOT/BOOTX64.EFI`).
+- The field applies when the VM is created. A later change is not applied by stop and start
+  unless `spec.image.onStop: Discard` rebuilds the VM.
+
+Covered by unit tests only; no UEFI guest has been booted from this path.
+
 ## OCI containerDisks
 
 `spec.image.source.oci` boots the same containerDisk images KubeVirt uses:

@@ -875,6 +875,9 @@ spec:
             - "--default-backend={{ .Values.node.defaultBackend }}"
             - "--image-root={{ .Values.node.imageRoot }}"
             - "--image-cache-dir={{ .Values.node.imageCacheDir }}"
+{{- if .Values.node.uefiFirmware }}
+            - {{ printf "--uefi-firmware=%s" .Values.node.uefiFirmware | quote }}
+{{- end }}
 {{ if .Values.node.imageMaxDownloadBytes }}
             - "--image-max-download-bytes={{ .Values.node.imageMaxDownloadBytes | int64 }}"
 {{ end }}

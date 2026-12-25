@@ -95,7 +95,7 @@ func parseOVFPackage(data []byte) ([]ovfInfo, []string, error) {
 			warns = append(warns, fmt.Sprintf("VM %q: has %d disks; kairon-node attaches every disk of the OVA in order (the first as boot disk, the rest as import-diskN), not a per-VM selection", info.Name, info.Disks))
 		}
 		if info.Firmware == "efi" {
-			warns = append(warns, fmt.Sprintf("VM %q: boots UEFI; schedule it on a node whose FluxVM sets qemu_ovmf_code", info.Name))
+			warns = append(warns, fmt.Sprintf("VM %q: boots UEFI; spec.firmware is uefi, so schedule it on a node whose kairon-node sets --uefi-firmware", info.Name))
 		}
 		infos = append(infos, info)
 	}
@@ -186,6 +186,9 @@ func buildImportMachines(infos []ovfInfo, o multiImportOpts) ([]model.Machine, [
 		spec.Image = model.ImageSpec{
 			Digest: o.sum,
 			Source: &model.ImageSource{HTTPURL: o.url, Format: "ova", Repair: !o.noRepair},
+		}
+		if info.Firmware == "efi" {
+			spec.Firmware = model.FirmwareUEFI
 		}
 		ms = append(ms, model.Machine{
 			TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachine},

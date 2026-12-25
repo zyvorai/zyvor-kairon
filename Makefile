@@ -167,6 +167,11 @@ helm-check:
 		echo "helm-check: --image-max-download-bytes rendered with default values" >&2; exit 1; fi
 	@helm template kairon charts/kairon --namespace kairon-system --set node.imageMaxDownloadBytes=107374182400 \
 		| grep -q -- '"--image-max-download-bytes=107374182400"'
+	@# node.uefiFirmware: absent by default.
+	@if helm template kairon charts/kairon --namespace kairon-system | grep -q -- '--uefi-firmware'; then \
+		echo "helm-check: --uefi-firmware rendered with default values" >&2; exit 1; fi
+	@helm template kairon charts/kairon --namespace kairon-system --set node.uefiFirmware=/usr/share/OVMF/OVMF_CODE_4M.fd \
+		| grep -q -- '"--uefi-firmware=/usr/share/OVMF/OVMF_CODE_4M.fd"'
 	@# node.diskDirs: nothing mounted by default; a directory shared with console.vmSocketDir is mounted once.
 	@if helm template kairon charts/kairon --namespace kairon-system | grep -q -e 'vm-disks-'; then \
 		echo "helm-check: node.diskDirs mounts rendered with default values" >&2; exit 1; fi

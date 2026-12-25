@@ -41,6 +41,7 @@ var kveHandled = map[string]bool{
 	"spec.powerState":    true,
 	"spec.resources.cpu": true, "spec.resources.memory": true,
 	"spec.security.secureBoot": true, "spec.security.tpm": true,
+	"spec.firmware":         true,
 	"spec.image.source.oci": true,
 	"spec.volumes[].name":   true, "spec.volumes[].claimName": true,
 	"spec.disks[].name": true, "spec.disks[].claimName": true,
@@ -307,6 +308,9 @@ func convertMachineToKubevirt(doc map[string]any, nsOverride string) (map[string
 	if kveBool(doc, "spec", "security", "secureBoot") {
 		domain["firmware"] = map[string]any{"bootloader": map[string]any{"efi": map[string]any{"secureBoot": true}}}
 		domain["features"] = map[string]any{"smm": map[string]any{"enabled": true}} // required for secureBoot
+	} else if kveStr(doc, "spec", "firmware") == "uefi" {
+		// KubeVirt's secureBoot defaults to true, so say false.
+		domain["firmware"] = map[string]any{"bootloader": map[string]any{"efi": map[string]any{"secureBoot": false}}}
 	}
 	if kveBool(doc, "spec", "security", "tpm") {
 		devices["tpm"] = map[string]any{}

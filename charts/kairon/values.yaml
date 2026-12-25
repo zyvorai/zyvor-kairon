@@ -266,6 +266,10 @@ node:
   # containerDisk pull (kairon-node -image-max-download-bytes). 0 keeps the
   # binary's default of 256 GiB. See docs/guides/machine-image-import.md#size-limit.
   imageMaxDownloadBytes: 0
+  # UEFI code image on the nodes, e.g. /usr/share/OVMF/OVMF_CODE_4M.fd, for
+  # Machines with spec.firmware: uefi (kairon-node -uefi-firmware). FluxVM also
+  # needs a matching qemu_ovmf_vars_template. Empty refuses those Machines.
+  uefiFirmware: ""
   # Comma-separated PCI BDFs, e.g. 0000:65:00.0. Empty is fail-closed for DeviceClaims.
   vfioAllowlist: ""
   # Host paths native container Machines may bind mount

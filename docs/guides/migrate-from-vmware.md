@@ -86,9 +86,9 @@ about a minute and boots on virtio-blk and virtio-net to a login prompt.
    virtio. The repair warns about configs that use them and adds a DHCP
    fallback. Re-apply a static address with cloud-init or the guest's own
    tooling, or use a `MachineNetworkPolicy` and DHCP.
-2. **UEFI guests.** If the OVF says `firmware=efi`, kaironctl prints a note.
-   Run the Machine on a node whose FluxVM config sets `qemu_ovmf_code`
-   (use a node selector or label).
+2. **UEFI guests.** If the OVF says `firmware=efi`, kaironctl sets
+   `spec.firmware: uefi`. Run the Machine on a node set up for
+   [UEFI](machine-image-import.md#uefi-guests) (use a node selector or label).
 3. **Multiple disks.** Every disk of the OVA is attached: the first is the boot
    disk, each further disk N becomes data disk `import-diskN` (a per-Machine
    qcow2 overlay on the converted file; see

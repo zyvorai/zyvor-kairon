@@ -324,6 +324,10 @@ func (p *preflighter) preflightOnly(m model.Machine, add func(sev, field, rule, 
 		add(sevError, "spec.security.secureBoot", "secureboot-backend",
 			fmt.Sprintf("secureBoot requires the qemu backend, not %q (rejected by kairon-controller at VM create, not by the webhook)", backend))
 	}
+	if explicit && m.Spec.Firmware != "" && backend != "qemu" {
+		add(sevError, "spec.firmware", "firmware-backend",
+			fmt.Sprintf("firmware requires the qemu backend, not %q (rejected by kairon-node at VM create, not by the webhook)", backend))
+	}
 	if explicit && m.Spec.Security.TPM && backend != "qemu" && backend != "cloud-hypervisor" {
 		add(sevError, "spec.security.tpm", "tpm-backend",
 			fmt.Sprintf("tpm requires the qemu or cloud-hypervisor backend, not %q (rejected by kairon-controller at VM create, not by the webhook)", backend))

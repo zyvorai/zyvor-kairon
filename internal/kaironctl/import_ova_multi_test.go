@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/zyvorai/kairon/internal/model"
 )
 
 const ovfHead = `<?xml version="1.0" encoding="UTF-8"?>
@@ -190,5 +192,15 @@ func TestBuildImportMachinesYAML(t *testing.T) {
 	out := buf.String()
 	if strings.Count(out, "\n---\n") != 1 || strings.Count(out, "kind: Machine") != 2 || !strings.Contains(out, "namespace: lab") || !strings.Contains(out, "imported-from: ova") {
 		t.Fatalf("yaml stream:\n%s", out)
+	}
+}
+
+func TestBuildImportMachinesSetsUEFIPerVM(t *testing.T) {
+	ms, _ := buildImportMachines([]ovfInfo{{Name: "a", Firmware: "efi"}, {Name: "b", Firmware: "bios"}, {Name: "c"}},
+		multiImportOpts{specFn: func() model.MachineSpec { return model.MachineSpec{} }})
+	for i, want := range []string{model.FirmwareUEFI, "", ""} {
+		if ms[i].Spec.Firmware != want {
+			t.Errorf("%s: firmware %q, want %q", ms[i].Metadata.Name, ms[i].Spec.Firmware, want)
+		}
 	}
 }
