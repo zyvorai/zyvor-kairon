@@ -933,3 +933,24 @@ func TestPreferredRecordOrdering(t *testing.T) {
 		}
 	}
 }
+
+// The record handed to a migration receiver must carry the agent token; every
+// other read must not ask for it.
+func TestOnlyGetRawAsksForTheAgentToken(t *testing.T) {
+	var include []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		include = append(include, r.Header.Get("X-Fluxvm-Include"))
+		_, _ = io.WriteString(w, `{"id":"a"}`)
+	}))
+	defer s.Close()
+	c := &Client{BaseURL: s.URL, HTTP: s.Client()}
+	if _, err := c.Get(context.Background(), "a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.GetRaw(context.Background(), "a"); err != nil {
+		t.Fatal(err)
+	}
+	if len(include) != 2 || include[0] != "" || include[1] != "agent-token" {
+		t.Fatalf("X-Fluxvm-Include = %q", include)
+	}
+}

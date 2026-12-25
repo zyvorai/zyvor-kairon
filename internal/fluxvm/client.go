@@ -315,16 +315,16 @@ func (c *Client) do(ctx context.Context, method, path string, body any) ([]byte,
 	return c.doWith(ctx, c.HTTP, method, path, body)
 }
 
-func (c *Client) doWith(ctx context.Context, hc *http.Client, method, path string, body any) ([]byte, error) {
+func (c *Client) doWith(ctx context.Context, hc *http.Client, method, path string, body any, opts ...func(*http.Request)) ([]byte, error) {
 	start := time.Now()
-	data, err := c.roundTrip(ctx, hc, method, path, body)
+	data, err := c.roundTrip(ctx, hc, method, path, body, opts...)
 	if c.Observe != nil {
 		c.Observe(method, path, time.Since(start), err)
 	}
 	return data, err
 }
 
-func (c *Client) roundTrip(ctx context.Context, hc *http.Client, method, path string, body any) ([]byte, error) {
+func (c *Client) roundTrip(ctx context.Context, hc *http.Client, method, path string, body any, opts ...func(*http.Request)) ([]byte, error) {
 	if err := c.AuthBlocked(method, path); err != nil {
 		return nil, err
 	}
@@ -344,6 +344,9 @@ func (c *Client) roundTrip(ctx context.Context, hc *http.Client, method, path st
 		req.Header.Set("Content-Type", "application/json")
 	}
 	c.Authorize(req)
+	for _, opt := range opts {
+		opt(req)
+	}
 	resp, err := c.send(hc, req)
 	if err != nil {
 		return nil, err
@@ -568,9 +571,13 @@ func (c *Client) Get(ctx context.Context, id string) (*Record, error) {
 
 // GetRaw returns FluxVM's VM record exactly as served, for handing to
 // another FluxVM (a migration receiver launched from it) without dropping
-// fields Record doesn't model.
+// fields Record doesn't model. It asks for the guest agent token, which
+// FluxVM leaves out of records otherwise: without it the adopted VM's agent
+// rejects the destination.
 func (c *Client) GetRaw(ctx context.Context, id string) (json.RawMessage, error) {
-	data, err := c.do(ctx, http.MethodGet, "/v1/vms/"+url.PathEscape(id), nil)
+	data, err := c.doWith(ctx, c.HTTP, http.MethodGet, "/v1/vms/"+url.PathEscape(id), nil, func(r *http.Request) {
+		r.Header.Set("X-Fluxvm-Include", "agent-token")
+	})
 	if err != nil {
 		return nil, err
 	}
