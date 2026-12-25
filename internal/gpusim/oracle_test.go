@@ -452,7 +452,7 @@ func (c *cluster) add(t *testing.T, m model.Machine, materialize bool) {
 	}
 	topo := scheduler.TopologyInput{Nodes: c.topo}
 	s := scheduler.Scheduler{RequireCapableLabel: true}
-	name, err := s.ChooseTopology(m, c.k8s, c.machines, scheduler.BuildNodeLoad(c.machines), topo)
+	name, err := s.ChooseTopology(m, c.k8s, c.machines, scheduler.BuildNodeLoad(c.machines, nil), topo)
 	if err != nil {
 		return
 	}

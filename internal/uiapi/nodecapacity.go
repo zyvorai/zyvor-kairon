@@ -4,9 +4,11 @@
 package uiapi
 
 import (
+	"context"
 	"net/http"
 	"sort"
 
+	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
 	"github.com/zyvorai/kairon/internal/scheduler"
 )
@@ -23,6 +25,9 @@ type nodeCapacity struct {
 	ReqCPUMilli     int64  `json:"requestedCpuMilli"`
 	ReqMemoryMiB    uint64 `json:"requestedMemoryMiB"`
 	KnownAllocation bool   `json:"knownAllocatable"`
+	// The Pods' share of the requested totals.
+	PodCPUMilli  int64  `json:"podCpuMilli"`
+	PodMemoryMiB uint64 `json:"podMemoryMiB"`
 	// GuaranteedMemoryMiB counts elastic-memory Machines at their minimum.
 	GuaranteedMemoryMiB uint64 `json:"guaranteedMemoryMiB"`
 	// MemoryOvercommitRatio is the node's
@@ -41,7 +46,7 @@ type whatIfResult struct {
 
 // handleNodeCapacity serves GET /api/v1/nodes/capacity: per node,
 // allocatable versus what scheduled Machines request (the scheduler's own
-// accounting, scheduler.BuildNodeLoad), plus an optional what-if
+// accounting, scheduler.BuildNodeLoad: Pods and Machines), plus an optional what-if
 // "would a Machine of ?cpu=4&memory=8Gi fit here?" using scheduler.Fits.
 func (s *Server) handleNodeCapacity(w http.ResponseWriter, r *http.Request) {
 	nodes, err := s.Kube.ListNodes(r.Context())
@@ -69,13 +74,18 @@ func (s *Server) handleNodeCapacity(w http.ResponseWriter, r *http.Request) {
 		m.Spec.Resources.Memory = mem
 		probe = &m
 	}
-	load := scheduler.BuildNodeLoad(machines)
+	load, err := s.nodeLoad(r.Context(), machines)
+	if err != nil {
+		writeUpstreamError(w, err)
+		return
+	}
 	out := make([]nodeCapacity, 0, len(nodes))
 	for _, n := range nodes {
 		l := load[n.Metadata.Name]
 		row := nodeCapacity{
 			Node: n.Metadata.Name, Unschedulable: n.Spec.Unschedulable, Taints: len(n.Spec.Taints),
 			Machines: l.Count, ReqCPUMilli: l.CPUMilli, ReqMemoryMiB: l.MemoryMiB,
+			PodCPUMilli: l.PodCPUMilli, PodMemoryMiB: l.PodMemoryMiB,
 			GuaranteedMemoryMiB:   l.GuaranteedMemoryMiB,
 			MemoryOvercommitRatio: scheduler.MemoryOvercommitRatio(n),
 			MemoryPressure:        scheduler.MemoryPressure(n),
@@ -100,4 +110,31 @@ func (s *Server) handleNodeCapacity(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Node < out[j].Node })
 	writeJSON(w, http.StatusOK, out)
+}
+
+// nodeLoad is the controller's view of what each node already holds: Pods,
+// Machines, agent sessions and migrations in flight.
+func (s *Server) nodeLoad(ctx context.Context, machines []model.Machine) (map[string]scheduler.NodeLoad, error) {
+	pods, err := s.Kube.ListCapacityPods(ctx)
+	if err != nil && !kube.IsNotFound(err) {
+		return nil, err
+	}
+	ns := s.KaironNamespace
+	if ns == "" {
+		ns = "kairon-system"
+	}
+	migrations, err := s.Kube.ListMachineMigrations(ctx)
+	if err != nil && !kube.IsNotFound(err) {
+		return nil, err
+	}
+	load := scheduler.BuildNodeLoad(machines, scheduler.WorkloadPods(pods, ns))
+	if sessions, err := s.Kube.ListAgentSessions(ctx); err == nil {
+		for _, session := range sessions {
+			if session.Active() {
+				scheduler.Reserve(load, session.Spec.NodeName, model.AgentSessionMachine(session))
+			}
+		}
+	}
+	scheduler.ReserveMigrations(load, machines, migrations)
+	return load, nil
 }

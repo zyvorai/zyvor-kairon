@@ -19,7 +19,7 @@ func TestNodeMaintenanceParksAKeptDiskInsteadOfMovingItCold(t *testing.T) {
 	m.Status.RootDisk = &model.RootDiskStatus{NodeName: "a"}
 	machines := []model.Machine{m}
 
-	ctl.reconcileNodeMaintenance(context.Background(), machines, nodes, nil, scheduler.BuildNodeLoad(machines))
+	ctl.reconcileNodeMaintenance(context.Background(), machines, nodes, nil, scheduler.BuildNodeLoad(machines, nil))
 
 	if got := fake.find(http.MethodPost, "/machinemigrations"); len(got) != 0 {
 		t.Fatalf("migrations=%+v, want none", got)

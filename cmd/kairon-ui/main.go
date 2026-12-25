@@ -32,6 +32,7 @@ import (
 	"github.com/zyvorai/kairon/internal/loglevel"
 	"github.com/zyvorai/kairon/internal/metrics"
 	"github.com/zyvorai/kairon/internal/ratelimit"
+	"github.com/zyvorai/kairon/internal/scheduler"
 	"github.com/zyvorai/kairon/internal/uiapi"
 )
 
@@ -206,7 +207,12 @@ func run() int {
 		}
 	}
 
+	if err := scheduler.SetMachineMemoryOverhead(env("KAIRON_MACHINE_MEMORY_OVERHEAD", "256Mi")); err != nil {
+		log.Error("startup refused", "reason", err.Error())
+		return 1
+	}
 	srv := &uiapi.Server{
+		KaironNamespace: os.Getenv("KAIRON_UI_NAMESPACE"),
 		Kube:            kc,
 		Log:             log,
 		Token:           *token,

@@ -227,7 +227,11 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body any, o
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	limit := int64(4 << 20)
+	if strings.HasPrefix(path, "/api/v1/pods?") {
+		limit = 64 << 20 // a page of full Pod objects
+	}
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, limit))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return &APIError{Method: method, Path: path, StatusCode: resp.StatusCode, Body: strings.TrimSpace(string(data))}
 	}
@@ -1383,6 +1387,42 @@ func (c *Client) CreateConfigMap(ctx context.Context, cm model.ConfigMap) error 
 func (c *Client) PatchConfigMapData(ctx context.Context, ns, name string, data map[string]any) error {
 	path := fmt.Sprintf("/api/v1/namespaces/%s/configmaps/%s", url.PathEscape(ns), url.PathEscape(name))
 	return c.request(ctx, http.MethodPatch, path, map[string]any{"data": data}, nil, "application/merge-patch+json")
+}
+
+// ListCapacityPods returns every Pod in the cluster that can still hold
+// node resources, in pages.
+func (c *Client) ListCapacityPods(ctx context.Context) ([]model.Pod, error) {
+	var out []model.Pod
+	cont := ""
+	for {
+		var list struct {
+			Metadata struct {
+				Continue string `json:"continue"`
+			} `json:"metadata"`
+			Items []model.Pod `json:"items"`
+		}
+		q := url.Values{"limit": {"250"}, "fieldSelector": {"status.phase!=Succeeded,status.phase!=Failed"}}
+		if cont != "" {
+			q.Set("continue", cont)
+		}
+		if err := c.request(ctx, http.MethodGet, "/api/v1/pods?"+q.Encode(), nil, &list, ""); err != nil {
+			return nil, err
+		}
+		out = append(out, list.Items...)
+		if cont = list.Metadata.Continue; cont == "" {
+			return out, nil
+		}
+	}
+}
+
+// ListReservationPods returns the capacity placeholders in ns, finished ones
+// included.
+func (c *Client) ListReservationPods(ctx context.Context, ns string) ([]model.Pod, error) {
+	var list struct {
+		Items []model.Pod `json:"items"`
+	}
+	err := c.request(ctx, http.MethodGet, podsPath(ns)+"?labelSelector="+url.QueryEscape(model.LabelCapacityReservation), nil, &list, "")
+	return list.Items, err
 }
 
 func (c *Client) ListNodes(ctx context.Context) ([]model.Node, error) {

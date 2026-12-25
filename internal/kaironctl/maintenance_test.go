@@ -89,7 +89,7 @@ func TestDRSPlanSkipsMigratingMachines(t *testing.T) {
 		machines:   []model.Machine{mk("vm1"), mk("vm2")},
 		migrations: []model.MachineMigration{{Metadata: model.ObjectMeta{Namespace: "prod", Name: "m"}, Spec: model.MachineMigrationSpec{MachineName: "vm1"}, Status: model.MachineMigrationStatus{Phase: "Running"}}},
 	}
-	p, err := drsPlan(context.Background(), f, controller.DRS{})
+	p, err := drsPlan(context.Background(), f, controller.DRS{}, "kairon-system")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,3 +152,5 @@ func TestValidateDRSPlanFlags(t *testing.T) {
 		t.Fatal("-o yaml must fail")
 	}
 }
+
+func (f fakeDRSLister) ListCapacityPods(context.Context) ([]model.Pod, error) { return nil, nil }

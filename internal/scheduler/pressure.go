@@ -54,7 +54,7 @@ func (o RebalanceOptions) pressureMaxAge() time.Duration {
 // says why the Machine moves.
 func (s Scheduler) planPressure(pool, nodes []model.Node, machines []model.Machine, opts RebalanceOptions) RebalancePlan {
 	sim := append([]model.Machine(nil), machines...)
-	load := BuildNodeLoad(sim)
+	load := loadFor(sim, opts.Pods, opts.Migrations)
 	plan := RebalancePlan{Signal: RebalanceSignalPressure, Nodes: utilizations(pool, load)}
 
 	measured := map[string]model.NodePressure{}

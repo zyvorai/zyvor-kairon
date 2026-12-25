@@ -42,6 +42,7 @@ type insightInput struct {
 	Migrations []model.MachineMigration
 	Nodes      []model.Node // empty when the caller may not see nodes
 	Quotas     []model.MachineQuota
+	Load       map[string]scheduler.NodeLoad // node usage; nil means Machines only
 }
 
 func terminalMigrationPhase(p string) bool {
@@ -151,7 +152,10 @@ func computeInsights(in insightInput, now time.Time) []insight {
 	}
 
 	if len(in.Nodes) > 0 {
-		load := scheduler.BuildNodeLoad(in.Machines)
+		load := in.Load
+		if load == nil {
+			load = scheduler.BuildNodeLoad(in.Machines, nil)
+		}
 		for _, n := range in.Nodes {
 			name := n.Metadata.Name
 			l := load[name]
@@ -253,6 +257,13 @@ func (s *Server) handleInsights(w http.ResponseWriter, r *http.Request) {
 	if !s.NamespaceScopingEnabled || s.isAdminIdentity(ctx, usernameFromContext(ctx)) {
 		if nodes, err := s.Kube.ListNodes(ctx); err == nil {
 			in.Nodes = nodes
+			// in.Machines is scoped to what the caller may see; node
+			// usage is not.
+			if all, err := s.Kube.ListMachines(ctx); err == nil {
+				if load, err := s.nodeLoad(ctx, all); err == nil {
+					in.Load = load
+				}
+			}
 		}
 	}
 	out := computeInsights(in, time.Now())

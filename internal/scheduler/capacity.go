@@ -5,6 +5,7 @@ package scheduler
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 
 	"github.com/zyvorai/kairon/internal/model"
@@ -15,7 +16,8 @@ const MaxMemoryOvercommitRatio = 4.0
 
 // NodeLoad tracks per-node placement pressure for one reconcile pass:
 // Machine count (legacy signal) plus requested CPU/memory so simultaneous
-// placements cannot overcommit a node's allocatable capacity.
+// placements cannot overcommit a node's allocatable capacity. CPUMilli,
+// MemoryMiB and GuaranteedMemoryMiB cover Pods and Machines together.
 type NodeLoad struct {
 	Count     int
 	CPUMilli  int64
@@ -23,12 +25,52 @@ type NodeLoad struct {
 	// GuaranteedMemoryMiB counts elastic-memory Machines at their minimum
 	// and every other Machine at its full memory.
 	GuaranteedMemoryMiB uint64
+	// PodCPUMilli and PodMemoryMiB are the Pods' share of the totals.
+	PodCPUMilli  int64
+	PodMemoryMiB uint64
+	// Unknown, when set, says why the node's usage could not be read;
+	// nothing new fits there.
+	Unknown string
 }
 
-// BuildNodeLoad sums resource requests of Machines that currently consume
-// node capacity (Running/Paused with a nodeName), matching countAssigned.
-func BuildNodeLoad(machines []model.Machine) map[string]NodeLoad {
+// MachineMemoryOverheadMiB is host memory the hypervisor needs per Machine
+// on top of guest memory. Each binary sets it once at startup.
+var MachineMemoryOverheadMiB uint64
+
+// SetMachineMemoryOverhead parses the -machine-memory-overhead quantity;
+// "" and "0" mean none.
+func SetMachineMemoryOverhead(v string) error {
+	if v == "" || v == "0" {
+		MachineMemoryOverheadMiB = 0
+		return nil
+	}
+	mib, err := model.ParseMemoryMiB(v)
+	if err != nil {
+		return fmt.Errorf("machine memory overhead: %w", err)
+	}
+	MachineMemoryOverheadMiB = mib
+	return nil
+}
+
+// BuildNodeLoad sums the requests of everything consuming node capacity:
+// Pods (pass WorkloadPods, without Kairon's placeholders) and Machines that
+// are Running/Paused with a nodeName, matching countAssigned.
+func BuildNodeLoad(machines []model.Machine, pods []model.Pod) map[string]NodeLoad {
 	out := map[string]NodeLoad{}
+	for _, p := range pods {
+		if p.Spec.NodeName == "" || p.Terminated() {
+			continue
+		}
+		cpu, bytes := p.EffectiveRequests()
+		mib := uint64((bytes + 1<<20 - 1) >> 20)
+		l := out[p.Spec.NodeName]
+		l.CPUMilli += cpu
+		l.PodCPUMilli += cpu
+		l.MemoryMiB += mib
+		l.PodMemoryMiB += mib
+		l.GuaranteedMemoryMiB += mib
+		out[p.Spec.NodeName] = l
+	}
 	for _, m := range machines {
 		desired := m.DesiredPowerState()
 		if m.Spec.NodeName == "" || m.Metadata.DeletionTimestamp != nil || (desired != "Running" && desired != "Paused") {
@@ -39,12 +81,87 @@ func BuildNodeLoad(machines []model.Machine) map[string]NodeLoad {
 	return out
 }
 
+// WorkloadPods drops Kairon's own placeholders, which stand for Machines
+// that are already counted. The label only counts in Kairon's namespace, so
+// a tenant cannot hide a Pod by copying it.
+func WorkloadPods(pods []model.Pod, kaironNamespace string) []model.Pod {
+	out := make([]model.Pod, 0, len(pods))
+	for _, p := range pods {
+		if _, ok := p.Metadata.Labels[model.LabelCapacityReservation]; ok && p.Metadata.Namespace == kaironNamespace {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// ReserveMigrations adds the other end of every migration in flight, which
+// needs the Machine's capacity too until the migration ends.
+func ReserveMigrations(load map[string]NodeLoad, machines []model.Machine, migrations []model.MachineMigration) {
+	if len(migrations) == 0 {
+		return
+	}
+	byKey := make(map[string]model.Machine, len(machines))
+	for _, m := range machines {
+		byKey[m.Namespace()+"/"+m.Metadata.Name] = m
+	}
+	for _, mig := range migrations {
+		m, ok := byKey[mig.Namespace()+"/"+mig.Spec.MachineName]
+		if !ok {
+			continue
+		}
+		for _, node := range MigrationExtraNodes(m, mig) {
+			Reserve(load, node, m)
+		}
+	}
+}
+
+// MigrationExtraNodes are the nodes, besides spec.nodeName, where the
+// migration needs m's capacity.
+func MigrationExtraNodes(m model.Machine, mig model.MachineMigration) []string {
+	var candidates []string
+	switch mig.Status.Phase {
+	case "Starting", "Running", "Cutover", "Stopping":
+		candidates = []string{mig.Status.TargetNode}
+	case "NeedsRecovery":
+		// Which side holds the guest is not known.
+		candidates = []string{mig.Status.SourceNode, mig.Status.TargetNode}
+	}
+	var out []string
+	for _, n := range candidates {
+		if n != "" && n != m.Spec.NodeName && (len(out) == 0 || out[0] != n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// MarkUnknown blocks placement on every node when usage cannot be read.
+func MarkUnknown(load map[string]NodeLoad, nodes []model.Node, reason string) {
+	for _, n := range nodes {
+		l := load[n.Metadata.Name]
+		l.Unknown = reason
+		load[n.Metadata.Name] = l
+	}
+}
+
+// ReservationSize is what m's placeholder requests on n: the same amount
+// Fits charges, with memory scaled down by the node's overcommit ratio but
+// never below what is guaranteed.
+func ReservationSize(m model.Machine, n model.Node) (cpuMilli int64, memoryMiB uint64) {
+	cpu, mem := machineRequests(m)
+	if r := MemoryOvercommitRatio(n); r > 1 {
+		mem = max(uint64(math.Ceil(float64(mem)/r)), guaranteedMemoryMiB(m, mem))
+	}
+	return cpu, mem
+}
+
 func machineRequests(m model.Machine) (cpuMilli int64, memoryMiB uint64) {
 	if vcpus, err := model.ParseVCPUs(m.Spec.Resources.CPU); err == nil {
 		cpuMilli = int64(vcpus) * 1000
 	}
 	if mem, err := model.ParseMemoryMiB(m.Spec.Resources.Memory); err == nil {
-		memoryMiB = mem
+		memoryMiB = mem + MachineMemoryOverheadMiB
 	}
 	return cpuMilli, memoryMiB
 }
@@ -52,8 +169,8 @@ func machineRequests(m model.Machine) (cpuMilli int64, memoryMiB uint64) {
 // guaranteedMemoryMiB is the memory m keeps under host pressure: its
 // elastic minimum, or all of memoryMiB.
 func guaranteedMemoryMiB(m model.Machine, memoryMiB uint64) uint64 {
-	if min, ok := m.Spec.ElasticMinMiB(); ok && min < memoryMiB {
-		return min
+	if min, ok := m.Spec.ElasticMinMiB(); ok && min+MachineMemoryOverheadMiB < memoryMiB {
+		return min + MachineMemoryOverheadMiB
 	}
 	return memoryMiB
 }
@@ -84,18 +201,22 @@ func nodeAllocatable(n model.Node) (cpuMilli int64, memoryMiB uint64, ok bool) {
 	if !hasCPU || !hasMem {
 		return 0, 0, false
 	}
-	vcpus, err := model.ParseVCPUs(cpuRaw)
-	if err != nil {
+	// Millicores, not ParseVCPUs: that rounds 7500m up to 8.
+	milli, ok := model.CPUQuantityMilli(cpuRaw)
+	if !ok {
 		return 0, 0, false
 	}
-	mem, err := model.ParseMemoryMiB(memRaw)
-	if err != nil {
+	mem, ok := model.MemoryQuantityMiB(memRaw)
+	if !ok {
 		return 0, 0, false
 	}
-	return int64(vcpus) * 1000, mem, true
+	return milli, mem, true
 }
 
 func capacityFits(n model.Node, m model.Machine, load NodeLoad) (bool, string) {
+	if load.Unknown != "" {
+		return false, load.Unknown
+	}
 	allocCPU, allocMem, ok := nodeAllocatable(n)
 	if !ok {
 		// Nodes without allocatable quantities stay eligible for capacity
@@ -118,7 +239,7 @@ func capacityFits(n model.Node, m model.Machine, load NodeLoad) (bool, string) {
 			if load.GuaranteedMemoryMiB+reqMin > allocMem {
 				return false, fmt.Sprintf("insufficient guaranteed memory: need %dMi, allocatable %dMi with %dMi already guaranteed", reqMin, allocMem, load.GuaranteedMemoryMiB)
 			}
-			limit := uint64(float64(allocMem) * ratio)
+			limit := overcommitLimit(allocMem, load.PodMemoryMiB, ratio)
 			if load.MemoryMiB+reqMem > limit {
 				return false, fmt.Sprintf("insufficient memory: need %dMi, overcommit limit %dMi (%.2gx allocatable) with %dMi already assigned", reqMem, limit, ratio, load.MemoryMiB)
 			}
@@ -154,13 +275,20 @@ func remainingCapacityScore(n model.Node, m model.Machine, load NodeLoad) int {
 		cpuPct = int(rem * 100 / allocCPU)
 	}
 	if allocMem > 0 {
-		limit := uint64(float64(allocMem) * MemoryOvercommitRatio(n))
+		limit := overcommitLimit(allocMem, load.PodMemoryMiB, MemoryOvercommitRatio(n))
 		memPct = remainingPercent(load.MemoryMiB+reqMem, limit)
 		if g := remainingPercent(load.GuaranteedMemoryMiB+guaranteedMemoryMiB(m, reqMem), allocMem); g < memPct {
 			memPct = g
 		}
 	}
 	return (cpuPct + memPct) / 2
+}
+
+// overcommitLimit applies the ratio to what Pods leave: Pods are not
+// elastic, so their share is never multiplied.
+func overcommitLimit(allocMem, podMem uint64, ratio float64) uint64 {
+	pods := min(podMem, allocMem)
+	return podMem + uint64(float64(allocMem-pods)*ratio)
 }
 
 func remainingPercent(used, total uint64) int {

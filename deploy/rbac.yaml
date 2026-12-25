@@ -163,6 +163,11 @@ rules:
     resources: ["nodes"]
     verbs: ["get", "list", "watch"]
   - apiGroups: [""]
+    # Pod requests count against the same node capacity Machines use
+    # (internal/scheduler/capacity.go). "list" only.
+    resources: ["pods"]
+    verbs: ["list"]
+  - apiGroups: [""]
     # Node maintenance mode cordons and uncordons the node and writes its
     # maintenance-state annotations (internal/controller/maintenance.go).
     resources: ["nodes"]
@@ -505,6 +510,18 @@ rules:
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
+metadata: {name: kairon-controller-capacity, namespace: kairon-system}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["kairon-reservations"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
 metadata: {name: kairon-controller-drain-guard, namespace: kairon-system}
 rules:
   - apiGroups: [""]
@@ -567,6 +584,13 @@ metadata: {name: kairon-ui}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: kairon-ui}
 subjects:
   - {kind: ServiceAccount, name: kairon-ui, namespace: kairon-system}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: kairon-controller-capacity, namespace: kairon-system}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: kairon-controller-capacity}
+subjects:
+  - {kind: ServiceAccount, name: kairon-controller, namespace: kairon-system}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

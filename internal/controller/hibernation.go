@@ -70,7 +70,12 @@ func (c *Controller) reconcileHibernatedResumes(ctx context.Context, machines []
 			continue
 		}
 		others := withoutMachine(machines, m)
-		load := scheduler.BuildNodeLoad(others)
+		load := scheduler.BuildNodeLoad(others, c.usage.pods)
+		reserveAgentSessions(load, c.usage.sessions)
+		scheduler.ReserveMigrations(load, others, c.usage.migrations)
+		if c.usage.err != nil {
+			scheduler.MarkUnknown(load, nodes, "cannot list Pods: "+c.usage.err.Error())
+		}
 		probe := m
 		probe.Spec.NodeName = ""
 		topo := scheduler.TopologyInput{Nodes: topologies}

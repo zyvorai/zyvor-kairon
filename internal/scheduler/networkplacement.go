@@ -41,6 +41,9 @@ type NetworkPlacementOptions struct {
 	MaxAgeSeconds         int             `json:"maxAgeSeconds"`
 	CooldownSeconds       int             `json:"cooldownSeconds"`
 	Busy                  map[string]bool `json:"-"`
+	// Pods (see WorkloadPods) and Migrations count toward node usage.
+	Pods       []model.Pod              `json:"-"`
+	Migrations []model.MachineMigration `json:"-"`
 }
 type NetworkMove struct {
 	Namespace                  string  `json:"namespace"`
@@ -170,7 +173,7 @@ func (s Scheduler) PlanNetworkPlacement(nodes []model.Node, machines []model.Mac
 		return sim[i].Namespace()+"/"+sim[i].Metadata.Name < sim[j].Namespace()+"/"+sim[j].Metadata.Name
 	})
 	moved := map[string]bool{}
-	load := BuildNodeLoad(sim)
+	load := loadFor(sim, o.Pods, o.Migrations)
 	for round := 0; round < o.MaxMoves; round++ {
 		bestIndex := -1
 		bestTarget := ""

@@ -73,6 +73,10 @@ func run() int {
 	drainPriorityClass := flag.String("drain-guard-priority-class", "system-node-critical", "priorityClassName of the drain guard Pod (empty = none)")
 	drainMaxParallel := flag.Int("drain-max-parallel", controller.DefaultMaintenanceMaxParallel, "most in-flight drain migrations per node")
 	drainMinRetryInterval := flag.Duration("drain-min-retry-interval", controller.DefaultMaintenanceMinRetryInterval, "minimum time between drain migration attempts for the same Machine")
+	capacityReservation := flag.Bool("capacity-reservation", false, "keep a placeholder Pod per Machine so kube-scheduler sees the CPU and memory VMs use; needs the kairon-reservations ConfigMap, PriorityClass and RBAC the chart ships (see docs/guides/node-capacity.md)")
+	reservationImage := flag.String("capacity-reservation-image", controller.DefaultDrainGuardImage, "image of the placeholder Pods; it only has to keep running")
+	reservationPriorityClass := flag.String("capacity-reservation-priority-class", controller.DefaultReservationPriorityClass, "priorityClassName of the placeholder Pods (empty = none; never a system-* class, which makes kubelet evict other Pods to admit them)")
+	memoryOverhead := flag.String("machine-memory-overhead", envDefault("KAIRON_MACHINE_MEMORY_OVERHEAD", "256Mi"), "host memory counted per Machine on top of guest memory (0 = none)")
 	drsMode := flag.String("drs-mode", envDefault("KAIRON_DRS_MODE", controller.DRSModeOff), "rebalance Machines across nodes by reserved CPU/memory: off|recommend|automatic (see internal/controller/drs.go); recommend only records Events and metrics")
 	drsInterval := flag.Duration("drs-interval", controller.DefaultDRSInterval, "how often DRS plans a rebalancing round")
 	drsThreshold := flag.Int("drs-threshold-percent", scheduler.DefaultRebalanceThresholdPercent, "imbalance, in percentage points between the most and least utilized node, at which DRS plans moves")
@@ -174,6 +178,11 @@ func run() int {
 		log.Error("startup refused", "reason", "-drain-protection needs -drain-guard-namespace and a -drain-default-eviction-strategy of none|block|cold|live")
 		return 1
 	}
+	if err := scheduler.SetMachineMemoryOverhead(*memoryOverhead); err != nil {
+		log.Error("startup refused", "reason", err.Error())
+		return 1
+	}
+	reservationNamespace := envDefault("KAIRON_CONTROLLER_NAMESPACE", "kairon-system")
 	atlasCfg, err := atlasConfig(*atlasURL, *atlasTokenFile, *atlasTenant, *atlasPolicy)
 	if err != nil {
 		log.Error("atlas client", "error", err)
@@ -221,6 +230,12 @@ func run() int {
 			Enabled:          *cordonEvacuate,
 			Strategy:         *cordonEvacuateStrategy,
 			MinRetryInterval: *cordonEvacuateMinRetryInterval,
+		},
+		Reservation: controller.CapacityReservation{
+			Enabled:           *capacityReservation,
+			Namespace:         reservationNamespace,
+			Image:             *reservationImage,
+			PriorityClassName: *reservationPriorityClass,
 		},
 		DrainProtection: controller.DrainProtection{
 			Enabled:           *drainProtection,

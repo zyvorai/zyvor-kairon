@@ -58,7 +58,7 @@ func (c *Controller) reconcileAgentSessions(ctx context.Context, sessions []mode
 	sort.SliceStable(sessions, func(i, j int) bool {
 		return sessions[i].Metadata.CreationTimestamp.Before(sessions[j].Metadata.CreationTimestamp)
 	})
-	for _, s := range sessions {
+	for i, s := range sessions {
 		if s.Metadata.DeletionTimestamp != nil {
 			if s.Spec.NodeName == "" && model.HasFinalizerList(s.Metadata.Finalizers, model.FinalizerAgentSession) {
 				if err := c.Kube.PatchAgentSession(ctx, s.Namespace(), s.Metadata.Name, map[string]any{"metadata": map[string]any{
@@ -97,6 +97,7 @@ func (c *Controller) reconcileAgentSessions(ctx context.Context, sessions []mode
 			continue
 		}
 		scheduler.Reserve(load, node, m)
+		sessions[i].Spec.NodeName = node
 		c.Log.Info("scheduled agent session", "namespace", s.Namespace(), "session", s.Metadata.Name, "node", node)
 	}
 }

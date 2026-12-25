@@ -19,7 +19,7 @@ spec:
         - name: controller
           image: ghcr.io/zyvorai/kairon-controller:latest
           imagePullPolicy: IfNotPresent
-          args: ["--interval=5s", "--require-capable-label=true"]
+          args: ["--interval=5s", "--require-capable-label=true", "--capacity-reservation"]
           ports:
             - {name: health, containerPort: 32301}
           readinessProbe: {httpGet: {path: /readyz, port: health}, periodSeconds: 5}
@@ -32,3 +32,18 @@ spec:
           resources:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {cpu: 250m, memory: 128Mi}
+---
+# Placeholder Pods show Machines to kube-scheduler (docs/guides/node-capacity.md).
+# This ConfigMap owns them: deleting it deletes them.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: kairon-reservations, namespace: kairon-system}
+data: {}
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata: {name: kairon-machine-reservation}
+value: 1000000000
+globalDefault: false
+preemptionPolicy: Never
+description: Placeholder Pods for Kairon Machines. Not preemptible by ordinary workloads.

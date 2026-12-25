@@ -23,6 +23,11 @@ rules:
   - apiGroups: [""]
     resources: ["nodes"]
     verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    # Pod requests count against the same node capacity Machines use
+    # (internal/scheduler/capacity.go). "list" only.
+    resources: ["pods"]
+    verbs: ["list"]
 {{ if .Values.controller.nodeMaintenance.enabled }}
   - apiGroups: [""]
     # Node maintenance mode cordons and uncordons the node and writes its
@@ -493,6 +498,11 @@ spec:
 {{- if .Values.controller.retainVolumeSnapshots }}
             - "--retain-volume-snapshots"
 {{- end }}
+{{- if .Values.controller.capacityReservation.enabled }}
+            - "--capacity-reservation"
+            - "--capacity-reservation-image={{ .Values.controller.capacityReservation.image }}"
+{{- end }}
+            - "--machine-memory-overhead={{ .Values.controller.machineMemoryOverhead }}"
             - "--stale-evacuation={{ .Values.controller.staleEvacuation.enabled }}"
             - "--stale-evacuation-max-per-tick={{ .Values.controller.staleEvacuation.maxPerTick }}"
             - "--node-maintenance={{ .Values.controller.nodeMaintenance.enabled }}"
@@ -1800,6 +1810,8 @@ spec:
             # ui.enabled deployment, token-only auth included, once console
             # is enabled -- see internal/uiapi/sharedstate.go), and setting it
             # unconditionally is free (a downward-API fieldRef, no Secret).
+            - name: KAIRON_MACHINE_MEMORY_OVERHEAD
+              value: {{ .Values.controller.machineMemoryOverhead | quote }}
             - name: KAIRON_UI_NAMESPACE
               valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
             # See the ConfigMap's own comment above (near the kairon-ui

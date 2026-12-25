@@ -32,7 +32,11 @@ type Engine struct {
 	// AdmitDisruption spends this reconcile pass's shared disruption budget.
 	AdmitDisruption func(model.Machine) error
 	AdmitScaleDown  func([]model.Machine, int) error
-	acted           map[string]bool
+	// Pods are the workload Pods sharing the nodes; CapacityErr says they
+	// could not be read, which stops capacity-based decisions.
+	Pods        []model.Pod
+	CapacityErr error
+	acted       map[string]bool
 }
 
 func (e *Engine) now() time.Time {

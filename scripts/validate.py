@@ -224,6 +224,31 @@ for path, needles in {
         if needle not in text:
             fail(f"{path} missing {needle!r}")
 
+# Shared node capacity (docs/guides/node-capacity.md): Kairon reads Pods,
+# kube-scheduler sees Machines through placeholders.
+try:
+    rbac = list(yaml.safe_load_all((root / "deploy/rbac.yaml").read_text()))
+    roles = {(d["kind"], d["metadata"]["name"]): d for d in rbac}
+    def pod_verbs(kind, name):
+        return {v for r in roles[(kind, name)]["rules"] if "pods" in r.get("resources", []) for v in r["verbs"]}
+    if pod_verbs("ClusterRole", "kairon-controller") != {"list"}:
+        fail("ClusterRole kairon-controller must grant exactly list on pods")
+    if "list" not in pod_verbs("ClusterRole", "kairon-ui"):
+        fail("ClusterRole kairon-ui must grant list on pods (node capacity)")
+    if pod_verbs("Role", "kairon-controller-capacity") != {"list", "create", "delete"}:
+        fail("Role kairon-controller-capacity must grant exactly list, create, delete on pods")
+    ctl = {(d["kind"], d["metadata"]["name"]): d for d in yaml.safe_load_all((root / "deploy/controller.yaml").read_text())}
+    if ("ConfigMap", "kairon-reservations") not in ctl:
+        fail("deploy/controller.yaml missing the kairon-reservations owner ConfigMap")
+    priority = ctl[("PriorityClass", "kairon-machine-reservation")]
+    if priority["value"] >= 2000000000 or priority["preemptionPolicy"] != "Never":
+        fail("kairon-machine-reservation must stay below kubelet's critical priority and never preempt")
+    chart_template = (root / "charts/kairon/templates/capacity-reservation.yaml").read_text()
+    if f"value: {priority['value']}\n" not in chart_template:
+        fail("chart and deploy/controller.yaml disagree on the reservation PriorityClass value")
+except KeyError as e:
+    fail(f"capacity reservation manifests incomplete: missing {e}")
+
 for f in [
     "docs/network-fabric.md",
     "docs/tutorials/network-fabric.md",

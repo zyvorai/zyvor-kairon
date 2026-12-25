@@ -67,6 +67,7 @@ func (c *Controller) reconcileFleet(ctx context.Context, machines []model.Machin
 		}
 		return nil
 	}
+	c.Fleet.Pods, c.Fleet.CapacityErr = c.usage.pods, c.usage.err
 	return c.Fleet.Reconcile(ctx, machines, nodes, migrations)
 }
 

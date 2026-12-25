@@ -274,7 +274,7 @@ func (c *cluster) schedule(t *testing.T, j simJob) (placement, bool) {
 	m := c.machine(j)
 	topo := scheduler.TopologyInput{Nodes: c.topo}
 	s := scheduler.Scheduler{RequireCapableLabel: true}
-	name, err := s.ChooseTopology(m, c.k8s, c.machines, scheduler.BuildNodeLoad(c.machines), topo)
+	name, err := s.ChooseTopology(m, c.k8s, c.machines, scheduler.BuildNodeLoad(c.machines, nil), topo)
 	if err != nil {
 		return placement{}, false
 	}
