@@ -14,6 +14,9 @@ import (
 // MaxMemoryOvercommitRatio caps model.AnnotationMemoryOvercommitRatio.
 const MaxMemoryOvercommitRatio = 4.0
 
+// MaxCPUOvercommitRatio caps model.AnnotationCPUOvercommitRatio.
+const MaxCPUOvercommitRatio = 8.0
+
 // NodeLoad tracks per-node placement pressure for one reconcile pass:
 // Machine count (legacy signal) plus requested CPU/memory so simultaneous
 // placements cannot overcommit a node's allocatable capacity. CPUMilli,
@@ -28,6 +31,9 @@ type NodeLoad struct {
 	// PodCPUMilli and PodMemoryMiB are the Pods' share of the totals.
 	PodCPUMilli  int64
 	PodMemoryMiB uint64
+	// DedicatedCPUMilli is the cpuPinning Machines' share of CPUMilli, which
+	// CPU overcommit never divides.
+	DedicatedCPUMilli int64
 	// Unknown, when set, says why the node's usage could not be read;
 	// nothing new fits there.
 	Unknown string
@@ -146,10 +152,14 @@ func MarkUnknown(load map[string]NodeLoad, nodes []model.Node, reason string) {
 }
 
 // ReservationSize is what m's placeholder requests on n: the same amount
-// Fits charges, with memory scaled down by the node's overcommit ratio but
-// never below what is guaranteed.
+// Fits charges, with shared CPU divided by the node's CPU overcommit ratio,
+// and memory by its memory overcommit ratio but never below what is
+// guaranteed.
 func ReservationSize(m model.Machine, n model.Node) (cpuMilli int64, memoryMiB uint64) {
 	cpu, mem := machineRequests(m)
+	if r := CPUOvercommitRatio(n); r > 1 && !m.Spec.Resources.CPUPinning {
+		cpu = divideCeil(cpu, r)
+	}
 	if r := MemoryOvercommitRatio(n); r > 1 {
 		mem = max(uint64(math.Ceil(float64(mem)/r)), guaranteedMemoryMiB(m, mem))
 	}
@@ -178,18 +188,50 @@ func guaranteedMemoryMiB(m model.Machine, memoryMiB uint64) uint64 {
 // MemoryOvercommitRatio is the node's model.AnnotationMemoryOvercommitRatio,
 // clamped to 1.0..MaxMemoryOvercommitRatio; 1.0 when unset or invalid.
 func MemoryOvercommitRatio(n model.Node) float64 {
-	raw, ok := n.Metadata.Annotations[model.AnnotationMemoryOvercommitRatio]
+	return overcommitRatio(n, model.AnnotationMemoryOvercommitRatio, MaxMemoryOvercommitRatio)
+}
+
+// CPUOvercommitRatio is the node's model.AnnotationCPUOvercommitRatio,
+// clamped to 1.0..MaxCPUOvercommitRatio; 1.0 when unset or invalid.
+func CPUOvercommitRatio(n model.Node) float64 {
+	return overcommitRatio(n, model.AnnotationCPUOvercommitRatio, MaxCPUOvercommitRatio)
+}
+
+func overcommitRatio(n model.Node, annotation string, limit float64) float64 {
+	raw, ok := n.Metadata.Annotations[annotation]
 	if !ok {
 		return 1
 	}
 	r, err := strconv.ParseFloat(raw, 64)
-	if err != nil || r < 1 {
+	if err != nil || math.IsNaN(r) || r < 1 {
 		return 1
 	}
-	if r > MaxMemoryOvercommitRatio {
-		return MaxMemoryOvercommitRatio
+	return min(r, limit)
+}
+
+// ChargedCPUMilli is how much of n's allocatable CPU load takes: Pods and
+// cpuPinning Machines in full, shared vCPUs divided by the node's CPU
+// overcommit ratio. Without a ratio it is load.CPUMilli.
+func ChargedCPUMilli(n model.Node, load NodeLoad) int64 {
+	r := CPUOvercommitRatio(n)
+	if r == 1 {
+		return load.CPUMilli
 	}
-	return r
+	full := load.PodCPUMilli + load.DedicatedCPUMilli
+	return full + divideCeil(max(load.CPUMilli-full, 0), r)
+}
+
+func divideCeil(v int64, r float64) int64 {
+	return int64(math.Ceil(float64(v) / r))
+}
+
+// withCPU is load plus m's CPU request.
+func (l NodeLoad) withCPU(m model.Machine, cpuMilli int64) NodeLoad {
+	l.CPUMilli += cpuMilli
+	if m.Spec.Resources.CPUPinning {
+		l.DedicatedCPUMilli += cpuMilli
+	}
+	return l
 }
 
 func nodeAllocatable(n model.Node) (cpuMilli int64, memoryMiB uint64, ok bool) {
@@ -225,8 +267,10 @@ func capacityFits(n model.Node, m model.Machine, load NodeLoad) (bool, string) {
 		return true, ""
 	}
 	reqCPU, reqMem := machineRequests(m)
-	if reqCPU > 0 && load.CPUMilli+reqCPU > allocCPU {
-		return false, fmt.Sprintf("insufficient CPU: need %dm, allocatable %dm with %dm already assigned", reqCPU, allocCPU, load.CPUMilli)
+	if reqCPU > 0 {
+		if ok, reason := cpuFits(n, m, load, reqCPU, allocCPU); !ok {
+			return false, reason
+		}
 	}
 	if reqMem > 0 {
 		ratio := MemoryOvercommitRatio(n)
@@ -255,6 +299,24 @@ func capacityFits(n model.Node, m model.Machine, load NodeLoad) (bool, string) {
 	return true, ""
 }
 
+func cpuFits(n model.Node, m model.Machine, load NodeLoad, reqCPU, allocCPU int64) (bool, string) {
+	ratio := CPUOvercommitRatio(n)
+	if ratio == 1 {
+		if load.CPUMilli+reqCPU > allocCPU {
+			return false, fmt.Sprintf("insufficient CPU: need %dm, allocatable %dm with %dm already assigned", reqCPU, allocCPU, load.CPUMilli)
+		}
+		return true, ""
+	}
+	// Overcommit shares CPUs between guests; one guest still has to fit.
+	if reqCPU > allocCPU {
+		return false, fmt.Sprintf("insufficient CPU: need %dm, allocatable %dm (a single Machine is never overcommitted)", reqCPU, allocCPU)
+	}
+	if ChargedCPUMilli(n, load.withCPU(m, reqCPU)) > allocCPU {
+		return false, fmt.Sprintf("insufficient CPU: need %dm, allocatable %dm with %dm already charged (%dm assigned, shared vCPUs at %.3g per CPU)", reqCPU, allocCPU, ChargedCPUMilli(n, load), load.CPUMilli, ratio)
+	}
+	return true, ""
+}
+
 // remainingCapacityScore returns 0..100 based on post-placement remaining
 // CPU and memory percentage (average). When allocatable is unknown, falls
 // back to -Count so least-loaded-by-count behavior is preserved. Memory is
@@ -268,7 +330,7 @@ func remainingCapacityScore(n model.Node, m model.Machine, load NodeLoad) int {
 	reqCPU, reqMem := machineRequests(m)
 	cpuPct, memPct := 100, 100
 	if allocCPU > 0 {
-		rem := allocCPU - load.CPUMilli - reqCPU
+		rem := allocCPU - ChargedCPUMilli(n, load.withCPU(m, reqCPU))
 		if rem < 0 {
 			rem = 0
 		}
@@ -304,7 +366,7 @@ func Reserve(load map[string]NodeLoad, nodeName string, m model.Machine) {
 	cpu, mem := machineRequests(m)
 	l := load[nodeName]
 	l.Count++
-	l.CPUMilli += cpu
+	l = l.withCPU(m, cpu)
 	l.MemoryMiB += mem
 	l.GuaranteedMemoryMiB += guaranteedMemoryMiB(m, mem)
 	load[nodeName] = l

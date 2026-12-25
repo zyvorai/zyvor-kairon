@@ -167,7 +167,7 @@ func nodePressure(n model.Node, l scheduler.NodeLoad) (float64, error) {
 	if !ok || cpu <= 0 || mem == 0 {
 		return 0, fmt.Errorf("node %s has no allocatable capacity", n.Metadata.Name)
 	}
-	return math.Max(float64(l.CPUMilli)/float64(cpu), float64(l.MemoryMiB)/float64(mem)) * 100, nil
+	return math.Max(float64(scheduler.ChargedCPUMilli(n, l))/float64(cpu), float64(l.MemoryMiB)/float64(mem)) * 100, nil
 }
 func (e *Engine) balance(ctx context.Context, o *model.FleetResource, machines []model.Machine, nodes []model.Node, migrations []model.MachineMigration) error {
 	s, _ := decode[BalanceSpec](o.Spec)

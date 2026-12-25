@@ -33,6 +33,12 @@ type nodeCapacity struct {
 	// MemoryOvercommitRatio is the node's
 	// kairon.zyvor.dev/memory-overcommit-ratio (1 when unset).
 	MemoryOvercommitRatio float64 `json:"memoryOvercommitRatio"`
+	// CPUOvercommitRatio is the node's
+	// kairon.zyvor.dev/cpu-overcommit-ratio (1 when unset), and
+	// ChargedCPUMilli what that leaves of requestedCpuMilli against
+	// allocatable.
+	CPUOvercommitRatio float64 `json:"cpuOvercommitRatio"`
+	ChargedCPUMilli    int64   `json:"chargedCpuMilli"`
 	// MemoryPressure is the node's KaironMemoryPressure condition.
 	MemoryPressure bool `json:"memoryPressure"`
 	// WhatIf is present only when ?cpu= and ?memory= were given.
@@ -89,6 +95,8 @@ func (s *Server) handleNodeCapacity(w http.ResponseWriter, r *http.Request) {
 			GuaranteedMemoryMiB:   l.GuaranteedMemoryMiB,
 			MemoryOvercommitRatio: scheduler.MemoryOvercommitRatio(n),
 			MemoryPressure:        scheduler.MemoryPressure(n),
+			CPUOvercommitRatio:    scheduler.CPUOvercommitRatio(n),
+			ChargedCPUMilli:       scheduler.ChargedCPUMilli(n, l),
 		}
 		for _, c := range n.Status.Conditions {
 			if c.Type == "Ready" && c.Status == "True" {

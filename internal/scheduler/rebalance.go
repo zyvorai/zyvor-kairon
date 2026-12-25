@@ -282,7 +282,7 @@ func utilizations(pool []model.Node, load map[string]NodeLoad) []NodeUtilization
 		l := load[n.Metadata.Name]
 		u := NodeUtilization{Node: n.Metadata.Name, Machines: l.Count}
 		if cpu > 0 {
-			u.CPUPercent = int(l.CPUMilli * 100 / cpu)
+			u.CPUPercent = int(ChargedCPUMilli(n, l) * 100 / cpu)
 		}
 		if mem > 0 {
 			limit := overcommitLimit(mem, l.PodMemoryMiB, MemoryOvercommitRatio(n))

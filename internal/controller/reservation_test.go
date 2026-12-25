@@ -171,6 +171,24 @@ func TestReservationOnOvercommittedNode(t *testing.T) {
 	}
 }
 
+// Placeholders ask for shared vCPUs divided by the node's CPU ratio, and are
+// resized when the ratio changes.
+func TestReservationFollowsCPUOvercommit(t *testing.T) {
+	c, f := newReservationController(t)
+	nodes := reserveNodes(false)
+	nodes[0].Metadata.Annotations = map[string]string{model.AnnotationCPUOvercommitRatio: "4"}
+	m := sized("vm", "a", "4", "4Gi")
+	c.reserveTick(nodes, nil, m)
+	if got := f.sizes(); got != "a:1000m/4096Mi" {
+		t.Fatalf("at 4:1 %q", got)
+	}
+	nodes[0].Metadata.Annotations = nil
+	c.reserveTick(nodes, nil, m)
+	if got := f.sizes(); got != "a:1000m/4096Mi a:3000m/" {
+		t.Fatalf("ratio removed %q", got)
+	}
+}
+
 func TestReservationCordonOwnerAndUnknownPods(t *testing.T) {
 	c, f := newReservationController(t)
 	m := sized("vm", "a", "2", "4Gi")

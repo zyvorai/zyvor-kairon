@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { describe, it, expect } from 'vitest';
-import { barTone, formatBalloon, formatCores, formatMiB, memoryLimitMiB, NodeCapacity, pct } from './capacity';
+import { barTone, chargedCpuMilli, formatBalloon, formatCores, formatMiB, memoryLimitMiB, NodeCapacity, pct } from './capacity';
 
 describe('capacity helpers', () => {
   it('computes percentages and guards zero', () => {
@@ -31,6 +31,14 @@ describe('capacity helpers', () => {
     expect(memoryLimitMiB(base)).toBe(8192);
     expect(memoryLimitMiB({ ...base, memoryOvercommitRatio: 1.5 })).toBe(12288);
     expect(memoryLimitMiB({ ...base, memoryOvercommitRatio: 0.5 })).toBe(8192);
+  });
+  it('uses the charged CPU when the node overcommits', () => {
+    const base: NodeCapacity = {
+      node: 'n', ready: true, unschedulable: false, taints: 0, machines: 1,
+      allocatableCpuMilli: 4000, allocatableMemoryMiB: 8192, requestedCpuMilli: 8000, requestedMemoryMiB: 0, knownAllocatable: true,
+    };
+    expect(chargedCpuMilli(base)).toBe(8000);
+    expect(chargedCpuMilli({ ...base, chargedCpuMilli: 2000 })).toBe(2000);
   });
   it('formats a balloon', () => {
     expect(formatBalloon({ currentMiB: 4096, balloonActualMiB: 1024, minMiB: 2048 })).toBe('3 GiB of 4 GiB, min 2 GiB');

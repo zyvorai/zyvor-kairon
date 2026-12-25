@@ -176,7 +176,7 @@ func computeInsights(in insightInput, now time.Time) []insight {
 			if !ok {
 				continue
 			}
-			cpuPct, memPct := percent(float64(l.CPUMilli), float64(cpu)), percent(float64(l.MemoryMiB), float64(mem))
+			cpuPct, memPct := percent(float64(scheduler.ChargedCPUMilli(n, l)), float64(cpu)), percent(float64(l.MemoryMiB), float64(mem))
 			if cpuPct >= packedPercent || memPct >= packedPercent {
 				out = append(out, insight{
 					ID: "node-packed/" + name, Severity: sevWarning,

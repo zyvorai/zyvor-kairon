@@ -5,7 +5,7 @@
 // early: the server, webhook, scheduler and node still decide.
 
 import type { KaironNode } from '../types';
-import { formatCores, formatMiB, memoryLimitMiB, NodeCapacity } from './capacity';
+import { chargedCpuMilli, formatCores, formatMiB, memoryLimitMiB, NodeCapacity } from './capacity';
 
 export const SIZES = [
   { id: 'small', label: 'Small', cpu: '1', memory: '1Gi' },
@@ -28,7 +28,7 @@ export function backendBlock(backend: string, nodes: KaironNode[]): string {
 // fitSummary puts the scheduler's what-if (CPU and memory only) in words.
 export function fitSummary(rows: NodeCapacity[]): { fits: boolean; text: string } | null {
   if (rows.length === 0) return null;
-  const free = (n: NodeCapacity) => `${n.node} has ${formatCores(Math.max(0, n.allocatableCpuMilli - n.requestedCpuMilli))} CPU and ${formatMiB(Math.max(0, memoryLimitMiB(n) - n.requestedMemoryMiB))} unrequested`;
+  const free = (n: NodeCapacity) => `${n.node} has ${formatCores(Math.max(0, n.allocatableCpuMilli - chargedCpuMilli(n)))} CPU and ${formatMiB(Math.max(0, memoryLimitMiB(n) - n.requestedMemoryMiB))} unrequested`;
   const known = rows.filter((n) => n.knownAllocatable);
   const room = known.length ? ` ${known.slice(0, 3).map(free).join('; ')}${known.length > 3 ? '; …' : ''}.` : '';
   const fitting = rows.filter((n) => n.whatIf?.fits).length;
