@@ -1,6 +1,6 @@
 # Kairon: support subscriptions
 
-Kairon is source-available under the Zyvor Production Licence v2.0. A commercial license is required to run it (sales@zyvor.dev).
+Kairon is source-available under the Zyvor Production Licence v2.0. A commercial license is required to run it beyond the free grants of the [Free Use Addendum](https://github.com/zyvorai/zyvor-kairon/blob/main/FREE-USE-ADDENDUM.md) (sales@zyvor.dev).
 
 Teams that want supported releases and defined response targets can buy an annual **support subscription** from Zyvor.
 

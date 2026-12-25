@@ -132,7 +132,7 @@ const config: Config = {
           ],
         },
       ],
-      copyright: `Copyright © ${new Date().getFullYear()} Zyvor. Source-available under the Zyvor Production Licence v2.0; production use needs a commercial license.`,
+      copyright: `Copyright © ${new Date().getFullYear()} Zyvor. Source-available under the Zyvor Production Licence v2.0; production use beyond 3 nodes (see the Free Use Addendum) needs a commercial license.`,
     },
     prism: {
       theme: prismThemes.github,
