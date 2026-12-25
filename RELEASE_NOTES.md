@@ -1,5 +1,14 @@
 # Unreleased
 
+- **Blast radius preview.** Before stop, halt, power-cycle, delete, snapshot delete and evacuate, the dashboard's
+  question lists what would be affected: the local root disk, volumes kept or deleted and their other users, port
+  forwards, Services, MachineSet, pool and claim, disruption budgets and snapshots. `kaironctl` prints it with
+  `--dry-run`, and before the delete and evacuate questions. What cannot be read is listed as "could not check"
+  ([guide](docs/guides/dashboard-operations.md#blast-radius-preview)). New routes under `.../blast-radius`.
+- **Upgrade note:** `kairon-ui` needs new read permissions: `list` on `services`, `persistentvolumeclaims` and
+  `volumesnapshots`. The chart and `deploy/rbac.yaml` include them.
+- **Delete question for Atlas volumes.** The dashboard said disks on claims are kept, but deleting a Machine deletes
+  its Atlas volumes unless `atlas.retain` is set. It now says so.
 - **Evacuate in the dashboard respects disruption budgets.** **Evacuate a node** migrated every Machine on the node,
   including ones a `MachineDisruptionBudget` protected or that were already migrating, which `kaironctl evacuate`
   leaves alone. Both now use the same code, with no override; the dashboard lists each Machine held back and why. API

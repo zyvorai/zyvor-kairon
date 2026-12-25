@@ -161,6 +161,8 @@ kaironctl expand (MACHINE | -f FILE|-) [-o yaml|json]   # spec with instance typ
 kaironctl create snapshotschedule NAME --selector k=v (--interval-seconds N | --daily-at HH:MM)
                  [--jitter-seconds N] [--max-age-seconds N]   # exactly one of interval / daily-at
 kaironctl delete [RESOURCE] NAME [--dry-run] [--yes]   # a Machine asks first; --yes without a terminal
+                    # Machine and snapshot --dry-run (and the question, and stop/halt/restart/evacuate --dry-run) list what
+                    # would be affected; see guides/dashboard-operations.md#blast-radius-preview
 kaironctl delete RESOURCE --selector k=v [--dry-run] [--yes]   # tries every match, prints a summary, exits 1 if any failed
 kaironctl edit [machine|machineset|migrationpolicy|snapshotschedule|quota|budget|networkpolicy|securitygroup] NAME …
 kaironctl scale machineset NAME --replicas N [--dry-run]

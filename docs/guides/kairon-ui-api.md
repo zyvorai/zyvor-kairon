@@ -173,6 +173,7 @@ refused) or `uploadedImage` (a name in the image store).
 | GET | `/api/v1/machines/{namespace}/{name}/metrics` | namespace |
 | POST | `/api/v1/machines/{namespace}/{name}/fork` | namespace |
 | POST | `/api/v1/machines/{namespace}/{name}/backups` | namespace |
+| GET | `/api/v1/machines/{namespace}/{name}/blast-radius` | namespace |
 | POST | `/api/v1/machines/{namespace}/{name}/disks` | namespace |
 | POST | `/api/v1/machines/{namespace}/{name}/nics` | namespace |
 | GET | `/api/v1/machines/{namespace}/{name}/network-drops` | namespace |
@@ -250,6 +251,7 @@ identity gets `403`, and everyone else is filtered per namespace
 | GET | `/api/v1/migrations` | namespace |
 | POST | `/api/v1/migrations` | namespace |
 | POST | `/api/v1/migrations/evacuate` | session |
+| GET | `/api/v1/migrations/evacuate/blast-radius` | session |
 | GET | `/api/v1/migrations/{namespace}/{name}` | namespace |
 | POST | `/api/v1/migrations/{namespace}/{name}/cancel` | namespace |
 | POST | `/api/v1/migrations/{namespace}/{name}/recover` | namespace |
@@ -343,6 +345,7 @@ identity gets `403`, and everyone else is filtered per namespace
 | GET | `/api/v1/snapshots` | namespace |
 | POST | `/api/v1/snapshots` | namespace |
 | DELETE | `/api/v1/snapshots/{namespace}/{name}` | namespace |
+| GET | `/api/v1/snapshots/{namespace}/{name}/blast-radius` | namespace |
 
 ### usage.csv
 

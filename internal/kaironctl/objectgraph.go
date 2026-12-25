@@ -9,169 +9,32 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"sigs.k8s.io/yaml"
 
 	"github.com/zyvorai/kairon/internal/kube"
-	"github.com/zyvorai/kairon/internal/model"
+	"github.com/zyvorai/kairon/internal/objectgraph"
 )
 
-// graphNode is one object related to a Machine. Relation says how the
-// parent refers to it (spec field, label or owner link).
-type graphNode struct {
-	Kind      string      `json:"kind"`
-	Name      string      `json:"name"`
-	Namespace string      `json:"namespace,omitempty"`
-	Relation  string      `json:"relation,omitempty"`
-	Status    string      `json:"status,omitempty"`
-	Children  []graphNode `json:"children,omitempty"`
-}
+// The relations live in internal/objectgraph, shared with the blast radius
+// preview.
+type (
+	graphNode      = objectgraph.Node
+	machineRelated = objectgraph.Related
+)
 
-// machineRelated is everything objectgraph lists around one Machine.
-// Lists are namespace-scoped except Services, filtered here.
-type machineRelated struct {
-	Claims      []model.MachineClaim
-	Snapshots   []model.MachineSnapshot
-	Backups     []model.MachineBackup
-	Exports     []model.MachineExport
-	Migrations  []model.MachineMigration
-	NetPolicies []model.MachineNetworkPolicy
-	Budgets     []model.MachineDisruptionBudget
-	Services    []kube.Service
-}
-
-func labelsMatch(selector, labels map[string]string) bool {
-	if len(selector) == 0 {
-		return false
-	}
-	for k, v := range selector {
-		if labels[k] != v {
-			return false
-		}
-	}
-	return true
-}
-
-func buildObjectGraph(m model.Machine, rel machineRelated) graphNode {
-	ns := m.Metadata.Namespace
-	root := graphNode{Kind: "Machine", Name: m.Metadata.Name, Namespace: ns, Status: m.Status.Phase}
-	add := func(kind, name, namespace, relation, status string) {
-		if name == "" {
-			return
-		}
-		root.Children = append(root.Children, graphNode{Kind: kind, Name: name, Namespace: namespace, Relation: relation, Status: status})
-	}
-	labels := m.Metadata.Labels
-
-	add("Node", m.Status.NodeName, "", "status.nodeName", "")
-	add("MachineSet", labels[model.LabelMachineSet], ns, "label "+model.LabelMachineSet, "")
-	add("MachinePool", labels[model.LabelMachinePool], ns, "label "+model.LabelMachinePool, labels[model.LabelPoolState])
-	if claim := labels[model.LabelMachineClaim]; claim != "" {
-		status := ""
-		for _, c := range rel.Claims {
-			if c.Metadata.Name == claim {
-				status = c.Status.Phase
-			}
-		}
-		add("MachineClaim", claim, ns, "label "+model.LabelMachineClaim, status)
-	}
-	if kind := m.Spec.InstanceTypeKind; m.Spec.InstanceTypeName != "" {
-		scope := ns
-		switch kind {
-		case "":
-			kind = "MachineInstanceType"
-		case "MachineClusterInstanceType":
-			scope = ""
-		}
-		add(kind, m.Spec.InstanceTypeName, scope, "spec.instanceTypeName", "")
-	}
-	if kind := m.Spec.PreferenceKind; m.Spec.PreferenceName != "" {
-		scope := ns
-		switch kind {
-		case "":
-			kind = "MachinePreference"
-		case "MachineClusterPreference":
-			scope = ""
-		}
-		add(kind, m.Spec.PreferenceName, scope, "spec.preferenceName", "")
-	}
-	for _, v := range m.Spec.Volumes {
-		add("PersistentVolumeClaim", v.ClaimName, ns, "spec.volumes["+v.Name+"]", "")
-	}
-	for _, d := range m.Spec.Disks {
-		add("PersistentVolumeClaim", d.ClaimName, ns, "spec.disks["+d.Name+"]", "")
-	}
-	for _, d := range m.Spec.DeviceClaims {
-		add("ResourceClaim", d.Name, ns, "spec.deviceClaims", "")
-	}
-	name := m.Metadata.Name
-	for _, s := range rel.Snapshots {
-		if s.Spec.MachineName == name {
-			add("MachineSnapshot", s.Metadata.Name, ns, "spec.machineName", s.Status.Phase)
-		}
-	}
-	for _, b := range rel.Backups {
-		if b.Spec.MachineName == name {
-			add("MachineBackup", b.Metadata.Name, ns, "spec.machineName", b.Status.Phase)
-		}
-	}
-	for _, e := range rel.Exports {
-		if e.Spec.MachineName == name {
-			add("MachineExport", e.Metadata.Name, ns, "spec.machineName", e.Status.Phase)
-		}
-	}
-	for _, mig := range rel.Migrations {
-		if mig.Spec.MachineName == name {
-			add("MachineMigration", mig.Metadata.Name, ns, "spec.machineName", mig.Status.Phase)
-		}
-	}
-	for _, p := range rel.NetPolicies {
-		switch {
-		case p.Spec.MachineName == name:
-			add("MachineNetworkPolicy", p.Metadata.Name, ns, "spec.machineName", "")
-		case p.Spec.MachineName == "" && labelsMatch(p.Spec.Selector, labels):
-			add("MachineNetworkPolicy", p.Metadata.Name, ns, "spec.selector", "")
-		}
-	}
-	for _, b := range rel.Budgets {
-		if labelsMatch(b.Spec.Selector, labels) {
-			add("MachineDisruptionBudget", b.Metadata.Name, ns, "spec.selector", "")
-		}
-	}
-	for _, s := range rel.Services {
-		if s.Metadata.Namespace == ns && s.Metadata.Labels[kube.LabelExposeMachine] == name {
-			add("Service", s.Metadata.Name, ns, "label "+kube.LabelExposeMachine, s.Spec.Type)
-		}
-	}
-	sort.SliceStable(root.Children, func(i, j int) bool {
-		a, b := root.Children[i], root.Children[j]
-		if a.Kind != b.Kind {
-			return a.Kind < b.Kind
-		}
-		return a.Name < b.Name
-	})
-	return root
-}
-
-func (n graphNode) label() string {
-	s := n.Kind + "/" + n.Name
-	if n.Status != "" {
-		s += " (" + n.Status + ")"
-	}
-	return s
-}
+var buildObjectGraph = objectgraph.Build
 
 func writeGraphTree(w io.Writer, root graphNode) {
-	_, _ = fmt.Fprintln(w, root.label())
+	_, _ = fmt.Fprintln(w, root.Label())
 	for i, c := range root.Children {
 		branch := "├── "
 		if i == len(root.Children)-1 {
 			branch = "└── "
 		}
-		_, _ = fmt.Fprintf(w, "%s%s  [%s]\n", branch, c.label(), c.Relation)
+		_, _ = fmt.Fprintf(w, "%s%s  [%s]\n", branch, c.Label(), c.Relation)
 	}
 }
 
@@ -184,9 +47,9 @@ func writeGraphDot(w io.Writer, root graphNode) {
 	_, _ = fmt.Fprintln(w, "  rankdir=LR;")
 	_, _ = fmt.Fprintln(w, "  node [shape=box];")
 	id := func(n graphNode) string { return dotQuote(n.Kind + "/" + n.Namespace + "/" + n.Name) }
-	_, _ = fmt.Fprintf(w, "  %s [label=%s, style=bold];\n", id(root), dotQuote(root.label()))
+	_, _ = fmt.Fprintf(w, "  %s [label=%s, style=bold];\n", id(root), dotQuote(root.Label()))
 	for _, c := range root.Children {
-		_, _ = fmt.Fprintf(w, "  %s [label=%s];\n", id(c), dotQuote(c.label()))
+		_, _ = fmt.Fprintf(w, "  %s [label=%s];\n", id(c), dotQuote(c.Label()))
 		_, _ = fmt.Fprintf(w, "  %s -> %s [label=%s];\n", id(root), id(c), dotQuote(c.Relation))
 	}
 	_, _ = fmt.Fprintln(w, "}")

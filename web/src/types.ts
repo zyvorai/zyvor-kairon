@@ -20,7 +20,7 @@ export interface Machine {
   spec: {
     nodeName?: string;
     image: { path: string; digest?: string; source?: { oci?: string; httpURL?: string }; catalogName?: string; imageRef?: string; blank?: boolean; diskSize?: string; onStop?: 'Keep' | 'Discard' };
-    volumes?: { name: string; claimName?: string }[];
+    volumes?: { name: string; claimName?: string; atlas?: { retain?: boolean } }[];
     resources: { cpu: string; memory: string; elasticMemory?: { min: string; freePageReporting?: boolean } };
     runtime?: { backend?: string };
     lifecycle?: { maxLifetimeSeconds?: number; idleTimeoutSeconds?: number; idleAction?: string; wakeOnConnect?: boolean };

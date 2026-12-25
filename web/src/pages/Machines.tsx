@@ -16,6 +16,8 @@ import { FullPageLink, MachineMissing, MachinePage } from '../components/Machine
 import { useLiveChanges } from '../lib/live';
 import { PowerAction, undoFor, losesDisk, stopBody } from '../lib/undo';
 import { deleteMachineBody } from '../lib/dataLoss';
+import BlastRadius from '../components/BlastRadius';
+import { machineBlastURL, type MachineAction } from '../lib/blastRadius';
 import { forkBlock } from '../lib/fork';
 import { imageError, sizeErrors } from '../lib/newMachine';
 import { PRIORITY_MAX, PRIORITY_MIN, priorityError } from '../lib/priority';
@@ -191,6 +193,9 @@ interface Recreate {
   /** Set once the old one is gone: submitting then only creates. */
   deleted?: boolean;
 }
+
+// Stopping many Machines previews the first few; the dialog says the rest were not checked.
+const BULK_PREVIEWS = 5;
 
 export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machine: string) => void; onSnapshot: (machine: string) => void }) {
   const ask = useConfirm();
@@ -461,7 +466,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       if (!isDeleting(m) && (!neverGotRuntime(m) || recreateBlock(m))) throw new Error(`${name} is no longer a failed Machine without a VM. Nothing was deleted.`);
       if (!isDeleting(m)) {
         const lost = old.lost.length ? ` Not carried over: ${old.lost.join('; ')}.` : '';
-        if (!(await ask({ title: `Delete and recreate "${name}"?`, body: `The failed Machine is deleted, then created again from this form. It never got a VM, so no disk of its own is lost.${lost}`, confirmLabel: 'Delete and recreate', typeName: name }))) return false;
+        if (!(await ask({ title: `Delete and recreate "${name}"?`, body: asked(`The failed Machine is deleted, then created again from this form. It never got a VM, so no disk of its own is lost.${lost}`, old.ref, 'delete'), confirmLabel: 'Delete and recreate', typeName: name }))) return false;
       }
       setReplacing(true);
       if (!isDeleting(m)) await api(`/api/v1/machines/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`, { method: 'DELETE' });
@@ -552,6 +557,17 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     }
   }
 
+  // asked is the question's own text, then what the action would affect.
+  const asked = (body: string, ref: string, action: MachineAction, label?: string) => {
+    const { ns, name } = splitRef(ref);
+    return (
+      <>
+        <p>{body}</p>
+        <BlastRadius url={machineBlastURL(ns, name, action)} label={label} />
+      </>
+    );
+  };
+
   // Selection survives the 5s poll, but drops machines that no longer exist.
   const checkedItems = items.filter((x) => checked.has(refOf(x)));
 
@@ -581,7 +597,16 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       return;
     }
     const lost = targets.filter(losesDisk).length;
-    if (action === 'stop' && !(await ask({ title: `Stop ${targets.length} machine${targets.length === 1 ? '' : 's'}?`, body: stopBody(lost), confirmLabel: 'Stop', danger: lost > 0 }))) return;
+    if (action === 'stop' && !(await ask({ title: `Stop ${targets.length} machine${targets.length === 1 ? '' : 's'}?`, body: (
+      <>
+        <p>{stopBody(lost)}</p>
+        {targets.slice(0, BULK_PREVIEWS).map((x) => {
+          const { ns, name } = splitRef(refOf(x));
+          return <BlastRadius key={refOf(x)} url={machineBlastURL(ns, name, 'stop')} label={name} />;
+        })}
+        {targets.length > BULK_PREVIEWS && <p>What the other {targets.length - BULK_PREVIEWS} would affect was not checked.</p>}
+      </>
+    ), confirmLabel: 'Stop', danger: lost > 0 }))) return;
     // Another action may have started while the question was open.
     targets = targets.filter(eligible);
     setMsg('');
@@ -611,8 +636,8 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     if (isBusy(pendingStore[ref])) return;
     // Stop and halt interrupt a running guest: ask first, like delete does.
     const lossy = action === 'stop' && losesDisk(items.find((x) => refOf(x) === ref) ?? (outside?.ref === ref ? outside.machine : undefined));
-    if (!isUndo && action === 'stop' && !(await ask({ title: `Stop machine "${name}"?`, body: stopBody(lossy ? 1 : 0), confirmLabel: 'Stop', danger: lossy }))) return;
-    if (action === 'halt' && !(await ask({ title: `Halt machine "${name}"?`, body: 'The guest is powered off without a clean shutdown; unsaved guest data can be lost.', confirmLabel: 'Halt' }))) return;
+    if (!isUndo && action === 'stop' && !(await ask({ title: `Stop machine "${name}"?`, body: asked(stopBody(lossy ? 1 : 0), ref, 'stop'), confirmLabel: 'Stop', danger: lossy }))) return;
+    if (action === 'halt' && !(await ask({ title: `Halt machine "${name}"?`, body: asked('The guest is powered off without a clean shutdown; unsaved guest data can be lost.', ref, 'halt'), confirmLabel: 'Halt' }))) return;
     if (isBusy(pendingStore[ref])) return;
     setMsg('');
     try {
@@ -651,7 +676,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
 
   async function remove(ref: string) {
     const { ns, name } = splitRef(ref);
-    if (!(await ask({ title: `Delete machine "${name}"?`, body: deleteMachineBody(items.find((x) => refOf(x) === ref) ?? (outside?.ref === ref ? outside.machine : undefined)), confirmLabel: 'Delete machine', typeName: name }))) return;
+    if (!(await ask({ title: `Delete machine "${name}"?`, body: asked(deleteMachineBody(items.find((x) => refOf(x) === ref) ?? (outside?.ref === ref ? outside.machine : undefined)), ref, 'delete'), confirmLabel: 'Delete machine', typeName: name }))) return;
     setMsg('');
     try {
       const old = itemsRef.current.find((x) => refOf(x) === ref) ?? (outside?.ref === ref ? outside.machine : undefined);

@@ -7,7 +7,9 @@ import { canPowerCycle } from '../lib/problems';
 import { markRestartSent, restartNote, restartState } from '../lib/restartPending';
 import type { Machine } from '../types';
 import ActionError from './ActionError';
+import BlastRadius from './BlastRadius';
 import { useConfirm } from './Confirm';
+import { machineBlastURL } from '../lib/blastRadius';
 import { fixConfirm } from './MachineProblems';
 import { useToast } from './Toast';
 
@@ -37,7 +39,14 @@ export default function PowerCycle({ machine, consoleEnabled, onChanged }: { mac
       route === 'restart'
         ? fixConfirm('power-cycle', name)!
         : { title: `Reboot "${name}" from inside the guest?`, body: 'The guest operating system is asked to reboot. It is unavailable while it does.', confirmLabel: 'Reboot' };
-    if (!(await ask(question))) return;
+    const ns = machine.metadata.namespace || 'default';
+    const body = route === 'restart' ? (
+      <>
+        <p>{question.body}</p>
+        <BlastRadius url={machineBlastURL(ns, name, 'restart')} />
+      </>
+    ) : question.body;
+    if (!(await ask({ ...question, body }))) return;
     setBusy(true);
     setError('');
     try {

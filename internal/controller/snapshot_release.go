@@ -73,10 +73,15 @@ func ownsVolumeSnapshot(snapshot model.MachineSnapshot, vs model.VolumeSnapshot)
 // snapshot, by label and by status (a failed snapshot may not list all of
 // them in status). A cluster without the VolumeSnapshot API has none.
 func (c *Controller) ownedVolumeSnapshots(ctx context.Context, snapshot model.MachineSnapshot) ([]model.VolumeSnapshot, error) {
+	return OwnedVolumeSnapshots(ctx, c.Kube, snapshot)
+}
+
+// OwnedVolumeSnapshots is ownedVolumeSnapshots for any client.
+func OwnedVolumeSnapshots(ctx context.Context, kc *kube.Client, snapshot model.MachineSnapshot) ([]model.VolumeSnapshot, error) {
 	ns := snapshot.Namespace()
 	found := map[string]model.VolumeSnapshot{}
 	if len(snapshot.Metadata.Name) <= maxLabelValue {
-		list, err := c.Kube.ListVolumeSnapshots(ctx, ns, model.LabelSnapshot+"="+snapshot.Metadata.Name)
+		list, err := kc.ListVolumeSnapshots(ctx, ns, model.LabelSnapshot+"="+snapshot.Metadata.Name)
 		if kube.IsNotFound(err) {
 			return nil, nil
 		}
@@ -94,7 +99,7 @@ func (c *Controller) ownedVolumeSnapshots(ctx context.Context, snapshot model.Ma
 		if _, ok := found[ref.VolumeSnapshotName]; ok {
 			continue
 		}
-		vs, err := c.Kube.GetVolumeSnapshot(ctx, ns, ref.VolumeSnapshotName)
+		vs, err := kc.GetVolumeSnapshot(ctx, ns, ref.VolumeSnapshotName)
 		if kube.IsNotFound(err) {
 			continue
 		}
@@ -133,13 +138,8 @@ func (c *Controller) snapshotInUse(ctx context.Context, snapshot model.MachineSn
 		if err != nil && !kube.IsNotFound(err) {
 			return "", fmt.Errorf("list MachineSnapshotRestores: %w", err)
 		}
-		for _, r := range restores {
-			if r.Spec.SnapshotName != snapshot.Metadata.Name || r.Status.Phase == "Succeeded" || r.Status.Phase == "Failed" {
-				continue
-			}
-			if !restoreRequestedAfterDeletion(r, snapshot) {
-				return fmt.Sprintf("MachineSnapshotRestore %s has not finished", r.Metadata.Name), nil
-			}
+		if held := RestoreHoldingSnapshot(snapshot, restores); held != "" {
+			return held, nil
 		}
 	}
 	if len(owned) == 0 {
@@ -149,6 +149,26 @@ func (c *Controller) snapshotInUse(ctx context.Context, snapshot model.MachineSn
 	if err != nil {
 		return "", fmt.Errorf("list PersistentVolumeClaims: %w", err)
 	}
+	return ClaimHoldingSnapshot(owned, claims), nil
+}
+
+// RestoreHoldingSnapshot names the unfinished restore that holds a ready
+// snapshot's deletion, or "".
+func RestoreHoldingSnapshot(snapshot model.MachineSnapshot, restores []model.MachineSnapshotRestore) string {
+	for _, r := range restores {
+		if r.Spec.SnapshotName != snapshot.Metadata.Name || r.Status.Phase == "Succeeded" || r.Status.Phase == "Failed" {
+			continue
+		}
+		if !restoreRequestedAfterDeletion(r, snapshot) {
+			return fmt.Sprintf("MachineSnapshotRestore %s has not finished", r.Metadata.Name)
+		}
+	}
+	return ""
+}
+
+// ClaimHoldingSnapshot names the claim still to be provisioned from one of
+// owned, or "".
+func ClaimHoldingSnapshot(owned []model.VolumeSnapshot, claims []model.PersistentVolumeClaim) string {
 	for _, pvc := range claims {
 		if pvc.Status.Phase == "Bound" || pvc.Status.Phase == "Lost" {
 			continue
@@ -158,11 +178,11 @@ func (c *Controller) snapshotInUse(ctx context.Context, snapshot model.MachineSn
 				continue
 			}
 			if slices.ContainsFunc(owned, func(vs model.VolumeSnapshot) bool { return vs.Metadata.Name == src.Name }) {
-				return fmt.Sprintf("PersistentVolumeClaim %s is not yet provisioned from VolumeSnapshot %s", pvc.Metadata.Name, src.Name), nil
+				return fmt.Sprintf("PersistentVolumeClaim %s is not yet provisioned from VolumeSnapshot %s", pvc.Metadata.Name, src.Name)
 			}
 		}
 	}
-	return "", nil
+	return ""
 }
 
 // releaseSnapshotData deletes what a deleted MachineSnapshot holds in

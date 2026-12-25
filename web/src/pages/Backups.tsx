@@ -13,6 +13,8 @@ import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
 import { useLoadError } from '../lib/loadErrors';
 import { useConfirm } from '../components/Confirm';
+import BlastRadius from '../components/BlastRadius';
+import { machineBlastURL } from '../lib/blastRadius';
 import type { Machine } from '../types';
 import { Checkpoint } from '../lib/checkpoint';
 import { absoluteTime } from '../lib/time';
@@ -134,7 +136,12 @@ export default function Backups() {
     const ns = r.metadata.namespace || currentNamespace();
     const ok = await ask({
       title: `Halt machine "${name}"?`,
-      body: `The guest is powered off without a clean shutdown. Restore ${r.metadata.name} then overwrites its disks right away.`,
+      body: (
+        <>
+          <p>{`The guest is powered off without a clean shutdown. Restore ${r.metadata.name} then overwrites its disks right away.`}</p>
+          <BlastRadius url={machineBlastURL(ns, name, 'halt')} />
+        </>
+      ),
       confirmLabel: 'Halt and restore',
     });
     if (!ok) return;

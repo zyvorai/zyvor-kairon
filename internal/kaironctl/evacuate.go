@@ -113,6 +113,7 @@ func runEvacuate(ctx context.Context, kc *kube.Client, args []string) error {
 			return err
 		}
 		fmt.Printf("dry-run: %d of %d machine(s) on %s would be queued for evacuation, %d skipped; nothing was created\n", would, remaining, node, skipped)
+		previewEvacuation(ctx, kc, os.Stdout, node)
 		return nil
 	}
 
@@ -133,6 +134,9 @@ func runEvacuate(ctx context.Context, kc *kube.Client, args []string) error {
 	prompt := fmt.Sprintf("Evacuate %d machine(s) from node %s (strategy %s)?", onNode, node, *strategy)
 	if *strategy == "cold" {
 		prompt += " Each Machine is stopped, moved and restarted, so its guest is down meanwhile."
+	}
+	if !*yes {
+		previewEvacuation(ctx, kc, confirmOut, node)
 	}
 	if err := confirmPrompt(prompt, *yes); err != nil {
 		return err
