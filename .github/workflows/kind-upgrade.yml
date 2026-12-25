@@ -1,0 +1,47 @@
+# Copyright 2026 Zyvor · https://zyvor.dev
+# SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
+
+# Upgrade from a published release to this tree on a throwaway kind cluster
+# (scripts/test-kind-upgrade.sh, docs/guides/upgrade-testing.md). Runs on
+# GitHub-hosted runners, so it does not wait for the shared self-hosted ones.
+name: kind-upgrade
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: kind-upgrade-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: ${{ matrix.from }} (${{ matrix.method }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {from: "0.10.14", method: helm}
+          - {from: "0.11.0-rc1", method: helm}
+          - {from: "0.10.14", method: kaironctl}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376  # v1.15.2
+        with:
+          cluster_name: kairon-upgrade
+          wait: 120s
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e  # v5.1.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7
+        with:
+          go-version-file: go.mod
+      - name: Upgrade test
+        env:
+          KIND_CLUSTER: kairon-upgrade
+        run: scripts/test-kind-upgrade.sh "${{ matrix.from }}" "${{ matrix.method }}"

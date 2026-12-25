@@ -49,7 +49,7 @@ kaironctl selftest --profile quick   # boots a tiny CirrOS VM, see ../guides/sel
   without it) and, per release, `webhook.caBundle` and the webhook certificate must be kept valid (an expired one blocks
   every Machine write under `failurePolicy: Fail`).
 - Helm applies `crds/` only on first install. Apply the CRDs from the same tag before upgrading
-  (`kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.0/deploy/crd.yaml`, or let
+  (`kubectl apply --server-side --force-conflicts -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.0/deploy/crd.yaml`, or let
   `kaironctl upgrade` do it) and keep your values (`--reset-then-reuse-values`, Helm 3.14 or later); see
   [CRD versioning](../guides/crd-versioning.md#upgrading-an-existing-cluster) and
   [Upgrade, rollback and node drains](../getting-started.md#upgrade-rollback-and-node-drains).

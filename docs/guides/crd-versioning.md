@@ -24,9 +24,16 @@ never upgrades them, so apply them yourself. `kaironctl upgrade` (embedded Helm
 SDK, not `--helm-cli`) and the host deploy script do it for you:
 
 ```sh
-kubectl apply --server-side -f deploy/crd.yaml
+kubectl apply --server-side --force-conflicts -f deploy/crd.yaml
 # or: ./scripts/deploy-remote.sh HOST USER . --apply-crds --apply-rbac ...
 ```
+
+`--force-conflicts` is required on a Helm install: `helm install` recorded Helm
+as the owner of the CRDs' fields, so a plain server-side apply of a changed
+schema stops with `conflict with "helm": .spec.versions`. It stops only for the
+CRDs that changed, after applying the others, which leaves them half upgraded.
+Run the command above again with the flag; do not run `helm upgrade` until it
+succeeds. [Upgrade testing](upgrade-testing.md) lists the paths CI checks.
 
 Objects written before this stay stored as `v1alpha1`/`v1beta1` until
 something writes them again; that is harmless while those versions are

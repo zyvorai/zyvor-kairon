@@ -1,0 +1,101 @@
+# Objects scripts/test-kind-upgrade.sh creates before an upgrade. They must be
+# valid for every release the test starts from.
+apiVersion: kairon.zyvor.dev/v1
+kind: MachineInstanceType
+metadata: {name: small, namespace: upgrade-test}
+spec:
+  resources: {cpu: "1", memory: 128Mi}
+---
+apiVersion: kairon.zyvor.dev/v1
+kind: MachineClusterInstanceType
+metadata: {name: upgrade-small}
+spec:
+  resources: {cpu: "1", memory: 128Mi}
+---
+apiVersion: kairon.zyvor.dev/v1
+kind: MachinePreference
+metadata: {name: linux, namespace: upgrade-test}
+spec: {backend: qemu, guestOS: linux}
+---
+apiVersion: kairon.zyvor.dev/v1
+kind: Machine
+metadata: {name: vm-stopped, namespace: upgrade-test, labels: {app: stopped}}
+spec:
+  instanceTypeName: small
+  image: {path: /var/lib/fluxvm/images/test.qcow2}
+  powerState: Stopped
+---
+apiVersion: kairon.zyvor.dev/v1
+kind: MachineSet
+metadata: {name: set, namespace: upgrade-test}
+spec:
+  replicas: 1
+  template:
+    labels: {app: set}
+    spec:
+      # Stopped, to hold no CPU: a kind node has room for very few Machines.
+      powerState: Stopped
+      image: {path: /var/lib/fluxvm/images/test.qcow2}
+      resources: {cpu: "1", memory: 128Mi}
+---
+apiVersion: kairon.zyvor.dev/v1
+kind: MachinePool
+metadata: {name: pool, namespace: upgrade-test}
+spec:
+  replicas: 0
+  template:
+    spec:
+      image: {path: /var/lib/fluxvm/images/test.qcow2}
+      resources: {cpu: "1", memory: 128Mi}
+---
+apiVersion: kairon.zyvor.dev/v1
+kind: MachineQuota
+metadata: {name: quota, namespace: upgrade-test}
+spec: {maxMachines: 20, maxTotalCpu: "20", maxTotalMemory: 20Gi}
+---
+apiVersion: kairon.zyvor.dev/v1
+kind: MachineDisruptionBudget
+metadata: {name: budget, namespace: upgrade-test}
+spec:
+  selector: {app: set}
+  maxUnavailable: "1"
+---
+apiVersion: kairon.zyvor.dev/v1
+kind: NetworkSecurityGroup
+metadata: {name: web, namespace: upgrade-test}
+spec:
+  policy: {}
+---
+apiVersion: kairon.zyvor.dev/v1
+kind: MachineNetworkPolicy
+metadata: {name: deny, namespace: upgrade-test}
+spec:
+  selector: {app: set}
+  policy: {}
+---
+apiVersion: kairon.zyvor.dev/v1
+kind: VirtualNetwork
+metadata: {name: net, namespace: upgrade-test}
+spec: {cidr: 10.90.0.0/24}
+---
+apiVersion: kairon.zyvor.dev/v1
+kind: MigrationPolicy
+metadata: {name: policy, namespace: upgrade-test}
+spec:
+  selector: {app: set}
+  bandwidthMbps: 500
+---
+apiVersion: kairon.zyvor.dev/v1
+kind: MachineSnapshotSchedule
+metadata: {name: nightly, namespace: upgrade-test}
+spec:
+  selector: {app: set}
+  intervalSeconds: 86400
+  suspend: true
+---
+apiVersion: kairon.zyvor.dev/v1
+kind: MachineImage
+metadata: {name: upgrade-image}
+spec:
+  source: {httpURL: "https://images.example.invalid/test.qcow2"}
+  digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"

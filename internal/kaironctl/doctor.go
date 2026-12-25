@@ -308,7 +308,7 @@ func checkCRDs(ctx context.Context, kc *kube.Client, rep *doctorReport, preInsta
 		rep.add(doctorCheck{Name: "CRDs", Status: checkOK, Detail: "not installed yet (expected before install)"})
 	case len(missing) > 0:
 		rep.add(doctorCheck{Name: "CRDs", Status: checkFail, Detail: "missing: " + strings.Join(missing, ", "),
-			Hint: "kubectl apply --server-side -f deploy/crd.yaml (Helm only installs CRDs on first install)"})
+			Hint: "kubectl apply --server-side --force-conflicts -f deploy/crd.yaml (Helm only installs CRDs on first install)"})
 	case len(notV1) > 0:
 		rep.add(doctorCheck{Name: "CRDs", Status: checkWarn, Detail: "storage version is not v1: " + strings.Join(notV1, ", "),
 			Hint: "apply deploy/crd.yaml from the release you are running before upgrading binaries"})

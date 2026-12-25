@@ -79,7 +79,9 @@ kaironctl upgrade           # keeps your values, applies the CRDs first
 
 Not run in the clean-room test. Rules that apply either way:
 
-- Helm never upgrades `crds/`. Apply the target release's CRDs first (`kaironctl upgrade` does).
+- Helm never upgrades `crds/`. Apply the target release's CRDs first (`kaironctl upgrade` does), with
+  `kubectl apply --server-side --force-conflicts -f deploy/crd.yaml`: without `--force-conflicts` the apply is refused
+  because Helm owns those fields.
 - With plain Helm use `--reset-then-reuse-values` (Helm 3.14 or later), which `kaironctl upgrade` also does: the new
   chart's defaults, then your earlier overrides. Do not use `--reuse-values` across releases: values the new chart adds
   are missing, and upgrading to 0.11.0 that way fails to render.
