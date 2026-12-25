@@ -416,7 +416,7 @@ export default function Home(): ReactNode {
         <Honest />
         <CtaBand
           title="Run your first VM today."
-          lede="A commercial license is required to run it from Zyvor. Zyvor Enterprise adds support and SLAs.">
+          lede="A commercial license is required to run it beyond the free grants of the Free Use Addendum from Zyvor. Zyvor Enterprise adds support and SLAs.">
           <Btn to="/deploy">Deploy Kairon</Btn>
           <Btn to="https://github.com/zyvorai/zyvor-kairon" variant="ghost">
             View on GitHub

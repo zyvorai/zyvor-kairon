@@ -17,9 +17,9 @@
 Kairon runs real virtual machines on KVM and lets Kubernetes decide where they go. A `Machine` is desired state in the Kubernetes API, `kairon-controller` places it, and `kairon-node` on each host runs it through [FluxVM](https://github.com/zyvorai/zyvor-fluxvm). There is no `virt-launcher` pod per VM and no libvirt in the hot path. The tour uses a local sample-data stack, not a production cluster.
 
 > **Licence: an Order comes first.** Kairon is source-available under the [Zyvor Production Licence v2.0](LICENSE).
-> Subject to its terms (section 2), a paid Order is required before the first local copy, build, installation, execution,
-> modification or deployment, including for learning, development and evaluation. A 30-day trial is available on request from
-> sales@zyvor.dev (a paid evaluation Order at no charge). FluxVM is covered by the same licence. See [NOTICE](NOTICE).
+> Under the [Free Use Addendum](FREE-USE-ADDENDUM.md), you may evaluate for 60 days on any number of nodes
+> (no production use) and use up to 3 nodes, production included, without an Order; beyond that, subject to its
+> terms (section 2), a paid Order is required. FluxVM is covered by the same licence. See [NOTICE](NOTICE).
 
 ## Quickstart
 
@@ -105,7 +105,7 @@ Parts marked Preview or Experimental above are not through qualification. **Tele
 
 **Free, with no order** ([Kairon Free Use Addendum](FREE-USE-ADDENDUM.md)): evaluate on any number of nodes for 60 days (no production use), or run up to 3 nodes, production included. This applies where other text here says a paid order is needed.
 
-Kairon is source-available under the **[Zyvor Production Licence v2.0](LICENSE)** (SPDX `LicenseRef-Zyvor-Production-2.0`, also in [LICENSES/](LICENSES/LicenseRef-Zyvor-Production-2.0.txt); see [NOTICE](NOTICE)). Production and any other use needs a commercial licence from Zyvor AI Labs Private Limited: [zyvor.dev/buy](https://zyvor.dev/buy) · [sales@zyvor.dev](mailto:sales@zyvor.dev). A 30-day trial is available on request (a paid evaluation Order at no charge).
+Kairon is source-available under the **[Zyvor Production Licence v2.0](LICENSE)** (SPDX `LicenseRef-Zyvor-Production-2.0`, also in [LICENSES/](LICENSES/LicenseRef-Zyvor-Production-2.0.txt); see [NOTICE](NOTICE)). Production and any other use needs a commercial licence beyond the free grants of the [Free Use Addendum](FREE-USE-ADDENDUM.md) from Zyvor AI Labs Private Limited: [zyvor.dev/buy](https://zyvor.dev/buy) · [sales@zyvor.dev](mailto:sales@zyvor.dev). Evaluation is free for 60 days, and up to 3 nodes are free, under the [Free Use Addendum](FREE-USE-ADDENDUM.md).
 
 **Price:** INR 29,699 per node per year incl. 18% GST in India; US$300 per node per year excl. tax elsewhere. Orders of USD 5,000 or more and quotes are invoiced in USD through Skydo.
 

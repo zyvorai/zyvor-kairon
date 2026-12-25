@@ -16,7 +16,7 @@ Each product's README has the details, options and uninstall steps. This page is
 
 > **Licence: an Order comes first.** The [Zyvor Production Licence v2.0](https://github.com/zyvorai/zyvor-kairon/blob/main/LICENSE) requires, subject to its terms (section 2),
 > a paid Order before the first local copy, build, installation, execution, modification or deployment of Kairon or FluxVM,
-> evaluation included. A 30-day trial is available on request from sales@zyvor.dev (a paid evaluation Order at no charge).
+> evaluation included. Under the [Free Use Addendum](https://github.com/zyvorai/zyvor-kairon/blob/main/FREE-USE-ADDENDUM.md), evaluation is free for 60 days on any number of nodes (no production use), and use on up to 3 nodes for your own internal operations, production included, is free; beyond that a paid Order is needed.
 > Check the licence of each other product in its repository.
 
 ## All dependencies in one step
