@@ -14,6 +14,7 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
   }
   .dark .card { --bg: #161618; --fg: #f5f5f7; --mid: #c7c7cc; --low: #98989d; --edge: #3a3a3c; }
+  .dark img.mark { content: url("../../web/public/kairon-mark.svg"); }
   .mark { width: 104px; height: 104px; filter: drop-shadow(0 0 1.5px var(--edge)) drop-shadow(0 0 1px var(--edge)); }
   h1 { font-size: 112px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; margin-top: 24px; }
   h2 { font-size: 46px; line-height: 1.2; font-weight: 600; letter-spacing: -0.015em; margin-top: 24px; }
@@ -24,7 +25,7 @@
 </head>
 <body>
   <div class="card">
-  <img class="mark" src="../../web/public/kairon-mark.svg" alt="">
+  <img class="mark" src="kairon-mark-light.svg" alt="">
   <h1>Kairon</h1>
   <h2>Virtual machines on Kubernetes.</h2>
   <p>Real VMs on KVM, without a pod per VM.</p>
