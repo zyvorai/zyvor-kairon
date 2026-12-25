@@ -134,7 +134,7 @@ jobs:
             --set controller.image.repository=kairon-controller \
             --set controller.image.tag="$cluster" \
             --set controller.replicaCount=1
-          kubectl -n kairon-system delete daemonset kairon-node
+          kubectl -n kairon-system delete daemonset kairon-node --cascade=foreground --wait
           kubectl -n kairon-system rollout status deploy/kairon-controller --timeout=180s
           scripts/test-kind-capacity.sh
           docker image rm "kairon-controller:$cluster" >/dev/null || true
