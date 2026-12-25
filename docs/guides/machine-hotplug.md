@@ -54,7 +54,8 @@ reboot. `status.appliedVCPUs`/`appliedMemoryMiB` report what's actually been
 realized so far.
 
 Unlike every other `spec.resources` field, this one **is** live-reconciled
--- `spec.image`, `spec.network`, `spec.cloudInit` etc. remain creation-time-only.
+-- `spec.image`, `spec.network`, `spec.cloudInit` etc. remain creation-time-only,
+except [`spec.image.diskSize`](#root-disk-growth-specimagedisksize).
 
 ## Why Kairon tracks `status.appliedVCPUs`/`appliedMemoryMiB` itself
 
@@ -142,6 +143,43 @@ or `kaironctl disk attach db data --claim db-data` /
   recreated from scratch (stop/start, cold migration) gets every `spec.disks`
   entry re-attached.
 - QEMU's image locking refuses a disk another running VM already has open.
+
+## Root disk growth: `spec.image.diskSize`
+
+Raise `spec.image.diskSize` on a running Machine and kairon-node grows its
+root disk without a restart:
+
+```sh
+kubectl patch machine db --type=merge -p '{"spec":{"image":{"diskSize":"100Gi"}}}'
+```
+
+The guest sees the larger disk, but its partition and file system do not grow
+by themselves. In a Linux guest, for an ext4 root on the first partition of
+`/dev/vda`: `sudo growpart /dev/vda 1 && sudo resize2fs /dev/vda1`
+(`xfs_growfs /` for XFS). A cloud image that runs cloud-init's `growpart` does
+this at its next boot.
+
+`status.rootDiskSizeGiB` is the size, and the `RootDiskResized` condition says
+what happened:
+
+| Root disk | Online growth |
+|---|---|
+| Booted from `spec.image` on the `qemu` backend | yes |
+| `flux-vm` or `vz` backend | no: `GrowthNotSupported` |
+| `spec.volumes` boot disk, including Atlas RBD | no: `GrowthNotSupported` |
+| Sandbox | not looked at |
+
+- Grow only. A smaller `diskSize` changes nothing.
+- A Machine that is not running is grown once it runs again.
+- A refusal from FluxVM (`ResizeFailed`) is retried once a minute.
+- Neither the scheduler nor a FluxVM `max_disk_gib` policy, which applies at
+  creation, limits the new size. Check the node's free space yourself.
+- After a restore to an older, smaller disk, `status.rootDiskSizeGiB` can be
+  stale; raise `diskSize` again to re-check.
+
+**Data disks cannot be grown online.** `spec.disks` entries are attached from
+existing volumes, and FluxVM refuses to resize a disk attached that way.
+Kairon's CSI driver has no volume expansion either.
 
 ## NIC hotplug and hot-unplug: `spec.network.extraInterfaces`
 

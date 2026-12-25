@@ -869,10 +869,12 @@ func (c *Client) HotplugMemory(ctx context.Context, id string, addMemoryMiB uint
 
 // Disk is one entry of GET /v1/vms/{id}/disks.
 type Disk struct {
-	Name     string        `json:"name"`
-	Path     string        `json:"path"`
-	Format   string        `json:"format"`
-	Throttle *DiskThrottle `json:"throttle,omitempty"`
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	Format string `json:"format"`
+	// SizeBytes is the virtual size the guest sees.
+	SizeBytes uint64        `json:"size_bytes"`
+	Throttle  *DiskThrottle `json:"throttle,omitempty"`
 }
 
 // DiskIO is FluxVM's DiskIo: model.DiskIO with a snake_case throttle.
@@ -942,6 +944,21 @@ func (c *Client) AttachDisk(ctx context.Context, id, name, path string, io *mode
 	}
 	_, err := c.do(ctx, http.MethodPost, "/v1/vms/"+url.PathEscape(id)+"/disks", body)
 	return err
+}
+
+// ResizeDisk grows disk name to sizeGiB; FluxVM refuses to shrink. It does
+// so live for a qemu VM's own disks, and not for one attached from an
+// existing image.
+func (c *Client) ResizeDisk(ctx context.Context, id, name string, sizeGiB uint64) (Disk, error) {
+	data, err := c.do(ctx, http.MethodPatch, "/v1/vms/"+url.PathEscape(id)+"/disks/"+url.PathEscape(name), map[string]any{"size_gib": sizeGiB})
+	if err != nil {
+		return Disk{}, err
+	}
+	var out Disk
+	if err := json.Unmarshal(data, &out); err != nil {
+		return Disk{}, fmt.Errorf("decode resized disk: %w", err)
+	}
+	return out, nil
 }
 
 // SetDiskThrottle sets disk name's (root or a data disk) IOPS/bandwidth

@@ -892,6 +892,9 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 		status.Conditions = model.SetCondition(status.Conditions, cond)
 	}
 	status.AttachedInterfaces = attachedIfaces
+	if err := a.reconcileRootDiskGrowth(ctx, m, rec, &status, freshlyCreated); err != nil {
+		devErr = errors.Join(devErr, err)
+	}
 	if devErr != nil {
 		a.Log.Error("device hotplug reconcile failed", "namespace", m.Namespace(), "machine", m.Metadata.Name, "error", devErr)
 		status.Message = devErr.Error()
