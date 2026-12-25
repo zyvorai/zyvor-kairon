@@ -30,7 +30,7 @@ kubectl label node NODE kairon.zyvor.dev/capable=true
 
 kaironctl install --set node.imageCacheDir=/var/lib/kairon-node/image-cache --wait --timeout 8m
 # or with Helm and the published chart (the verified path is kaironctl, see getting-started)
-helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.14 \
+helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.11.0 \
   -n kairon-system --create-namespace --set node.imageCacheDir=/var/lib/kairon-node/image-cache
 ```
 
@@ -80,13 +80,15 @@ kaironctl upgrade           # keeps your values, applies the CRDs first
 Not run in the clean-room test. Rules that apply either way:
 
 - Helm never upgrades `crds/`. Apply the target release's CRDs first (`kaironctl upgrade` does).
-- `helm upgrade --reuse-values` reuses the previous release's computed values verbatim. **Image pin pitfall:** if an
-  earlier install set `controller.image.tag`, `node.image.tag` or `ui.image.tag` (for example to `v0.10.2`), those pins
-  are kept and the new chart keeps running the old images. Clear them in the same upgrade, for example
-  `--set controller.image.tag= --set node.image.tag= --set ui.image.tag=` (empty means `v` plus `appVersion`), then check
-  `kaironctl version --server`.
-- Without `--reuse-values` or the same `-f`/`--set` flags, Helm resets to chart defaults and silently drops hardening.
-  With Helm 3.14 or later `--reset-then-reuse-values` is usually better; `kaironctl upgrade` uses it.
+- With plain Helm use `--reset-then-reuse-values` (Helm 3.14 or later), which `kaironctl upgrade` also does: the new
+  chart's defaults, then your earlier overrides. Do not use `--reuse-values` across releases: values the new chart adds
+  are missing, and upgrading to 0.11.0 that way fails to render.
+- **Image pin pitfall:** if an earlier install set `controller.image.tag`, `node.image.tag` or `ui.image.tag` (for
+  example to `v0.10.2`), those pins are kept and the new chart keeps running the old images. Clear them in the same
+  upgrade, for example `--set controller.image.tag= --set node.image.tag= --set ui.image.tag=` (empty means `v` plus
+  `appVersion`), then check `kaironctl version --server`.
+- Without `--reset-then-reuse-values` or the same `-f`/`--set` flags, Helm resets to chart defaults and silently drops
+  hardening.
 - Rollback (`kaironctl rollback`, `helm rollback`) does not revert CRDs; read [CRD versioning](../../docs/guides/crd-versioning.md).
 
 ## Uninstall

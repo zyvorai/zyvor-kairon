@@ -1,9 +1,40 @@
 # Unreleased
 
+# Kairon v0.11.0 (2026-12-25)
+
+The release after v0.10.14: Pods and Machines share node capacity, live migration is safer, bridged Machines can have a static IP, nodes can
+overcommit CPU, and several opt-in and experimental features are added.
+
+## Upgrading to v0.11.0
+
+1. Apply this release's CRDs first; Helm does not upgrade `crds/`. Among the new fields is
+   `spec.network.staticIP` on Machines, which the old schema does not have:
+   `kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.0/deploy/crd.yaml`
+2. Upgrade with `--reset-then-reuse-values` (Helm 3.14 or later), or with `kaironctl upgrade`:
+   `helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.11.0 -n kairon-system --reset-then-reuse-values`
+3. **Do not use `--reuse-values`.** The new templates read values that older releases do not have, and the chart fails to
+   render (`nil pointer evaluating interface {}.managed` from v0.10.14, `...{}.enabled` from v0.11.0-rc1).
+4. `kairon-controller` now needs `list` on Pods across the cluster. The chart and `deploy/rbac.yaml` grant it; if you
+   manage RBAC yourself, add it, or nothing new is placed.
+5. Read the behaviour changes below before upgrading, in particular capacity reservation, the pre-copy migration
+   timeout, the guest metadata guard and keeping the disk of a stopped image-booted Machine.
+
+**What was run.** `helm template` of the new chart with the v0.10.14 and v0.11.0-rc1 default values (what
+`--reuse-values` does) fails as above; with the chart's own defaults and with the production profile it renders. No
+upgrade was run on a cluster. The `v0.11.0-rc1` candidate does not include the last changes in this release (#551 to
+#558, among them the capacity and live migration fixes, static IP and CPU overcommit), and v0.11.0 was not installed from a published chart.
+
+## Changes
+
 - **Static IP for bridged Machines.** `spec.network.staticIP` (`address`, `gateway`, `dns`) fixes the address of a
   `tap` (with `bridge`) or `macvtap` Machine through cloud-init, for guests that use `systemd-networkd`. The same
   address on the same bridge or parent is refused. Not for user mode, `netns`, `VirtualNetwork` or Cilium.
   Apply the new CRDs before upgrading. Unit tests only; not booted on a host. See `docs/guides/machine-network.md`.
+- **CPU overcommit per node (opt-in).** The node annotation `kairon.zyvor.dev/cpu-overcommit-ratio` (`1.0` to `8.0`,
+  default `1.0`) sets how many shared vCPUs may be placed per CPU. Pods and `cpuPinning` Machines count in full, and
+  one Machine larger than the node's allocatable CPU is still refused. It changes placement only, not cgroup weight or
+  quota, so busy guests contend. `GET /api/v1/nodes/capacity` gains `cpuOvercommitRatio` and `chargedCpuMilli`. No CRD,
+  RBAC or chart change; without the annotation nothing changes. Not run on a cluster. See `docs/guides/node-capacity.md`.
 - **Fix: a node could be filled twice.** Kairon's scheduler ignored Pod requests, and kube-scheduler cannot see
   Machines. Placement, migration and evacuation targets, DRS, fleet balancing and the capacity views now subtract Pod
   requests, and `kairon-controller` keeps a placeholder Pod per Machine (on by default,
