@@ -12,7 +12,7 @@ is in the clean-room walk-through of 2026-12-18; the install, doctor, quick self
 with v0.10.14 on 2026-12-19). Anything not run is labelled **not verified**. The sections after
 [Uninstall](#uninstall) are the reference for production profiles, the dashboard and the console.
 
-> This page follows `main`. The latest release is v0.10.14; what changed since is under **Unreleased** in the
+> This page follows `main`. The latest release is v0.11.0; what changed since is under **Unreleased** in the
 > [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) and needs a build from `main`.
 
 ## Read this first: version requirements
@@ -101,7 +101,7 @@ Good to know before you start (each was met in the clean room):
 ## 2. Get `kaironctl` (verified)
 
 ```bash
-V=v0.10.14
+V=v0.11.0
 BASE=https://github.com/zyvorai/zyvor-kairon/releases/download/$V
 curl -fsSLO $BASE/kaironctl-linux-amd64
 curl -fsSLO $BASE/SHA256SUMS
@@ -110,8 +110,8 @@ sudo install -m 0755 kaironctl-linux-amd64 /usr/local/bin/kaironctl
 kaironctl version
 ```
 
-The release also attaches `kubectl-kairon-linux-amd64`, the chart `kairon-0.10.14.tgz` and
-`kairon-manifests-v0.10.14.tgz` (version-pinned raw manifests). `kaironctl` embeds the chart, so no separate `helm` is
+The release also attaches `kubectl-kairon-linux-amd64`, the chart `kairon-0.11.0.tgz` and
+`kairon-manifests-v0.11.0.tgz` (version-pinned raw manifests). `kaironctl` embeds the chart, so no separate `helm` is
 needed. `arm64` binaries are attached too (not verified).
 
 ## 3. Install (verified)
@@ -331,20 +331,20 @@ Tagged releases publish the Helm chart and the images to GitHub Container Regist
 ```bash
 # Evaluation profile (chart defaults): nothing to prepare first.
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.10.14 -n kairon-system --create-namespace
+  --version 0.11.0 -n kairon-system --create-namespace
 
 # Production profile: create the Secrets from "Evaluation vs production" first.
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.10.14 -n kairon-system --create-namespace \
-  -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.14/charts/kairon/values-production.yaml \
+  --version 0.11.0 -n kairon-system --create-namespace \
+  -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.0/charts/kairon/values-production.yaml \
   --set webhook.tlsSecretName=kairon-webhook-tls --set webhook.caBundle="$(cat ./webhook-certs/ca-bundle.b64)"
 ```
 
 - Without the `-f` overlay and the two `--set webhook.*` values you get the evaluation profile. The production overlay on its own (as in earlier versions of this page) stops with `webhook.enabled=true needs webhook.tlsSecretName ...`.
 - CI lints and renders the production overlay with all three of `--set webhook.tlsSecretName=...`, `--set webhook.caBundle=...` and `--set migration.dataplaneTlsSecretName=...` (placeholders; `.github/workflows/ci.yml`, step "Helm render -- production profile"). The first two are required for the webhook to render. `migration.dataplaneTlsSecretName` is optional: leave it empty and the data plane stages the shared `kairon-migration-tls` certificate (only relevant when `migration.adapterHostPath` is set); set it to a Secret holding `<nodeName>-ca.crt`/`-tls.crt`/`-tls.key` per node for per-node identities (see [migration TLS](guides/machine-migration-tls.md)).
-- `kaironctl` installs the same published chart without Helm: `kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.10.14 --profile production`.
-- Helm applies `crds/` only on first install. When upgrading, apply the CRDs from the same tag first (`kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.14/deploy/crd.yaml`); see [CRD versioning](guides/crd-versioning.md#upgrading-an-existing-cluster).
-- Fetch the matching `kaironctl` from the release: `https://github.com/zyvorai/zyvor-kairon/releases/download/v0.10.14/kaironctl-linux-amd64` (check it against the release's `SHA256SUMS`). The `kubectl kairon` plugin is on the same page; Kairon is not in the public Krew index (`kubectl krew install kairon` does not work), see [CLI](CLI.md#install-via-krew) for the custom index and release-asset install paths.
+- `kaironctl` installs the same published chart without Helm: `kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.11.0 --profile production`.
+- Helm applies `crds/` only on first install. When upgrading, apply the CRDs from the same tag first (`kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.0/deploy/crd.yaml`); see [CRD versioning](guides/crd-versioning.md#upgrading-an-existing-cluster).
+- Fetch the matching `kaironctl` from the release: `https://github.com/zyvorai/zyvor-kairon/releases/download/v0.11.0/kaironctl-linux-amd64` (check it against the release's `SHA256SUMS`). The `kubectl kairon` plugin is on the same page; Kairon is not in the public Krew index (`kubectl krew install kairon` does not work), see [CLI](CLI.md#install-via-krew) for the custom index and release-asset install paths.
 
 Later, `kaironctl upgrade` keeps the values you installed with (`--reset-values` returns to chart defaults), `kaironctl upgrade --check` compares your release with the latest one without changing anything, `kaironctl config set KEY=VALUE` changes a single value, and `kaironctl history` / `kaironctl rollback` list and restore revisions. Add `--context NAME` or `--kubeconfig PATH` to target a specific cluster. See [CLI](CLI.md).
 
@@ -363,15 +363,15 @@ kubectl apply -f deploy/node.yaml
 ```bash
 # 1. CRDs first: Helm never upgrades crds/ (kaironctl upgrade does this for you).
 kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/vX.Y.Z/deploy/crd.yaml
-# 2. Keep your install's settings. Without --reuse-values (or the same -f/--set flags),
+# 2. Keep your install's settings. Without --reset-then-reuse-values (or the same -f/--set flags),
 #    Helm resets to chart defaults and silently drops production hardening
 #    (webhook, namespace isolation, migration TLS).
-helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version X.Y.Z -n kairon-system --reuse-values
+helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version X.Y.Z -n kairon-system --reset-then-reuse-values
 # or: kaironctl upgrade   (keeps your values, applies the CRDs, reports what changed)
 kaironctl upgrade --check   # first: compares the installed chart, this kaironctl's chart and the latest release; changes nothing
 ```
 
-`--reuse-values` reuses the previous release's computed values verbatim, so defaults the new chart changed are not picked up; with Helm 3.14 or later `--reset-then-reuse-values` (the new chart's defaults, then your earlier overrides) is what `kaironctl upgrade` uses and is usually the better choice. Check the result afterwards with `kaironctl version --server` and `kaironctl doctor`.
+`--reset-then-reuse-values` (Helm 3.14 or later) takes the new chart's defaults and then your earlier overrides, which is what `kaironctl upgrade` does. Do not use `--reuse-values`: it reuses the previous release's computed values verbatim, so values the new chart adds are missing, and upgrading to 0.11.0 that way fails to render. Check the result afterwards with `kaironctl version --server` and `kaironctl doctor`.
 
 - **Upgrading from v0.10.3 to v0.10.4:** there are no CRD schema changes in this release (the chart's `crds/` and `deploy/crd.yaml` are identical to v0.10.3), but apply them anyway as above. Behaviour changes to check first (details in the [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md)):
   - a qcow2 boot image whose header names a backing file is refused for images resolved through `spec.image.source` (`httpURL`, `oci`, an uploaded or catalog image); flatten it with `qemu-img convert -O qcow2 backed.qcow2 flat.qcow2`;
@@ -379,7 +379,7 @@ kaironctl upgrade --check   # first: compares the installed chart, this kaironct
   - a `ui.auth.users` entry whose username starts with `oidc:` stops `kairon-ui` at startup; rename it **before** upgrading (a seeded `kairon-ui-users` Secret keeps its old contents across upgrades, so edit the Secret, see [the dashboard guide](guides/kairon-ui-dashboard.md#adding-or-changing-operators-after-install));
   - with `ui.rateLimit.trustedProxyHeader` set, the client address is now the rightmost `X-Forwarded-For` entry **not** inside `ui.rateLimit.trustedProxyCidrs`; list every proxy hop in front of `kairon-ui` there, otherwise the last proxy's address becomes every client's key and all clients share one bucket;
   - `kairon-node` has a new flag `-image-max-download-bytes` (env `KAIRON_IMAGE_MAX_DOWNLOAD_BYTES`, default 256 GiB) that caps `httpURL` downloads and OCI containerDisk pulls. The chart has no value for it yet, so on a Helm install the default applies unless you add the environment variable to the `kairon-node` DaemonSet yourself (for example `kubectl -n kairon-system set env ds/kairon-node KAIRON_IMAGE_MAX_DOWNLOAD_BYTES=<bytes>`; re-check it after each `helm upgrade`, which was not tested here). On a systemd install put it in `/etc/kairon/kairon-node.env`.
-- **Upgrading from v0.10.2:** a v0.10.2 install needed `--set controller.image.tag=v0.10.2` (and the same for `node`, `ui`, and `csiNode`/`csiController` if enabled). Those overrides are kept by `--reuse-values` and by `kaironctl upgrade`, so the new chart would keep running the old images. Clear them in the same upgrade, for example `kaironctl upgrade --version 0.10.14 --chart oci://ghcr.io/zyvorai/charts/kairon --set controller.image.tag= --set node.image.tag= --set ui.image.tag=` (empty means `v` plus the chart's `appVersion`), then check `kaironctl version --server`. Dashboard OIDC sessions issued by v0.10.2 stop working once; users sign in again. If the node image cache is enabled, check that its directory is owned by UID 65532.
+- **Upgrading from v0.10.2:** a v0.10.2 install needed `--set controller.image.tag=v0.10.2` (and the same for `node`, `ui`, and `csiNode`/`csiController` if enabled). Those overrides are kept by `--reuse-values` and by `kaironctl upgrade`, so the new chart would keep running the old images. Clear them in the same upgrade, for example `kaironctl upgrade --version 0.11.0 --chart oci://ghcr.io/zyvorai/charts/kairon --set controller.image.tag= --set node.image.tag= --set ui.image.tag=` (empty means `v` plus the chart's `appVersion`), then check `kaironctl version --server`. Dashboard OIDC sessions issued by v0.10.2 stop working once; users sign in again. If the node image cache is enabled, check that its directory is owned by UID 65532.
 - **Rollback:** `kaironctl rollback [REVISION]` or `helm rollback kairon -n kairon-system` reverts the workloads but **not** the CRDs, and
   not objects already stored at a newer API version; roll back across a CRD version change only after
   reading [CRD versioning](guides/crd-versioning.md). Use `helm upgrade --atomic` to have a failed
@@ -482,7 +482,7 @@ manual way, with the chart version or path you run:
 ```bash
 kubectl -n kairon-system patch secret kairon-ui-session --type=json \
   -p '[{"op":"remove","path":"/data/defaultAdminPassword"}]'
-helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.10.14 -n kairon-system \
+helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.11.0 -n kairon-system \
   --reset-then-reuse-values --set ui.auth.wellKnownDefault=false
 kubectl -n kairon-system rollout restart deploy/kairon-ui
 ```
