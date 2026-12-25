@@ -503,3 +503,35 @@ func TestImportKubevirtCommandIsOffline(t *testing.T) {
 		t.Fatalf("exit %d, want 0 without a cluster", code)
 	}
 }
+
+func TestKubevirtEFIFirmwareRoundTrip(t *testing.T) {
+	c := &kvConverter{}
+	for _, secureBoot := range []bool{false, true} {
+		var m model.Machine
+		c.firmware(map[string]any{"spec": map[string]any{"template": map[string]any{"spec": map[string]any{"domain": map[string]any{
+			"firmware": map[string]any{"bootloader": map[string]any{"efi": map[string]any{"secureBoot": secureBoot}}},
+		}}}}}, &m)
+		want := model.FirmwareUEFI
+		if secureBoot {
+			want = ""
+		}
+		if m.Spec.Firmware != want || m.Spec.Security.SecureBoot != secureBoot {
+			t.Errorf("secureBoot=%v: firmware %q, secureBoot %v", secureBoot, m.Spec.Firmware, m.Spec.Security.SecureBoot)
+		}
+	}
+	out, errOut, err := runKVE(t, map[string]string{"m.yaml": `apiVersion: kairon.zyvor.dev/v1
+kind: Machine
+metadata: {name: u}
+spec:
+  firmware: uefi
+  resources: {cpu: "1", memory: 1Gi}
+  volumes: [{name: root, claimName: p}]
+`}, "")
+	if err != nil || strings.Contains(errOut, "spec.firmware") {
+		t.Fatal(err, errOut)
+	}
+	efi := kveMap(kveDecode(t, out), "spec", "template", "spec", "domain", "firmware", "bootloader", "efi")
+	if sb, ok := efi["secureBoot"].(bool); !ok || sb {
+		t.Fatalf("want efi with secureBoot false:\n%s", out)
+	}
+}

@@ -27,7 +27,9 @@ type Client struct {
 	// TokenSource, when set, supplies the bearer token instead of Token and
 	// follows a rotated token file. See package fluxtoken.
 	TokenSource *fluxtoken.Source
-	HTTP        *http.Client
+	// UEFIFirmware is the node's OVMF code image for spec.firmware: uefi.
+	UEFIFirmware string
+	HTTP         *http.Client
 	// Observe, when set before first use, is told how long each request took.
 	Observe func(method, path string, d time.Duration, err error)
 	locks   runtimeLocks
@@ -193,12 +195,13 @@ type CreateRequest struct {
 	// scheduler enforces server-side (secure_boot: qemu only; tpm: qemu or
 	// cloud-hypervisor), so an operator gets a clear error at the same
 	// place NUMA/CPUSet/Hugepages already do rather than a 400 relayed from
-	// FluxVM with no Kairon-side context. Neither field carries an OVMF
-	// firmware/vars-template path -- that's a FluxVM node-level config
-	// default (Config.qemu_ovmf_code/.qemu_ovmf_vars_template), not
-	// something Kairon manages or has a Machine-spec field for yet.
+	// FluxVM with no Kairon-side context. The vars template is FluxVM node
+	// config (Config.qemu_ovmf_vars_template).
 	SecureBoot bool `json:"secure_boot,omitempty"`
-	TPM        bool `json:"tpm,omitempty"`
+	// Firmware is the UEFI code image on the node (FluxVM's per-VM override
+	// of qemu_ovmf_code).
+	Firmware string `json:"firmware,omitempty"`
+	TPM      bool   `json:"tpm,omitempty"`
 	// SharedFolders maps Machine spec.volumes[1+] (PVC host dirs) into
 	// FluxVM virtiofs shares — QEMU-only. See docs/guides/machine-storage.md.
 	SharedFolders []SharedFolder `json:"shared_folders,omitempty"`
@@ -577,6 +580,21 @@ func (c *Client) GetRaw(ctx context.Context, id string) (json.RawMessage, error)
 	return json.RawMessage(data), nil
 }
 
+// applyFirmware sends this node's UEFI image for spec.firmware: uefi, after
+// buildCreateRequest has checked the value and backend. Secure Boot needs the
+// signed build that pairs with FluxVM's enrolled vars template, so FluxVM's
+// own default stays there.
+func (c *Client) applyFirmware(m model.Machine, req *CreateRequest) error {
+	if m.Spec.Firmware != model.FirmwareUEFI || m.Spec.Security.SecureBoot {
+		return nil
+	}
+	if c.UEFIFirmware == "" {
+		return fmt.Errorf("spec.firmware is uefi but this node has no UEFI firmware configured (kairon-node --uefi-firmware / $KAIRON_UEFI_FIRMWARE)")
+	}
+	req.Firmware = c.UEFIFirmware
+	return nil
+}
+
 // buildCreateRequest maps a Machine spec onto FluxVM's own CreateVmRequest
 // wire shape -- the one place this translation happens, shared by
 // CreateWithVFIO (POST /v1/vms) and CreateSandboxForMachine
@@ -661,6 +679,14 @@ func buildCreateRequest(m model.Machine, defaultBackend string, vfioDevices []st
 	// above already gives instead of a bare HTTP failure.
 	if m.Spec.Security.SecureBoot && backend != "qemu" {
 		return CreateRequest{}, fmt.Errorf("spec.security.secureBoot requires the qemu backend (FluxVM only supports Secure Boot there); Machine resolves to backend %q", backend)
+	}
+	if fw := m.Spec.Firmware; fw != "" {
+		if fw != model.FirmwareUEFI {
+			return CreateRequest{}, fmt.Errorf("spec.firmware %q: only %q is supported", fw, model.FirmwareUEFI)
+		}
+		if backend != "qemu" {
+			return CreateRequest{}, fmt.Errorf("spec.firmware requires the qemu backend; Machine resolves to backend %q", backend)
+		}
 	}
 	if m.Spec.Security.TPM && backend != "qemu" && backend != "cloud-hypervisor" {
 		return CreateRequest{}, fmt.Errorf("spec.security.tpm requires the qemu or cloud-hypervisor backend; Machine resolves to backend %q", backend)
@@ -828,6 +854,9 @@ func (c *Client) Create(ctx context.Context, m model.Machine, defaultBackend str
 
 func (c *Client) CreateWithVFIO(ctx context.Context, m model.Machine, defaultBackend string, vfioDevices []string, sharedFolders []SharedFolder, dataDisks []DataDisk) (*Record, error) {
 	payload, err := buildCreateRequest(m, defaultBackend, vfioDevices, sharedFolders)
+	if err == nil {
+		err = c.applyFirmware(m, &payload)
+	}
 	if err != nil {
 		return nil, err
 	}

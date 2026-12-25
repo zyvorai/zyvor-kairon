@@ -208,6 +208,7 @@ Generated from the CRDs on `main`. For nested fields use `kaironctl explain KIND
 | `priority` | integer |  |
 | `placement` | object |  |
 | `apple` | object |  |
+| `firmware` | one of `uefi` |  |
 | `security` | object |  |
 | `volumes` | list of object |  |
 | `cdroms` | list of object |  |

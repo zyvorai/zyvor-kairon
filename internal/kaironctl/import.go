@@ -282,7 +282,8 @@ func cmdImport(ctx context.Context, kc *kube.Client, args []string) {
 		Spec:     spec,
 	}
 	if info.Firmware == "efi" {
-		fmt.Fprintln(os.Stderr, "note: the source VM boots UEFI; schedule it on a node whose FluxVM sets qemu_ovmf_code")
+		m.Spec.Firmware = model.FirmwareUEFI
+		fmt.Fprintln(os.Stderr, "note: the source VM boots UEFI; spec.firmware is uefi, so schedule it on a node whose kairon-node sets --uefi-firmware")
 	}
 	if info.Disks > 1 {
 		fmt.Fprintf(os.Stderr, "note: the OVA has %d disks; the first is the boot disk and each other is attached as data disk import-diskN\n", info.Disks)

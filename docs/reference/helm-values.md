@@ -108,6 +108,7 @@ Every value of the chart on `main` with its default. What each one does is writt
 | `node.exportScratch.hostPath` | `""` |
 | `node.exportScratch.sizeLimit` | `""` |
 | `node.imageMaxDownloadBytes` | `0` |
+| `node.uefiFirmware` | `""` |
 | `node.vfioAllowlist` | `""` |
 | `node.containerMountAllow` | `[]` |
 | `node.mdevParents` | `""` |

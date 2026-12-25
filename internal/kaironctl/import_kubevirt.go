@@ -291,9 +291,12 @@ func (c *kvConverter) firmware(doc map[string]any, m *model.Machine) {
 	if !ok {
 		return
 	}
-	if sb, ok := efi["secureBoot"].(bool); ok {
-		m.Spec.Security.SecureBoot = sb
-	} else {
+	sb, set := efi["secureBoot"].(bool)
+	m.Spec.Security.SecureBoot = sb
+	if !sb {
+		m.Spec.Firmware = model.FirmwareUEFI
+	}
+	if !set {
 		c.warnf(kvDomain+".firmware.bootloader.efi", "secureBoot is not set in the VM, so spec.security.secureBoot is left false; KubeVirt's default may enable it")
 	}
 }

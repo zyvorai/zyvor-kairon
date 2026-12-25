@@ -1,5 +1,8 @@
 # Unreleased
 
+- **Per-Machine UEFI boot.** `spec.firmware: uefi` (qemu backend) boots a Machine with the node's `kairon-node --uefi-firmware` image (chart: `node.uefiFirmware`), so BIOS and UEFI Machines can share a node. `kaironctl import ova` sets it for an OVF with `firmware=efi`, and the KubeVirt converters map `firmware.bootloader.efi`. Unit tests only; not booted on a host ([guide](docs/guides/machine-image-import.md#uefi-guests)).
+- **Upgrade note:** apply the new CRDs. Machines that `kaironctl` now creates from a UEFI source need `--uefi-firmware` on the node; setting only FluxVM's `qemu_ovmf_code` is no longer enough for them. Existing Machines are unchanged.
+
 # Kairon v0.11.0 (2026-12-25)
 
 The release after v0.10.14: Pods and Machines share node capacity, live migration is safer, bridged Machines can have a static IP, nodes can

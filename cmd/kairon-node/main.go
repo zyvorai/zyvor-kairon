@@ -97,6 +97,7 @@ func run() int {
 	exportDir := flag.String("export-dir", env("KAIRON_EXPORT_DIR", osDefault("/var/lib/kairon-node/exports", macSupport("Kairon/exports"))), "directory for MachineExport copies converted to another disk format")
 	imageMaxBytes := flag.Int64("image-max-download-bytes", envInt64("KAIRON_IMAGE_MAX_DOWNLOAD_BYTES", 0), "maximum size of one spec.image.source.httpURL download in bytes (0 = 256 GiB); larger bodies fail the download")
 	imageCacheDir := flag.String("image-cache-dir", env("KAIRON_IMAGE_CACHE_DIR", ""), "directory kairon-node downloads/caches spec.image.source images into, keyed by digest -- empty (the default) refuses any Machine that sets spec.image.source; see docs/guides/machine-image-import.md")
+	uefiFirmware := flag.String("uefi-firmware", env("KAIRON_UEFI_FIRMWARE", ""), "UEFI code image on this node (e.g. /usr/share/OVMF/OVMF_CODE_4M.fd) that FluxVM boots spec.firmware: uefi Machines with; FluxVM also needs qemu_ovmf_vars_template. Empty (the default) refuses them")
 	vfioAllowlistRaw := flag.String("vfio-allowlist", env("KAIRON_VFIO_ALLOWLIST", ""), "comma-separated PCI BDFs this node permits for DRA-backed VFIO passthrough")
 	containerMountAllowRaw := flag.String("container-mount-allow", env("KAIRON_CONTAINER_MOUNT_ALLOW", ""), "comma-separated NAMESPACE=/path (or *=/path) host paths a native container Machine of that namespace may bind mount; empty (the default) refuses spec.sandbox.oci.mounts")
 	mdevParentsRaw := flag.String("mdev-parents", env("KAIRON_MDEV_PARENTS", ""), "comma-separated mediated device parents (PCI BDFs or names such as mbochs) the scheduler may create vGPUs on; empty allows every parent")
@@ -189,6 +190,7 @@ func run() int {
 		fluxTokens = fluxtoken.Prefer(*managedTokenFile, fluxTokens)
 	}
 	fc := fluxvm.New(*fluxURL, "")
+	fc.UEFIFirmware = *uefiFirmware
 	fc.TokenSource = fluxTokens
 	log.Info("FluxVM authentication", "token", fluxTokens.Describe())
 	fc.Observe = func(method, path string, d time.Duration, err error) {

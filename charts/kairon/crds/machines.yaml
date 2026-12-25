@@ -762,6 +762,13 @@ spec:
                     items:
                       type: string
                       minLength: 1
+              firmware:
+                type: string
+                enum: ["uefi"]
+                description: Boot with UEFI using kairon-node's
+                  --uefi-firmware image (qemu backend). Unset leaves the
+                  node's FluxVM default. Applies when the VM is created.
+                  See docs/guides/machine-image-import.md.
               security:
                 type: object
                 description: secureBoot needs the qemu backend; tpm needs
