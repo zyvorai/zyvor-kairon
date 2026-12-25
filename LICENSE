@@ -3,6 +3,8 @@
 Copyright © 2026 Zyvor AI Labs Private Limited. All rights reserved.  
 SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+> **Free use:** releases published with the [Kairon Free Use Addendum](FREE-USE-ADDENDUM.md) also grant a 60-day evaluation and up to 3 nodes, production included, without a paid Order. Where they differ, the Addendum prevails for those rights.
+
 ## 1. One licence for Zyvor repositories
 
 This is the common production licence of Zyvor AI Labs Private Limited (“Zyvor”) for its software portfolio, including releases distributed through https://github.com/zyvorai and through Zyvor’s official distribution channels. The same text may be used unchanged in every repository. A “Covered Release” is a release, source revision or distribution to which Zyvor attaches this licence or which Zyvor expressly identifies by repository and revision as subject to it. “Software” means the portions of a Covered Release that Zyvor owns or is authorised to license under these terms, including source, executables, libraries, SDKs, agents, mobile and desktop applications, web assets, images, charts, scripts, examples, specifications and documentation. “Customer” means the individual or legal entity named in an accepted Order.

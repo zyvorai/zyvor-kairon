@@ -442,6 +442,8 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md); the dependency rules are in [docs
 
 ## License and support
 
+**Free, with no order** ([Kairon Free Use Addendum](FREE-USE-ADDENDUM.md)): evaluate on any number of nodes for 60 days (no production use), or run up to 3 nodes, production included. This applies where other text here says a paid order is needed.
+
 Kairon is source-available under the **[Zyvor Production Licence v2.0](LICENSE)** (SPDX `LicenseRef-Zyvor-Production-2.0`, also in [LICENSES/](LICENSES/LicenseRef-Zyvor-Production-2.0.txt); see [NOTICE](NOTICE)). Production and any other use needs a commercial licence from Zyvor AI Labs Private Limited: [zyvor.dev/buy](https://zyvor.dev/buy) · [sales@zyvor.dev](mailto:sales@zyvor.dev). A 30-day trial is available on request (a paid evaluation Order at no charge).
 
 **Price:** INR 29,699 per node per year incl. 18% GST in India; US$300 per node per year excl. tax elsewhere. Orders of USD 5,000 or more and quotes are invoiced in USD through Skydo.
