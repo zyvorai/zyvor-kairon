@@ -69,6 +69,10 @@ func (rec *recorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(model.MachineMigration{Metadata: model.ObjectMeta{Name: "mig1", Namespace: "team-a"}, Status: *rec.mig})
 	case strings.HasSuffix(r.URL.Path, "/persistentvolumeclaims/my-claim"):
 		_, _ = w.Write([]byte(`{"metadata":{"name":"my-claim"},"status":{"phase":"Bound"}}`))
+	case r.URL.Path == "/apis/kairon.zyvor.dev/v1/machines":
+		_ = json.NewEncoder(w).Encode(map[string]any{"items": []any{rec.machine}})
+	case strings.HasSuffix(r.URL.Path, "/nodes/node1"):
+		_, _ = w.Write([]byte(`{"metadata":{"name":"node1"}}`))
 	case strings.HasSuffix(r.URL.Path, "/nodes/node2"):
 		_, _ = w.Write([]byte(`{"metadata":{"name":"node2"}}`))
 	case strings.HasSuffix(r.URL.Path, "/nodes"):

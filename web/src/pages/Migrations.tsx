@@ -11,7 +11,7 @@ import { migrateChoice } from '../lib/pick';
 import EmptyHint from '../components/EmptyHint';
 import { KaironNode, Machine, MachineMigration } from '../types';
 import { liveBlock, migrateBlock, migrationUnavailable, singleNodeNote } from '../lib/migrate';
-import { batchError, evacuationResult } from '../lib/partial';
+import { batchError, evacuationResult, type EvacuationAnswer, type HeldMachine } from '../lib/partial';
 import ActionError from '../components/ActionError';
 import { useLiveChanges } from '../lib/live';
 import { badgeClass, formatBytes, formatDuration, transferProgress } from '../lib/phase';
@@ -93,6 +93,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
   const [formError, setFormError] = useState('');
   const [evacError, setEvacError] = useState('');
   const [queued, setQueued] = useState('');
+  const [held, setHeld] = useState<HeldMachine[]>([]);
   const [loaded, setLoaded] = useState(false);
   const load = useLoadError();
   const [busy, setBusy] = useState(false);
@@ -195,12 +196,14 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
     if (!(await ask({ title: `Evacuate node "${evacuateNode}"?`, body: evacuationBody(evacuateNode, machines), confirmLabel: 'Evacuate' }))) return;
     setEvacError('');
     setQueued('');
+    setHeld([]);
     try {
       // A partly created batch answers 206 with the error in the body.
-      const out = await apiJSON<{ created?: string[]; error?: string }>('/api/v1/migrations/evacuate', 'POST', { node: evacuateNode, strategy: 'cold' });
+      const out = await apiJSON<EvacuationAnswer>('/api/v1/migrations/evacuate', 'POST', { node: evacuateNode, strategy: 'cold' });
       const result = evacuationResult(evacuateNode, out);
       setQueued(result.queued);
       setEvacError(result.error);
+      setHeld(result.held);
     } catch (err) {
       setEvacError(batchError(err));
     }
@@ -221,6 +224,15 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
         {load.error && <p role="alert" className="msg error">{load.error}</p>}
         {unavailable && <SetupSteps setup={MIGRATION_SETUP} />}
         {queued && <p className="msg" role="status">{queued}</p>}
+        {held.length > 0 && (
+          <ul className="oplist" aria-label="Machines held back">
+            {held.map((h) => (
+              <li key={`${h.namespace}/${h.name}`}>
+                <code>{h.namespace}/{h.name}</code> {h.reason}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       {evacuating && (
         <div className="card span4">

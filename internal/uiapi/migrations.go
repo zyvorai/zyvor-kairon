@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/zyvorai/kairon/internal/controller"
+	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
 )
 
@@ -38,7 +39,15 @@ type evacuateRequest struct {
 }
 
 type evacuateResponse struct {
-	Created []string `json:"created"`
+	Created []string        `json:"created"`
+	Skipped []evacuateSkips `json:"skipped"`
+}
+
+// evacuateSkips is a Machine the evacuation left on the node, and why.
+type evacuateSkips struct {
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
+	Reason    string `json:"reason"`
 }
 
 // recoverRequest mirrors cmdRecover's required --action/--diagnosis/--reason
@@ -162,9 +171,11 @@ func (s *Server) handleCreateMigration(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleEvacuate mirrors cmdEvacuate: bulk-creates one live/cold migration
-// per Machine currently assigned to Node, best-effort (a single failed
-// create aborts the whole batch and reports what succeeded so far, same
-// as the CLI stopping on its first error).
+// per Machine currently assigned to Node, leaving those that are already
+// migrating or that a MachineDisruptionBudget protects (the same
+// controller.PlanEvacuation, with no override, as the CLI has none). A single
+// failed create aborts the whole batch and reports what succeeded so far,
+// same as the CLI stopping on its first error.
 func (s *Server) handleEvacuate(w http.ResponseWriter, r *http.Request) {
 	var req evacuateRequest
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -182,24 +193,42 @@ func (s *Server) handleEvacuate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "strategy must be cold or auto; use /api/v1/migrations for explicit live migration")
 		return
 	}
-	machines, err := s.Kube.ListMachines(r.Context())
+	// As the CLI: only a definite "no such node" stops the evacuation.
+	if _, err := s.Kube.GetNode(r.Context(), req.Node); kube.IsNotFound(err) {
+		writeError(w, http.StatusNotFound, "node "+req.Node+" not found")
+		return
+	}
+	steps, err := controller.LoadEvacuationPlan(r.Context(), s.Kube, req.Node)
 	if err != nil {
 		writeUpstreamError(w, err)
 		return
 	}
 	// Authorize the entire batch before making its first write.
-	for _, machine := range machines {
-		if machine.Spec.NodeName == req.Node && machine.Metadata.DeletionTimestamp == nil && !s.authorizedForNamespace(r.Context(), machine.Namespace()) {
+	for _, step := range steps {
+		if !s.authorizedForNamespace(r.Context(), step.Machine.Namespace()) {
 			writeError(w, http.StatusForbidden, "evacuation includes an unauthorized namespace")
 			return
 		}
 	}
-	stamp := time.Now().UTC().Format("20060102-150405")
-	created := make([]string, 0, len(machines))
-	for _, machine := range machines {
-		if machine.Spec.NodeName != req.Node || machine.Metadata.DeletionTimestamp != nil {
+	skipped := make([]evacuateSkips, 0)
+	for _, step := range steps {
+		if step.Held == "" {
 			continue
 		}
+		reason := step.Held
+		// A budget counts Machines cluster-wide; do not name one the caller may not see.
+		if step.Budget != nil && !s.authorizedForNamespace(r.Context(), step.Budget.Namespace()) {
+			reason = "a MachineDisruptionBudget in another namespace has 0 disruptions allowed"
+		}
+		skipped = append(skipped, evacuateSkips{Namespace: step.Machine.Namespace(), Name: step.Machine.Metadata.Name, Reason: reason})
+	}
+	stamp := time.Now().UTC().Format("20060102-150405")
+	created := make([]string, 0, len(steps))
+	for _, step := range steps {
+		if step.Held != "" {
+			continue
+		}
+		machine := step.Machine
 		name := resourceName("evacuate-" + req.Node + "-" + machine.Metadata.Name + "-" + stamp)
 		migration := model.MachineMigration{
 			TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachineMigration},
@@ -214,13 +243,14 @@ func (s *Server) handleEvacuate(w http.ResponseWriter, r *http.Request) {
 			}
 			writeJSON(w, status, map[string]any{
 				"created": created,
+				"skipped": skipped,
 				"error":   "create migration for " + machine.Namespace() + "/" + machine.Metadata.Name + ": " + msg,
 			})
 			return
 		}
 		created = append(created, name)
 	}
-	writeJSON(w, http.StatusOK, evacuateResponse{Created: created})
+	writeJSON(w, http.StatusOK, evacuateResponse{Created: created, Skipped: skipped})
 }
 
 // handleRecoverMigration mirrors cmdRecover's validation exactly (all

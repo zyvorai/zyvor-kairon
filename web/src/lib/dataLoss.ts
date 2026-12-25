@@ -25,7 +25,7 @@ const keepsLocalDisk = (m: Machine) => !m.spec.volumes?.length && !losesDisk(m);
 export function evacuationBody(node: string, machines: Machine[]): string {
   const lossy = machines.filter((m) => m.spec.nodeName === node && losesDisk(m)).map((m) => m.metadata.name);
   const shown = lossy.length ? ` Among those in this view: ${lossy.join(', ')}.` : '';
-  return `This creates one cold migration for every Machine on ${node}, in every namespace: each is stopped, moved and started again. A Machine without a volume stays on the node if it keeps its disk (the default), and loses what the guest wrote if spec.image.onStop is Discard.${shown}`;
+  return `This creates one cold migration for every Machine on ${node}, in every namespace: each is stopped, moved and started again. A Machine that is already migrating, or that a disruption budget protects, is held back. A Machine without a volume stays on the node if it keeps its disk (the default), and loses what the guest wrote if spec.image.onStop is Discard.${shown}`;
 }
 
 export function deleteMachineBody(m: Machine | undefined): string {

@@ -1,8 +1,14 @@
 # Unreleased
 
+- **Evacuate in the dashboard respects disruption budgets.** **Evacuate a node** migrated every Machine on the node,
+  including ones a `MachineDisruptionBudget` protected or that were already migrating, which `kaironctl evacuate`
+  leaves alone. Both now use the same code, with no override; the dashboard lists each Machine held back and why. API
+  change: `POST /api/v1/migrations/evacuate` returns `skipped`, and 404 for an unknown node. Both also count a
+  just-created migration against a budget. No new RBAC
+  ([guide](docs/guides/machine-disruption-budgets.md#how-evacuate-uses-it)).
 - **Show the command.** The dashboard shows the `kaironctl` or `kubectl` command behind a Machine's buttons and the
   New machine, migration and snapshot forms, with a copy button. A command that is not the same as the button (port
-  forwards, evacuate) is marked, and where there is none it says why. First-boot commands are never printed
+  forwards) is marked, and where there is none it says why. First-boot commands are never printed
   ([guide](docs/guides/dashboard-operations.md#show-the-command)).
 - **Why is it stuck?** A Machine, migration or snapshot that is pending, failed, blocked or stuck deleting now gets
   one sentence, the evidence for it and a suggested fix, or `unknown` with the raw evidence. It is in the dashboard,

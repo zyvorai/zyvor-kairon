@@ -22,4 +22,12 @@ describe('batchError', () => {
     expect(batchError(new ApiError(409, '{"error":"create default/web-2: exists","created":["web-1"]}'))).toMatch(/exists.*still there: web-1\./);
     expect(batchError(new ApiError(409, '{"error":"no","created":[]}'))).not.toMatch(/still there/);
   });
+
+  it('says which Machines were held back, and never that the node is empty', () => {
+    const held = [{ namespace: 'default', name: 'db', reason: 'MachineDisruptionBudget default/keep has 0 disruptions allowed' }];
+    const r = evacuationResult('n1', { created: [], skipped: held });
+    expect(r.held).toEqual(held);
+    expect(r.queued).toMatch(/^Nothing was queued\. 1 Machine\(s\) held back and still on n1/);
+    expect(r.queued).not.toMatch(/No Machine is assigned/);
+  });
 });

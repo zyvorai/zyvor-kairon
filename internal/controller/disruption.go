@@ -102,11 +102,19 @@ func LoadBudgetStates(budgets []model.MachineDisruptionBudget, machines []model.
 // violate some budget it matches, otherwise it spends one allowance from
 // every budget machine matches and returns "".
 func AdmitDisruption(states []*BudgetState, machine model.Machine) string {
+	if blocking := admitDisruption(states, machine); blocking != nil {
+		return blocking.refusal()
+	}
+	return ""
+}
+
+// admitDisruption is AdmitDisruption returning the budget that refuses.
+func admitDisruption(states []*BudgetState, machine model.Machine) *BudgetState {
 	var applicable []*BudgetState
 	for _, st := range states {
 		if model.LabelsMatch(machine.Metadata.Labels, st.budget.Spec.Selector) {
 			if st.allowed <= 0 {
-				return fmt.Sprintf("MachineDisruptionBudget %s/%s has 0 disruptions allowed", st.budget.Namespace(), st.budget.Metadata.Name)
+				return st
 			}
 			applicable = append(applicable, st)
 		}
@@ -114,7 +122,11 @@ func AdmitDisruption(states []*BudgetState, machine model.Machine) string {
 	for _, st := range applicable {
 		st.allowed--
 	}
-	return ""
+	return nil
+}
+
+func (s *BudgetState) refusal() string {
+	return fmt.Sprintf("MachineDisruptionBudget %s/%s has 0 disruptions allowed", s.budget.Namespace(), s.budget.Metadata.Name)
 }
 
 // reconcileDisruptionBudgetsStatus lists every MachineDisruptionBudget

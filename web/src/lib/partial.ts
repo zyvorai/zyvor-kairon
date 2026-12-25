@@ -23,10 +23,26 @@ export function partialError(message: string, created: string[]): string {
 
 export const batchError = (e: unknown): string => partialError(friendlyError(e), createdBefore(e));
 
+export interface HeldMachine {
+  namespace: string;
+  name: string;
+  reason: string;
+}
+
+export interface EvacuationAnswer {
+  created?: string[];
+  skipped?: HeldMachine[];
+  error?: string;
+}
+
 /** The answer to an evacuation the server accepted, wholly or in part. */
-export function evacuationResult(node: string, out: { created?: string[]; error?: string }): { queued: string; error: string } {
+export function evacuationResult(node: string, out: EvacuationAnswer): { queued: string; error: string; held: HeldMachine[] } {
   const created = out.created ?? [];
-  if (out.error) return { queued: '', error: partialError(`Evacuation of ${node} stopped: ${out.error}.`, created) };
-  if (!created.length) return { queued: `No Machine is assigned to ${node}, so nothing was queued.`, error: '' };
-  return { queued: `Queued ${created.length} migration(s) from ${node}.`, error: '' };
+  const held = out.skipped ?? [];
+  if (out.error) return { queued: '', error: partialError(`Evacuation of ${node} stopped: ${out.error}.`, created), held };
+  const left = held.length ? ` ${held.length} Machine(s) held back and still on ${node}; evacuate again once they can move.` : '';
+  if (!created.length) {
+    return { queued: held.length ? `Nothing was queued.${left}` : `No Machine is assigned to ${node}, so nothing was queued.`, error: '', held };
+  }
+  return { queued: `Queued ${created.length} migration(s) from ${node}.${left}`, error: '', held };
 }
