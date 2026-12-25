@@ -64,6 +64,7 @@ func runWithSecret(t *testing.T, c secretCase) secretRun {
 			PowerState: "Running",
 			CloudInit:  model.CloudInitSpec{SecretRef: &model.CloudInitSecretRef{Name: "cp-0-cloudinit"}},
 		},
+		Status: model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 	}
 	if c.machine != nil {
 		c.machine(&m)

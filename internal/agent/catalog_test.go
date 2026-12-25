@@ -36,6 +36,7 @@ func TestReconcileCreatesFromCatalogNameSkipsBootDiskResolution(t *testing.T) {
 			Resources:  model.ResourceSpec{CPU: "2", Memory: "2Gi"},
 			PowerState: "Running",
 		},
+		Status: model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 	}
 	var status model.MachineStatus
 	ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -99,6 +100,7 @@ func TestReconcileRefusesPathInCatalogName(t *testing.T) {
 				PowerState: "Running",
 				Sandbox:    sandbox,
 			},
+			Status: model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 		}
 		ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/machines" {

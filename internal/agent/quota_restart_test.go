@@ -82,10 +82,18 @@ func TestRestartIsHeldByMachineQuota(t *testing.T) {
 }
 
 // Without kairon-controller's admission the node may be full: do not start.
+// That goes for a Machine created with spec.nodeName already set, too.
 func TestRestartWaitsForAdmission(t *testing.T) {
-	for _, restart := range []*model.RestartStatus{nil, {Message: "node worker-1: insufficient CPU"}} {
+	for _, tc := range []struct {
+		phase, runtimeID string
+		restart          *model.RestartStatus
+	}{
+		{"Stopped", "vm-1", nil},
+		{"Stopped", "vm-1", &model.RestartStatus{Message: "node worker-1: insufficient CPU"}},
+		{"", "", nil},
+	} {
 		m := pausedMachine("Running")
-		m.Status.Phase, m.Status.Restart = "Stopped", restart
+		m.Status.Phase, m.Status.RuntimeID, m.Status.Restart = tc.phase, tc.runtimeID, tc.restart
 		var gotStatus model.MachineStatus
 		ks := fakeKubeForMachine(t, &m, &gotStatus)
 		fs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

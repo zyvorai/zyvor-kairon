@@ -143,7 +143,8 @@ func TestReconcileReportsNeverPlacedMachineStopped(t *testing.T) {
 
 		applyPatch(api.machine, map[string]any{"spec": map[string]any{"powerState": "Running"}})
 		api.reconcile(c, 1)
-		if api.scheduled != "worker-1" || api.statuses != 1 {
+		// The second write admits the new placement for kairon-node.
+		if api.scheduled != "worker-1" || api.statuses != 2 {
 			t.Fatalf("%s then Running: scheduled %q, %d status writes", power, api.scheduled, api.statuses)
 		}
 	}

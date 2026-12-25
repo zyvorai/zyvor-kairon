@@ -49,7 +49,7 @@ func awaitingRestart(m model.Machine) bool {
 	case "Stopped", "Halted", model.PowerStateHibernated:
 		return MachineCountsTowardQuota(m)
 	}
-	return false
+	return m.NotYetCreated() && !m.RestartAdmitted() && MachineCountsTowardQuota(m)
 }
 
 // buildQuota counts what is already running, then admits the Machines

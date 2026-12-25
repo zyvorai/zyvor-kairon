@@ -119,6 +119,7 @@ func TestBuildNodeLoadCountsGuaranteedMemory(t *testing.T) {
 	e.Spec.NodeName = "a"
 	p := elasticMachine("p", "2Gi", "")
 	p.Spec.NodeName = "a"
+	e.Status.Phase, p.Status.Phase = "Running", "Running"
 	l := BuildNodeLoad([]model.Machine{e, p}, nil)["a"]
 	if l.MemoryMiB != 6*1024 || l.GuaranteedMemoryMiB != 3*1024 || l.Count != 2 {
 		t.Fatalf("load %+v", l)

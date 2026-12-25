@@ -485,6 +485,10 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 		}); err != nil {
 			return err
 		}
+		// Quota and capacity were just checked, so kairon-node need not wait.
+		if c.patchRestart(ctx, m, map[string]any{"admitted": true, "message": nil}) {
+			m.Status.Restart = &model.RestartStatus{Admitted: true}
+		}
 		scheduler.Reserve(nodeLoad, node, m)
 		markScheduled(machines, m, node, cpuset, topoAlloc)
 		c.Log.Info("scheduled machine", "namespace", m.Namespace(), "machine", m.Metadata.Name, "node", node)

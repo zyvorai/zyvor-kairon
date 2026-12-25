@@ -1920,14 +1920,24 @@ type RestartStatus struct {
 	Message string `json:"message,omitempty"`
 }
 
-// AwaitingRestart reports a Machine that kept its node while Stopped or
-// Halted and is now wanted running. It holds no capacity until
-// status.restart admits it.
+// AwaitingRestart reports a Machine that has a node, is wanted running and
+// has to be admitted first: it kept the node while Stopped or Halted, or has
+// never had a runtime. It holds no capacity until status.restart admits it.
 func (m Machine) AwaitingRestart() bool {
 	desired := m.DesiredPowerState()
 	return m.Spec.NodeName != "" && m.Metadata.DeletionTimestamp == nil &&
 		(desired == "Running" || desired == "Paused") &&
-		(m.Status.Phase == "Stopped" || m.Status.Phase == "Halted")
+		(m.Status.Phase == "Stopped" || m.Status.Phase == "Halted" || m.NotYetCreated())
+}
+
+// NotYetCreated reports a Machine with no runtime yet. spec.nodeName is
+// writable, so having a node does not mean the scheduler put it there.
+func (m Machine) NotYetCreated() bool {
+	switch m.Status.Phase {
+	case "Running", "Paused", PowerStateHibernated:
+		return false
+	}
+	return m.Status.RuntimeID == ""
 }
 
 // RestartAdmitted reports that kairon-controller has let m start again.

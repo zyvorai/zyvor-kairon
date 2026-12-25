@@ -232,7 +232,11 @@ A Stopped or Halted Machine keeps its node but gives up its quota and node
 capacity. When it is set to run again it has to fit both: `kairon-node` holds
 it with a `Ready=False` condition (`QuotaBlocked` or `RestartNotAdmitted`)
 until it does. `kairon-controller` admits the node capacity in
-`status.restart`, so restarts wait while the controller is down.
+`status.restart`, so starts wait while the controller is down.
 
-Upgrade in this order: CRDs, `kairon-controller`, then `kairon-node`. A newer
-`kairon-node` with an older CRD or controller never starts a stopped Machine.
+The same applies to a Machine that sets `spec.nodeName` itself and has never
+run. Setting the node skips placement, not quota or capacity.
+
+Upgrade in this order: CRDs, `kairon-controller`, then `kairon-node`. Helm does
+not upgrade CRDs. Without the new CRD the API server drops `status.restart`,
+and no new or stopped Machine starts.

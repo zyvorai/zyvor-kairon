@@ -474,7 +474,7 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 		}
 	}
 	if m.AwaitingRestart() && !m.RestartAdmitted() {
-		message := "waiting for kairon-controller to admit the restart"
+		message := "waiting for kairon-controller to admit the start"
 		if r := m.Status.Restart; r != nil && r.Message != "" {
 			message = "not starting: " + r.Message
 		}
@@ -851,7 +851,8 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 	}
 	status := m.Status
 	status.Phase = normalizePhase(rec.Status)
-	if status.Phase != "Stopped" && status.Phase != "Halted" {
+	// Kept until a runtime exists: a slow first create still needs it.
+	if status.Phase != "Stopped" && status.Phase != "Halted" && rec.ID() != "" {
 		status.Restart = nil
 	}
 	status.NodeName = a.NodeName
