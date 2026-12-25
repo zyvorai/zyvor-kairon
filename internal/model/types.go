@@ -181,6 +181,9 @@ const (
 	// unreachable, and it's safe to let the Machine be rescheduled
 	// elsewhere. Kairon cannot verify this itself.
 	ConditionFenced = "Fenced"
+	// ConditionRootDiskResized reports growing a running Machine's root
+	// disk after spec.image.diskSize was raised.
+	ConditionRootDiskResized = "RootDiskResized"
 	// NodeConditionKaironMemoryPressure is a Node condition kairon-node
 	// sets True when host memory stays under pressure after every
 	// elastic-memory Machine on the node is ballooned down to its minimum.
@@ -471,7 +474,8 @@ type ImageSpec struct {
 	// disk is created inside the volume instead.
 	Blank bool `json:"blank,omitempty"`
 	// DiskSize grows the root disk to this quantity (e.g. 60Gi) at creation.
-	// Required with Blank; creation-time-only like the rest of spec.image.
+	// Required with Blank. Raising it later grows a running qemu Machine's
+	// node-local root disk; it never shrinks.
 	DiskSize string `json:"diskSize,omitempty"`
 	// OnStop is what powerState Stopped does with the node-local root disk:
 	// Keep (default) keeps it until the Machine is deleted; Discard removes
@@ -1234,6 +1238,9 @@ type MachineStatus struct {
 	Access           *AccessStatus `json:"access,omitempty"`
 	AppliedVCPUs     uint32        `json:"appliedVCPUs,omitempty"`
 	AppliedMemoryMiB uint64        `json:"appliedMemoryMiB,omitempty"`
+	// RootDiskSizeGiB is the root disk's size as last read from FluxVM, set
+	// only while spec.image.diskSize is.
+	RootDiskSizeGiB uint64 `json:"rootDiskSizeGiB,omitempty"`
 	// AppliedResourceLimits records the last spec.resources.limits Kairon
 	// successfully applied to the live FluxVM cgroup -- unlike
 	// AppliedVCPUs/AppliedMemoryMiB (a running tally of monotonically-grown

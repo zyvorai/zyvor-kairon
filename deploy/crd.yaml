@@ -3854,8 +3854,9 @@ spec:
                   diskSize:
                     type: string
                     minLength: 1
-                    description: Grow the root disk to this size (e.g. 60Gi)
-                      at creation. Required with blank.
+                    description: Root disk size (e.g. 60Gi). Required with
+                      blank. Raising it later grows a running qemu Machine's
+                      node-local root disk; it never shrinks.
                   io:
                     type: object
                     description: QEMU I/O options for the root disk (always virtio-blk). See docs/guides/machine-storage-nvmeof.md.
@@ -5127,6 +5128,10 @@ spec:
               appliedMemoryMiB:
                 type: integer
                 format: int64
+              rootDiskSizeGiB:
+                type: integer
+                format: int64
+                description: The root disk's size as last read from FluxVM, set only while spec.image.diskSize is.
               appliedDiskThrottles:
                 type: array
                 description: Disk limits kairon-node last set on the running VM (disk root or a spec.disks name).

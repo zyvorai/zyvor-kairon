@@ -511,7 +511,7 @@ var machineFieldComments = map[string]string{
 	"spec.image.path":                         "EDIT: boot disk path on the node that runs the Machine, or use catalogName / imageRef.",
 	"spec.image.catalogName":                  "Name of a FluxVM image-catalog entry on the node.",
 	"spec.image.imageRef":                     "A cluster MachineImage (kind disk), copied in once before boot.",
-	"spec.image.diskSize":                     "Grow the root disk to this size at creation (never shrinks).",
+	"spec.image.diskSize":                     "Root disk size; raising it grows a running qemu Machine (never shrinks).",
 	"spec.resources":                          "Guest size.",
 	"spec.resources.cpu":                      "vCPUs, e.g. \"2\" (quoted: a string).",
 	"spec.resources.memory":                   "Guest memory, e.g. 4Gi.",
