@@ -16,11 +16,6 @@
 
 Kairon runs real virtual machines on KVM and lets Kubernetes decide where they go. A `Machine` is desired state in the Kubernetes API, `kairon-controller` places it, and `kairon-node` on each host runs it through [FluxVM](https://github.com/zyvorai/zyvor-fluxvm). There is no `virt-launcher` pod per VM and no libvirt in the hot path. The tour uses a local sample-data stack, not a production cluster.
 
-> **Licence: an Order comes first.** Kairon is source-available under the [Zyvor Production Licence v2.0](LICENSE).
-> Under the [Free Use Addendum](FREE-USE-ADDENDUM.md), you may evaluate for 60 days on any number of nodes
-> (no production use) and use up to 3 nodes, production included, without an Order; beyond that, subject to its
-> terms (section 2), a paid Order is required. FluxVM is covered by the same licence. See [NOTICE](NOTICE).
-
 ## Quickstart
 
 You need a Kubernetes cluster whose VM hosts are Linux with `/dev/kvm` and run [FluxVM](https://github.com/zyvorai/zyvor-fluxvm), plus `helm` and a kubeconfig. Prepare each host first: [FluxVM install, image cache and tokens](docs/GUIDE.md#quickstart).
@@ -101,17 +96,15 @@ Parts marked Preview or Experimental above are not through qualification. **Tele
 | Evidence | [Maturity](docs/MATURITY.md) · [Status](docs/STATUS.md) · [Compatibility](docs/COMPATIBILITY.md) |
 | Project | [Release notes](RELEASE_NOTES.md) · [Roadmap](ROADMAP.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) |
 
-## License and support
+## Licence
 
-**Free, with no order** ([Kairon Free Use Addendum](FREE-USE-ADDENDUM.md)): evaluate on any number of nodes for 60 days (no production use), or run up to 3 nodes, production included. This applies where other text here says a paid order is needed.
+**Free** on up to 3 nodes for your own use, production included.\
+**Free to evaluate** for 60 days on any number of nodes (not for production).\
+**Anything else** needs a paid order: [pricing](https://zyvor.dev/pricing) · sales@zyvor.dev
 
-Kairon is source-available under the **[Zyvor Production Licence v2.0](LICENSE)** (SPDX `LicenseRef-Zyvor-Production-2.0`, also in [LICENSES/](LICENSES/LicenseRef-Zyvor-Production-2.0.txt); see [NOTICE](NOTICE)). Production and any other use needs a commercial licence beyond the free grants of the [Free Use Addendum](FREE-USE-ADDENDUM.md) from Zyvor AI Labs Private Limited: [zyvor.dev/buy](https://zyvor.dev/buy) · [sales@zyvor.dev](mailto:sales@zyvor.dev). Evaluation is free for 60 days, and up to 3 nodes are free, under the [Free Use Addendum](FREE-USE-ADDENDUM.md).
-
-**Price:** INR 29,699 per node per year incl. 18% GST in India; US$300 per node per year excl. tax elsewhere. Orders of USD 5,000 or more and quotes are invoiced in USD through Skydo.
-
-**Zyvor Enterprise** adds supported releases, deployment and upgrade guidance, priority incident triage, a named technical contact and 24x7 critical intake, on one Zyvor Support meter per worker node per year: Supported INR 59,999 in India / USD 600 elsewhere, Supported Plus INR 119,999 in India / USD 1,200 elsewhere (INR incl. 18% GST in India; US dollars excl. tax elsewhere). Plans and terms: [docs/SUBSCRIPTION-MODEL.md](docs/SUBSCRIPTION-MODEL.md) · [Pricing](https://zyvor.dev/pricing?utm_source=github&utm_medium=kairon&utm_campaign=readme_license) · [sales@zyvor.dev](mailto:sales@zyvor.dev).
-
-If it helps you, you can donate any amount you like: <https://rzp.io/rzp/utwdYh3>. A donation is voluntary and supports development and maintenance. It is not a purchase: it buys no support, SLA, features, priority or licence, and it is not tax-deductible (Zyvor AI Labs Private Limited is a company, not a charity).
+Source-available under the [Zyvor Production Licence v2.0](LICENSE) with the
+[Free Use Addendum](FREE-USE-ADDENDUM.md). Those files are the terms; this is a summary.
+Earlier releases keep the licence they shipped with.
 
 Bugs and feature requests: [GitHub Issues](https://github.com/zyvorai/zyvor-kairon/issues). Report vulnerabilities privately to **security@zyvor.dev** or through [GitHub private vulnerability reporting](https://github.com/zyvorai/zyvor-kairon/security/advisories/new); see [SECURITY.md](SECURITY.md). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 
