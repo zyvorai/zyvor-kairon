@@ -304,6 +304,16 @@ Conversions of qcow2 sources now pass `-f qcow2` instead of letting `qemu-img` p
 `spec.image.path` yourself is not part of this check (it is an operator-placed path). Unit tests cover the refusal;
 it has not been tried with a real backed image on a node.
 
+Before an import, kairon-node also checks the downloaded source and fails the Machine, without calling FluxVM, when:
+
+- an OVA holds anything but plain files with a bare name (repack with `tar --format=ustar`, or `gnu` for
+  members over 8 GiB), more than 64 of them, a repeated name, or not exactly one `.ovf` of at most 1 MiB;
+- the OVF has a DTD, a compressed or chunked file, or references a file that is not in the OVA;
+- a disk is a text VMDK descriptor, a split or delta VMDK, ESX sparse or QED, a qcow2 with a backing or external
+  data file, or declares more than 64 TiB.
+
+Imports already recorded on a node are not checked again.
+
 ## Uploading images
 
 For an image that isn't already on a web server or registry, upload it to

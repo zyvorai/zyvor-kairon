@@ -508,6 +508,11 @@ func (a *Agent) resolveImportedImage(ctx context.Context, m model.Machine, cache
 		}
 		defer func() { _ = os.Remove(source) }()
 	}
+	if err := checkImportSource(cachedPath, m.Spec.Image.Source.Format == "ova"); err != nil {
+		err = fmt.Errorf("refusing to import %s: %w", m.Spec.Image.Source.Location(), err)
+		a.rememberFailure("import/"+name, err)
+		return importedImage{}, err
+	}
 	res, err := a.Flux.ImportImage(ctx, source, name, m.Spec.Image.Source.Repair)
 	if err != nil {
 		err = fmt.Errorf("import %s (%s): %w", m.Spec.Image.Source.Location(), dash(m.Spec.Image.Source.Format), err)

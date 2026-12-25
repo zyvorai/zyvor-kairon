@@ -4,6 +4,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -179,6 +180,8 @@ func TestNeedsImport(t *testing.T) {
 }
 
 func TestResolveImportedImageCallsFluxVMOncePerDigest(t *testing.T) {
+	ova := ovaBytes(t, tarEntry{name: "vm.ovf", body: ovfWith("d.vmdk", "")},
+		tarEntry{name: "d.vmdk", body: sparseVMDK(2048, goodDescriptor)})
 	var calls atomic.Int32
 	var gotBody string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -192,7 +195,7 @@ func TestResolveImportedImageCallsFluxVMOncePerDigest(t *testing.T) {
 		// FluxVM reads the file while the request is open.
 		var req struct{ Source string }
 		_ = json.Unmarshal(b, &req)
-		if got, err := os.ReadFile(req.Source); err != nil || string(got) != "ova" {
+		if got, err := os.ReadFile(req.Source); err != nil || !bytes.Equal(got, ova) {
 			http.Error(w, "source unreadable", http.StatusBadRequest)
 			return
 		}
@@ -201,11 +204,11 @@ func TestResolveImportedImageCallsFluxVMOncePerDigest(t *testing.T) {
 	}))
 	defer srv.Close()
 	a := &Agent{ImageCacheDir: t.TempDir(), Flux: fluxvm.New(srv.URL, ""), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	m := machineWithImageSource("http://x/web01.ova", digestOf([]byte("ova")))
+	m := machineWithImageSource("http://x/web01.ova", digestOf(ova))
 	m.Spec.Image.Source.Format = "ova"
 	m.Spec.Image.Source.Repair = true
 	cached := filepath.Join(a.ImageCacheDir, "abc")
-	if err := os.WriteFile(cached, []byte("ova"), 0o600); err != nil {
+	if err := os.WriteFile(cached, ova, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
