@@ -57,6 +57,10 @@ import { currentUsage, sampledAt } from '../lib/usage';
 import { unplacedReason } from '../lib/placement';
 import MachinePlacement from '../components/MachinePlacement';
 import MachineExpiry from '../components/MachineExpiry';
+import CommandHint from '../components/CommandHint';
+import MachineCommands from '../components/MachineCommands';
+import WhyStuck, { mayBeStuck } from '../components/WhyStuck';
+import { cliFor } from '../lib/commands';
 import { EXPIRY_LOSES, LIFETIME_CHOICES, expiresAt, expiryAftermath, expiryText } from '../lib/expiry';
 import Sheet from '../components/Sheet';
 import { DoomedMap, markDoomed, recentlyDeleted, sameObject } from '../lib/deletion';
@@ -476,6 +480,31 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     return true;
   }
 
+  // createBody is what "Create machine" sends, and what its command is built
+  // from.
+  function createBody(): Record<string, unknown> {
+    const { hostname, sshAuthorizedKey, forward, lifetime, ...base } = form;
+    const body: Record<string, unknown> = { ...base, ...imageBody(imageValue.choice, imageValue.path, images.choices, imageValue.oci, imageValue.digest), ...telecomBody(telecom) };
+    if (hostname) body.hostname = hostname;
+    if (lifetime) body.maxLifetimeSeconds = Number(lifetime);
+    if (sshAuthorizedKey.trim()) body.sshAuthorizedKeys = [sshAuthorizedKey.trim()];
+    if (forward) {
+      const [hostPort, guestPort] = forward.split(':').map((p) => Number(p.trim()));
+      if (!hostPort || !guestPort) throw new Error('Port forward must be hostPort:guestPort, e.g. 2222:22');
+      body.forwards = [{ hostPort, guestPort }];
+    }
+    return body;
+  }
+
+  function createCommand() {
+    try {
+      const ns = recreate ? splitRef(recreate.ref).ns : currentNamespace();
+      return cliFor({ method: 'POST', path: '/api/v1/machines', ns, body: createBody() });
+    } catch (e) {
+      return { exact: false, note: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
   async function create(e: React.FormEvent) {
     e.preventDefault();
     if (machineNameError(form.name)) {
@@ -505,16 +534,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     setMsg('');
     const old = recreateRef.current;
     try {
-      const { hostname, sshAuthorizedKey, forward, lifetime, ...base } = form;
-      const body: Record<string, unknown> = { ...base, ...imageBody(imageValue.choice, imageValue.path, images.choices, imageValue.oci, imageValue.digest), ...telecomBody(telecom) };
-      if (hostname) body.hostname = hostname;
-      if (lifetime) body.maxLifetimeSeconds = Number(lifetime);
-      if (sshAuthorizedKey.trim()) body.sshAuthorizedKeys = [sshAuthorizedKey.trim()];
-      if (forward) {
-        const [hostPort, guestPort] = forward.split(':').map((p) => Number(p.trim()));
-        if (!hostPort || !guestPort) throw new Error('Port forward must be hostPort:guestPort, e.g. 2222:22');
-        body.forwards = [{ hostPort, guestPort }];
-      }
+      const body = createBody();
       if (old && !old.deleted && !(await replaceOld(old))) return;
       // A replacement goes back to the namespace of the Machine it replaces.
       await apiJSON(old ? `/api/v1/machines?namespace=${encodeURIComponent(splitRef(old.ref).ns)}` : '/api/v1/machines', 'POST', body);
@@ -905,6 +925,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
               {replacing && <span role="status" className="help">The new Machine is created when the old one is gone, which can take a few minutes. Keep this tab open.</span>}
               {msg && <span role="alert" className="msg error">{msg}</span>}
             </div>
+            <CommandHint cli={createCommand()} label="create this Machine" />
           </form>
         </Sheet>
       )}
@@ -939,6 +960,8 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
             <ActionError error={msg} />
             <SuspendedBanner key={`suspended ${refOf(m)}`} machine={m} consoleEnabled={consoleEnabled} />
             <MachineProblems key={`problems ${refOf(m)}`} machine={m} onChanged={refresh} onRecreate={() => openRecreate(m)} onDelete={() => remove(refOf(m))} />
+            {mayBeStuck(m) && <WhyStuck key={`why ${refOf(m)}`} kind="machine" namespace={nsOf(m)} name={m.metadata.name} version={`${m.status?.phase} ${m.status?.message}`} />}
+            <MachineCommands key={`commands ${refOf(m)}`} machine={m} />
             <Tabs
               label={`${m.metadata.name} sections`}
               value={route.tab}
@@ -1180,6 +1203,8 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
           <ActionError error={msg} />
           <SuspendedBanner key={`suspended ${refOf(m)}`} machine={m} consoleEnabled={consoleEnabled} />
           <MachineProblems key={`problems ${refOf(m)}`} machine={m} onChanged={refresh} onRecreate={() => openRecreate(m)} onDelete={() => remove(refOf(m))} />
+          {mayBeStuck(m) && <WhyStuck key={`why ${refOf(m)}`} kind="machine" namespace={nsOf(m)} name={m.metadata.name} version={`${m.status?.phase} ${m.status?.message}`} />}
+          <MachineCommands key={`commands ${refOf(m)}`} machine={m} />
           <MachineExpiry key={`expiry ${refOf(m)}`} machine={m} namespace={nsOf(m)} onChanged={refresh} />
           <KV
             rows={[

@@ -3,6 +3,9 @@
 
 import { useEffect, useState } from 'react';
 import ActionError from '../components/ActionError';
+import CommandHint from '../components/CommandHint';
+import WhyStuck from '../components/WhyStuck';
+import { cliFor } from '../lib/commands';
 import { api, apiJSON, getConfig, isViewer } from '../api';
 import CheckpointInstead from '../components/CheckpointInstead';
 import SetupSteps from '../components/SetupSteps';
@@ -145,6 +148,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
             {load.error && <span role="alert" className="msg error">{load.error}</span>}
             {msg && <span role="alert" className="msg error">{msg}</span>}
           </div>
+          <CommandHint label="create this snapshot" cli={cliFor({ method: 'POST', path: '/api/v1/snapshots', ns: here, body: { machine, class: volumeClass } })} />
         </form>
       </div>
 
@@ -184,6 +188,9 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
                         {note.hint && <div>{note.hint}</div>}
                       </div>
                     )}
+                    {(s.status?.phase === 'Failed' || isDeleting(s)) && (
+                      <WhyStuck kind="snapshot" namespace={s.metadata.namespace || here} name={s.metadata.name} version={`${s.status?.phase} ${s.status?.message}`} />
+                    )}
                     {s.status?.phase === 'Failed' && !isDeleting(s) && (() => {
                       const m = machineOf(s);
                       if (!m) return <p className="help">Machine {s.spec.machineName} is not in this view; this record can only be deleted.</p>;
@@ -198,6 +205,7 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
                       {s.status?.phase === 'Failed' && !isDeleting(s) && !isViewer() && machineOf(s) && !snapshotBlock(machineOf(s)!) && <button onClick={() => retry(s)}>Retry</button>}
                       <button className="danger" disabled={isDeleting(s) || isViewer()} onClick={() => remove(s)}>Delete</button>
                     </span>
+                    <CommandHint label={`delete snapshot ${s.metadata.name}`} cli={cliFor({ method: 'DELETE', path: `/api/v1/snapshots/${encodeURIComponent(s.metadata.namespace || here)}/${encodeURIComponent(s.metadata.name)}` })} />
                   </td>
                 </tr>
                 );

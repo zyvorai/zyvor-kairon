@@ -12,6 +12,7 @@ import (
 
 	"github.com/zyvorai/kairon/internal/agentplane"
 	"github.com/zyvorai/kairon/internal/kube"
+	"github.com/zyvorai/kairon/internal/model"
 )
 
 // maxEvents keeps the newest events so one noisy object cannot flood a
@@ -27,7 +28,9 @@ type Subject struct {
 	Tenant string
 }
 
-// Gather reads one Machine or MachineMigration and its Events.
+// Gather reads one Machine, MachineMigration or MachineSnapshot and its
+// Events. An Events read that fails is recorded in Facts.Unread. It reads no
+// Node: a caller allowed to see nodes adds that with AddNode.
 func Gather(ctx context.Context, kc *kube.Client, kind, namespace, name string) (Subject, error) {
 	var s Subject
 	f := &s.Facts
@@ -42,8 +45,13 @@ func Gather(ctx context.Context, kc *kube.Client, kind, namespace, name string) 
 		f.Kind, eventKind = "Machine", "Machine"
 		f.Phase, f.Message = m.Status.Phase, m.Status.Message
 		f.PowerState = m.DesiredPowerState()
+		f.NodeName = m.Status.NodeName
+		if f.NodeName == "" {
+			f.NodeName = m.Spec.NodeName
+		}
+		setMeta(f, m.Metadata)
 		for _, c := range m.Status.Conditions {
-			f.Conditions = append(f.Conditions, agentplane.FactCondition{Type: c.Type, Status: c.Status, Reason: c.Reason, Message: c.Message})
+			f.Conditions = append(f.Conditions, agentplane.FactCondition{Type: c.Type, Status: c.Status, Reason: c.Reason, Message: c.Message, Since: c.LastTransitionTime})
 		}
 		s.Tenant = m.Metadata.Labels[labelTenant]
 	case "migration", "migrations", "machinemigration":
@@ -53,18 +61,35 @@ func Gather(ctx context.Context, kc *kube.Client, kind, namespace, name string) 
 		}
 		f.Kind, eventKind = "Migration", "MachineMigration"
 		f.Phase, f.Message = mig.Status.Phase, mig.Status.Message
+		f.Machine = mig.Spec.MachineName
+		setMeta(f, mig.Metadata)
 		s.Tenant = mig.Metadata.Labels[labelTenant]
 		if s.Tenant == "" && mig.Spec.MachineName != "" {
 			if m, err := kc.GetMachine(ctx, namespace, mig.Spec.MachineName); err == nil {
 				s.Tenant = m.Metadata.Labels[labelTenant]
 			}
 		}
+	case "snapshot", "snapshots", "machinesnapshot":
+		snap, err := kc.GetMachineSnapshot(ctx, namespace, name)
+		if err != nil {
+			return s, err
+		}
+		f.Kind, eventKind = "Snapshot", "MachineSnapshot"
+		f.Phase, f.Message = snap.Status.Phase, snap.Status.Message
+		f.Machine = snap.Spec.MachineName
+		setMeta(f, snap.Metadata)
+		s.Tenant = snap.Metadata.Labels[labelTenant]
+		if s.Tenant == "" && snap.Spec.MachineName != "" {
+			if m, err := kc.GetMachine(ctx, namespace, snap.Spec.MachineName); err == nil {
+				s.Tenant = m.Metadata.Labels[labelTenant]
+			}
+		}
 	default:
-		return s, fmt.Errorf("kind must be machine or migration, not %q", kind)
+		return s, fmt.Errorf("kind must be machine, migration or snapshot, not %q", kind)
 	}
 	events, err := kc.ListEventsFor(ctx, namespace, eventKind, name)
 	if err != nil && !kube.IsNotFound(err) {
-		return s, err
+		f.Unread = append(f.Unread, "events"+denied(err))
 	}
 	if len(events) > maxEvents {
 		events = events[len(events)-maxEvents:]
@@ -75,7 +100,47 @@ func Gather(ctx context.Context, kc *kube.Client, kind, namespace, name string) 
 	return s, nil
 }
 
-// ParseRef splits "machine/name" or "migration/name"; a bare name is a
+func setMeta(f *agentplane.DiagnoseFacts, m model.ObjectMeta) {
+	f.Created, f.Finalizers = m.CreationTimestamp, m.Finalizers
+	if m.DeletionTimestamp != nil {
+		f.DeletedAt = *m.DeletionTimestamp
+	}
+}
+
+// denied says why a read failed without repeating the server's answer, which
+// can name things the caller may not see.
+func denied(err error) string {
+	if kube.IsForbidden(err) {
+		return " (not permitted)"
+	}
+	return ""
+}
+
+// AddNode reads the node a Machine is placed on. Call it only for a caller
+// who may see nodes.
+func AddNode(ctx context.Context, kc *kube.Client, f *agentplane.DiagnoseFacts) {
+	if f.Kind != "Machine" || f.NodeName == "" {
+		return
+	}
+	n, err := kc.GetNode(ctx, f.NodeName)
+	switch {
+	case kube.IsNotFound(err):
+		f.Node = &agentplane.NodeFact{Name: f.NodeName}
+	case err != nil:
+		f.Unread = append(f.Unread, "the node"+denied(err))
+	default:
+		node := &agentplane.NodeFact{Name: f.NodeName, Found: true, Ready: "Unknown"}
+		for _, c := range n.Status.Conditions {
+			if c.Type == "Ready" {
+				node.Ready, node.Reason, node.Message = c.Status, c.Reason, c.Message
+			}
+		}
+		f.Node = node
+	}
+}
+
+// ParseRef splits "machine/name", "migration/name" or "snapshot/name"; a bare
+// name is a
 // Machine.
 func ParseRef(ref string) (kind, name string) {
 	if k, n, ok := strings.Cut(ref, "/"); ok {

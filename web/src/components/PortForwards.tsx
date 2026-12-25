@@ -5,9 +5,11 @@ import { useState } from 'react';
 import { apiErrorText, apiJSON, isViewer } from '../api';
 import { forwardRows, forwardsBlock, PortForwardEntry, portForwardQuestion } from '../lib/forwards';
 import { egressSummary, isUserMode } from '../lib/network';
+import { cliFor } from '../lib/commands';
 import { controlBlock } from '../lib/problems';
 import type { Machine } from '../types';
 import ActionError from './ActionError';
+import CommandHint from './CommandHint';
 import { useConfirm } from './Confirm';
 import { Field } from './JsonTerminal';
 import { Section } from './Tabs';
@@ -80,6 +82,10 @@ export default function PortForwards({ machine, onChanged }: { machine: Machine;
             <button disabled={busy || !!block || !valid} onClick={() => send('add', { hostPort, guestPort, protocol: form.protocol })}>Add forward</button>
           </div>
           <p className="help">Node ports 1-1023 need an administrator.</p>
+          <CommandHint
+            label="add this forward"
+            cli={cliFor({ method: 'POST', path: `/api/v1/machines/${encodeURIComponent(machine.metadata.namespace || 'default')}/${encodeURIComponent(machine.metadata.name)}/forwards`, machine, body: { action: 'add', hostPort, guestPort, protocol: form.protocol } })}
+          />
         </>
       )}
       {block && <p className="help">{block}</p>}

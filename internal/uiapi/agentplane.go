@@ -42,6 +42,13 @@ func (s *Server) handleAgentDiagnose(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	// The same rule as the overview and insights: under namespace scoping only
+	// an administrator may learn anything about a node.
+	if !s.NamespaceScopingEnabled || s.isAdminIdentity(r.Context(), usernameFromContext(r.Context())) {
+		facts.AddNode(r.Context(), s.Kube, &sub.Facts)
+	} else if sub.Facts.NodeName != "" {
+		sub.Facts.NodeNote = "node state not checked: your account may not see nodes"
+	}
 	d := agentplane.Diagnose(sub.Facts)
 	if client := llm.FromEnv(); client != nil && !d.Healthy && r.URL.Query().Get("ai") != "false" {
 		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)

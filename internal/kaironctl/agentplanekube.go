@@ -205,7 +205,7 @@ func agentPlaneKubeTools(nsDefault string, withKube func(context.Context, time.D
 			Description: "Rank likely causes for a stuck or failed Machine or MachineMigration from its phase, conditions and Warning events, with proposed next steps. Adds a model summary when KAIRON_LLM_URL is configured. Read-only.",
 			Schema: mcp.Object(map[string]any{
 				"namespace": nsProp,
-				"ref":       mcp.String("machine/NAME or migration/NAME (a bare name is a Machine)"),
+				"ref":       mcp.String("machine/NAME, migration/NAME or snapshot/NAME (a bare name is a Machine)"),
 			}, "ref"),
 			Call: func(ctx context.Context, raw json.RawMessage) (string, error) {
 				var a struct {

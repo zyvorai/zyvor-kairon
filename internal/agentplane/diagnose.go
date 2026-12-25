@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/zyvorai/kairon/internal/llm"
 	"github.com/zyvorai/kairon/internal/model"
@@ -27,6 +28,17 @@ type DiagnoseFacts struct {
 	Nodes      []NodeFit       `json:"nodes,omitempty"`
 	Drops      []Drop          `json:"drops,omitempty"`
 	Boot       []BootFinding   `json:"boot,omitempty"`
+
+	// What Why needs beyond the above.
+	NodeName   string    `json:"nodeName,omitempty"`
+	Machine    string    `json:"machine,omitempty"` // a Migration's or Snapshot's
+	Created    time.Time `json:"created,omitzero"`
+	DeletedAt  time.Time `json:"deletedAt,omitzero"`
+	Finalizers []string  `json:"finalizers,omitempty"`
+	Node       *NodeFact `json:"node,omitempty"`
+	NodeNote   string    `json:"nodeNote,omitempty"` // why Node was not read
+	Unread     []string  `json:"unread,omitempty"`   // reads that failed
+	Now        time.Time `json:"-"`
 }
 
 type FactCondition struct {
@@ -34,6 +46,8 @@ type FactCondition struct {
 	Status  string `json:"status"`
 	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`
+	// Since is the condition's last transition.
+	Since time.Time `json:"since,omitzero"`
 }
 
 type FactEvent struct {
@@ -60,6 +74,8 @@ type Diagnosis struct {
 	Repair    []RepairStep `json:"repair,omitempty"`
 	AISummary string       `json:"aiSummary,omitempty"`
 	Apply     bool         `json:"apply"`
+	// Stuck is set when the object is not where it was asked to be.
+	Stuck *Verdict `json:"why,omitempty"`
 }
 
 // cause weights; lower ranks first.
@@ -146,6 +162,22 @@ func Diagnose(f DiagnoseFacts) Diagnosis {
 		d.Summary = fmt.Sprintf("%s shows no failed phase, false condition, Warning event or drop", subject)
 	default:
 		d.Summary = fmt.Sprintf("%s: %d cause(s); most likely: %s", subject, len(d.Causes), d.Causes[0].Title)
+	}
+	d.Stuck = Why(f)
+	if d.Stuck != nil && !d.Stuck.Waiting {
+		d.Healthy = false
+		if len(d.Causes) == 0 {
+			d.Summary = subject + ": " + d.Stuck.Sentence
+		}
+	}
+	if len(f.Unread) > 0 {
+		d.Healthy = false
+		missing := "could not read " + strings.Join(f.Unread, " or ") + ", so this is not a clean bill of health"
+		if len(d.Causes) == 0 && d.Stuck == nil {
+			d.Summary = subject + ": " + missing
+		} else {
+			d.Summary += " (" + missing + ")"
+		}
 	}
 	return d
 }
