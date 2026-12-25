@@ -18,6 +18,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/zyvorai/kairon/internal/controller"
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/metrics"
 	"github.com/zyvorai/kairon/internal/model"
@@ -460,6 +461,22 @@ func (f *fakeKube) handler() http.Handler {
 			}
 			_ = json.NewEncoder(w).Encode(s)
 
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/nodes/"):
+			name := strings.TrimPrefix(r.URL.Path, "/api/v1/nodes/")
+			for _, n := range f.nodes {
+				if n.Metadata.Name == name {
+					_ = json.NewEncoder(w).Encode(n)
+					return
+				}
+			}
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{"kind": "Status", "code": 404, "reason": "NotFound"})
+		case r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/machinedisruptionbudgets":
+			items := make([]model.MachineDisruptionBudget, 0, len(f.budgets))
+			for _, b := range f.budgets {
+				items = append(items, b)
+			}
+			_ = json.NewEncoder(w).Encode(model.MachineDisruptionBudgetList{Items: items})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/nodes":
 			_ = json.NewEncoder(w).Encode(model.NodeList{Items: f.nodes})
 
@@ -1025,6 +1042,7 @@ func TestEvacuateCreatesOneMigrationPerAssignedMachine(t *testing.T) {
 	fk.machines["a"] = model.Machine{Metadata: model.ObjectMeta{Name: "a", Namespace: "default"}, Spec: model.MachineSpec{NodeName: "worker-1"}}
 	fk.machines["b"] = model.Machine{Metadata: model.ObjectMeta{Name: "b", Namespace: "default"}, Spec: model.MachineSpec{NodeName: "worker-1"}}
 	fk.machines["c"] = model.Machine{Metadata: model.ObjectMeta{Name: "c", Namespace: "default"}, Spec: model.MachineSpec{NodeName: "worker-2"}}
+	fk.nodes = []model.Node{{Metadata: model.ObjectMeta{Name: "worker-1"}}}
 	s := newTestServer(t, fk, "")
 	h := s.Handler()
 
@@ -1038,6 +1056,53 @@ func TestEvacuateCreatesOneMigrationPerAssignedMachine(t *testing.T) {
 	}
 	if len(out.Created) != 2 {
 		t.Fatalf("expected 2 migrations created for worker-1, got %d: %+v", len(out.Created), out.Created)
+	}
+}
+
+func TestEvacuateHoldsBackProtectedAndMigratingMachines(t *testing.T) {
+	fk := newFakeKube()
+	fk.nodes = []model.Node{{Metadata: model.ObjectMeta{Name: "worker-1"}}}
+	for _, name := range []string{"a", "b", "c"} {
+		fk.machines[name] = model.Machine{
+			Metadata: model.ObjectMeta{Name: name, Namespace: "default", Labels: map[string]string{"app": name}},
+			Spec:     model.MachineSpec{NodeName: "worker-1"},
+			Status:   model.MachineStatus{Phase: "Running"},
+		}
+	}
+	fk.budgets["keep-a"] = model.MachineDisruptionBudget{
+		Metadata: model.ObjectMeta{Name: "keep-a", Namespace: "default"},
+		Spec:     model.MachineDisruptionBudgetSpec{Selector: map[string]string{"app": "a"}, MinAvailable: "1"},
+	}
+	// Not picked up by the controller yet, so it has no phase.
+	fk.migrations["m-b"] = model.MachineMigration{
+		Metadata: model.ObjectMeta{Name: "m-b", Namespace: "default"},
+		Spec:     model.MachineMigrationSpec{MachineName: "b"},
+	}
+	h := newTestServer(t, fk, "").Handler()
+
+	rr := doJSON(t, h, http.MethodPost, "/api/v1/migrations/evacuate", "", evacuateRequest{Node: "worker-1"})
+	var out evacuateResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); rr.Code != http.StatusOK || err != nil {
+		t.Fatalf("got %d %v: %s", rr.Code, err, rr.Body.String())
+	}
+	if len(out.Created) != 1 || !strings.Contains(out.Created[0], "-c-") {
+		t.Fatalf("created = %v, want only c", out.Created)
+	}
+	reasons := map[string]string{}
+	for _, s := range out.Skipped {
+		reasons[s.Name] = s.Reason
+	}
+	want := map[string]string{
+		"a": "MachineDisruptionBudget default/keep-a has 0 disruptions allowed",
+		"b": controller.EvacuationInFlight,
+	}
+	if !maps.Equal(reasons, want) {
+		t.Fatalf("skipped = %v, want %v", reasons, want)
+	}
+
+	rr = doJSON(t, h, http.MethodPost, "/api/v1/migrations/evacuate", "", evacuateRequest{Node: "nope"})
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("unknown node: got %d: %s", rr.Code, rr.Body.String())
 	}
 }
 

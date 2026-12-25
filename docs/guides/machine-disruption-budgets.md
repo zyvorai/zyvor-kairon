@@ -219,6 +219,14 @@ For every Machine on the node being evacuated:
 script/alert on -- unless you pass `--wait` (below), which only exits
 non-zero on an actual timeout.
 
+The dashboard's **Evacuate a node** (`POST /api/v1/migrations/evacuate`) makes the
+same single pass from the same code: it leaves those Machines on the node and lists
+each with its reason. Neither has an override. A budget's name is left out for a
+caller who may not see its namespace.
+
+A migration that `kairon-controller` has not picked up yet counts as in flight, so
+evacuating twice in a row does not exceed a budget.
+
 ### `--wait`: retrying until the node is actually empty
 
 Plain `evacuate` makes exactly one pass: anything `MachineDisruptionBudget`

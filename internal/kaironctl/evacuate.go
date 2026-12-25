@@ -194,45 +194,25 @@ func evacuatePass(ctx context.Context, kc *kube.Client, node, strategy string) (
 // MachineMigration and only prints what it would do. In dry-run mode the
 // returned created counts the migrations that would be created.
 func evacuatePassMode(ctx context.Context, kc *kube.Client, node, strategy string, dryRun bool) (created, skipped, remaining int, err error) {
-	machines, err := kc.ListMachines(ctx)
+	steps, err := controller.LoadEvacuationPlan(ctx, kc, node)
 	if err != nil {
 		return 0, 0, 0, err
-	}
-	migrations, err := kc.ListMachineMigrations(ctx)
-	if err != nil && !kube.IsNotFound(err) {
-		return 0, 0, 0, err
-	}
-	budgets, err := kc.ListMachineDisruptionBudgets(ctx)
-	if err != nil && !kube.IsNotFound(err) {
-		return 0, 0, 0, err
-	}
-	states, err := controller.LoadBudgetStates(budgets, machines, migrations)
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	inFlight := map[string]bool{}
-	for _, mig := range migrations {
-		if migrationStillPending(mig.Status.Phase) {
-			inFlight[mig.Namespace()+"/"+mig.Spec.MachineName] = true
-		}
 	}
 
 	stamp := time.Now().UTC().Format("20060102-150405")
-	for _, machine := range machines {
-		if machine.Spec.NodeName != node || machine.Metadata.DeletionTimestamp != nil {
-			continue
-		}
+	for _, step := range steps {
+		machine := step.Machine
 		remaining++
 		key := machine.Namespace() + "/" + machine.Metadata.Name
-		if inFlight[key] {
+		if step.Held == controller.EvacuationInFlight {
 			if dryRun {
-				fmt.Printf("machine %s skipped: already has a MachineMigration in flight\n", key)
+				fmt.Printf("machine %s skipped: %s\n", key, step.Held)
 			}
 			skipped++
 			continue // already migrating -- wait for it, don't create a second one
 		}
-		if blocker := controller.AdmitDisruption(states, machine); blocker != "" {
-			fmt.Printf("machine %s/%s skipped: %s\n", machine.Namespace(), machine.Metadata.Name, blocker)
+		if step.Held != "" {
+			fmt.Printf("machine %s skipped: %s\n", key, step.Held)
 			skipped++
 			continue
 		}

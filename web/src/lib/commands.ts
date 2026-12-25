@@ -297,10 +297,7 @@ export function cliFor(req: CliRequest): Cli {
   if (kind === 'migrations' && a === 'evacuate') {
     const node = str(body.node);
     if (unsafeArg(node)) return none('Choose a node to see the command.');
-    return close(
-      line('kaironctl evacuate', shellQuote(node), flag('--strategy', str(body.strategy) || 'cold')),
-      'Not the same as the button: kaironctl asks first and leaves out Machines that a disruption budget protects or that are already migrating.',
-    );
+    return exact(line('kaironctl evacuate', shellQuote(node), flag('--strategy', str(body.strategy) || 'cold')), 'Asks first (--yes skips the question).');
   }
   if (!a || !b) return none('No command line equivalent.');
   const namespace = dec(a);

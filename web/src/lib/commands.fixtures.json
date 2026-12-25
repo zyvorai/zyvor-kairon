@@ -594,5 +594,14 @@
   "path": "/api/v1/snapshots/team-a/s1",
   "exact": true,
   "command": "kaironctl delete snapshot s1 -n team-a"
- }
+ },
+  {
+    "name": "evacuate",
+    "method": "POST",
+    "path": "/api/v1/migrations/evacuate",
+    "body": { "node": "node1", "strategy": "cold" },
+    "exact": true,
+    "yes": true,
+    "command": "kaironctl evacuate node1 --strategy cold"
+  }
 ]

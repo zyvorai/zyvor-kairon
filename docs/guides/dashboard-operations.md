@@ -131,8 +131,7 @@ command** for what is in the form. Words in capitals (`NAME`, `TAG`) are yours t
 - Commands that go through `kairon-ui` (soft reboot, process suspend, checkpoints) need `KAIRON_UI_URL` and an
   administrator's `KAIRON_UI_TOKEN`. No token is ever printed.
 - **Not exact** marks a command that differs from the button: port forwards (`kubectl patch` replaces the whole list
-  and skips the dashboard's checks) and evacuate (`kaironctl evacuate` leaves out Machines a disruption budget
-  protects).
+  and skips the dashboard's checks).
 - There is no command for a Machine created from an uploaded image, because the server fills in its URL and digest.
 - First-boot commands and anything that is not a public SSH key are left out, so that a secret is not copied around.
 
