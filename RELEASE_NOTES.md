@@ -1,5 +1,17 @@
 # Unreleased
 
+- **Expiry in the dashboard and CLI.** `spec.lifecycle.maxLifetimeSeconds` was reachable only through
+  `kaironctl create --max-lifetime`, YAML and the SDKs. The New machine form now offers never (default), 2, 8 or 24
+  hours; the list and the Machine page show the time left, with Extend and Keep forever; and
+  `kaironctl edit machine NAME --extend-lifetime 2h | --keep-forever` does the same. Extending raises the maximum,
+  because the lifetime counts from creation or claim binding. Both need `patch` on `machines`
+  ([guide](docs/guides/agent-sandboxes.md#max-lifetime)).
+- **Expiry is re-checked before the delete.** `kairon-controller` reads an expired Machine again, so one extended or
+  kept after the tick listed it is not deleted.
+- **Missing data reads as unknown.** The Overview showed a failed attention check as a healthy fleet, `0` nodes to
+  accounts that may not see nodes, and old numbers after a failed refresh without saying so. These now read
+  `unknown`, or show how old the data is, and quota or node checks that cannot run are listed. API change:
+  `GET /api/v1/overview` returns `"nodes": null` instead of `0` when the caller may not see nodes.
 - **Static IP from the first boot.** A Machine with `spec.network.staticIP` asked DHCP on its first boot, because the
   address arrived as a file written after the network was up. `kairon-node` now also sends it as
   `cloud_init.primary_nic`, which needs a FluxVM newer than v0.4.36; an older one ignores it.

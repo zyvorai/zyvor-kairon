@@ -56,6 +56,8 @@ import { HOST_MEMORY_NOTE } from '../lib/hostMemory';
 import { currentUsage, sampledAt } from '../lib/usage';
 import { unplacedReason } from '../lib/placement';
 import MachinePlacement from '../components/MachinePlacement';
+import MachineExpiry from '../components/MachineExpiry';
+import { EXPIRY_LOSES, LIFETIME_CHOICES, expiresAt, expiryAftermath, expiryText } from '../lib/expiry';
 import Sheet from '../components/Sheet';
 import { DoomedMap, markDoomed, recentlyDeleted, sameObject } from '../lib/deletion';
 import { BACKENDS, NETWORKS, neverGotRuntime, recreateBlock, recreatePlan } from '../lib/recreate';
@@ -137,6 +139,8 @@ interface CreateForm {
   hostname: string;
   sshAuthorizedKey: string;
   forward: string;
+  /** maxLifetimeSeconds as a string; '' means it does not expire. */
+  lifetime: string;
 }
 
 const EMPTY_IMAGE: ImageSelection = { choice: '', path: '' };
@@ -151,6 +155,7 @@ const EMPTY_FORM: CreateForm = {
   hostname: '',
   sshAuthorizedKey: '',
   forward: '',
+  lifetime: '',
 };
 
 // A Machine is addressed by "namespace/name": with the all-namespaces view the
@@ -500,9 +505,10 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     setMsg('');
     const old = recreateRef.current;
     try {
-      const { hostname, sshAuthorizedKey, forward, ...base } = form;
+      const { hostname, sshAuthorizedKey, forward, lifetime, ...base } = form;
       const body: Record<string, unknown> = { ...base, ...imageBody(imageValue.choice, imageValue.path, images.choices, imageValue.oci, imageValue.digest), ...telecomBody(telecom) };
       if (hostname) body.hostname = hostname;
+      if (lifetime) body.maxLifetimeSeconds = Number(lifetime);
       if (sshAuthorizedKey.trim()) body.sshAuthorizedKeys = [sshAuthorizedKey.trim()];
       if (forward) {
         const [hostPort, guestPort] = forward.split(':').map((p) => Number(p.trim()));
@@ -690,6 +696,14 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       sortValue: (m) => reach(m).label,
       csv: (m) => reach(m).label,
     },
+    ...(items.some((m) => expiryText(m))
+      ? [{
+          header: 'Expires',
+          render: (m: Machine) => <span title={expiryAftermath(m) || undefined}>{expiryText(m) || 'never'}{expiryAftermath(m) && ' *'}</span>,
+          sortValue: (m: Machine) => expiresAt(m) ?? Number.MAX_SAFE_INTEGER,
+          csv: (m: Machine) => { const at = expiresAt(m); return at === undefined ? expiryText(m) || 'never' : new Date(at).toISOString(); },
+        }]
+      : []),
     {
       header: '',
       render: (m) => (
@@ -789,6 +803,14 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
               <label>
                 Hostname
                 <input value={form.hostname} onChange={(e) => setForm({ ...form, hostname: e.target.value })} placeholder="set via cloud-init" />
+              </label>
+              <label>
+                Expires
+                <select value={form.lifetime} onChange={(e) => setForm({ ...form, lifetime: e.target.value })}>
+                  <option value="">never</option>
+                  {LIFETIME_CHOICES.map((c) => <option key={c.seconds} value={String(c.seconds)}>after {c.label}</option>)}
+                </select>
+                {form.lifetime && <span className="help">{EXPIRY_LOSES}</span>}
               </label>
               <label className="full">
                 SSH public key
@@ -927,6 +949,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
               <fieldset className="plainfieldset" disabled={isDeleting(m)}>
               {route.tab === 'overview' && (
                 <>
+                  <MachineExpiry key={`expiry ${refOf(m)}`} machine={m} namespace={nsOf(m)} onChanged={refresh} />
                   <KV
                     rows={[
                       ['Phase', shownPhase(m, pending[refOf(m)])],
@@ -1157,6 +1180,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
           <ActionError error={msg} />
           <SuspendedBanner key={`suspended ${refOf(m)}`} machine={m} consoleEnabled={consoleEnabled} />
           <MachineProblems key={`problems ${refOf(m)}`} machine={m} onChanged={refresh} onRecreate={() => openRecreate(m)} onDelete={() => remove(refOf(m))} />
+          <MachineExpiry key={`expiry ${refOf(m)}`} machine={m} namespace={nsOf(m)} onChanged={refresh} />
           <KV
             rows={[
               ['Phase', shownPhase(m, pending[refOf(m)])],

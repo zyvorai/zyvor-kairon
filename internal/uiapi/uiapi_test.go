@@ -1514,8 +1514,8 @@ func TestOverviewAggregatesCounts(t *testing.T) {
 	if out.Migrations.Total != 3 || out.Migrations.NeedsRecovery != 1 || out.Migrations.Active != 1 {
 		t.Fatalf("expected 1 NeedsRecovery / 1 active of 3 total migrations (Cancelled excluded from Active), got %+v", out.Migrations)
 	}
-	if out.Nodes != 1 {
-		t.Fatalf("expected 1 node, got %d", out.Nodes)
+	if out.Nodes == nil || *out.Nodes != 1 {
+		t.Fatalf("expected 1 node, got %v", out.Nodes)
 	}
 }
 

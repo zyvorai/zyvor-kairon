@@ -48,10 +48,27 @@ kaironctl describe machine agent-42   # Lifecycle: idle 3m12s of 10m0s, expires 
 - Each action records an `IdleSuspended` Event and counts in `kairon_lifecycle_actions_total{action}`.
 - Disruption budgets do not block lifecycle actions, because the Machine opted in.
 
-**Max lifetime.**
+### Max lifetime
+
 - The lifetime counts from creation, or for a claimed pool member from `kairon.zyvor.dev/lifecycle-start`, which the controller sets when the claim binds.
 - When it ends, the controller deletes the Machine and records a `LifetimeExpired` Event.
 - Warm pool members are exempt until they are claimed.
+
+**Setting, extending and clearing.**
+- The dashboard's New machine form offers never (default), 2, 8 or 24 hours; `kaironctl create --max-lifetime` takes any duration.
+- `kaironctl edit machine NAME --extend-lifetime 2h`, or **Extend** on the Machine, moves the expiry that much later. Because the lifetime counts from creation, this raises `maxLifetimeSeconds`: a Machine created an hour ago with 2h, extended by 2h, gets `maxLifetimeSeconds: 14400` and has 3h left. A Machine already past due gets the extension from now.
+- `--keep-forever`, or **Keep forever**, removes `maxLifetimeSeconds`. Idle settings are left alone.
+- Both work while the Machine runs, without restarting it, and need `patch` on `machines`. A later `kubectl apply` of a manifest that sets `maxLifetimeSeconds` overwrites them.
+- The controller reads the Machine again before deleting it. A change made after that read is too late.
+
+**What expiry removes.** It is an ordinary Machine delete, and disruption budgets do not hold it back.
+- The VM and the disk FluxVM made for it are removed.
+- PVCs named in `spec.volumes` and `spec.disks` are kept. MachineSnapshot and backup objects are not deleted.
+- A Service created by `kaironctl expose NAME` is owned by the Machine, so Kubernetes deletes it too. A Service created with `--selector` stays and loses this Machine as a backend.
+
+**When something replaces it.**
+- A MachineSet creates a replacement from its template for an expired replica, unless the set is paused. A template with `maxLifetimeSeconds` therefore recycles replicas; extending one replica does not change the template.
+- A MachineClaim bound to an expired Machine becomes `Lost`. No other member is bound to it.
 
 **Wake on connect.**
 - With `wakeOnConnect: true`, the routes listed above (console, VNC, SSH and port-forward, exec, files, sandbox proxy) first resume a Machine the controller idle-suspended.

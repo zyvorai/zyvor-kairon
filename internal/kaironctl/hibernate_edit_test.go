@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
@@ -140,5 +141,35 @@ func TestCmdGetMachinesShowsHibernated(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	if len(lines) != 4 || !strings.HasSuffix(lines[0], "\tHIBERNATED") || !strings.HasSuffix(lines[1], "\tTrue") || !strings.HasSuffix(lines[2], "\tFalse") || !strings.HasSuffix(lines[3], "\t-") {
 		t.Fatalf("unexpected get machines output:\n%s", out)
+	}
+}
+
+func TestCmdEditMachineLifetime(t *testing.T) {
+	for _, tc := range []struct {
+		args      []string
+		wantSpec  string
+		wantPrint []string
+	}{
+		{[]string{"--extend-lifetime", "1h"}, `{"lifecycle":{"maxLifetimeSeconds":10800}}`, []string{"expiry extended", "MachineSet web"}},
+		{[]string{"--keep-forever"}, `{"lifecycle":{"maxLifetimeSeconds":null}}`, []string{"expiry removed"}},
+	} {
+		s := &hibernateEditServer{machine: model.Machine{
+			Metadata: model.ObjectMeta{Name: "db", Namespace: "default", ResourceVersion: "42",
+				CreationTimestamp: time.Now().Add(-time.Hour).UTC(), Labels: map[string]string{model.LabelMachineSet: "web"}},
+			Spec: model.MachineSpec{Lifecycle: &model.LifecycleSpec{MaxLifetimeSeconds: 7200}},
+		}}
+		srv := httptest.NewServer(s.handler(t))
+		kc := &kube.Client{BaseURL: srv.URL, HTTP: srv.Client()}
+		out := captureStdout(t, func() { cmdEdit(context.Background(), kc, append([]string{"machine", "db"}, tc.args...)) })
+		srv.Close()
+		spec, _ := json.Marshal(s.patch["spec"])
+		if string(spec) != tc.wantSpec {
+			t.Errorf("%v: patch spec %s, want %s", tc.args, spec, tc.wantSpec)
+		}
+		for _, want := range tc.wantPrint {
+			if !strings.Contains(out, want) {
+				t.Errorf("%v: output %q lacks %q", tc.args, out, want)
+			}
+		}
 	}
 }

@@ -4,8 +4,10 @@
 package uiapi
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/zyvorai/kairon/internal/model"
 )
@@ -52,6 +54,16 @@ type createMachineRequest struct {
 	Hugepages  bool                  `json:"hugepages,omitempty"`
 	CPUPinning bool                  `json:"cpuPinning,omitempty"`
 	Devices    []model.MachineDevice `json:"devices,omitempty"`
+	// MaxLifetimeSeconds sets spec.lifecycle: the Machine is deleted this
+	// long after creation. 0 (the default) means it does not expire.
+	MaxLifetimeSeconds int64 `json:"maxLifetimeSeconds,omitempty"`
+}
+
+// lifetimeRequest either moves the expiry later or removes it. Neither can
+// shorten a Machine's life.
+type lifetimeRequest struct {
+	ExtendSeconds int64 `json:"extendSeconds,omitempty"`
+	KeepForever   bool  `json:"keepForever,omitempty"`
 }
 
 func (s *Server) handleListMachines(w http.ResponseWriter, r *http.Request) {
@@ -136,6 +148,10 @@ func (s *Server) handleCreateMachine(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if req.MaxLifetimeSeconds < 0 || req.MaxLifetimeSeconds > int64(model.MaxLifetimeLimit/time.Second) {
+		writeError(w, http.StatusBadRequest, "maxLifetimeSeconds is out of range")
+		return
+	}
 	ns := namespaceParam(r)
 	m := model.Machine{
 		TypeMeta: model.TypeMeta{APIVersion: model.APIVersion, Kind: model.KindMachine},
@@ -159,6 +175,9 @@ func (s *Server) handleCreateMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	m.Spec.Resources.Hugepages = req.Hugepages
 	m.Spec.Resources.CPUPinning = req.CPUPinning
+	if req.MaxLifetimeSeconds > 0 {
+		m.Spec.Lifecycle = &model.LifecycleSpec{MaxLifetimeSeconds: req.MaxLifetimeSeconds}
+	}
 	// Same check kaironctl create and the admission webhook run, so a bad
 	// combination fails here with the webhook's message instead of upstream.
 	if err := model.ValidateTopology(m.Spec); err != nil {
@@ -203,6 +222,31 @@ func (s *Server) handleSetMachinePriority(w http.ResponseWriter, r *http.Request
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleMachineLifetime extends or clears spec.lifecycle.maxLifetimeSeconds,
+// the dashboard's counterpart to `kaironctl edit machine NAME
+// --extend-lifetime|--keep-forever`. It needs the "patch" grant on machines.
+func (s *Server) handleMachineLifetime(w http.ResponseWriter, r *http.Request) {
+	var req lifetimeRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		return
+	}
+	maxSeconds := int64(model.MaxLifetimeLimit / time.Second)
+	if req.KeepForever == (req.ExtendSeconds != 0) || req.ExtendSeconds < 0 || req.ExtendSeconds > maxSeconds {
+		writeError(w, http.StatusBadRequest, "send either a positive extendSeconds or keepForever: true")
+		return
+	}
+	_, err := s.Kube.ChangeMachineLifetime(r.Context(), r.PathValue("namespace"), r.PathValue("name"), time.Duration(req.ExtendSeconds)*time.Second, req.KeepForever)
+	switch {
+	case errors.Is(err, model.ErrNoExpiry), errors.Is(err, model.ErrBeingDeleted):
+		writeError(w, http.StatusConflict, err.Error())
+	case err != nil:
+		writeUpstreamError(w, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // handlePowerMachine returns a handler for the given desired powerState --

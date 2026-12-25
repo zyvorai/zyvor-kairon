@@ -785,3 +785,28 @@ func TestUpsertConditionStampsTransitionOnStatusFlipOnly(t *testing.T) {
 		t.Fatal("status flip did not move lastTransitionTime")
 	}
 }
+
+// An expired replica is replaced: the set counts it as gone once it has a
+// deletionTimestamp (or is no longer listed) and creates from its template,
+// lifetime included. The dashboard and kaironctl warn on this.
+func TestMachineSetReplacesExpiredReplica(t *testing.T) {
+	now := time.Now().UTC()
+	c, fake := newMachineSetTestController(t)
+	ms := model.MachineSet{
+		Metadata: model.ObjectMeta{Name: "ms1", Namespace: "prod", Finalizers: []string{model.FinalizerMachineSet}},
+		Spec: model.MachineSetSpec{Replicas: 1, Template: model.MachineTemplate{Spec: model.MachineSpec{
+			Lifecycle: &model.LifecycleSpec{MaxLifetimeSeconds: 60},
+		}}},
+	}
+	expired := model.Machine{
+		Metadata: model.ObjectMeta{Name: "ms1-old", Namespace: "prod", CreationTimestamp: now.Add(-time.Hour), DeletionTimestamp: &now,
+			Labels: map[string]string{model.LabelMachineSet: "ms1", model.LabelMachineSetTemplateHash: machineSetTemplateHash(ms.Spec.Template)}},
+		Spec: ms.Spec.Template.Spec,
+	}
+	if _, err := c.reconcileMachineSet(context.Background(), ms, []model.Machine{expired}); err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.created) != 1 || fake.created[0].Spec.Lifecycle == nil || fake.created[0].Spec.Lifecycle.MaxLifetimeSeconds != 60 {
+		t.Fatalf("created %+v", fake.created)
+	}
+}

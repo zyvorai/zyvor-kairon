@@ -302,6 +302,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/v1/machines/{namespace}/{name}/discard-hibernation", s.requireNamespace(namespaceFromPath, s.handleDiscardHibernation))
 	api.HandleFunc("POST /api/v1/machines/{namespace}/{name}/rearm-health-restarts", s.requireNamespace(namespaceFromPath, s.handleRearmHealthRestarts))
 	api.HandleFunc("POST /api/v1/machines/{namespace}/{name}/priority", s.requireNamespace(namespaceFromPath, s.handleSetMachinePriority))
+	api.HandleFunc("POST /api/v1/machines/{namespace}/{name}/lifetime", s.requireNamespace(namespaceFromPath, s.handleMachineLifetime))
 	api.HandleFunc("POST /api/v1/machines/{namespace}/{name}/fork", s.requireNamespace(namespaceFromPath, s.handleForkMachine))
 	api.HandleFunc("POST /api/v1/machines/{namespace}/{name}/disks", s.requireNamespace(namespaceFromPath, s.handleHotplugDisk))
 	api.HandleFunc("POST /api/v1/machines/{namespace}/{name}/nics", s.requireNamespace(namespaceFromPath, s.handleHotplugNIC))

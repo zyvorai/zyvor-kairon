@@ -16,7 +16,8 @@ type overviewResponse struct {
 		NeedsRecovery int            `json:"needsRecovery"`
 		ByPhase       map[string]int `json:"byPhase"`
 	} `json:"migrations"`
-	Nodes int `json:"nodes"`
+	// Nodes is null for a caller who may not see nodes: unknown, not zero.
+	Nodes *int `json:"nodes"`
 }
 
 // isNonTerminalMigrationPhase deliberately duplicates (rather than
@@ -96,7 +97,8 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !s.NamespaceScopingEnabled || s.isAdminIdentity(r.Context(), usernameFromContext(r.Context())) {
-		out.Nodes = len(nodes)
+		n := len(nodes)
+		out.Nodes = &n
 	}
 	writeJSON(w, http.StatusOK, out)
 }

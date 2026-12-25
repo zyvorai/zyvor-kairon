@@ -85,6 +85,8 @@ func TestReconcileLifecyclePatchesPowerState(t *testing.T) {
 		case r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/machines/idle"):
 			_ = json.NewDecoder(r.Body).Decode(&patch)
 			_, _ = w.Write([]byte(`{}`))
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/machines/old"):
+			_ = json.NewEncoder(w).Encode(lifecycleMachine(model.LifecycleSpec{MaxLifetimeSeconds: 60}, now.Add(-time.Hour), now))
 		case r.Method == http.MethodDelete && strings.HasSuffix(r.URL.Path, "/machines/old"):
 			deletes++
 			_, _ = w.Write([]byte(`{}`))
@@ -129,4 +131,19 @@ func TestLifecyclePoolMembers(t *testing.T) {
 	if got, _, _ := lifecycleDecision(claimed, now); got != "" {
 		t.Fatalf("lifetime should count from bind: %q", got)
 	}
+}
+
+// A tick's listing can be older than an Extend or Keep forever click.
+func TestReconcileLifecycleRechecksBeforeDeleting(t *testing.T) {
+	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+		_ = json.NewEncoder(w).Encode(lifecycleMachine(model.LifecycleSpec{MaxLifetimeSeconds: 7200}, now.Add(-time.Hour), now))
+	}))
+	defer srv.Close()
+	c := &Controller{Kube: &kube.Client{BaseURL: srv.URL, HTTP: srv.Client()}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	stale := lifecycleMachine(model.LifecycleSpec{MaxLifetimeSeconds: 3600}, now.Add(-time.Hour), now)
+	c.reconcileLifecycle(context.Background(), []model.Machine{stale}, now)
 }

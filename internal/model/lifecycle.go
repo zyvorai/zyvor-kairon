@@ -4,7 +4,9 @@
 package model
 
 import (
+	"errors"
 	"fmt"
+	"math"
 	"time"
 )
 
@@ -135,4 +137,67 @@ func Suspended(phase string) bool {
 		return true
 	}
 	return false
+}
+
+// MaxLifetimeLimit bounds a lifetime reached by extending, and keeps the
+// expiry arithmetic far from time.Duration's overflow at about 292 years.
+const MaxLifetimeLimit = 100 * 365 * 24 * time.Hour
+
+var (
+	// ErrNoExpiry: there is no running lifetime to extend.
+	ErrNoExpiry = errors.New("the Machine has no expiry to extend")
+	// ErrBeingDeleted: the Machine is already on its way out.
+	ErrBeingDeleted = errors.New("the Machine is already being deleted")
+)
+
+// LifetimeStart is where spec.lifecycle.maxLifetimeSeconds counts from: the
+// claim binding for a claimed pool member, else creation.
+func (m Machine) LifetimeStart() time.Time {
+	if t, err := time.Parse(time.RFC3339, m.Metadata.Annotations[AnnotationLifecycleStart]); err == nil {
+		return t
+	}
+	return m.Metadata.CreationTimestamp
+}
+
+// ExpiresAt is when kairon-controller deletes m for its lifetime. ok is
+// false when nothing is counting down: no maxLifetimeSeconds, or a warm
+// pool member, whose lifetime starts when a claim binds it.
+func (m Machine) ExpiresAt() (at time.Time, ok bool) {
+	l := m.Spec.Lifecycle
+	if l == nil || l.MaxLifetimeSeconds <= 0 || m.Metadata.Labels[LabelPoolState] == PoolStateWarm {
+		return time.Time{}, false
+	}
+	start := m.LifetimeStart()
+	if start.IsZero() {
+		return time.Time{}, false
+	}
+	life := MaxLifetimeLimit
+	if l.MaxLifetimeSeconds < int64(MaxLifetimeLimit/time.Second) {
+		life = time.Duration(l.MaxLifetimeSeconds) * time.Second
+	}
+	return start.Add(life), true
+}
+
+// ExtendedLifetimeSeconds is the maxLifetimeSeconds that moves m's expiry
+// `by` later. The lifetime counts from LifetimeStart, not from now, so the
+// maximum is raised; a Machine already past its expiry gets `by` from now.
+func (m Machine) ExtendedLifetimeSeconds(by time.Duration, now time.Time) (int64, error) {
+	if by < time.Second || by > MaxLifetimeLimit {
+		return 0, fmt.Errorf("extension must be between 1s and %s", MaxLifetimeLimit)
+	}
+	if m.Metadata.DeletionTimestamp != nil {
+		return 0, ErrBeingDeleted
+	}
+	expires, ok := m.ExpiresAt()
+	if !ok {
+		return 0, ErrNoExpiry
+	}
+	if expires.Before(now) {
+		expires = now
+	}
+	total := expires.Add(by).Sub(m.LifetimeStart())
+	if total > MaxLifetimeLimit {
+		return 0, fmt.Errorf("that would make the lifetime longer than %s; clear the expiry instead", MaxLifetimeLimit)
+	}
+	return int64(math.Ceil(total.Seconds())), nil
 }

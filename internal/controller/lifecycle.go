@@ -29,6 +29,23 @@ func (c *Controller) reconcileLifecycle(ctx context.Context, machines []model.Ma
 		if action == "" {
 			continue
 		}
+		if action == lifecycleExpire {
+			// Read again: the expiry may have been extended or cleared
+			// since this tick listed the Machines, and a delete is final.
+			fresh, err := c.Kube.GetMachine(ctx, m.Namespace(), m.Metadata.Name)
+			if err != nil {
+				if !kube.IsNotFound(err) {
+					c.Log.Error("lifecycle expiry check failed", "namespace", m.Namespace(), "machine", m.Metadata.Name, "error", err)
+					if c.Metrics != nil {
+						c.Metrics.ObserveReconcileItemError("lifecycle")
+					}
+				}
+				continue
+			}
+			if expires, ok := fresh.ExpiresAt(); !ok || now.Before(expires) || fresh.Metadata.DeletionTimestamp != nil {
+				continue
+			}
+		}
 		if err := c.applyLifecycleAction(ctx, m, action, now); err != nil {
 			if !kube.IsNotFound(err) {
 				c.Log.Error("lifecycle action failed", "namespace", m.Namespace(), "machine", m.Metadata.Name, "action", action, "error", err)
@@ -59,15 +76,8 @@ func lifecycleDecision(m model.Machine, now time.Time) (action, reason, msg stri
 	if m.Metadata.Labels[model.LabelPoolState] == model.PoolStateWarm {
 		return "", "", ""
 	}
-	start := m.Metadata.CreationTimestamp
-	if t, err := time.Parse(time.RFC3339, m.Metadata.Annotations[model.AnnotationLifecycleStart]); err == nil {
-		start = t
-	}
-	if l.MaxLifetimeSeconds > 0 && !start.IsZero() {
-		max := time.Duration(l.MaxLifetimeSeconds) * time.Second
-		if now.Sub(start) >= max {
-			return lifecycleExpire, "LifetimeExpired", fmt.Sprintf("deleted after spec.lifecycle.maxLifetimeSeconds (%s)", max)
-		}
+	if expires, ok := m.ExpiresAt(); ok && !now.Before(expires) {
+		return lifecycleExpire, "LifetimeExpired", fmt.Sprintf("deleted after spec.lifecycle.maxLifetimeSeconds (%s)", expires.Sub(m.LifetimeStart()))
 	}
 	if l.IdleTimeoutSeconds <= 0 || m.Status.Phase != "Running" || m.Metadata.Annotations[model.AnnotationMigrationRef] != "" {
 		return "", "", ""
