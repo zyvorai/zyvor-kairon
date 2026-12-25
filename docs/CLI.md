@@ -180,6 +180,7 @@ kaironctl fork MACHINE [--count N] [--prefix P] [--identity unique|best-effort|p
 kaironctl start|stop|pause|resume|halt|hibernate MACHINE [--dry-run]   # hibernate: guides/machine-hibernate.md; refused on a Stopped or Halted Machine (start it first)
 kaironctl start MACHINE --paused                          # boot, then pause at once
 kaironctl edit machine NAME --hibernate=true|false        # powerState Hibernated, or resume a hibernated Machine
+kaironctl edit machine NAME --extend-lifetime 2h | --keep-forever   # move or remove the expiry; see guides/agent-sandboxes.md#max-lifetime
 kaironctl freeze MACHINE [--unfreeze-timeout 5m] [--no-wait]   # guest filesystems; kairon-node auto-thaws
 kaironctl unfreeze MACHINE [--no-wait]
 kaironctl stop|halt MACHINE [--grace-period N | --force]   # N seconds for the guest to power off first (guest agent)

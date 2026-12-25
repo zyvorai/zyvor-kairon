@@ -405,6 +405,7 @@ Flags:
 These flags are parsed by kaironctl itself, not cobra, so they are not listed under "Flags:" below.`,
 	"edit": `Only the flags you pass are patched. Kinds and their flags:
   machine NAME         [--priority N] [--hibernate=true|false]
+                       [--extend-lifetime 2h | --keep-forever]
   machineset NAME      [--strategy RollingUpdate|Recreate] [--max-unavailable X] [--paused=true|false]
   migrationpolicy NAME [--bandwidth-mbps N] [--max-concurrent N] [--strategy static|adaptive] and tuning flags
   snapshotschedule NAME [--suspend true|false] [--interval-seconds N] [--keep-last N] [--starting-deadline-seconds N]
@@ -681,6 +682,7 @@ const deleteExamples = `  $ kaironctl delete machine demo
   $ kaironctl delete machines --selector tier=web --dry-run`
 
 const editExamples = `  $ kaironctl edit machine demo --priority 10
+  $ kaironctl edit machine demo --extend-lifetime 2h
   $ kaironctl edit machineset web --paused=true`
 
 // newImportCmd is the legacy `import ova` command plus the offline

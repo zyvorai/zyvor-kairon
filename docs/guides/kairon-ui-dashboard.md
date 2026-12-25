@@ -221,6 +221,16 @@ checkpoints with save, list, restore and delete, back up now, guest filesystem f
 **Danger zone** (halt, hibernate, power-cycle, suspend the VM process, delete). **Open console** is also in the header
 while the Machine is Running.
 
+**Expiry.** The New machine form has an **Expires** choice (never by default,
+or after 2, 8 or 24 hours). A Machine with a lifetime shows the time left in the
+list and on its page, with **Extend** and **Keep forever**, and a note when a
+MachineSet will replace it or a claim will be lost. Viewer accounts see the time
+but not the buttons. See [max lifetime](agent-sandboxes.md#max-lifetime).
+
+**Unknown is not zero.** When a check or refresh fails, the Overview says the
+value is unknown or how old the data shown is. The node count reads `unknown`
+for accounts that may not see nodes.
+
 After a power action (start, stop, pause, resume, halt, hibernate) the
 Machine shows `Starting…`, `Stopping…` and so on, its power buttons (row,
 header, Danger zone and bulk) are disabled, and the list is polled every 1.5 s

@@ -219,6 +219,17 @@ func computeInsights(in insightInput, now time.Time) []insight {
 	return out
 }
 
+// uncheckedInsight says a rule set could not run, so that its silence is not
+// read as health.
+func uncheckedInsight(page, what string) insight {
+	return insight{
+		ID: "unchecked/" + page, Severity: sevWarning,
+		Title:  what + " could not be checked",
+		Detail: "The list request failed, so their state is unknown.",
+		Page:   page,
+	}
+}
+
 // handleInsights serves GET /api/v1/insights.
 func (s *Server) handleInsights(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -245,7 +256,10 @@ func (s *Server) handleInsights(w http.ResponseWriter, r *http.Request) {
 	}
 	// Quota and node findings are best-effort: an unlistable set must not
 	// hide the Machine and migration findings above.
-	if quotas, err := s.Kube.ListMachineQuotas(ctx); err == nil {
+	var unchecked []insight
+	if quotas, err := s.Kube.ListMachineQuotas(ctx); err != nil {
+		unchecked = append(unchecked, uncheckedInsight("quotas", "Quotas"))
+	} else {
 		for _, q := range quotas {
 			if s.authorizedForNamespace(ctx, q.Namespace()) {
 				in.Quotas = append(in.Quotas, q)
@@ -255,7 +269,9 @@ func (s *Server) handleInsights(w http.ResponseWriter, r *http.Request) {
 	// Nodes are cluster-wide, so scoped non-admins never see node findings
 	// (same rule as the /api/v1/nodes routes).
 	if !s.NamespaceScopingEnabled || s.isAdminIdentity(ctx, usernameFromContext(ctx)) {
-		if nodes, err := s.Kube.ListNodes(ctx); err == nil {
+		if nodes, err := s.Kube.ListNodes(ctx); err != nil {
+			unchecked = append(unchecked, uncheckedInsight("nodes", "Nodes"))
+		} else {
 			in.Nodes = nodes
 			// in.Machines is scoped to what the caller may see; node
 			// usage is not.
@@ -266,7 +282,7 @@ func (s *Server) handleInsights(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	out := computeInsights(in, time.Now())
+	out := append(computeInsights(in, time.Now()), unchecked...)
 	if out == nil {
 		out = []insight{}
 	}

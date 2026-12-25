@@ -9,6 +9,7 @@ import type { Machine } from '../types';
 import { OCI_CHOICE, PATH_CHOICE } from './imageChoices';
 import { DEVICE_CLASSES, EMPTY_TELECOM, HUGEPAGE_SIZES, TOPOLOGY_POLICIES, TelecomForm } from './machineTelecom';
 import { isDeleting } from './machineState';
+import { LIFETIME_CHOICES } from './expiry';
 
 export const BACKENDS = ['qemu', 'cloud-hypervisor', 'firecracker', 'flux-vm', 'auto'];
 export const NETWORKS = ['user', 'tap', 'macvtap'];
@@ -37,7 +38,7 @@ export function recreateBlock(m: Machine): string {
 }
 
 export interface RecreatePlan {
-  form: { name: string; cpu: string; memory: string; backend: string; network: string; netns: boolean; hostname: string; sshAuthorizedKey: string; forward: string };
+  form: { name: string; cpu: string; memory: string; backend: string; network: string; netns: boolean; hostname: string; sshAuthorizedKey: string; forward: string; lifetime: string };
   image: { choice: string; path: string; oci?: string; digest?: string };
   telecom: TelecomForm;
   /** Settings of the old Machine the new one will not have. */
@@ -63,7 +64,10 @@ export function recreatePlan(m: Machine, oci = false): RecreatePlan {
   const lost: string[] = [];
 
   // nodeName and topologyAllocation are the scheduler's; it picks again.
-  lost.push(...extra('spec', spec, ['nodeName', 'topologyAllocation', 'image', 'resources', 'runtime', 'network', 'cloudInit', 'topology', 'devices', 'powerState']));
+  lost.push(...extra('spec', spec, ['nodeName', 'topologyAllocation', 'image', 'resources', 'runtime', 'network', 'cloudInit', 'topology', 'devices', 'lifecycle', 'powerState']));
+  // Only a lifetime the form offers is carried over.
+  const offered = LIFETIME_CHOICES.find((c) => c.seconds === spec.lifecycle?.maxLifetimeSeconds);
+  lost.push(...extra('spec.lifecycle', spec.lifecycle, offered ? ['maxLifetimeSeconds'] : []));
 
   const picked: RecreatePlan['image'] = { choice: '', path: '' };
   if (image.imageRef) {
@@ -150,6 +154,7 @@ export function recreatePlan(m: Machine, oci = false): RecreatePlan {
       hostname: cloud.hostname ?? '',
       sshAuthorizedKey: keys[0] ?? '',
       forward: first ? `${first.hostPort}:${first.guestPort}` : '',
+      lifetime: offered ? String(offered.seconds) : '',
     },
     image: picked,
     telecom,

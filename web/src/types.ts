@@ -23,6 +23,7 @@ export interface Machine {
     volumes?: { name: string; claimName?: string }[];
     resources: { cpu: string; memory: string; elasticMemory?: { min: string; freePageReporting?: boolean } };
     runtime?: { backend?: string };
+    lifecycle?: { maxLifetimeSeconds?: number; idleTimeoutSeconds?: number; idleAction?: string; wakeOnConnect?: boolean };
     disks?: { name: string; claimName: string }[];
     deviceClaims?: unknown[];
     network?: {
@@ -242,7 +243,8 @@ export interface NodeUsage {
 export interface Overview {
   machines: { total: number; byPhase: Record<string, number> };
   migrations: { total: number; active: number; needsRecovery: number; byPhase: Record<string, number> };
-  nodes: number;
+  /** null when this account may not see nodes: unknown, not zero. */
+  nodes: number | null;
 }
 
 // The five resource kinds below are read-only, list-only in the dashboard

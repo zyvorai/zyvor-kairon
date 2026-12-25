@@ -181,6 +181,7 @@ var routeRules = map[string]routeRule{
 	"POST /api/v1/machines":                                         inQueryNamespace("machines", "create"),
 	"DELETE /api/v1/machines/{namespace}/{name}":                    named("machines", "", "delete"),
 	"POST /api/v1/machines/{namespace}/{name}/priority":             named("machines", "", "patch"),
+	"POST /api/v1/machines/{namespace}/{name}/lifetime":             named("machines", "", "patch"),
 	"POST /api/v1/machines/{namespace}/{name}/disks":                named("machines", "", "patch"),
 	"POST /api/v1/machines/{namespace}/{name}/nics":                 named("machines", "", "patch"),
 	"POST /api/v1/migrations":                                       inQueryNamespace("machinemigrations", "create"),

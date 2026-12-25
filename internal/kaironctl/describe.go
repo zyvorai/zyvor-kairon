@@ -735,12 +735,17 @@ func lifecycleSummary(m model.Machine, now time.Time) string {
 	if l.WakeOnConnect {
 		parts = append(parts, "wakes on connect")
 	}
-	if l.MaxLifetimeSeconds > 0 {
-		start := m.Metadata.CreationTimestamp
-		if t, err := time.Parse(time.RFC3339, m.Metadata.Annotations[model.AnnotationLifecycleStart]); err == nil {
-			start = t
+	if expires, ok := m.ExpiresAt(); ok {
+		if left := expires.Sub(now); left > 0 {
+			parts = append(parts, "expires in "+left.Round(time.Second).String())
+		} else {
+			parts = append(parts, "expired, deletion pending")
 		}
-		parts = append(parts, "expires in "+start.Add(time.Duration(l.MaxLifetimeSeconds)*time.Second).Sub(now).Round(time.Second).String())
+		if note := expiryAftermath(m); note != "" {
+			parts = append(parts, strings.TrimSuffix(note, "."))
+		}
+	} else if l.MaxLifetimeSeconds > 0 && m.Metadata.Labels[model.LabelPoolState] == model.PoolStateWarm {
+		parts = append(parts, fmt.Sprintf("lifetime %s starts when a claim binds it", time.Duration(l.MaxLifetimeSeconds)*time.Second))
 	}
 	if len(parts) == 0 {
 		return ""

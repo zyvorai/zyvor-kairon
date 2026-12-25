@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"strings"
+	"time"
 
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
@@ -16,7 +17,7 @@ import (
 
 func cmdEdit(ctx context.Context, kc *kube.Client, args []string) {
 	if len(args) < 2 {
-		fatal(fmt.Errorf("usage (any kind also takes --dry-run, which sends the patch with dryRun=All and stores nothing): kaironctl edit migrationpolicy NAME [--bandwidth-mbps N] [--max-concurrent N] [--strategy static|adaptive] [tuning flags] | edit snapshotschedule NAME [--suspend true|false] [--interval-seconds N] [--keep-last N] [--starting-deadline-seconds N] | edit quota NAME [--max-machines N] [--max-total-cpu N] [--max-total-memory SIZE] | edit budget NAME [--selector k=v] [--min-available X] [--max-unavailable X] | edit machine NAME [--priority N] [--hibernate=true|false] | edit machineset NAME [--strategy RollingUpdate|Recreate] [--max-unavailable X] [--paused=true|false] | edit networkpolicy NAME [--machine-name X] [--selector k=v] [--allow-cidr CIDR] [--deny-cidr CIDR] [--allow-port proto/port] [--default-allow BOOL] [--audit-mode BOOL] [--max-egress-mbps N] [--max-egress-pps N] | edit securitygroup NAME [--group-label k=v] [--priority N] [--description TEXT] [policy flags as above]"))
+		fatal(fmt.Errorf("usage (any kind also takes --dry-run, which sends the patch with dryRun=All and stores nothing): kaironctl edit migrationpolicy NAME [--bandwidth-mbps N] [--max-concurrent N] [--strategy static|adaptive] [tuning flags] | edit snapshotschedule NAME [--suspend true|false] [--interval-seconds N] [--keep-last N] [--starting-deadline-seconds N] | edit quota NAME [--max-machines N] [--max-total-cpu N] [--max-total-memory SIZE] | edit budget NAME [--selector k=v] [--min-available X] [--max-unavailable X] | edit machine NAME [--priority N] [--hibernate=true|false] [--extend-lifetime DURATION | --keep-forever] | edit machineset NAME [--strategy RollingUpdate|Recreate] [--max-unavailable X] [--paused=true|false] | edit networkpolicy NAME [--machine-name X] [--selector k=v] [--allow-cidr CIDR] [--deny-cidr CIDR] [--allow-port proto/port] [--default-allow BOOL] [--audit-mode BOOL] [--max-egress-mbps N] [--max-egress-pps N] | edit securitygroup NAME [--group-label k=v] [--priority N] [--description TEXT] [policy flags as above]"))
 	}
 	dryRun, args, err := stripDryRun(args)
 	if err != nil {
@@ -66,19 +67,31 @@ func cmdEditMachine(ctx context.Context, kc *kube.Client, name string, args []st
 	ns := fs.String("namespace", "default", "namespace")
 	priority := fs.Int("priority", 0, "new scheduling priority (higher wins a scarce reconcile-tick race for node capacity or MachineQuota headroom; see kaironctl create --priority)")
 	hibernate := fs.Bool("hibernate", false, "true sets powerState Hibernated (save RAM and device state, free the node); false resumes a hibernated Machine (powerState Running)")
+	extend := fs.Duration("extend-lifetime", 0, "move the expiry (spec.lifecycle.maxLifetimeSeconds) this much later, e.g. 2h")
+	keepForever := fs.Bool("keep-forever", false, "remove the expiry, so the Machine is never deleted for its age")
 	parseFlags(fs, args)
 	spec := map[string]any{}
 	hibernateSet := false
+	lifetimeSet := false
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "priority":
 			spec["priority"] = *priority
 		case "hibernate":
 			hibernateSet = true
+		case "extend-lifetime", "keep-forever":
+			lifetimeSet = true
 		}
 	})
+	if lifetimeSet {
+		if hibernateSet || len(spec) > 0 || (*extend != 0) == *keepForever {
+			fatal(fmt.Errorf("pass exactly one of --extend-lifetime or --keep-forever, without --priority or --hibernate"))
+		}
+		editMachineLifetime(ctx, kc, *ns, name, *extend, *keepForever)
+		return
+	}
 	if !hibernateSet && len(spec) == 0 {
-		fatal(fmt.Errorf("nothing to edit: pass --priority or --hibernate"))
+		fatal(fmt.Errorf("nothing to edit: pass --priority, --hibernate, --extend-lifetime or --keep-forever"))
 	}
 	patch := map[string]any{"spec": spec}
 	if hibernateSet {
@@ -106,6 +119,38 @@ func cmdEditMachine(ctx context.Context, kc *kube.Client, name string, args []st
 		fatal(err)
 	}
 	doneMsg(ctx, "machine/"+name, "updated")
+}
+
+// editMachineLifetime extends or clears a Machine's expiry and says what
+// that leaves the operator with.
+func editMachineLifetime(ctx context.Context, kc *kube.Client, ns, name string, extend time.Duration, keepForever bool) {
+	m, err := kc.ChangeMachineLifetime(ctx, ns, name, extend, keepForever)
+	if err != nil {
+		fatal(fmt.Errorf("machine/%s: %w", name, err))
+	}
+	what := "expiry removed"
+	if expires, ok := m.ExpiresAt(); ok {
+		what = fmt.Sprintf("expiry extended to %s (in %s)", expires.UTC().Format(time.RFC3339), time.Until(expires).Round(time.Second))
+	}
+	doneMsg(ctx, "machine/"+name, what)
+	if note := expiryAftermath(m); note != "" {
+		okf("%s", note)
+	}
+}
+
+// expiryAftermath says what happens after m expires when that is not simply
+// "it is gone".
+func expiryAftermath(m model.Machine) string {
+	if _, ok := m.ExpiresAt(); !ok {
+		return ""
+	}
+	if set := m.Metadata.Labels[model.LabelMachineSet]; set != "" {
+		return fmt.Sprintf("MachineSet %s owns it and creates a replacement when it expires, unless the MachineSet is paused.", set)
+	}
+	if claim := m.Metadata.Labels[model.LabelMachineClaim]; claim != "" {
+		return fmt.Sprintf("MachineClaim %s is bound to it and becomes Lost when it expires; no replacement is bound.", claim)
+	}
+	return ""
 }
 
 // hibernatePowerState maps `edit machine --hibernate=want` onto the
