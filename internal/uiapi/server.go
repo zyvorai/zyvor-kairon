@@ -291,6 +291,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/v1/machines", s.requireNamespace(namespaceParam, s.handleCreateMachine))
 	api.HandleFunc("GET /api/v1/machines/{namespace}/{name}", s.requireNamespace(namespaceFromPath, s.handleGetMachine))
 	api.HandleFunc("DELETE /api/v1/machines/{namespace}/{name}", s.requireNamespace(namespaceFromPath, s.handleDeleteMachine))
+	api.HandleFunc("GET /api/v1/machines/{namespace}/{name}/blast-radius", s.requireNamespace(namespaceFromPath, s.handleMachineBlastRadius))
 	api.HandleFunc("POST /api/v1/machines/{namespace}/{name}/start", s.requireNamespace(namespaceFromPath, s.handlePowerMachine("Running")))
 	api.HandleFunc("POST /api/v1/machines/{namespace}/{name}/stop", s.requireNamespace(namespaceFromPath, s.handlePowerMachine("Stopped")))
 	api.HandleFunc("POST /api/v1/machines/{namespace}/{name}/pause", s.requireNamespace(namespaceFromPath, s.handlePowerMachine("Paused")))
@@ -327,6 +328,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/v1/migrations", s.orAllNamespaces(s.requireNamespace(namespaceParam, s.handleListMigrations), s.handleListAllMigrations))
 	api.HandleFunc("POST /api/v1/migrations", s.requireNamespace(namespaceParam, s.handleCreateMigration))
 	api.HandleFunc("GET /api/v1/migrations/{namespace}/{name}", s.requireNamespace(namespaceFromPath, s.handleGetMigration))
+	api.HandleFunc("GET /api/v1/migrations/evacuate/blast-radius", s.handleEvacuateBlastRadius)
 	// Evacuation authorizes the full batch before its first write.
 	api.HandleFunc("POST /api/v1/migrations/evacuate", s.handleEvacuate)
 	api.HandleFunc("POST /api/v1/migrations/{namespace}/{name}/recover", s.requireNamespace(namespaceFromPath, s.handleRecoverMigration))
@@ -335,6 +337,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/v1/snapshots", s.orAllNamespaces(s.requireNamespace(namespaceParam, s.handleListSnapshots), s.handleListAllSnapshots))
 	api.HandleFunc("POST /api/v1/snapshots", s.requireNamespace(namespaceParam, s.handleCreateSnapshot))
 	api.HandleFunc("DELETE /api/v1/snapshots/{namespace}/{name}", s.requireNamespace(namespaceFromPath, s.handleDeleteSnapshot))
+	api.HandleFunc("GET /api/v1/snapshots/{namespace}/{name}/blast-radius", s.requireNamespace(namespaceFromPath, s.handleSnapshotBlastRadius))
 	api.HandleFunc("GET /api/v1/restores", s.requireNamespace(namespaceParam, s.handleListRestores))
 	api.HandleFunc("POST /api/v1/restores", s.requireNamespace(namespaceParam, s.handleCreateRestore))
 	api.HandleFunc("DELETE /api/v1/restores/{namespace}/{name}", s.requireNamespace(namespaceFromPath, s.handleDeleteRestore))

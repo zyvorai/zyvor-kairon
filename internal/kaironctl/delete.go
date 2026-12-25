@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/zyvorai/kairon/internal/blastradius"
 	"github.com/zyvorai/kairon/internal/kaironctl/style"
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
@@ -36,15 +37,26 @@ func cmdDelete(ctx context.Context, kc *kube.Client, args []string) {
 	// A Machine takes its VM and disks' runtime state with it, so it asks first.
 	// Every other kind keeps deleting without a question, as scripts expect.
 	if canonical == "machine" && !dryRun {
+		if !yes {
+			previewMachine(ctx, kc, confirmOut, ns, name, blastradius.Delete)
+		}
 		if err := confirmAction(yes, "delete machine/"+name); err != nil {
 			fatal(err)
 		}
 	}
-	ctx = withDryRun(ctx, dryRun)
-	if _, err := deleteByKindName(ctx, kc, ns, kind, name); err != nil {
+	dctx := withDryRun(ctx, dryRun)
+	if _, err := deleteByKindName(dctx, kc, ns, kind, name); err != nil {
 		fatal(err)
 	}
-	doneMsg(ctx, canonical+"/"+name, "deleted")
+	doneMsg(dctx, canonical+"/"+name, "deleted")
+	if dryRun {
+		switch canonical {
+		case "machine":
+			previewMachine(ctx, kc, os.Stdout, ns, name, blastradius.Delete)
+		case "snapshot":
+			previewSnapshot(ctx, kc, os.Stdout, ns, name)
+		}
+	}
 }
 
 // bulkDelete deletes every name, one at a time, and keeps going past an error.
@@ -460,6 +472,15 @@ func cmdDeleteSelector(ctx context.Context, kc *kube.Client, ns string, args []s
 		return
 	}
 	sort.Strings(names) // deterministic order for a repeatable dry-run/real-run diff
+	if canonical == "machine" && (dryRun || !yes) {
+		out := confirmOut
+		if dryRun {
+			out = os.Stdout
+		}
+		for _, name := range names {
+			previewMachine(ctx, kc, out, ns, name, blastradius.Delete)
+		}
+	}
 	if canonical == "machine" && !dryRun {
 		_, _ = fmt.Fprintf(confirmOut, "matched: %s\n", strings.Join(names, ", "))
 		if err := confirmAction(yes, fmt.Sprintf("delete %d machine(s)", len(names))); err != nil {

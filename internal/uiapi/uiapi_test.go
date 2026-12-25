@@ -14,10 +14,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/zyvorai/kairon/internal/blastradius"
 	"github.com/zyvorai/kairon/internal/controller"
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/metrics"
@@ -1640,4 +1642,29 @@ func mustKubeClient(t *testing.T) *kube.Client {
 		t.Fatalf("kube.New: %v", err)
 	}
 	return kc
+}
+
+func TestBlastRadiusRoutes(t *testing.T) {
+	fk := newFakeKube()
+	fk.machines["web"] = model.Machine{Metadata: model.ObjectMeta{Name: "web", Namespace: "default"}, Spec: model.MachineSpec{NodeName: "worker-1"}}
+	h := newTestServer(t, fk, "").Handler()
+
+	rr := doJSON(t, h, http.MethodGet, "/api/v1/machines/default/web/blast-radius?action=delete", "", nil)
+	var out blastradius.Report
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); rr.Code != http.StatusOK || err != nil {
+		t.Fatalf("got %d %v: %s", rr.Code, err, rr.Body.String())
+	}
+	// This fake does not serve Services: that must show, not pass as none.
+	if !slices.ContainsFunc(out.Unchecked, func(u blastradius.Unchecked) bool { return u.What == "Services" }) {
+		t.Fatalf("unchecked = %v", out.Unchecked)
+	}
+	if rr := doJSON(t, h, http.MethodGet, "/api/v1/machines/default/web/blast-radius?action=explode", "", nil); rr.Code != http.StatusBadRequest {
+		t.Fatalf("bad action: got %d", rr.Code)
+	}
+	if rr := doJSON(t, h, http.MethodGet, "/api/v1/migrations/evacuate/blast-radius?node=worker-1", "", nil); rr.Code != http.StatusOK {
+		t.Fatalf("evacuate preview: got %d: %s", rr.Code, rr.Body.String())
+	}
+	if len(fk.migrations) != 0 || len(fk.patches) != 0 {
+		t.Fatal("a preview wrote")
+	}
 }

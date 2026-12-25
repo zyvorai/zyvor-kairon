@@ -14,6 +14,8 @@ import { CSI_SNAPSHOT_SETUP } from '../lib/setup';
 import { friendlyError } from '../lib/errors';
 import { Machine, MachineSnapshot } from '../types';
 import { useConfirm } from '../components/Confirm';
+import BlastRadius from '../components/BlastRadius';
+import { snapshotBlastURL } from '../lib/blastRadius';
 import { useToast } from '../components/Toast';
 import { isDeleting, snapshotBlock } from '../lib/machineState';
 import { unplacedReason } from '../lib/placement';
@@ -97,7 +99,12 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
 
   async function remove(s: MachineSnapshot) {
     const name = s.metadata.name;
-    if (!(await ask({ title: `Delete snapshot "${name}"?`, body: deleteSnapshotBody(s), confirmLabel: 'Delete snapshot' }))) return;
+    if (!(await ask({ title: `Delete snapshot "${name}"?`, body: (
+      <>
+        <p>{deleteSnapshotBody(s)}</p>
+        <BlastRadius url={snapshotBlastURL(s.metadata.namespace || here, name)} />
+      </>
+    ), confirmLabel: 'Delete snapshot' }))) return;
     setRowError('');
     try {
       await api(`/api/v1/snapshots/${encodeURIComponent(s.metadata.namespace || here)}/${encodeURIComponent(name)}`, { method: 'DELETE' });

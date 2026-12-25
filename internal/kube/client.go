@@ -1310,6 +1310,64 @@ func (c *Client) GetPersistentVolumeClaim(ctx context.Context, ns, name string) 
 	return pvc, err
 }
 
+// GetPersistentVolumeClaimOwners returns a claim's owner references: the
+// objects whose deletion Kubernetes garbage collects it with.
+func (c *Client) GetPersistentVolumeClaimOwners(ctx context.Context, ns, name string) ([]OwnerReference, error) {
+	var pvc struct {
+		Metadata ObjectMeta `json:"metadata"`
+	}
+	path := fmt.Sprintf("/api/v1/namespaces/%s/persistentvolumeclaims/%s", url.PathEscape(ns), url.PathEscape(name))
+	err := c.request(ctx, http.MethodGet, path, nil, &pvc, "")
+	return pvc.Metadata.OwnerReferences, err
+}
+
+// ListServicesNamespace lists every Service in a namespace.
+func (c *Client) ListServicesNamespace(ctx context.Context, ns string) ([]Service, error) {
+	var list ServiceList
+	err := c.request(ctx, http.MethodGet, "/api/v1/namespaces/"+url.PathEscape(ns)+"/services", nil, &list, "")
+	return list.Items, err
+}
+
+// PodClaims is a Pod and the PersistentVolumeClaims it mounts.
+type PodClaims struct {
+	Name   string
+	Phase  string
+	Claims []string
+}
+
+// ListPodClaims lists which claims each Pod in a namespace mounts.
+func (c *Client) ListPodClaims(ctx context.Context, ns string) ([]PodClaims, error) {
+	var list struct {
+		Items []struct {
+			Metadata ObjectMeta `json:"metadata"`
+			Spec     struct {
+				Volumes []struct {
+					Claim *struct {
+						ClaimName string `json:"claimName"`
+					} `json:"persistentVolumeClaim"`
+				} `json:"volumes"`
+			} `json:"spec"`
+			Status struct {
+				Phase string `json:"phase"`
+			} `json:"status"`
+		} `json:"items"`
+	}
+	if err := c.request(ctx, http.MethodGet, "/api/v1/namespaces/"+url.PathEscape(ns)+"/pods", nil, &list, ""); err != nil {
+		return nil, err
+	}
+	out := make([]PodClaims, 0, len(list.Items))
+	for _, p := range list.Items {
+		pod := PodClaims{Name: p.Metadata.Name, Phase: p.Status.Phase}
+		for _, v := range p.Spec.Volumes {
+			if v.Claim != nil {
+				pod.Claims = append(pod.Claims, v.Claim.ClaimName)
+			}
+		}
+		out = append(out, pod)
+	}
+	return out, nil
+}
+
 func (c *Client) GetPersistentVolume(ctx context.Context, name string) (model.PersistentVolume, error) {
 	var pv model.PersistentVolume
 	path := "/api/v1/persistentvolumes/" + url.PathEscape(name)

@@ -48,3 +48,12 @@ describe('scaling', () => {
     expect(scaleDownBody(3, 0)).toMatch(/^3 Machines are deleted/);
   });
 });
+
+describe('deleteMachineBody with Atlas volumes', () => {
+  const withAtlas = (retain: boolean) => ({ spec: { volumes: [{ name: 'root', atlas: { retain } }] } }) as unknown as Parameters<typeof deleteMachineBody>[0];
+
+  it('says an Atlas volume that is not retained goes with the Machine', () => {
+    expect(deleteMachineBody(withAtlas(false))).toMatch(/Atlas volume .* with its data/);
+    expect(deleteMachineBody(withAtlas(true))).toMatch(/are kept/);
+  });
+});

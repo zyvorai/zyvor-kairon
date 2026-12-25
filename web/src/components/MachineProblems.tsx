@@ -10,6 +10,8 @@ import { markRestartSent, restartState } from '../lib/restartPending';
 import type { Machine } from '../types';
 import ActionError from './ActionError';
 import { useConfirm } from './Confirm';
+import BlastRadius from './BlastRadius';
+import { machineBlastURL } from '../lib/blastRadius';
 import SetupSteps from './SetupSteps';
 import Time from './Time';
 import { useToast } from './Toast';
@@ -131,7 +133,14 @@ export default function MachineProblems({ machine, onChanged, onRecreate, onDele
     if (fix === 'recreate') return onRecreate?.();
     if (fix === 'delete') return onDelete?.();
     const question = fixConfirm(fix, name);
-    if (question && !(await ask(question))) return;
+    const action = fix === 'halt' ? 'halt' : fix === 'power-cycle' || fix === 'cancel-power-cycle' ? 'restart' : null;
+    const body = question && action ? (
+      <>
+        <p>{question.body}</p>
+        <BlastRadius url={machineBlastURL(ns, name, action)} />
+      </>
+    ) : question?.body;
+    if (question && !(await ask({ ...question, body }))) return;
     setBusy(true);
     setError('');
     try {

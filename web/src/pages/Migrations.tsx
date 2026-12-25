@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useConfirm } from '../components/Confirm';
+import BlastRadius from '../components/BlastRadius';
+import { evacuationBlastURL } from '../lib/blastRadius';
 import { useEffect, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
@@ -193,7 +195,12 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
 
   async function evacuate() {
     if (!evacuateNode || evacuateBlock) return;
-    if (!(await ask({ title: `Evacuate node "${evacuateNode}"?`, body: evacuationBody(evacuateNode, machines), confirmLabel: 'Evacuate' }))) return;
+    if (!(await ask({ title: `Evacuate node "${evacuateNode}"?`, body: (
+      <>
+        <p>{evacuationBody(evacuateNode, machines)}</p>
+        <BlastRadius url={evacuationBlastURL(evacuateNode)} />
+      </>
+    ), confirmLabel: 'Evacuate' }))) return;
     setEvacError('');
     setQueued('');
     setHeld([]);

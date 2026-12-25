@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useConfirm } from '../components/Confirm';
+import BlastRadius from '../components/BlastRadius';
+import { machineBlastURL } from '../lib/blastRadius';
 import ActionError from '../components/ActionError';
 import Time from '../components/Time';
 import { useEffect, useState } from 'react';
@@ -64,7 +66,12 @@ export default function Exports() {
   };
 
   const halt = async (name: string) => {
-    if (!(await ask({ title: `Halt machine "${name}"?`, body: 'The guest is powered off without a clean shutdown and stays off until you press Resume. The waiting export then starts.', confirmLabel: 'Halt' }))) return;
+    if (!(await ask({ title: `Halt machine "${name}"?`, body: (
+      <>
+        <p>The guest is powered off without a clean shutdown and stays off until you press Resume. The waiting export then starts.</p>
+        <BlastRadius url={machineBlastURL(currentNamespace(), name, 'halt')} />
+      </>
+    ), confirmLabel: 'Halt' }))) return;
     setRowError('');
     try {
       await api(`/api/v1/machines/${currentNamespace()}/${encodeURIComponent(name)}/halt`, { method: 'POST' });

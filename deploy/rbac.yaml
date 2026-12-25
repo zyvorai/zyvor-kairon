@@ -405,8 +405,15 @@ rules:
   # The dashboard self-test (internal/uiapi/selftest.go) creates and removes a
   # test volume, and looks for a snapshot-capable StorageClass.
   - apiGroups: [""]
+    # list: the blast radius preview of a snapshot delete
+    # (internal/blastradius).
     resources: ["persistentvolumeclaims"]
-    verbs: ["get", "create", "delete"]
+    verbs: ["get", "list", "create", "delete"]
+  # Read-only: the blast radius preview names the Services that select or
+  # expose a Machine (internal/blastradius).
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["list"]
   - apiGroups: ["snapshot.storage.k8s.io"]
     resources: ["volumesnapshotclasses"]
     verbs: ["get", "list"]
@@ -414,7 +421,7 @@ rules:
   # waiting for the controller (internal/selftest, snapshot-restore).
   - apiGroups: ["snapshot.storage.k8s.io"]
     resources: ["volumesnapshots"]
-    verbs: ["get", "delete"]
+    verbs: ["get", "list", "delete"]
   - apiGroups: ["storage.k8s.io"]
     resources: ["storageclasses"]
     verbs: ["get", "list"]

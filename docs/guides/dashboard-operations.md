@@ -135,6 +135,35 @@ command** for what is in the form. Words in capitals (`NAME`, `TAG`) are yours t
 - There is no command for a Machine created from an uploaded image, because the server fills in its URL and digest.
 - First-boot commands and anything that is not a public SSH key are left out, so that a secret is not copied around.
 
+## Blast radius preview
+
+The question asked before stop, halt, power-cycle, delete, snapshot delete and **Evacuate a node** lists what the
+action would affect. `kaironctl` prints the same:
+
+```
+kaironctl stop NAME --dry-run        # also halt, restart
+kaironctl delete machine NAME --dry-run    # also before the delete question
+kaironctl delete snapshot NAME --dry-run
+kaironctl evacuate NODE --dry-run    # also before the evacuate question
+```
+
+It covers, where the action touches them: the local root disk (kept or lost), PersistentVolumeClaims and Atlas
+volumes (kept or deleted) and other Machines and Pods using them, port forwards, Services that select or expose the
+Machine, its MachineSet, MachinePool and MachineClaim, matching disruption budgets, snapshots, backups, exports and
+migrations, and for a snapshot its VolumeSnapshots, Atlas snapshots and unfinished restores.
+
+- It reads only, and states only what it read. A read that fails or is forbidden is listed as **could not check**;
+  it never means nothing is affected.
+- It is a preview of the moment it was asked, not a lock: the cluster can change before you confirm.
+- It does not read what a PersistentVolume's or VolumeSnapshotClass's deletion policy does, whether
+  `kairon-controller` is set to retain VolumeSnapshots, or what outside the cluster uses a Service.
+- `kaironctl` reads with your own permissions. The dashboard reads as `kairon-ui`, within your namespace scope.
+- The dashboard previews the first five Machines of a bulk stop and says the rest were not checked.
+
+API: `GET /api/v1/machines/{namespace}/{name}/blast-radius?action=stop|halt|restart|delete`,
+`GET /api/v1/snapshots/{namespace}/{name}/blast-radius` and
+`GET /api/v1/migrations/evacuate/blast-radius?node=NODE`.
+
 ## Why is it stuck?
 
 A Machine, migration or snapshot that is not where it was asked to be shows one sentence, what to do and the evidence:

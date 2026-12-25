@@ -29,6 +29,7 @@ export function evacuationBody(node: string, machines: Machine[]): string {
 }
 
 export function deleteMachineBody(m: Machine | undefined): string {
+  if (m?.spec.volumes?.some((v) => v.atlas && !v.atlas.retain)) return 'This deletes the VM runtime, and every Atlas volume that does not set atlas.retain, with its data. It cannot be undone.';
   if (m?.spec.volumes?.length) return 'This deletes the VM runtime. Disks on PersistentVolumeClaims are kept. It cannot be undone.';
   return 'This deletes the VM runtime and its disk. It cannot be undone.';
 }

@@ -262,7 +262,11 @@ var rbacExemptRoutes = map[string]bool{
 	"GET /api/v1/machines/{namespace}/{name}/qga/fsfreeze-status":  true,
 	"GET /api/v1/machines/{namespace}/{name}/backup-chains":        true,
 	"GET /api/v1/migrations":                                       true, "GET /api/v1/migrations/{namespace}/{name}": true,
-	"GET /api/v1/snapshots": true, "GET /api/v1/restores": true, "GET /api/v1/exports": true,
+	// Previews of what an action would affect: names and relations only.
+	"GET /api/v1/machines/{namespace}/{name}/blast-radius":  true,
+	"GET /api/v1/snapshots/{namespace}/{name}/blast-radius": true,
+	"GET /api/v1/migrations/evacuate/blast-radius":          true,
+	"GET /api/v1/snapshots":                                 true, "GET /api/v1/restores": true, "GET /api/v1/exports": true,
 	"GET /api/v1/quotas": true, "GET /api/v1/agentsessions": true,
 	"GET /api/v1/agentsessions/{namespace}/{name}": true,
 	"GET /api/v1/machinepools":                     true, "GET /api/v1/machineclaims": true,

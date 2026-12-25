@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/zyvorai/kairon/internal/blastradius"
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
 )
@@ -131,6 +132,11 @@ from the image again.`,
 					return err
 				}
 				okf("machine/%s -> %s (server dry run: admission accepted it, nothing changed)", args[0], state)
+				action := blastradius.Stop
+				if state == "Halted" {
+					action = blastradius.Halt
+				}
+				previewMachine(cmd.Context(), kc, cmd.OutOrStdout(), opts.Namespace, args[0], action)
 				return nil
 			}
 			if err := requireMachineAction(cmd.Context(), kc, opts.Namespace, args[0], powerSubresources(state)...); err != nil {
@@ -212,6 +218,7 @@ image.`,
 					return err
 				}
 				okf("machine/%s restart would be requested (server dry run, nothing changed)", args[0])
+				previewMachine(cmd.Context(), kc, cmd.OutOrStdout(), opts.Namespace, args[0], blastradius.Restart)
 				return nil
 			}
 			if err := requireMachineAction(cmd.Context(), kc, opts.Namespace, args[0], "restart"); err != nil {
