@@ -5,8 +5,8 @@
 
 Reads docs/stability.json (the registry) and the result tables in
 docs/COMPATIBILITY.md. A feature may be labelled "ga" only when it has rows
-and every one of them passes; the README row must say "(experimental)" exactly
-when the registry does. With --max-age-days N (the nightly job), a "ga"
+and every one of them passes; the README's "**Experimental**" paragraph must list
+a feature exactly when the registry says it is experimental. With --max-age-days N (the nightly job), a "ga"
 feature's rows must also be dated within N days. Prints a summary table
 (also written to $GITHUB_STEP_SUMMARY). Exit 1 on any violation.
 """
@@ -54,6 +54,7 @@ def main():
     compat = sections((ROOT / "docs" / "COMPATIBILITY.md").read_text())
     readme = (ROOT / "README.md").read_text()
     today = datetime.date.today()
+    experimental = next((l for l in readme.splitlines() if l.startswith("**Experimental**")), "").lower()
     errors, rows_out = [], []
 
     for f in reg["features"]:
@@ -87,13 +88,10 @@ def main():
         if not (ROOT / f["guide"]).exists():
             errors.append(f"{f['id']}: guide {f['guide']} is missing")
         if f.get("readme"):
-            row = next((l for l in readme.splitlines() if l.startswith("| **") and f["readme"] in l.split("|")[1]), None)
-            if row is None:
-                errors.append(f"{f['id']}: no README features row for '{f['readme']}'")
-            else:
-                says = "(experimental" in row.split("|")[1]
-                if says != (label == "experimental"):
-                    errors.append(f"{f['id']}: README row says {'experimental' if says else 'ga'}, registry says {label}")
+            listed = f["readme"].lower() in experimental
+            if listed != (label == "experimental"):
+                where = "lists it" if listed else "does not list it"
+                errors.append(f"{f['id']}: README Experimental paragraph {where} ('{f['readme']}'), registry says {label}")
         rows_out.append((f["name"], label, passed, len(rows)))
 
     lines = ["| Feature | Label | Rows passing |", "|---|---|---|"]

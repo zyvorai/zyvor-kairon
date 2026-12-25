@@ -28,11 +28,12 @@ interfaces may change in a minor release, and the guide lists which rows are sti
 `scripts/stability-check.py` runs in CI and in `make validate`:
 
 - A feature labelled `ga` with a missing or non-`pass` row fails the build.
-- The README feature row must say `(experimental)` exactly when the registry says `experimental`.
+- The README's `**Experimental**` paragraph under Features must list a feature exactly when the registry says
+  `experimental`.
 - With `--max-age-days 14` (the nightly job) a GA feature's rows must also be recent.
 
-To promote a feature: get its rows green on the lab, set `"label": "ga"` in `stability.json`, remove
-`(experimental)` from its README row, guide title and `STATUS.md` entry, and open one pull request that links the
+To promote a feature: get its rows green on the lab, set `"label": "ga"` in `stability.json`, remove it from
+the README's `**Experimental**` paragraph and `(experimental)` from its guide title and `STATUS.md` entry, and open one pull request that links the
 nightly run. The check refuses the change if any row is not `pass`.
 
 ## Current state
