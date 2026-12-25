@@ -72,7 +72,7 @@ RUN mkdir /tmp/fluxvm \
     && rm -rf /tmp/fluxvm /tmp/fluxvm.tar.gz
 COPY --from=launcher /out/fluxvm-container-run /usr/local/bin/fluxvm-container-run
 
-FROM golang:1.27-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
+FROM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 COPY cmd/kairon-runtime ./cmd/kairon-runtime
