@@ -178,5 +178,5 @@ func FixCommand(version string) string {
 	if strings.HasPrefix(version, "v") && strings.Count(version, ".") >= 2 && !strings.Contains(version, "dirty") {
 		ref = version
 	}
-	return "kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/" + ref + "/deploy/crd.yaml"
+	return "kubectl apply --server-side --force-conflicts -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/" + ref + "/deploy/crd.yaml"
 }

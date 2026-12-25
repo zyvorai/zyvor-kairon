@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zyvorai/kairon/internal/crddrift"
+
 	"helm.sh/helm/v3/pkg/chart/loader"
 )
 
@@ -150,7 +152,7 @@ func runUpgradeCheck(ctx context.Context, h *helmInstallOpts, out io.Writer) err
 		_, _ = fmt.Fprintf(out, "\nUpgrade available: %s -> %s.\n", installed, target)
 		if minorBump(installed, target) {
 			_, _ = fmt.Fprintln(out, "This crosses a minor version: apply the CRDs from the target release first (Helm does not upgrade crds/):")
-			_, _ = fmt.Fprintf(out, "  kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/kairon/v%s/deploy/crd.yaml\n", strings.TrimPrefix(target, "v"))
+			_, _ = fmt.Fprintf(out, "  %s\n", crddrift.FixCommand("v"+strings.TrimPrefix(target, "v")))
 		}
 		_, _ = fmt.Fprintln(out, "Preview with: kaironctl upgrade --dry-run; apply with: kaironctl upgrade --wait")
 	}

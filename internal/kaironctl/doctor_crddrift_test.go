@@ -36,7 +36,7 @@ func TestCheckCRDDriftNamesMissingFieldsAndFix(t *testing.T) {
 	if !strings.Contains(c.Detail, "spec.access") || !strings.Contains(c.Detail, "machines.kairon.zyvor.dev v1") {
 		t.Fatalf("detail should name the missing field: %s", c.Detail)
 	}
-	if !strings.Contains(c.Hint, "kubectl apply --server-side -f") || !strings.Contains(c.Hint, "v0.11.0/deploy/crd.yaml") {
+	if !strings.Contains(c.Hint, "kubectl apply --server-side --force-conflicts -f") || !strings.Contains(c.Hint, "v0.11.0/deploy/crd.yaml") {
 		t.Fatalf("hint should carry the fix command: %s", c.Hint)
 	}
 }

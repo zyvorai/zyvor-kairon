@@ -90,7 +90,7 @@ func TestCompareNamesMissingFields(t *testing.T) {
 }
 
 func TestFixCommand(t *testing.T) {
-	if got := FixCommand("v0.10.11"); got != "kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.11/deploy/crd.yaml" {
+	if got := FixCommand("v0.10.11"); got != "kubectl apply --server-side --force-conflicts -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.10.11/deploy/crd.yaml" {
 		t.Fatal(got)
 	}
 	if got := FixCommand("dev"); got[len(got)-len("main/deploy/crd.yaml"):] != "main/deploy/crd.yaml" {

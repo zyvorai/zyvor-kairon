@@ -328,7 +328,7 @@ func TestUpgradeCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"Installed chart:      0.7.2", "Chart to apply:       0.8.0", "Latest release:       v0.9.0",
-		"newer release (v0.9.0)", "Upgrade available: 0.7.2 -> 0.9.0", "apply the CRDs", "deploy/crd.yaml"} {
+		"newer release (v0.9.0)", "Upgrade available: 0.7.2 -> 0.9.0", "apply the CRDs", "--force-conflicts", "zyvor-kairon/v0.9.0/deploy/crd.yaml"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}

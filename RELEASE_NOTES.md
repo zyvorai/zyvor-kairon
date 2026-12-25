@@ -2,6 +2,11 @@
 
 - **Per-Machine UEFI boot.** `spec.firmware: uefi` (qemu backend) boots a Machine with the node's `kairon-node --uefi-firmware` image (chart: `node.uefiFirmware`), so BIOS and UEFI Machines can share a node. `kaironctl import ova` sets it for an OVF with `firmware=efi`, and the KubeVirt converters map `firmware.bootloader.efi`. Unit tests only; not booted on a host ([guide](docs/guides/machine-image-import.md#uefi-guests)).
 - **Upgrade note:** apply the new CRDs. Machines that `kaironctl` now creates from a UEFI source need `--uefi-firmware` on the node; setting only FluxVM's `qemu_ovmf_code` is no longer enough for them. Existing Machines are unchanged.
+- **Upgrade fix.** The documented `kubectl apply --server-side` of the CRDs was refused on a Helm install
+  (`conflict with "helm": .spec.versions`), leaving the changed CRDs on the old schema. The command now has
+  `--force-conflicts`, including in `kaironctl upgrade --check` (which also pointed at the wrong repository), the CRD
+  drift message and `kaironctl doctor`. CI now tests upgrades from v0.10.14 and v0.11.0-rc1
+  ([upgrade testing](docs/guides/upgrade-testing.md)).
 
 # Kairon v0.11.0 (2026-12-25)
 
@@ -12,7 +17,7 @@ overcommit CPU, and several opt-in and experimental features are added.
 
 1. Apply this release's CRDs first; Helm does not upgrade `crds/`. Among the new fields is
    `spec.network.staticIP` on Machines, which the old schema does not have:
-   `kubectl apply --server-side -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.0/deploy/crd.yaml`
+   `kubectl apply --server-side --force-conflicts -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.0/deploy/crd.yaml`
 2. Upgrade with `--reset-then-reuse-values` (Helm 3.14 or later), or with `kaironctl upgrade`:
    `helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.11.0 -n kairon-system --reset-then-reuse-values`
 3. **Do not use `--reuse-values`.** The new templates read values that older releases do not have, and the chart fails to

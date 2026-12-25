@@ -153,6 +153,7 @@ const GUIDE_GROUPS: Group[] = [
       'machine-disruption-budgets',
       'admission-webhook',
       'crd-versioning',
+      'upgrade-testing',
       'gpu-simulation',
       'enterprise-fleet',
       'enterprise-fleet-reference',
