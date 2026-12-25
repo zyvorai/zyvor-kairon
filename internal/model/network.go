@@ -67,17 +67,20 @@ type PortForward struct {
 
 // NetworkSpec is Machine.create parity with Fabric / FluxVM NetworkSpec.
 type NetworkSpec struct {
-	Mode              string        `json:"mode,omitempty"` // user|tap|macvtap
-	NetNS             bool          `json:"netns,omitempty"`
-	Bridge            string        `json:"bridge,omitempty"`
-	Parent            string        `json:"parent,omitempty"`
-	MAC               string        `json:"mac,omitempty"`
-	TapName           string        `json:"tapName,omitempty"`
-	MacvtapMode       string        `json:"macvtapMode,omitempty"` // bridge|vepa|private|passthru
-	Forwards          []PortForward `json:"forwards,omitempty"`
-	StaticNetwork     bool          `json:"staticNetwork,omitempty"`
-	PodUID            string        `json:"podUID,omitempty"`
-	DataplaneRequired bool          `json:"dataplaneRequired,omitempty"`
+	Mode          string        `json:"mode,omitempty"` // user|tap|macvtap
+	NetNS         bool          `json:"netns,omitempty"`
+	Bridge        string        `json:"bridge,omitempty"`
+	Parent        string        `json:"parent,omitempty"`
+	MAC           string        `json:"mac,omitempty"`
+	TapName       string        `json:"tapName,omitempty"`
+	MacvtapMode   string        `json:"macvtapMode,omitempty"` // bridge|vepa|private|passthru
+	Forwards      []PortForward `json:"forwards,omitempty"`
+	StaticNetwork bool          `json:"staticNetwork,omitempty"`
+	// StaticIP is a fixed address on the operator's own network (tap with a
+	// bridge, or macvtap). See ValidateStaticIP.
+	StaticIP          *StaticIP `json:"staticIP,omitempty"`
+	PodUID            string    `json:"podUID,omitempty"`
+	DataplaneRequired bool      `json:"dataplaneRequired,omitempty"`
 	// DataplaneMode requests FluxVM sandbox dataplane: legacy|ebpf|cilium.
 	// Empty leaves the host's sandbox.dataplane setting from fluxvm.toml;
 	// current FluxVM defaults an omitted setting to mode=ebpf, required=true.
@@ -504,7 +507,8 @@ func (m Machine) EffectiveNetwork() NetworkSpec {
 	if n.VirtualNetwork != nil {
 		n.Mode = "tap"
 	}
-	if n.Mode == "tap" && (n.NetNS || n.VirtualNetwork != nil) && n.MAC == "" {
+	// A static address is matched to its NIC by MAC inside the guest.
+	if n.MAC == "" && (n.StaticIP != nil || n.Mode == "tap" && (n.NetNS || n.VirtualNetwork != nil)) {
 		n.MAC = DefaultMAC(m.Namespace(), m.Metadata.Name)
 	}
 	return n

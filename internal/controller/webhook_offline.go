@@ -44,6 +44,7 @@ func OfflineMachineChecks(m model.Machine) []OfflineCheck {
 		{"egress", model.ValidateEgress(m.Spec.Network)},
 		{"cilium-attach", model.ValidateCiliumAttach(m.Spec.Network)},
 		{"virtual-network", model.ValidateMachineVirtualNetwork(m.Spec.Network)},
+		{"static-ip", model.ValidateStaticIP(m.Spec.Network)},
 		{"lifecycle", model.ValidateLifecycle(m.Spec.Lifecycle)},
 		{"health-check", model.ValidateHealthCheck(m.Spec)},
 		{"tenant", tenantfence.CheckCreate(m.Spec.Tenant, m.Metadata.Annotations)},

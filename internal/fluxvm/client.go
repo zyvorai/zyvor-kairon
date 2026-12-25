@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -769,6 +770,15 @@ func buildCreateRequest(m model.Machine, defaultBackend string, vfioDevices []st
 		// kairon-node reads the Secret before it gets here; anything else
 		// would boot the VM without its cloud-init.
 		return CreateRequest{}, fmt.Errorf("spec.cloudInit.secretRef was not resolved")
+	}
+	if err := model.ValidateStaticIP(m.Spec.Network); err != nil {
+		return CreateRequest{}, err
+	}
+	if s := m.Spec.Network.StaticIP; s != nil {
+		// First in runcmd, so the user's own commands see the address.
+		// try-restart leaves an image without systemd-networkd alone.
+		ci.RunCmd = append([]string{"systemctl try-restart systemd-networkd"}, ci.RunCmd...)
+		ci.WriteFiles = append(slices.Clip(ci.WriteFiles), model.CloudInitFile{Path: model.StaticIPGuestFile, Content: s.NetworkdConfig(m.EffectiveNetwork().MAC), Permissions: "0644"})
 	}
 	if m.Spec.Network.StaticNetwork || ci.Hostname != "" || ci.User != "" || len(ci.SSHAuthorizedKeys) > 0 || len(ci.Packages) > 0 || len(ci.RunCmd) > 0 || len(ci.WriteFiles) > 0 {
 		var writeFiles []CloudInitFile

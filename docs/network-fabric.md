@@ -50,6 +50,7 @@ flowchart TB
 | Kairon | FluxVM | Fabric proxy |
 |---|---|---|
 | `Machine.spec.network.{mode,netns,bridge,parent,mac,tapName,macvtapMode,forwards,staticNetwork,podUID,dataplaneMode}` | `POST /v1/vms` `network` (+ `dataplane_mode`) + `cloud_init.static_network` + `pod_uid` | VM create / edit |
+| `Machine.spec.network.staticIP` | `cloud_init.write_files` + `runcmd` (+ `network.mac`); see [the guide](guides/machine-network.md#static-ip-address) | VM create |
 | `Machine.spec.network.dataplaneRequired` | fail-closed on `GET …/network/status` when attach unhealthy | Dataplane health |
 | `Machine.spec.network.ciliumAttach` | controller reconciles `CiliumExternalWorkload`; `podUID` from CEW UID | Cilium identity/IPAM |
 | `Machine.spec.serviceFabric.services[]` | merge backend into `POST /v1/network/services` | Service Fabric membership |

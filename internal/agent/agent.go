@@ -663,6 +663,9 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 		if errors.Is(err, errCloudInitSecret) {
 			return a.reportWaitingForCloudInit(ctx, m, err)
 		}
+		if m.Spec.Network.StaticIP != nil {
+			return fmt.Errorf("spec.network.staticIP does not apply to a sandbox")
+		}
 		if usingSandboxTemplate && m.Spec.CloudInit.SecretRef != nil {
 			return fmt.Errorf("spec.cloudInit does not apply to a sandbox template or OCI image")
 		}
@@ -680,6 +683,11 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 		secretBoot, err := a.withSecretCloudInit(ctx, m)
 		if errors.Is(err, errCloudInitSecret) {
 			return a.reportWaitingForCloudInit(ctx, m, err)
+		}
+		if why, err := a.staticIPHeldBy(ctx, m); err != nil {
+			return err
+		} else if why != "" {
+			return a.reportStaticIPConflict(ctx, m, why)
 		}
 		if err := model.ValidateCiliumAttach(m.Spec.Network); err != nil {
 			return err

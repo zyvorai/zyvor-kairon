@@ -335,6 +335,7 @@ func validateNewMachine(m model.Machine) error {
 		func() error { return model.ValidateEgress(s.Network) },
 		func() error { return model.ValidateCiliumAttach(s.Network) },
 		func() error { return model.ValidateMachineVirtualNetwork(s.Network) },
+		func() error { return model.ValidateStaticIP(s.Network) },
 		func() error { return model.ValidateLifecycle(s.Lifecycle) },
 		func() error { return model.ValidateInstanceTypeRef(s) },
 	}

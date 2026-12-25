@@ -37,6 +37,7 @@ type secretCase struct {
 	secretErr int
 	fluxFail  bool
 	existing  *fluxvm.Record
+	others    []model.Machine
 }
 
 func boundSecret() map[string]any {
@@ -78,7 +79,7 @@ func runWithSecret(t *testing.T, c secretCase) secretRun {
 		out.calls = append(out.calls, r.Method+" "+r.URL.Path)
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/machines":
-			_ = json.NewEncoder(w).Encode(model.MachineList{Items: []model.Machine{m}})
+			_ = json.NewEncoder(w).Encode(model.MachineList{Items: append([]model.Machine{m}, c.others...)})
 		case r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/prod/machines/cp-0":
 			_ = json.NewEncoder(w).Encode(m)
 		case r.URL.Path == "/api/v1/namespaces/prod/secrets/cp-0-cloudinit":
