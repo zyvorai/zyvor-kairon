@@ -1,9 +1,6 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/social/kairon-banner-dark.png">
-  <img src="docs/social/kairon-banner-light.png" width="840" alt="Kairon: virtual machines on Kubernetes. Real VMs on KVM, without a pod per VM.">
-</picture>
+<img src="docs/assets/hero.svg" width="100%" alt="Kairon: virtual machines on Kubernetes. Real VMs on KVM, without a pod per VM.">
 
 [![CI](https://github.com/zyvorai/zyvor-kairon/actions/workflows/ci.yml/badge.svg)](https://github.com/zyvorai/zyvor-kairon/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/zyvorai/zyvor-kairon?label=release&color=0071e3)](https://github.com/zyvorai/zyvor-kairon/releases)

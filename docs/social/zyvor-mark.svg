@@ -1,17 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Zyvor">
-  <defs>
-    <linearGradient id="zyvor-logo-bg" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#0071e3"/>
-      <stop offset="1" stop-color="#2997ff"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="15" fill="url(#zyvor-logo-bg)"/>
-  <path
-    d="M18.5,20.5 45.5,20.5 18.5,43.5 45.5,43.5"
-    fill="none"
-    stroke="#ffffff"
-    stroke-width="8.3"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 460" role="img" aria-label="Zyvor"><rect width="460" height="460" rx="104" fill="#0b0f19"/><path fill="#fff" d="M132 139H328V188L224 271H328V321H132V272L237 188H132Z"/><rect x="286" y="111" width="49" height="49" rx="10" fill="#ff6a1a"/></svg>
