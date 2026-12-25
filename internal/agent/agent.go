@@ -23,6 +23,7 @@ import (
 
 	"google.golang.org/grpc"
 
+	"github.com/zyvorai/kairon/internal/controller"
 	"github.com/zyvorai/kairon/internal/diskexport"
 	"github.com/zyvorai/kairon/internal/fluxvm"
 	"github.com/zyvorai/kairon/internal/hotplugpersist"
@@ -460,6 +461,17 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 	}
 	if m.DesiredPowerState() == "Halted" {
 		return a.ensureHalted(ctx, m)
+	}
+	// Covers every way back to running: a start, a resume from hibernation
+	// and a runtime created again after Stopped deleted it.
+	if m.DesiredPowerState() == "Running" {
+		blocker, err := controller.RestartBlocker(ctx, a.Kube, m)
+		if err != nil {
+			return fmt.Errorf("check MachineQuota before starting: %w", err)
+		}
+		if blocker != "" {
+			return a.reportHeld(ctx, m, heldQuota, "not starting: "+blocker)
+		}
 	}
 	if m.DesiredPowerState() == model.PowerStateHibernated {
 		observe, err := a.ensureHibernated(ctx, m)
@@ -1108,7 +1120,7 @@ func (a *Agent) ensurePaused(ctx context.Context, m model.Machine) error {
 		if rec, err = a.current(ctx, m); err != nil {
 			return err
 		}
-		if rec == nil || isCreating(rec) {
+		if rec == nil || isCreating(rec) || normalizePhase(rec.Status) == "Stopped" {
 			// The pass above reported why: still being created, or waiting.
 			return nil
 		}

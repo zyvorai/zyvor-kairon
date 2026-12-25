@@ -18,6 +18,7 @@ const (
 	heldRestoring     = "Restoring"
 	heldByOperation   = "OperationInProgress"
 	heldBackupRestore = "BackupRestoreInProgress"
+	heldQuota         = "QuotaBlocked"
 )
 
 // reportHeld says why this tick leaves the runtime alone. The phase is left as

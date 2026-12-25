@@ -322,8 +322,7 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 	if err != nil && !kube.IsNotFound(err) {
 		return err
 	}
-	quotaTrackers := BuildQuotaTrackers(quotas, machines)
-	seedQuotaWithAgentSessions(quotaTrackers, agentSessions)
+	quotaTrackers, _ := buildQuota(quotas, machines, agentSessions)
 	draPlacements, err := c.buildDRAPlacements(ctx, machines)
 	if err != nil {
 		return err
