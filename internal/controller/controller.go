@@ -322,7 +322,10 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 	if err != nil && !kube.IsNotFound(err) {
 		return err
 	}
-	quotaTrackers, _ := buildQuota(quotas, machines, agentSessions)
+	quotaTrackers, quotaBlocked := buildQuota(quotas, machines, agentSessions)
+	// Before new placements: a Machine going back to its own node has
+	// nowhere else to go.
+	c.reconcileRestarts(ctx, machines, nodes, nodeLoad, quotaBlocked)
 	draPlacements, err := c.buildDRAPlacements(ctx, machines)
 	if err != nil {
 		return err

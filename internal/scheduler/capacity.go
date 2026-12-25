@@ -82,6 +82,9 @@ func BuildNodeLoad(machines []model.Machine, pods []model.Pod) map[string]NodeLo
 		if m.Spec.NodeName == "" || m.Metadata.DeletionTimestamp != nil || (desired != "Running" && desired != "Paused") {
 			continue
 		}
+		if m.AwaitingRestart() && !m.RestartAdmitted() {
+			continue // powered off: it takes nothing until admitted
+		}
 		Reserve(out, m.Spec.NodeName, m)
 	}
 	return out

@@ -473,6 +473,13 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 			return a.reportHeld(ctx, m, heldQuota, "not starting: "+blocker)
 		}
 	}
+	if m.AwaitingRestart() && !m.RestartAdmitted() {
+		message := "waiting for kairon-controller to admit the restart"
+		if r := m.Status.Restart; r != nil && r.Message != "" {
+			message = "not starting: " + r.Message
+		}
+		return a.reportHeld(ctx, m, heldCapacity, message)
+	}
 	if m.DesiredPowerState() == model.PowerStateHibernated {
 		observe, err := a.ensureHibernated(ctx, m)
 		if !observe || err != nil {
@@ -844,6 +851,9 @@ func (a *Agent) convergeMachine(ctx context.Context, m model.Machine) error {
 	}
 	status := m.Status
 	status.Phase = normalizePhase(rec.Status)
+	if status.Phase != "Stopped" && status.Phase != "Halted" {
+		status.Restart = nil
+	}
 	status.NodeName = a.NodeName
 	status.RuntimeID = rec.ID()
 	if freshlyCreated {
@@ -1080,6 +1090,7 @@ func (a *Agent) ensureStopped(ctx context.Context, m model.Machine) error {
 		status.RootDisk = nil
 	}
 	status.ShutdownDeadline = ""
+	status.Restart = nil
 	status.Hibernation = nil
 	status.GuestIP = ""
 	status.Network = nil
@@ -1132,6 +1143,7 @@ func (a *Agent) ensurePaused(ctx context.Context, m model.Machine) error {
 		}
 	}
 	status.Phase = normalizePhase(rec.Status)
+	status.Restart = nil
 	status.NodeName = a.NodeName
 	status.RuntimeID = rec.ID()
 	a.recordRootDisk(m, &status, rec, model.RootImageKey(m.Spec.Image))
@@ -1215,6 +1227,7 @@ func (a *Agent) ensureHalted(ctx context.Context, m model.Machine) error {
 	status.RuntimeID = rec.ID()
 	a.recordRootDisk(m, &status, rec, model.RootImageKey(m.Spec.Image))
 	status.ShutdownDeadline = ""
+	status.Restart = nil
 	status.Hibernation = nil
 	status.GuestIP = ""
 	status.Network = nil

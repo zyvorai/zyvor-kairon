@@ -1562,6 +1562,14 @@ spec:
               shutdownDeadline:
                 type: string
                 description: Set while a graceful stop waits for the guest to power off (RFC3339).
+              restart:
+                type: object
+                description: Set by kairon-controller while a powered-off Machine waits to start again.
+                properties:
+                  admitted:
+                    type: boolean
+                  message:
+                    type: string
               lifecycle:
                 type: object
                 properties:

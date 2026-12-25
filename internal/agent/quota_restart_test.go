@@ -32,6 +32,7 @@ func TestRestartIsHeldByMachineQuota(t *testing.T) {
 	} {
 		m := pausedMachine(tc.power)
 		m.Status.Phase = tc.phase
+		m.Status.Restart = &model.RestartStatus{Admitted: true}
 		other := pausedMachine("Running")
 		other.Metadata.Name, other.Status.Phase = "web", "Running"
 		var gotStatus model.MachineStatus
@@ -76,6 +77,35 @@ func TestRestartIsHeldByMachineQuota(t *testing.T) {
 		}
 		ks.Close()
 		base.Close()
+		fs.Close()
+	}
+}
+
+// Without kairon-controller's admission the node may be full: do not start.
+func TestRestartWaitsForAdmission(t *testing.T) {
+	for _, restart := range []*model.RestartStatus{nil, {Message: "node worker-1: insufficient CPU"}} {
+		m := pausedMachine("Running")
+		m.Status.Phase, m.Status.Restart = "Stopped", restart
+		var gotStatus model.MachineStatus
+		ks := fakeKubeForMachine(t, &m, &gotStatus)
+		fs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet {
+				t.Errorf("unexpected FluxVM call %s %s", r.Method, r.URL.Path)
+			}
+			_ = json.NewEncoder(w).Encode(fluxvm.Record{UUID: "vm-1", Status: "Stopped"})
+		}))
+		kc, _ := kube.New(ks.URL, "", "", false)
+		kc.HTTP = ks.Client()
+		fc := fluxvm.New(fs.URL, "")
+		fc.HTTP = fs.Client()
+		a := &Agent{NodeName: "worker-1", Kube: kc, Flux: fc, DefaultBackend: "qemu", Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+		if err := a.reconcileMachine(context.Background(), m); err != nil {
+			t.Error(err)
+		}
+		if c, _ := model.FindCondition(gotStatus.Conditions, "Ready"); c.Reason != heldCapacity {
+			t.Errorf("reason=%q", c.Reason)
+		}
+		ks.Close()
 		fs.Close()
 	}
 }

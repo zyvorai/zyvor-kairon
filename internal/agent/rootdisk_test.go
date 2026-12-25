@@ -50,6 +50,7 @@ func TestStopKeepsTheRootDisk(t *testing.T) {
 func TestStartAfterStopBootsTheSameRuntime(t *testing.T) {
 	m := keptMachine("Running")
 	m.Status.Phase = "Stopped"
+	m.Status.Restart = &model.RestartStatus{Admitted: true}
 	ff := &fakeFlux{status: "stopped"}
 	st := reconcileRootDisk(t, m, ff).last(t)
 	if !ff.called("POST /v1/vms/vm-1/start") || ff.called("POST /v1/vms") || st["phase"] != "Running" {
@@ -84,6 +85,7 @@ func TestKeptDiskIsNeverReplacedSilently(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := keptMachine("Running")
 			m.Status.Phase = "Stopped"
+			m.Status.Restart = &model.RestartStatus{Admitted: true}
 			tc.change(&m)
 			ff := &fakeFlux{status: "stopped"}
 			if m.Status.RuntimeID == "vm-gone" {

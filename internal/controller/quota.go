@@ -84,16 +84,7 @@ func buildQuota(quotas []model.MachineQuota, machines []model.Machine, sessions 
 		}
 	}
 	seedQuotaWithAgentSessions(trackers, sessions)
-	sort.Slice(restarting, func(i, j int) bool {
-		a, b := restarting[i], restarting[j]
-		if a.Spec.Priority != b.Spec.Priority {
-			return a.Spec.Priority > b.Spec.Priority
-		}
-		if !a.Metadata.CreationTimestamp.Equal(b.Metadata.CreationTimestamp) {
-			return a.Metadata.CreationTimestamp.Before(b.Metadata.CreationTimestamp)
-		}
-		return a.Namespace()+"/"+a.Metadata.Name < b.Namespace()+"/"+b.Metadata.Name
-	})
+	sort.Slice(restarting, func(i, j int) bool { return restartsBefore(restarting[i], restarting[j]) })
 	for _, m := range restarting {
 		if blocker := admitQuota(trackers, m); blocker != "" {
 			blocked[m.Namespace()+"/"+m.Metadata.Name] = blocker

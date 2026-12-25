@@ -121,6 +121,7 @@ func TestValidateUsageRefreshInterval(t *testing.T) {
 func TestUsageHeldAfterStartAndResampledOnPause(t *testing.T) {
 	machine := pausedMachine("Running")
 	machine.Status.Phase = "Halted"
+	machine.Status.Restart = &model.RestartStatus{Admitted: true}
 	machine.Status.ResourceUsage = &model.ResourceUsage{MemoryBytes: 300 << 20, SampleTime: time.Now().UTC().Format(time.RFC3339)}
 	ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
