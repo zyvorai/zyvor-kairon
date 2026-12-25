@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright 2026 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 # Render kairon-banner.html to the light and dark README banners. Needs Google Chrome.
 #   ./docs/social/build-banner.sh
