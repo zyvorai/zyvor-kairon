@@ -84,7 +84,7 @@ func main() {
 		if time.Since(lastBeat) >= 100*time.Millisecond {
 			lastBeat = time.Now()
 			beat++
-			fmt.Fprintf(out, "B %x %d %d\n", id, beat, errors)
+			_, _ = fmt.Fprintf(out, "B %x %d %d\n", id, beat, errors)
 		}
 		// No catching up: a throttled vCPU must dirty less.
 		if d := tick - time.Since(start); d > 0 {
