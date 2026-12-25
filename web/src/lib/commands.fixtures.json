@@ -1,0 +1,598 @@
+[
+ {
+  "name": "create minimal",
+  "method": "POST",
+  "path": "/api/v1/machines",
+  "body": {
+   "name": "new1",
+   "cpu": "2",
+   "memory": "2Gi",
+   "backend": "qemu",
+   "network": "user",
+   "netns": false,
+   "image": "/var/lib/images/a.qcow2"
+  },
+  "ns": "team-a",
+  "exact": true,
+  "command": "kaironctl create new1 -n team-a --image /var/lib/images/a.qcow2 --cpu 2 --memory 2Gi --backend qemu --network user"
+ },
+ {
+  "name": "create quoted values",
+  "method": "POST",
+  "path": "/api/v1/machines",
+  "body": {
+   "name": "new1",
+   "cpu": "2",
+   "memory": "2Gi",
+   "backend": "qemu",
+   "network": "user",
+   "netns": false,
+   "image": "/images/it's a $(word) `x`.qcow2",
+   "hostname": "h1",
+   "guestUser": "bob",
+   "sshAuthorizedKeys": [
+    "ssh-ed25519 AAAAC3Nz me@host; echo injected"
+   ],
+   "forwards": [
+    {
+     "hostPort": 2222,
+     "guestPort": 22
+    }
+   ],
+   "maxLifetimeSeconds": 7200
+  },
+  "ns": "team-a",
+  "exact": true,
+  "command": "kaironctl create new1 -n team-a --image '/images/it'\\''s a $(word) `x`.qcow2' --cpu 2 --memory 2Gi --backend qemu --network user --forward 2222:22 --hostname h1 --user bob --ssh-key 'ssh-ed25519 AAAAC3Nz me@host; echo injected' --max-lifetime 2h"
+ },
+ {
+  "name": "create catalog and telecom",
+  "method": "POST",
+  "path": "/api/v1/machines",
+  "body": {
+   "name": "new1",
+   "cpu": "2",
+   "memory": "2Gi",
+   "backend": "qemu",
+   "network": "tap",
+   "netns": true,
+   "catalogName": "ubuntu",
+   "hugepages": true,
+   "cpuPinning": true,
+   "topology": {
+    "policy": "single-numa-node",
+    "hugepageSize": "1Gi"
+   },
+   "devices": [
+    {
+     "name": "nic",
+     "class": "nic",
+     "count": 2,
+     "virtualFunction": true,
+     "alignment": [
+      "sameNuma"
+     ]
+    }
+   ]
+  },
+  "ns": "team-a",
+  "exact": true,
+  "command": "kaironctl create new1 -n team-a --image catalog:ubuntu --cpu 2 --memory 2Gi --backend qemu --network tap --netns --hugepages --cpu-pinning --topology-policy single-numa-node --hugepage-size 1Gi --device class=nic,name=nic,count=2,vf,same-numa"
+ },
+ {
+  "name": "create image ref",
+  "method": "POST",
+  "path": "/api/v1/machines",
+  "body": {
+   "name": "new1",
+   "cpu": "2",
+   "memory": "2Gi",
+   "backend": "qemu",
+   "network": "user",
+   "netns": false,
+   "imageRef": "golden"
+  },
+  "ns": "team-a",
+  "exact": true,
+  "command": "kaironctl create new1 -n team-a --image image:golden --cpu 2 --memory 2Gi --backend qemu --network user"
+ },
+ {
+  "name": "create registry image",
+  "method": "POST",
+  "path": "/api/v1/machines",
+  "body": {
+   "name": "new1",
+   "cpu": "2",
+   "memory": "2Gi",
+   "backend": "qemu",
+   "network": "tap",
+   "netns": true,
+   "ociImage": "quay.io/x/disk:1",
+   "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "hostname": "h",
+   "guestUser": "bob",
+   "sshAuthorizedKeys": [
+    "ssh-ed25519 AAAA me"
+   ],
+   "packages": [
+    "nginx"
+   ],
+   "hugepages": true,
+   "maxLifetimeSeconds": 3600
+  },
+  "ns": "team-a",
+  "exact": true,
+  "command": "kubectl create -f - <<'EOF'\n{\n  \"apiVersion\": \"kairon.zyvor.dev/v1\",\n  \"kind\": \"Machine\",\n  \"metadata\": {\n    \"name\": \"new1\",\n    \"namespace\": \"team-a\"\n  },\n  \"spec\": {\n    \"image\": {\n      \"digest\": \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n      \"source\": {\n        \"oci\": \"quay.io/x/disk:1\"\n      }\n    },\n    \"resources\": {\n      \"cpu\": \"2\",\n      \"memory\": \"2Gi\",\n      \"hugepages\": true\n    },\n    \"runtime\": {\n      \"backend\": \"qemu\"\n    },\n    \"network\": {\n      \"mode\": \"tap\",\n      \"netns\": true\n    },\n    \"cloudInit\": {\n      \"hostname\": \"h\",\n      \"user\": \"bob\",\n      \"sshAuthorizedKeys\": [\n        \"ssh-ed25519 AAAA me\"\n      ],\n      \"packages\": [\n        \"nginx\"\n      ]\n    },\n    \"powerState\": \"Running\",\n    \"lifecycle\": {\n      \"maxLifetimeSeconds\": 3600\n    }\n  }\n}\nEOF"
+ },
+ {
+  "name": "delete machine",
+  "method": "DELETE",
+  "path": "/api/v1/machines/team-a/web",
+  "exact": true,
+  "command": "kaironctl delete machine web -n team-a",
+  "yes": true
+ },
+ {
+  "name": "start",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/start",
+  "exact": true,
+  "command": "kaironctl start web -n team-a"
+ },
+ {
+  "name": "stop",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/stop",
+  "exact": true,
+  "command": "kaironctl stop web -n team-a"
+ },
+ {
+  "name": "pause",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/pause",
+  "exact": true,
+  "command": "kaironctl pause web -n team-a"
+ },
+ {
+  "name": "resume",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/resume",
+  "exact": true,
+  "command": "kaironctl resume web -n team-a"
+ },
+ {
+  "name": "halt",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/halt",
+  "exact": true,
+  "command": "kaironctl halt web -n team-a"
+ },
+ {
+  "name": "hibernate",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/hibernate",
+  "exact": true,
+  "command": "kaironctl hibernate web -n team-a"
+ },
+ {
+  "name": "restart",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/restart",
+  "exact": true,
+  "command": "kaironctl restart web -n team-a"
+ },
+ {
+  "name": "soft reboot",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/soft-reboot",
+  "exact": true,
+  "command": "kaironctl soft-reboot web -n team-a",
+  "relay": true
+ },
+ {
+  "name": "discard hibernation",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/discard-hibernation",
+  "exact": true,
+  "command": "kubectl annotate machine.kairon.zyvor.dev web -n team-a kairon.zyvor.dev/discard-hibernation=true --overwrite",
+  "seed": {
+   "status": {
+    "hibernation": {
+     "node": "node1"
+    }
+   }
+  }
+ },
+ {
+  "name": "rearm health",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/rearm-health-restarts",
+  "exact": true,
+  "command": "kubectl annotate machine.kairon.zyvor.dev web -n team-a kairon.zyvor.dev/health-restarts- kairon.zyvor.dev/health-restarts-exhausted-",
+  "seed": {
+   "metadata": {
+    "annotations": {
+     "kairon.zyvor.dev/health-restarts-exhausted": "true"
+    }
+   }
+  }
+ },
+ {
+  "name": "priority",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/priority",
+  "body": {
+   "priority": -5
+  },
+  "exact": true,
+  "command": "kaironctl edit machine web -n team-a --priority=-5"
+ },
+ {
+  "name": "extend lifetime",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/lifetime",
+  "body": {
+   "extendSeconds": 28800
+  },
+  "exact": true,
+  "command": "kaironctl edit machine web -n team-a --extend-lifetime 8h",
+  "seed": {
+   "spec": {
+    "lifecycle": {
+     "maxLifetimeSeconds": 3600
+    }
+   }
+  }
+ },
+ {
+  "name": "keep forever",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/lifetime",
+  "body": {
+   "keepForever": true
+  },
+  "exact": true,
+  "command": "kaironctl edit machine web -n team-a --keep-forever",
+  "seed": {
+   "spec": {
+    "lifecycle": {
+     "maxLifetimeSeconds": 3600
+    }
+   }
+  }
+ },
+ {
+  "name": "fork",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/fork",
+  "body": {
+   "count": 2
+  },
+  "exact": true,
+  "command": "kaironctl fork web -n team-a --count 2 --no-wait",
+  "seed": {
+   "spec": {
+    "runtime": {
+     "backend": "flux-vm"
+    }
+   }
+  }
+ },
+ {
+  "name": "disk attach",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/disks",
+  "body": {
+   "action": "attach",
+   "name": "data1",
+   "claim": "my-claim"
+  },
+  "exact": true,
+  "command": "kaironctl disk attach web data1 --claim my-claim -n team-a"
+ },
+ {
+  "name": "disk detach",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/disks",
+  "body": {
+   "action": "detach",
+   "name": "data1"
+  },
+  "exact": true,
+  "command": "kaironctl disk detach web data1 -n team-a",
+  "seed": {
+   "spec": {
+    "disks": [
+     {
+      "name": "data1",
+      "claimName": "my-claim"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "nic add",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/nics",
+  "body": {
+   "action": "add",
+   "name": "eth1",
+   "bridge": "br0"
+  },
+  "exact": true,
+  "command": "kaironctl nic add web eth1 --bridge br0 -n team-a",
+  "seed": {
+   "spec": {
+    "network": {
+     "mode": "tap"
+    }
+   }
+  }
+ },
+ {
+  "name": "nic remove",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/nics",
+  "body": {
+   "action": "remove",
+   "name": "eth1"
+  },
+  "exact": true,
+  "command": "kaironctl nic remove web eth1 -n team-a",
+  "seed": {
+   "spec": {
+    "network": {
+     "mode": "tap",
+     "extraInterfaces": [
+      {
+       "name": "eth1",
+       "bridge": "br0"
+      }
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "forward add",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/forwards",
+  "body": {
+   "action": "add",
+   "hostPort": 8080,
+   "guestPort": 80,
+   "protocol": "tcp"
+  },
+  "exact": false,
+  "command": "kubectl patch machine.kairon.zyvor.dev web -n team-a --type merge -p '{\"spec\":{\"network\":{\"forwards\":[{\"hostPort\":8080,\"guestPort\":80,\"protocol\":\"tcp\"}]}}}'",
+  "machine": {
+   "spec": {
+    "network": {}
+   }
+  }
+ },
+ {
+  "name": "backup",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/backups",
+  "body": {
+   "quiesce": "auto"
+  },
+  "exact": true,
+  "command": "kaironctl backup create web -n team-a --quiesce auto"
+ },
+ {
+  "name": "process freeze",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/freeze",
+  "exact": true,
+  "command": "kaironctl guest freeze web -n team-a",
+  "relay": true,
+  "yes": true
+ },
+ {
+  "name": "process thaw",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/thaw",
+  "exact": true,
+  "command": "kaironctl guest thaw web -n team-a",
+  "relay": true
+ },
+ {
+  "name": "fs freeze",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/fsfreeze",
+  "body": {},
+  "exact": true,
+  "command": "kaironctl freeze web -n team-a --no-wait"
+ },
+ {
+  "name": "fs thaw",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/fsthaw",
+  "body": {},
+  "exact": true,
+  "command": "kaironctl unfreeze web -n team-a --no-wait",
+  "seed": {
+   "metadata": {
+    "annotations": {
+     "kairon.zyvor.dev/fs-frozen-until": "2030-01-01T00:00:00Z"
+    }
+   }
+  }
+ },
+ {
+  "name": "checkpoint",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/vm-snapshot",
+  "body": {
+   "tag": "before-upgrade"
+  },
+  "exact": true,
+  "command": "kaironctl guest vm-snapshot web before-upgrade -n team-a",
+  "relay": true
+ },
+ {
+  "name": "checkpoint restore",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/vm-restore-snapshot",
+  "body": {
+   "tag": "t1"
+  },
+  "exact": true,
+  "command": "kaironctl guest vm-restore web t1 -n team-a",
+  "relay": true,
+  "yes": true
+ },
+ {
+  "name": "checkpoint delete",
+  "method": "DELETE",
+  "path": "/api/v1/machines/team-a/web/vm-snapshots/t1",
+  "exact": true,
+  "command": "kaironctl guest vm-snapshot-delete web t1 -n team-a",
+  "relay": true,
+  "yes": true
+ },
+ {
+  "name": "firewall open",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/qga/firewall/open",
+  "body": {
+   "name": "web ui",
+   "port": 443,
+   "protocol": "tcp"
+  },
+  "exact": true,
+  "command": "kaironctl guest firewall open web 'web ui' 443 --protocol tcp -n team-a",
+  "relay": true
+ },
+ {
+  "name": "firewall close",
+  "method": "POST",
+  "path": "/api/v1/machines/team-a/web/qga/firewall/close",
+  "body": {
+   "name": "r1"
+  },
+  "exact": true,
+  "command": "kaironctl guest firewall close web r1 -n team-a",
+  "relay": true
+ },
+ {
+  "name": "migrate default",
+  "method": "POST",
+  "path": "/api/v1/migrations",
+  "body": {
+   "machine": "web",
+   "strategy": "auto",
+   "targetNode": "",
+   "mode": "pre-copy",
+   "migrationNetwork": ""
+  },
+  "ns": "team-a",
+  "exact": true,
+  "command": "kaironctl migrate web -n team-a --strategy auto"
+ },
+ {
+  "name": "migrate live",
+  "method": "POST",
+  "path": "/api/v1/migrations",
+  "body": {
+   "machine": "web",
+   "strategy": "live",
+   "targetNode": "node2",
+   "mode": "post-copy",
+   "migrationNetwork": "fast net",
+   "bandwidthMbps": 100,
+   "maxDowntimeMs": 300,
+   "multifdChannels": 4
+  },
+  "ns": "team-a",
+  "exact": true,
+  "command": "kaironctl migrate web -n team-a --strategy live --target-node node2 --mode post-copy --bandwidth-mbps 100 --max-downtime-ms 300 --multifd-channels 4 --migration-network 'fast net'"
+ },
+ {
+  "name": "migrate adaptive",
+  "method": "POST",
+  "path": "/api/v1/migrations",
+  "body": {
+   "machine": "web",
+   "strategy": "adaptive",
+   "targetNode": "",
+   "mode": "pre-copy",
+   "migrationNetwork": "",
+   "adaptive": {
+    "autoConverge": {
+     "enabled": true
+    },
+    "postCopy": {
+     "enabled": false
+    },
+    "progressTimeout": "30s",
+    "compression": {
+     "algorithm": "zstd"
+    }
+   }
+  },
+  "ns": "team-a",
+  "exact": true,
+  "command": "kaironctl migrate web -n team-a --strategy adaptive --auto-converge=true --post-copy=false --progress-timeout 30s --compression zstd"
+ },
+ {
+  "name": "cancel migration",
+  "method": "POST",
+  "path": "/api/v1/migrations/team-a/mig1/cancel",
+  "body": {},
+  "exact": true,
+  "command": "kaironctl cancel-migration mig1 -n team-a",
+  "migration": {
+   "phase": "Running",
+   "effectiveStrategy": "live"
+  }
+ },
+ {
+  "name": "recover migration",
+  "method": "POST",
+  "path": "/api/v1/migrations/team-a/mig1/recover",
+  "body": {
+   "action": "ForceAbort",
+   "acknowledgedDiagnosis": "Unknown",
+   "reason": "checked both hosts; it's gone"
+  },
+  "exact": true,
+  "command": "kaironctl recover mig1 -n team-a --action ForceAbort --diagnosis Unknown --reason 'checked both hosts; it'\\''s gone'",
+  "migration": {
+   "phase": "NeedsRecovery"
+  },
+  "yes": true
+ },
+ {
+  "name": "snapshot",
+  "method": "POST",
+  "path": "/api/v1/snapshots",
+  "body": {
+   "machine": "web",
+   "class": "csi fast"
+  },
+  "ns": "team-a",
+  "exact": true,
+  "command": "kaironctl snapshot web -n team-a --class 'csi fast'",
+  "seed": {
+   "spec": {
+    "volumes": [
+     {
+      "name": "root",
+      "claimName": "root-pvc"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "delete snapshot",
+  "method": "DELETE",
+  "path": "/api/v1/snapshots/team-a/s1",
+  "exact": true,
+  "command": "kaironctl delete snapshot s1 -n team-a"
+ }
+]

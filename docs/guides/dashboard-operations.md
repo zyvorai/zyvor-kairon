@@ -119,3 +119,30 @@ or through Kairon resources. By route group of the FluxVM API:
 | `network/*` (vnets, services, groups, cnp, ipam, hubble) | Declared as Kairon resources or No UI |
 | `doctor`, `support-bundle`, `audit`, `alerts`, `usage`, `stats`, `quotas`, `events`, `netobs` | No UI |
 | `k3s`, `kube`, `docker` compatibility, `containers`, `networks`, `macos-pool`, `mac`, `mac-fleet`, `migration/receivers` | N/A to the Kairon dashboard |
+
+## Show the command
+
+On a Machine, **Show the command for each action** lists what each button does as a `kaironctl` or `kubectl` command
+with a copy button. The New machine, migration, recovery, evacuate, snapshot and port forward forms have **Show
+command** for what is in the form. Words in capitals (`NAME`, `TAG`) are yours to fill in.
+
+- A command runs with your kubeconfig, not your dashboard account. It does not ask what the dashboard asks first
+  unless the note says so.
+- Commands that go through `kairon-ui` (soft reboot, process suspend, checkpoints) need `KAIRON_UI_URL` and an
+  administrator's `KAIRON_UI_TOKEN`. No token is ever printed.
+- **Not exact** marks a command that differs from the button: port forwards (`kubectl patch` replaces the whole list
+  and skips the dashboard's checks) and evacuate (`kaironctl evacuate` leaves out Machines a disruption budget
+  protects).
+- There is no command for a Machine created from an uploaded image, because the server fills in its URL and digest.
+- First-boot commands and anything that is not a public SSH key are left out, so that a secret is not copied around.
+
+## Why is it stuck?
+
+A Machine, migration or snapshot that is not where it was asked to be shows one sentence, what to do and the evidence:
+status phase, message and conditions, up to three Warning events and, for a Machine, its node. `kaironctl describe`
+prints the same under `why:`.
+
+- When nothing read names a cause, the sentence says it is **unknown** and the evidence is shown open.
+- A read that fails is listed (`could not read events`); it never counts as healthy.
+- With namespace scoping, only an administrator's answer uses the node. Others are told node state was not checked.
+  `kaironctl` reads the node with your own permissions.

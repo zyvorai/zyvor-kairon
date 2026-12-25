@@ -1,5 +1,15 @@
 # Unreleased
 
+- **Show the command.** The dashboard shows the `kaironctl` or `kubectl` command behind a Machine's buttons and the
+  New machine, migration and snapshot forms, with a copy button. A command that is not the same as the button (port
+  forwards, evacuate) is marked, and where there is none it says why. First-boot commands are never printed
+  ([guide](docs/guides/dashboard-operations.md#show-the-command)).
+- **Why is it stuck?** A Machine, migration or snapshot that is pending, failed, blocked or stuck deleting now gets
+  one sentence, the evidence for it and a suggested fix, or `unknown` with the raw evidence. It is in the dashboard,
+  in `kaironctl describe machine|migration|snapshot`, and as `why` in `diagnose` output. API change:
+  `GET /api/v1/agent/diagnose/{namespace}/{kind}/{name}` also accepts `snapshot`, returns `why`, reports
+  `healthy: false` when the object is stuck or its events or node could not be read, and no longer fails when only
+  the events cannot be read. No new RBAC ([guide](docs/guides/dashboard-operations.md#why-is-it-stuck)).
 - **Expiry in the dashboard and CLI.** `spec.lifecycle.maxLifetimeSeconds` was reachable only through
   `kaironctl create --max-lifetime`, YAML and the SDKs. The New machine form now offers never (default), 2, 8 or 24
   hours; the list and the Machine page show the time left, with Extend and Keep forever; and

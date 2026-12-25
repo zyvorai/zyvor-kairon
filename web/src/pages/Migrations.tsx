@@ -27,6 +27,9 @@ import { isViewer } from '../api';
 import { migrationAdvice } from '../lib/problems';
 import SetupSteps from '../components/SetupSteps';
 import { MIGRATION_SETUP } from '../lib/setup';
+import CommandHint from '../components/CommandHint';
+import WhyStuck from '../components/WhyStuck';
+import { cliFor } from '../lib/commands';
 
 interface CreateForm {
   machine: string;
@@ -65,6 +68,16 @@ function adaptiveBody(form: CreateForm): Record<string, unknown> {
   if (form.progressTimeout) a.progressTimeout = form.progressTimeout;
   if (form.compression) a.compression = { algorithm: form.compression };
   return a;
+}
+
+// createBody is what the form sends, and what its command is built from.
+function createBody(form: CreateForm): Record<string, unknown> {
+  const body: Record<string, unknown> = { machine: form.machine, strategy: form.strategy, targetNode: form.targetNode, mode: form.mode, migrationNetwork: form.migrationNetwork };
+  if (form.bandwidthMbps) body.bandwidthMbps = Number(form.bandwidthMbps);
+  if (form.maxDowntimeMs) body.maxDowntimeMs = Number(form.maxDowntimeMs);
+  if (form.multifdChannels) body.multifdChannels = Number(form.multifdChannels);
+  if (form.strategy === 'adaptive') body.adaptive = adaptiveBody(form);
+  return body;
 }
 
 export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillMachine: string; onPrefillUsed?: () => void }) {
@@ -152,11 +165,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
     setBusy(true);
     setFormError('');
     try {
-      const body: Record<string, unknown> = { machine: form.machine, strategy: form.strategy, targetNode: form.targetNode, mode: form.mode, migrationNetwork: form.migrationNetwork };
-      if (form.bandwidthMbps) body.bandwidthMbps = Number(form.bandwidthMbps);
-      if (form.maxDowntimeMs) body.maxDowntimeMs = Number(form.maxDowntimeMs);
-      if (form.multifdChannels) body.multifdChannels = Number(form.multifdChannels);
-      if (form.strategy === 'adaptive') body.adaptive = adaptiveBody(form);
+      const body = createBody(form);
       await apiJSON('/api/v1/migrations', 'POST', body);
       setForm(EMPTY_FORM);
       setCreating(false);
@@ -221,6 +230,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
             <input aria-label="Node to evacuate" list={NODE_LIST} aria-autocomplete="list" value={evacuateNode} onChange={(e) => setEvacuateNode(e.target.value)} placeholder="node name" />
             <button onClick={evacuate} disabled={!evacuateNode || !!evacuateBlock}>Evacuate (cold)</button>
           </div>
+          {evacuateNode && <CommandHint label="evacuate this node" cli={cliFor({ method: 'POST', path: '/api/v1/migrations/evacuate', body: { node: evacuateNode, strategy: 'cold' } })} />}
           {evacuateBlock && !unavailable && <p className="help" role="status">{evacuateBlock}</p>}
           <ActionError error={evacError} />
         </div>
@@ -349,6 +359,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
                   error={formError}
                   onCancel={closeForm}
                 />
+                <CommandHint label="migrate this Machine" cli={cliFor({ method: 'POST', path: '/api/v1/migrations', ns: currentNamespace(), body: createBody(form) })} />
               </form>
             </>
           )}
@@ -371,6 +382,12 @@ function MigrationDetail({ migration, onChanged, onRetry }: { migration: Machine
         {migration.spec.machineName} <span className={badgeClass(st.phase || '')}>{st.phase || 'Pending'}</span>
       </h3>
       {st.message && <p>{st.message}</p>}
+      {st.phase !== 'Succeeded' && st.phase !== 'Cancelled' && (
+        <WhyStuck kind="migration" namespace={migration.metadata.namespace || currentNamespace()} name={migration.metadata.name} version={`${st.phase} ${st.message}`} />
+      )}
+      {cancellable && !isViewer() && (
+        <CommandHint label="cancel this migration" cli={cliFor({ method: 'POST', path: `/api/v1/migrations/${encodeURIComponent(migration.metadata.namespace || currentNamespace())}/${encodeURIComponent(migration.metadata.name)}/cancel` })} />
+      )}
       {(() => {
         const advice = migrationAdvice(migration);
         return advice && (
@@ -648,6 +665,7 @@ function RecoveryPanel({ migration, onChanged }: { migration: MachineMigration; 
         </button>
         {msg && <span className="msg" role="status">{msg}</span>}
       </div>
+      <CommandHint label="apply this recovery action" cli={cliFor({ method: 'POST', path: `/api/v1/migrations/${encodeURIComponent(migration.metadata.namespace || currentNamespace())}/${encodeURIComponent(migration.metadata.name)}/recover`, body: { action, acknowledgedDiagnosis: diagnosis, reason } })} />
       <ActionError error={error} />
     </div>
   );

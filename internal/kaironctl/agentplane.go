@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -557,7 +558,7 @@ func newAgentDiagnoseCmd() *cobra.Command {
 	var namespace string
 	var noAI bool
 	c := &cobra.Command{
-		Use:   "diagnose machine/NAME|migration/NAME",
+		Use:   "diagnose machine/NAME|migration/NAME|snapshot/NAME",
 		Short: "Rank likely causes for a stuck or failed Machine or migration from its status, conditions and events",
 		Long: `The diagnosis is deterministic: causes are ranked from phase, conditions,
 Warning events, edge drops and boot findings, each with proposed next steps.
@@ -593,6 +594,42 @@ summary on top; it never changes the ranked causes and nothing is applied.`,
 	return c
 }
 
+// addNodeFacts reads the Machine's node with the caller's own kubeconfig. A
+// tenant-scoped MCP caller is told nothing about nodes.
+func addNodeFacts(ctx context.Context, kc *kube.Client, f *agentplane.DiagnoseFacts) {
+	if strings.TrimSpace(os.Getenv("KAIRON_MCP_TENANT")) == "" {
+		facts.AddNode(ctx, kc, f)
+	} else if f.NodeName != "" {
+		f.NodeNote = "node state not checked: tenant-scoped caller"
+	}
+}
+
+// printWhy adds describe's plain answer to "why is it stuck". It prints
+// nothing for an object that is where it was asked to be, and says so when it
+// could not tell.
+func printWhy(ctx context.Context, kc *kube.Client, w io.Writer, kind, namespace, name string) {
+	s, err := facts.Gather(ctx, kc, kind, namespace, name)
+	if err != nil {
+		_, _ = fmt.Fprintf(w, "why: could not check: %v\n", err)
+		return
+	}
+	addNodeFacts(ctx, kc, &s.Facts)
+	v := agentplane.Why(s.Facts)
+	if v == nil {
+		if len(s.Facts.Unread) > 0 {
+			_, _ = fmt.Fprintf(w, "why: could not read %s, so a problem may be missed\n", strings.Join(s.Facts.Unread, " or "))
+		}
+		return
+	}
+	_, _ = fmt.Fprintf(w, "why: %s\n", v.Sentence)
+	for _, e := range v.Evidence {
+		_, _ = fmt.Fprintf(w, "  evidence: %s\n", e)
+	}
+	if v.Fix != "" {
+		_, _ = fmt.Fprintf(w, "  fix: %s\n", v.Fix)
+	}
+}
+
 // diagnoseRef gathers facts and diagnoses; a model failure only drops the
 // summary.
 func diagnoseRef(ctx context.Context, kc *kube.Client, namespace, ref string, withAI bool) (agentplane.Diagnosis, error) {
@@ -604,6 +641,7 @@ func diagnoseRef(ctx context.Context, kc *kube.Client, namespace, ref string, wi
 	if !mcpTenantVisible(s.Tenant) {
 		return agentplane.Diagnosis{}, fmt.Errorf("%s %s/%s not found", kind, namespace, name)
 	}
+	addNodeFacts(ctx, kc, &s.Facts)
 	d := agentplane.Diagnose(s.Facts)
 	if client := llm.FromEnv(); withAI && client != nil && !d.Healthy {
 		if out, err := agentplane.Summarize(ctx, client, d); err == nil {

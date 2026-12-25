@@ -147,6 +147,10 @@ func cmdDescribe(ctx context.Context, kc *kube.Client, args []string) {
 	}
 	b, _ := json.MarshalIndent(out, "", "  ")
 	fmt.Println(string(b))
+	switch kind {
+	case "snapshot", "snapshots", "machinesnapshots":
+		printWhy(ctx, kc, os.Stdout, "snapshot", ns, name)
+	}
 }
 
 // describeSnapshotSchedule prints a MachineSnapshotSchedule the same
@@ -323,6 +327,7 @@ func describeMigration(ctx context.Context, kc *kube.Client, ns, name string) {
 		machineNode = m.Spec.NodeName
 	}
 	fmt.Print(renderMigration(mig, machineNode))
+	printWhy(ctx, kc, os.Stdout, "migration", ns, name)
 	if block := migrationProgressBlock(mig.Status); block != "" {
 		fmt.Println()
 		fmt.Print(block)
@@ -659,6 +664,7 @@ func describeMachine(ctx context.Context, kc *kube.Client, ns, name string) {
 	b, _ := json.MarshalIndent(m, "", "  ")
 	fmt.Println(string(b))
 
+	printWhy(ctx, kc, os.Stdout, "machine", ns, name)
 	if line := elasticMemorySummary(m); line != "" {
 		fmt.Println(line)
 	}
