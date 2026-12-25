@@ -56,6 +56,15 @@ kubectl create namespace "$NS"
 # Pods are refused until the namespace's default ServiceAccount exists.
 wait_for "the default ServiceAccount" kubectl -n "$NS" get serviceaccount default
 
+# The sizes below come from one snapshot of the requests, so a Pod that is on
+# its way out (kairon-node after its DaemonSet is deleted, the controller's old
+# replica) would leave more room later than the test expects.
+nothing_terminating() {
+  local pods
+  pods=$(kubectl get pods -A -o json) && jq -e 'all(.items[]; .metadata.deletionTimestamp == null)' <<<"$pods"
+}
+wait_for "terminating Pods to be gone" nothing_terminating
+
 millis='def m: if . == null then 0 elif endswith("m") then (rtrimstr("m")|tonumber) else (tonumber*1000) end;'
 alloc=$(kubectl get node "$NODE" -o json | jq "$millis .status.allocatable.cpu | m")
 used=$(kubectl get pods -A -o json | jq "$millis [.items[] | select(.status.phase != \"Succeeded\" and .status.phase != \"Failed\") | .spec.containers[].resources.requests.cpu | m] | add")
