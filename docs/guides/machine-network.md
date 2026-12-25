@@ -149,6 +149,68 @@ spec:
     podUID: "8f3c2e1a-…"   # CRI sandbox UID → FluxVM pod_uid
 ```
 
+## Static IP address
+
+For a bridged `tap` or a `macvtap` Machine on your own network:
+
+```yaml
+spec:
+  network:
+    mode: tap
+    bridge: br0            # macvtap: mode: macvtap, parent: eth0
+    staticIP:
+      address: 192.168.10.50/24
+      gateway: 192.168.10.1          # optional; without it there is no default route
+      dns: [192.168.10.1, 1.1.1.1]   # optional, at most 3
+```
+
+Kairon adds `/etc/systemd/network/00-kairon-static.network`, matched to the
+NIC's MAC, to the Machine's cloud-init `writeFiles`, and puts
+`systemctl try-restart systemd-networkd` first in `runCmd`. A Machine without
+`network.mac` gets the same stable generated MAC a netns Machine does. No
+change to FluxVM is needed. `cloudInit.secretRef` can be used alongside it.
+
+**It does not work with:**
+
+| Network | Instead |
+|---|---|
+| `mode: user` (the default) | The guest is behind NAT; use `forwards`. |
+| `netns: true` | FluxVM reserves the address; see `staticNetwork`. |
+| `virtualNetwork` | `spec.network.virtualNetwork.ip` ([virtual networks](virtual-networks.md)). |
+| `ciliumAttach` | No fixed address. |
+| `tap` without `bridge`, `macvtap` without `parent` | Name the segment. |
+| `spec.sandbox` | Sandboxes do not take it. |
+
+These are rejected by the CRD or by `kairon-node`.
+
+**Guest requirements.** The image needs cloud-init and `systemd-networkd` as
+its network service (Ubuntu and Debian cloud images; `dns` also needs
+`systemd-resolved`). Guests run by NetworkManager (Fedora, RHEL and derivatives),
+`ifupdown` or Windows ignore the file and keep using DHCP. Only the first NIC's
+IPv4 address is set.
+
+**When it applies.** On first boot only, like the rest of cloud-init. Editing it
+on an existing Machine changes nothing in the guest, and a disk cloud-init has
+already run on may keep its old configuration. Until `runCmd` runs, the first
+boot uses whatever the image does by default (usually DHCP), so
+`cloudInit.packages` is installed before the static address is in place and
+needs a DHCP server on that network.
+
+**Duplicate addresses.** Two Machines, in any namespace, may not declare the
+same address on the same `bridge` (or macvtap `parent`) name. The
+[admission webhook](admission-webhook.md) refuses the second one. With the
+webhook off, `kairon-node` does not create its VM and sets `Ready=False`,
+reason `StaticIPConflict`: a Machine that already runs keeps the address,
+otherwise the oldest does. A `MachineSet` or `MachinePool` template with
+`staticIP` can therefore only run one replica.
+
+The check knows only what Machines declare. It does not see DHCP leases, other
+hosts on the LAN, `VirtualNetwork` allocations, or the same segment reached
+through differently named bridges or parents; and it treats equally named
+bridges on separate networks as one. Reserve the addresses outside your DHCP
+range. Kairon does not report the declared address in `status`: guest IP
+reporting still comes from `learnIP` or the guest agent.
+
 ## Kubernetes Services
 
 `kaironctl expose MACHINE` puts a Service in front of one Machine.

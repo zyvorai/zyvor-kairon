@@ -32,6 +32,8 @@ func newWebhookTestController(t *testing.T, ns string, quotas []model.MachineQuo
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/"+ns+"/machinequotas":
 			_ = json.NewEncoder(w).Encode(model.MachineQuotaList{Items: quotas})
+		case r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/machines":
+			_ = json.NewEncoder(w).Encode(model.MachineList{Items: machines})
 		case r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/"+ns+"/machines":
 			_ = json.NewEncoder(w).Encode(model.MachineList{Items: machines})
 		case r.Method == http.MethodGet && r.URL.Path == "/apis/kairon.zyvor.dev/v1/namespaces/"+ns+"/machinedisruptionbudgets":

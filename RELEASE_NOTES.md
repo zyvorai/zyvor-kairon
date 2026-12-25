@@ -1,5 +1,9 @@
 # Unreleased
 
+- **Static IP for bridged Machines.** `spec.network.staticIP` (`address`, `gateway`, `dns`) fixes the address of a
+  `tap` (with `bridge`) or `macvtap` Machine through cloud-init, for guests that use `systemd-networkd`. The same
+  address on the same bridge or parent is refused. Not for user mode, `netns`, `VirtualNetwork` or Cilium.
+  Apply the new CRDs before upgrading. Unit tests only; not booted on a host. See `docs/guides/machine-network.md`.
 - **Fix: a node could be filled twice.** Kairon's scheduler ignored Pod requests, and kube-scheduler cannot see
   Machines. Placement, migration and evacuation targets, DRS, fleet balancing and the capacity views now subtract Pod
   requests, and `kairon-controller` keeps a placeholder Pod per Machine (on by default,

@@ -197,6 +197,9 @@ func createOnlyFieldWarnings(req *admission.Request) []string {
 	if !reflect.DeepEqual(oldM.Spec.CloudInit, newM.Spec.CloudInit) {
 		w = append(w, "spec.cloudInit is only applied when the VM is created; this change to an existing Machine has no effect. Delete and recreate the Machine to apply it.")
 	}
+	if !reflect.DeepEqual(oldM.Spec.Network.StaticIP, newM.Spec.Network.StaticIP) {
+		w = append(w, "spec.network.staticIP is only applied when the VM is created; the running guest keeps its old address. Delete and recreate the Machine to apply it.")
+	}
 	if !reflect.DeepEqual(oldM.Spec.Network.Forwards, newM.Spec.Network.Forwards) {
 		w = append(w, "spec.network.forwards on an existing Machine is applied live by kairon-node only when FluxVM supports changing forwards (QEMU, user-mode networking); watch the ForwardsPending condition. Otherwise it has no effect until the Machine is deleted and recreated.")
 	}
@@ -301,6 +304,26 @@ func validateNetworkMAC(ns model.NetworkSpec) error {
 	return nil
 }
 
+// checkStaticIPUnused refuses a spec.network.staticIP that another Machine
+// already declares on the same bridge or parent. Two requests admitted at the
+// same moment can both pass; kairon-node checks again before creating the VM.
+func (c *Controller) checkStaticIPUnused(ctx context.Context, m model.Machine) string {
+	if m.Spec.Network.StaticIP == nil {
+		return ""
+	}
+	machines, err := c.Kube.ListMachines(ctx)
+	if err != nil {
+		return fmt.Sprintf("check spec.network.staticIP against other Machines: %v", err)
+	}
+	// The write under review is the newcomer, whatever its status says.
+	m.Status.RuntimeID = ""
+	m.Metadata.CreationTimestamp = time.Now().Add(time.Hour)
+	if o, taken := model.StaticIPHolder(m, machines); taken {
+		return fmt.Sprintf("spec.network.staticIP.address %s is already used by Machine %s/%s", m.Spec.Network.StaticIP.Address, o.Namespace(), o.Metadata.Name)
+	}
+	return ""
+}
+
 func (c *Controller) validateMachineCreate(r *http.Request, req *admission.Request) admission.Decision {
 	var m model.Machine
 	if err := json.Unmarshal(req.Object, &m); err != nil {
@@ -362,6 +385,12 @@ func (c *Controller) validateMachineCreate(r *http.Request, req *admission.Reque
 	}
 	if err := model.ValidateMachineVirtualNetwork(m.Spec.Network); err != nil {
 		return admission.Deny(err.Error())
+	}
+	if err := model.ValidateStaticIP(m.Spec.Network); err != nil {
+		return admission.Deny(err.Error())
+	}
+	if msg := c.checkStaticIPUnused(r.Context(), m); msg != "" {
+		return admission.Deny(msg)
 	}
 	if err := model.ValidateLifecycle(m.Spec.Lifecycle); err != nil {
 		return admission.Deny(err.Error())
@@ -435,6 +464,19 @@ func (c *Controller) validateMachineResize(r *http.Request, req *admission.Reque
 	// UPDATE, not just a resource resize.
 	if err := validateResourceQuantities(newM.Spec.Resources); err != nil {
 		return admission.Deny(err.Error())
+	}
+	// Only when the network changed, so an existing duplicate still takes
+	// status, power state and label updates.
+	if !reflect.DeepEqual(oldM.Spec.Network, newM.Spec.Network) {
+		if err := model.ValidateStaticIP(newM.Spec.Network); err != nil {
+			return admission.Deny(err.Error())
+		}
+		if newM.Metadata.Namespace == "" {
+			newM.Metadata.Namespace = req.Namespace
+		}
+		if msg := c.checkStaticIPUnused(r.Context(), newM); msg != "" {
+			return admission.Deny(msg)
+		}
 	}
 	if err := model.ValidateTopologyUpdate(oldM.Spec, newM.Spec); err != nil {
 		return admission.Deny(err.Error())
