@@ -14,6 +14,8 @@ export interface NodeCapacity {
   knownAllocatable: boolean;
   guaranteedMemoryMiB?: number;
   memoryOvercommitRatio?: number;
+  cpuOvercommitRatio?: number;
+  chargedCpuMilli?: number;
   memoryPressure?: boolean;
   whatIf?: { fits: boolean; reason?: string };
 }
@@ -48,6 +50,12 @@ export function formatMiB(mib: number): string {
 export function memoryLimitMiB(c: NodeCapacity): number {
   const ratio = c.memoryOvercommitRatio && c.memoryOvercommitRatio > 1 ? c.memoryOvercommitRatio : 1;
   return Math.floor(c.allocatableMemoryMiB * ratio);
+}
+
+// chargedCpuMilli is what the scheduler holds against allocatable CPU: the
+// requested total unless the node overcommits CPU.
+export function chargedCpuMilli(c: NodeCapacity): number {
+  return c.chargedCpuMilli ?? c.requestedCpuMilli;
 }
 
 // formatBalloon reads a Machine's status.memory as "in guest / size".

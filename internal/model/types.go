@@ -192,6 +192,10 @@ const (
 	// decimal from 1.0 to 4.0; default 1.0, no overcommit). Guaranteed
 	// memory always fits allocatable.
 	AnnotationMemoryOvercommitRatio = "kairon.zyvor.dev/memory-overcommit-ratio"
+	// AnnotationCPUOvercommitRatio on a Node is how many shared vCPUs may be
+	// placed per allocatable CPU (a decimal from 1.0 to 8.0; default 1.0, no
+	// overcommit). Pods and cpuPinning Machines always count in full.
+	AnnotationCPUOvercommitRatio = "kairon.zyvor.dev/cpu-overcommit-ratio"
 )
 
 type TypeMeta struct {

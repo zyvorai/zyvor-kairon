@@ -13,7 +13,7 @@ import NodeTools from '../components/NodeTools';
 import NodeTopologyPanel from '../components/NodeTopologyPanel';
 import EmptyHint from '../components/EmptyHint';
 import { macDetails, platformSummary } from '../lib/mac';
-import { barTone, formatCores, formatMiB, memoryLimitMiB, NodeCapacity, pct } from '../lib/capacity';
+import { barTone, chargedCpuMilli, formatCores, formatMiB, memoryLimitMiB, NodeCapacity, pct } from '../lib/capacity';
 
 function Bar({ used, total, label }: { used: number; total: number; label: string }) {
   const p = pct(used, total);
@@ -121,7 +121,9 @@ export default function Nodes() {
               header: 'CPU reserved',
               render: (n) => {
                 const c = cap[n.metadata.name];
-                return c ? <Bar used={c.requestedCpuMilli} total={c.allocatableCpuMilli} label={`${formatCores(c.requestedCpuMilli)} of ${formatCores(c.allocatableCpuMilli)} cores requested`} /> : '-';
+                if (!c) return '-';
+                const over = (c.cpuOvercommitRatio ?? 1) > 1 ? ` (overcommit ${c.cpuOvercommitRatio}x; ${formatCores(c.requestedCpuMilli)} requested)` : '';
+                return <Bar used={chargedCpuMilli(c)} total={c.allocatableCpuMilli} label={`${formatCores(chargedCpuMilli(c))} of ${formatCores(c.allocatableCpuMilli)} cores ${over ? 'charged' : 'requested'}${over}`} />;
               },
             },
             {

@@ -71,6 +71,37 @@ estimate, not a measurement. `"0"` counts guest memory only.
 With a memory overcommit ratio on the node, a placeholder for an elastic
 Machine asks for its memory divided by the ratio, never below its minimum.
 
+## CPU overcommit
+
+By default a vCPU takes one CPU. To place more, annotate the node:
+
+```sh
+kubectl annotate node worker-1 kairon.zyvor.dev/cpu-overcommit-ratio=4
+```
+
+The value is a decimal from `1.0` to `8.0`. Larger values are read as `8.0`;
+anything unreadable or below 1 as `1.0`. There is no cluster-wide setting.
+
+| What | Counts as |
+|---|---|
+| Machine or agent session vCPUs | vCPUs / ratio |
+| `spec.resources.cpuPinning: true` | vCPUs, in full |
+| Pod requests | in full |
+| One Machine larger than the node's allocatable CPU | refused, whatever the ratio |
+
+On a node with 8 CPUs, a Pod requesting 2 CPU and a ratio of 4, shared vCPUs
+can add up to (8 - 2) x 4 = 24.
+
+A Machine's placeholder requests its vCPUs divided by the ratio, rounded up to
+a millicore, so kube-scheduler agrees with Kairon about the room left. Changing
+the ratio replaces placeholders that are now too large and tops up those now
+too small. Lowering or removing it moves and stops nothing: a node left over
+its limit takes nothing new.
+
+The ratio changes placement only. It sets no cgroup weight or quota, so guests
+that are busy at once run slower; use `spec.resources.limits` for that. Memory
+has its own, separate [ratio](machine-elastic-memory.md) and is not affected.
+
 ## Upgrading a node that is already full
 
 Nothing running is stopped or evicted. kubelet refuses a Pod that does not
@@ -88,5 +119,4 @@ migrations to the node are refused until there is room.
   its hugepages are not reserved toward kube-scheduler.
 - FluxVM's own processes, sandboxes and warm pools outside Pods are not
   counted; give them `system-reserved` on the kubelet.
-- No CPU overcommit: a vCPU is one CPU.
 - The controller lists all Pods each reconcile pass.

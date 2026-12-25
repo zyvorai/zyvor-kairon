@@ -44,7 +44,9 @@ Two node-level checks sit alongside these: a node whose
 `KaironMemoryPressure` condition is True is never a candidate, and a node
 annotated `kairon.zyvor.dev/memory-overcommit-ratio` admits elastic-memory
 Machines by their guaranteed minimum. See
-[elastic memory](machine-elastic-memory.md).
+[elastic memory](machine-elastic-memory.md). A node annotated
+`kairon.zyvor.dev/cpu-overcommit-ratio` takes more shared vCPUs than it has
+CPUs; see [CPU overcommit](node-capacity.md#cpu-overcommit).
 
 ## Affinity and anti-affinity
 
