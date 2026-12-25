@@ -130,6 +130,17 @@ type CloudInitSpec struct {
 	RunCmd            []string        `json:"runcmd,omitempty"`
 	StaticNetwork     bool            `json:"static_network,omitempty"`
 	WriteFiles        []CloudInitFile `json:"write_files,omitempty"`
+	// PrimaryNIC puts a static address in the seed's network-config, so the
+	// guest never runs DHCP on that card. FluxVM versions without it ignore it.
+	PrimaryNIC *CloudInitPrimaryNIC `json:"primary_nic,omitempty"`
+}
+
+// CloudInitPrimaryNIC mirrors FluxVM's CloudInitPrimaryNic.
+type CloudInitPrimaryNIC struct {
+	MAC     string   `json:"mac"`
+	Address string   `json:"address"`
+	Gateway string   `json:"gateway,omitempty"`
+	DNS     []string `json:"dns,omitempty"`
 }
 
 // CloudInitFile mirrors FluxVM's own CloudInitFile exactly (fluxvm-core's
@@ -826,6 +837,12 @@ func buildCreateRequest(m model.Machine, defaultBackend string, vfioDevices []st
 			RunCmd:            ci.RunCmd,
 			StaticNetwork:     m.Spec.Network.StaticNetwork,
 			WriteFiles:        writeFiles,
+		}
+		if s := m.Spec.Network.StaticIP; s != nil {
+			// The networkd file above stays: it is all an older FluxVM applies.
+			payload.CloudInit.PrimaryNIC = &CloudInitPrimaryNIC{
+				MAC: strings.ToLower(m.EffectiveNetwork().MAC), Address: s.Address, Gateway: s.Gateway, DNS: s.DNS,
+			}
 		}
 	}
 	return payload, nil

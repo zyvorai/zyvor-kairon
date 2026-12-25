@@ -4,6 +4,7 @@
 package fluxvm
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -31,6 +32,12 @@ func TestBuildCreateRequestStaticIP(t *testing.T) {
 	f := ci.WriteFiles[1]
 	if f.Path != model.StaticIPGuestFile || !strings.Contains(f.Content, "MACAddress=52:54:00:aa:bb:cc") || !strings.Contains(f.Content, "Address=192.168.10.50/24") {
 		t.Fatalf("file %+v", f)
+	}
+	if p := ci.PrimaryNIC; p == nil || p.MAC != "52:54:00:aa:bb:cc" || p.Address != "192.168.10.50/24" || p.Gateway != "" {
+		t.Fatalf("primary NIC %+v", p)
+	}
+	if body, err := json.Marshal(ci); err != nil || !strings.Contains(string(body), `"primary_nic":{"mac":"52:54:00:aa:bb:cc","address":"192.168.10.50/24"}`) {
+		t.Fatalf("request JSON %s (%v)", body, err)
 	}
 	if len(m.Spec.CloudInit.WriteFiles) != 1 || len(m.Spec.CloudInit.RunCmd) != 1 {
 		t.Fatalf("spec was modified: %+v", m.Spec.CloudInit)

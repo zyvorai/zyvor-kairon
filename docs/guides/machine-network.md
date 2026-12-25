@@ -167,8 +167,13 @@ spec:
 Kairon adds `/etc/systemd/network/00-kairon-static.network`, matched to the
 NIC's MAC, to the Machine's cloud-init `writeFiles`, and puts
 `systemctl try-restart systemd-networkd` first in `runCmd`. A Machine without
-`network.mac` gets the same stable generated MAC a netns Machine does. No
-change to FluxVM is needed. `cloudInit.secretRef` can be used alongside it.
+`network.mac` gets the same stable generated MAC a netns Machine does.
+`cloudInit.secretRef` can be used alongside it.
+
+It also sends the address to FluxVM as `cloud_init.primary_nic`, which a FluxVM
+that has that field puts in the seed's `network-config`: the guest is static
+from the first boot and never asks DHCP. No released FluxVM has it yet (it is
+newer than v0.4.36); an older one ignores it.
 
 **It does not work with:**
 
@@ -186,14 +191,16 @@ These are rejected by the CRD or by `kairon-node`.
 **Guest requirements.** The image needs cloud-init and `systemd-networkd` as
 its network service (Ubuntu and Debian cloud images; `dns` also needs
 `systemd-resolved`). Guests run by NetworkManager (Fedora, RHEL and derivatives),
-`ifupdown` or Windows ignore the file and keep using DHCP. Only the first NIC's
+`ifupdown` or Windows ignore the file and keep using DHCP (with `primary_nic`,
+cloud-init also configures NetworkManager, which has not been tested). Only the first NIC's
 IPv4 address is set.
 
 **When it applies.** On first boot only, like the rest of cloud-init. Editing it
 on an existing Machine changes nothing in the guest, and a disk cloud-init has
-already run on may keep its old configuration. Until `runCmd` runs, the first
-boot uses whatever the image does by default (usually DHCP), so
-`cloudInit.packages` is installed before the static address is in place and
+already run on may keep its old configuration. With a FluxVM that lacks
+`primary_nic`, the first boot uses whatever the image does by default (usually
+DHCP) until `runCmd` runs: the guest takes a DHCP lease, and
+`cloudInit.packages` is installed before the static address is in place, so it
 needs a DHCP server on that network.
 
 **Duplicate addresses.** Two Machines, in any namespace, may not declare the
