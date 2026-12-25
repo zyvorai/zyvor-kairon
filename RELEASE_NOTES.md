@@ -1,5 +1,8 @@
 # Unreleased
 
+- **Static IP from the first boot.** A Machine with `spec.network.staticIP` asked DHCP on its first boot, because the
+  address arrived as a file written after the network was up. `kairon-node` now also sends it as
+  `cloud_init.primary_nic`, which needs a FluxVM newer than v0.4.36; an older one ignores it.
 - **Guest agent after live migration.** FluxVM leaves the guest agent token out of VM records unless asked, and
   `kairon-node` did not ask, so an agent-enabled Machine moved by the FluxVM adapter kept running but its agent
   rejected the destination node (`unauthorized: missing or incorrect token`). `kairon-node` now requests the token
