@@ -19,7 +19,7 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | Deploy to a host in one command, no local build | [getting-started.md#fastest-path](getting-started.md#fastest-path) |
 | Check that it all works | [guides/selftest.md](guides/selftest.md) (`kaironctl selftest`) |
 | See what was last tested, and known issues | [Maturity and evidence](MATURITY.md) |
-| See what's new in v0.11.0 and how to upgrade | [RELEASE_NOTES.md](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) |
+| See what's new in v0.11.1 and how to upgrade | [RELEASE_NOTES.md](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) |
 | Upgrade or roll back an install (CRDs first, keep your values) | [getting-started.md#upgrade-rollback-and-node-drains](getting-started.md#upgrade-rollback-and-node-drains) |
 | Install for production (webhook TLS Secret, migration Secrets) | [getting-started.md#evaluation-vs-production](getting-started.md#evaluation-vs-production) |
 | Give an AI coding agent its own VM | [guides/agent-sessions.md](guides/agent-sessions.md) · [guides/agent-sandboxes.md](guides/agent-sandboxes.md) |
@@ -172,4 +172,4 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | [`WHAT_SHIPS.md`](WHAT_SHIPS.md) | Full feature inventory |
 | [`CLI.md`](CLI.md) | Full `kaironctl` / `kubectl kairon` command reference (Cobra, embedded Helm, Krew) |
 | [`DEPENDENCIES.md`](DEPENDENCIES.md) | Stdlib-only controller/node vs named exceptions (CLI Helm, OIDC, CSI) |
-| [`STATUS.md`](STATUS.md) | v0.11.0 status + production gaps |
+| [`STATUS.md`](STATUS.md) | v0.11.1 status + production gaps |

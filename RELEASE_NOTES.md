@@ -1,32 +1,41 @@
-# Unreleased
+# Kairon v0.11.1 (2026-12-26)
+
+A patch release with fixes for the shared dashboard token, `kaironctl agent audit-verify` and several dashboard and
+status problems.
+
+## Upgrading
+
+- There are no CRD, RBAC or chart template changes since v0.11.0.
+- Upgrade with `kaironctl upgrade`, or with `helm upgrade ... --version 0.11.1 --reset-then-reuse-values`
+  ([guide](docs/getting-started.md#upgrade-rollback-and-node-drains)).
+- **Shared dashboard token on v0.10.13, v0.10.14 and v0.11.0:** `kairon-ui` in these versions ignores
+  `$KAIRON_UI_TOKEN`. Upgrading to v0.11.1 fixes it. If you have to stay on an affected version, use the
+  [workaround](docs/getting-started.md#upgrade-rollback-and-node-drains):
+
+  ```bash
+  kubectl -n kairon-system patch deploy kairon-ui --type=json \
+    -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"-token=$(KAIRON_UI_TOKEN)"}]'
+  ```
 
 ## Fixes
 
+- `kairon-ui` reads the shared token from `$KAIRON_UI_TOKEN` again. In v0.10.13, v0.10.14 and v0.11.0 it did not, so
+  `ui.token`, `ui.existingSecret` and `deploy/ui.yaml` did not work. An explicit `-token` still wins.
 - `kaironctl agent audit-verify` fails on a missing log. A deleted log or a mistyped `--file` printed
   `audit log ok: 0 records` and exited 0; it now exits non-zero, also for the default path before any write has
   been logged.
-- The dashboard no longer offers "Stop and migrate" for a cold or auto migration that the controller would leave `Blocked` because the
-  Machine's root disk is only on its node.
-- A Machine waiting for capacity now reaches "Needs attention" on a busy cluster. A condition's `lastTransitionTime` moves when its Status
-  or Reason changes, no longer when only its Message does.
-- Snapshot schedules show the daily time of a `dailyAt` schedule, and "pending" rather than a year-1 date before the first run.
-  `status.lastRunTime` and `status.nextRunTime` are left out until then.
-- The Quotas page marks a quota that cannot be read as not enforced, with the reason.
-- `kairon-ui` reads the shared token from `$KAIRON_UI_TOKEN` again. In v0.10.13, v0.10.14 and v0.11.0 it did not, so
-  `ui.token`, `ui.existingSecret` and `deploy/ui.yaml` did not work
-  ([workaround](docs/getting-started.md#upgrade-rollback-and-node-drains)). An explicit `-token` still wins.
-
-# Unreleased
-
-## Fixes
-
 - The dashboard no longer offers "Stop and migrate" for a cold or auto migration that the controller would leave
   `Blocked` because the Machine's root disk is only on its node.
 - A Machine waiting for capacity now reaches "Needs attention" on a busy cluster. A condition's `lastTransitionTime`
   moves when its Status or Reason changes, no longer when only its Message does.
-- Snapshot schedules show the daily time of a `dailyAt` schedule, and "pending" before the first run instead of a
-  year-1 date. `status.lastRunTime` and `status.nextRunTime` are left out until they are set.
-- The Quotas page marks a quota with `Valid=False` as not enforced, with the controller's reason.
+- Snapshot schedules show the daily time of a `dailyAt` schedule, and "pending" rather than a year-1 date before the
+  first run. `status.lastRunTime` and `status.nextRunTime` are left out until then.
+- The Quotas page marks a quota with `Valid=False` or one that cannot be read as not enforced, with the reason.
+
+## Not tested
+
+The fixes are covered by automated tests (unit, dashboard and kind). None of them was run against real VMs, and the
+published v0.11.1 chart and images have not been installed on a host.
 
 # Kairon v0.11.0 (2026-12-26)
 

@@ -26,7 +26,7 @@ kubectl label node NODE kairon.zyvor.dev/capable=true
 
 kaironctl install --set node.imageCacheDir=/var/lib/kairon-node/image-cache --wait --timeout 8m
 # or with Helm and the published chart (the verified path is kaironctl, see getting-started)
-helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.11.0 \
+helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.11.1 \
   -n kairon-system --create-namespace --set node.imageCacheDir=/var/lib/kairon-node/image-cache
 ```
 

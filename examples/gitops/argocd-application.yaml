@@ -18,7 +18,7 @@ spec:
   source:
     repoURL: ghcr.io/zyvorai/charts      # OCI Helm repo; Argo CD adds the chart name
     chart: kairon
-    targetRevision: 0.11.0               # pin
+    targetRevision: 0.11.1               # pin
     helm:
       valuesObject:
         metrics:

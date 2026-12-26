@@ -83,7 +83,7 @@ Good to know before you start (each was met in the clean room):
 ## 2. Get `kaironctl` (verified)
 
 ```bash
-V=v0.11.0
+V=v0.11.1
 BASE=https://github.com/zyvorai/zyvor-kairon/releases/download/$V
 curl -fsSLO $BASE/kaironctl-linux-amd64
 curl -fsSLO $BASE/SHA256SUMS
@@ -92,8 +92,8 @@ sudo install -m 0755 kaironctl-linux-amd64 /usr/local/bin/kaironctl
 kaironctl version
 ```
 
-The release also attaches `kubectl-kairon-linux-amd64`, the chart `kairon-0.11.0.tgz` and
-`kairon-manifests-v0.11.0.tgz` (version-pinned raw manifests). `kaironctl` embeds the chart, so no separate `helm` is
+The release also attaches `kubectl-kairon-linux-amd64`, the chart `kairon-0.11.1.tgz` and
+`kairon-manifests-v0.11.1.tgz` (version-pinned raw manifests). `kaironctl` embeds the chart, so no separate `helm` is
 needed. `arm64` binaries are attached too (not verified).
 
 ## 3. Install (verified)
@@ -312,20 +312,20 @@ Tagged releases publish the Helm chart and the images to GitHub Container Regist
 ```bash
 # Evaluation profile (chart defaults): nothing to prepare first.
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.11.0 -n kairon-system --create-namespace
+  --version 0.11.1 -n kairon-system --create-namespace
 
 # Production profile: create the Secrets from "Evaluation vs production" first.
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.11.0 -n kairon-system --create-namespace \
-  -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.0/charts/kairon/values-production.yaml \
+  --version 0.11.1 -n kairon-system --create-namespace \
+  -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.1/charts/kairon/values-production.yaml \
   --set webhook.tlsSecretName=kairon-webhook-tls --set webhook.caBundle="$(cat ./webhook-certs/ca-bundle.b64)"
 ```
 
 - Without the `-f` overlay and the two `--set webhook.*` values you get the evaluation profile. The production overlay on its own (as in earlier versions of this page) stops with `webhook.enabled=true needs webhook.tlsSecretName ...`.
 - CI lints and renders the production overlay with all three of `--set webhook.tlsSecretName=...`, `--set webhook.caBundle=...` and `--set migration.dataplaneTlsSecretName=...` (placeholders; `.github/workflows/ci.yml`, step "Helm render -- production profile"). The first two are required for the webhook to render. `migration.dataplaneTlsSecretName` is optional: leave it empty and the data plane stages the shared `kairon-migration-tls` certificate (only relevant when `migration.adapterHostPath` is set); set it to a Secret holding `<nodeName>-ca.crt`/`-tls.crt`/`-tls.key` per node for per-node identities (see [migration TLS](guides/machine-migration-tls.md)).
-- `kaironctl` installs the same published chart without Helm: `kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.11.0 --profile production`.
-- Helm applies `crds/` only on first install. When upgrading, apply the CRDs from the same tag first (`kubectl apply --server-side --force-conflicts -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.0/deploy/crd.yaml`); see [CRD versioning](guides/crd-versioning.md#upgrading-an-existing-cluster).
-- Fetch the matching `kaironctl` from the release: `https://github.com/zyvorai/zyvor-kairon/releases/download/v0.11.0/kaironctl-linux-amd64` (check it against the release's `SHA256SUMS`). The `kubectl kairon` plugin is on the same page; Kairon is not in the public Krew index (`kubectl krew install kairon` does not work), see [CLI](CLI.md#install-via-krew) for the custom index and release-asset install paths.
+- `kaironctl` installs the same published chart without Helm: `kaironctl install --chart oci://ghcr.io/zyvorai/charts/kairon --version 0.11.1 --profile production`.
+- Helm applies `crds/` only on first install. When upgrading, apply the CRDs from the same tag first (`kubectl apply --server-side --force-conflicts -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.1/deploy/crd.yaml`); see [CRD versioning](guides/crd-versioning.md#upgrading-an-existing-cluster).
+- Fetch the matching `kaironctl` from the release: `https://github.com/zyvorai/zyvor-kairon/releases/download/v0.11.1/kaironctl-linux-amd64` (check it against the release's `SHA256SUMS`). The `kubectl kairon` plugin is on the same page; Kairon is not in the public Krew index (`kubectl krew install kairon` does not work), see [CLI](CLI.md#install-via-krew) for the custom index and release-asset install paths.
 
 Later, `kaironctl upgrade` keeps the values you installed with (`--reset-values` returns to chart defaults), `kaironctl upgrade --check` compares your release with the latest one without changing anything, `kaironctl config set KEY=VALUE` changes a single value, and `kaironctl history` / `kaironctl rollback` list and restore revisions. Add `--context NAME` or `--kubeconfig PATH` to target a specific cluster. See [CLI](CLI.md).
 
@@ -357,8 +357,8 @@ kaironctl upgrade --check   # first: compares the installed chart, this kaironct
 - **Upgrading from an older release:** read the [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md), and if an earlier install pinned image tags (`controller.image.tag`, `node.image.tag`, `ui.image.tag`), clear the pins in the same upgrade or the old images keep running.
 - **Shared dashboard token on v0.10.13, v0.10.14 and v0.11.0:** `kairon-ui` in these versions ignores `$KAIRON_UI_TOKEN`,
   which is how `ui.token`, `ui.existingSecret` and `deploy/ui.yaml` pass it. With only the token set, it exits with
-  `secure startup refused`; with accounts or OIDC as well, it starts but refuses the token. Until you run a fixed
-  release, pass the variable to the flag:
+  `secure startup refused`; with accounts or OIDC as well, it starts but refuses the token. Fixed in v0.11.1. On an
+  affected version, pass the variable to the flag:
 
   ```bash
   kubectl -n kairon-system patch deploy kairon-ui --type=json \
@@ -469,7 +469,7 @@ manual way, with the chart version or path you run:
 ```bash
 kubectl -n kairon-system patch secret kairon-ui-session --type=json \
   -p '[{"op":"remove","path":"/data/defaultAdminPassword"}]'
-helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.11.0 -n kairon-system \
+helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.11.1 -n kairon-system \
   --reset-then-reuse-values --set ui.auth.wellKnownDefault=false
 kubectl -n kairon-system rollout restart deploy/kairon-ui
 ```
