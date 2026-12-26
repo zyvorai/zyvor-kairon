@@ -33,8 +33,9 @@ func OpenFileLog(path string) (*FileLog, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
+	// A log that does not exist yet is empty: the first Append creates it.
 	_, last, err := scanChain(path, nil)
-	if err != nil {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	return &FileLog{path: path, last: last}, nil
@@ -91,13 +92,16 @@ func (l *FileLog) Replay(claim string) ([]Event, error) {
 			events = append(events, e)
 		}
 	})
-	if err != nil {
+	// Nothing has been appended yet.
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	return events, nil
 }
 
-// VerifyFile checks the whole chain and returns the record count.
+// VerifyFile checks the whole chain and returns the record count. A missing
+// file is an error (os.ErrNotExist): a deleted log or a mistyped path must not
+// pass verification.
 func VerifyFile(path string) (int, error) {
 	n, _, err := scanChain(path, nil)
 	return n, err
@@ -114,11 +118,8 @@ func chainHash(e Event) string {
 // visit may collect matching records; verification never skips other claims.
 func scanChain(path string, visit func(Event)) (int, string, error) {
 	f, err := os.Open(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return 0, "", nil
-	}
 	if err != nil {
-		return 0, "", err
+		return 0, "", fmt.Errorf("audit log: %w", err)
 	}
 	defer func() { _ = f.Close() }()
 	count := 0

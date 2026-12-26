@@ -4,8 +4,12 @@
 package kaironctl
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -64,5 +68,25 @@ func TestMCPAuditHookRecordsClaimAndReplay(t *testing.T) {
 	}
 	if _, err := openMCPAudit(t.TempDir()+"/a.jsonl", "bad"); err == nil {
 		t.Fatal("configmap without namespace/name should fail")
+	}
+}
+
+func TestAgentAuditVerifyFailsOnMissingLog(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "no-such", "audit.jsonl")
+	for _, args := range [][]string{{}, {"--show"}, {"--claim", "job-1"}} {
+		var out bytes.Buffer
+		cmd := newAgentAuditVerifyCmd()
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		cmd.SetArgs(append([]string{"--file", path}, args...))
+		if err := cmd.Execute(); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%v: err = %v, output %q", args, err, out.String())
+		}
+		if strings.Contains(out.String(), "audit log ok") {
+			t.Fatalf("%v: output %q", args, out.String())
+		}
+	}
+	if _, err := os.Stat(filepath.Dir(path)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("verification created the log directory: %v", err)
 	}
 }
