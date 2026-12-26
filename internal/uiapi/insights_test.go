@@ -37,7 +37,7 @@ func TestComputeInsightsRules(t *testing.T) {
 			{Type: "Scheduled", Status: "False", Reason: "Unschedulable", LastTransitionTime: now.Add(-time.Minute)},
 		}},
 	}
-	packed := model.Machine{Metadata: model.ObjectMeta{Name: "big", Namespace: "prod"}, Spec: model.MachineSpec{NodeName: "n1", PowerState: "Running"}}
+	packed := model.Machine{Metadata: model.ObjectMeta{Name: "big", Namespace: "prod"}, Spec: model.MachineSpec{NodeName: "n1", PowerState: "Running"}, Status: model.MachineStatus{Phase: "Running"}}
 	packed.Spec.Resources.CPU = "15"
 	packed.Spec.Resources.Memory = "1Gi"
 
@@ -82,7 +82,7 @@ func TestComputeInsightsRules(t *testing.T) {
 
 func TestNodeNotReadyOnlyWithMachines(t *testing.T) {
 	now := time.Now()
-	m := model.Machine{Metadata: model.ObjectMeta{Name: "a", Namespace: "d"}, Spec: model.MachineSpec{NodeName: "n2", PowerState: "Running"}}
+	m := model.Machine{Metadata: model.ObjectMeta{Name: "a", Namespace: "d"}, Spec: model.MachineSpec{NodeName: "n2", PowerState: "Running"}, Status: model.MachineStatus{Phase: "Running"}}
 	n := model.Node{Metadata: model.ObjectMeta{Name: "n2"}, Status: model.NodeStatus{Conditions: []model.NodeCondition{{Type: "Ready", Status: "False"}}}}
 	if _, ok := findInsight(computeInsights(insightInput{Machines: []model.Machine{m}, Nodes: []model.Node{n}}, now), "node-not-ready/n2"); !ok {
 		t.Error("node with machines and not Ready should be flagged")

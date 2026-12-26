@@ -29,6 +29,7 @@ func bootVolumeMachine(readOnly bool) model.Machine {
 			Runtime:   model.RuntimeSpec{Backend: "qemu"},
 			Volumes:   []model.MachineVolume{{Name: "root", ClaimName: "root-pvc", ReadOnly: readOnly}},
 		},
+		Status: model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 	}
 }
 

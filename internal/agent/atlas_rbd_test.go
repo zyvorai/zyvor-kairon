@@ -35,6 +35,7 @@ func atlasRBDMachine(nativeID, phase string) model.Machine {
 				Name: "root", Atlas: &model.AtlasVolumeSource{Size: "20Gi", Mode: model.AtlasModeRBD},
 			}},
 		},
+		Status: model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 	}
 }
 

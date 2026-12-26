@@ -1,4 +1,24 @@
-# Unreleased
+# Kairon v0.11.0 (2026-12-26)
+
+The release after v0.10.14: Pods and Machines share node capacity, live migration is safer, bridged Machines can have a static IP, nodes can
+overcommit CPU, and several opt-in and experimental features are added.
+
+## Security fixes
+
+[GHSA-r3mw-q9g9-vrxj](https://github.com/zyvorai/zyvor-kairon/security/advisories/GHSA-r3mw-q9g9-vrxj): a namespace
+could run more Machines than its `MachineQuota` allows, and a node could be overcommitted, in two ways:
+
+- stopping a Machine, creating another in its place and starting the first one again;
+- creating a Machine with `spec.nodeName` already set, which skipped placement.
+
+A Machine in either state now has to fit its quota and its node before it starts. `kairon-controller` records the answer
+in the new field `status.restart` and `kairon-node` waits for it, so **apply the CRDs first**: without them the field is
+dropped and stopped or preassigned Machines never start. Then upgrade `kairon-controller`, then `kairon-node`. Starts
+wait while the controller is down ([guide](docs/guides/machine-quotas.md#starting-a-powered-off-machine)).
+
+Reported by [Safal Gupta](https://github.com/alphasafal).
+
+## Also in this release
 
 - **Blast radius preview.** Before stop, halt, power-cycle, delete, snapshot delete and evacuate, the dashboard's
   question lists what would be affected: the local root disk, volumes kept or deleted and their other users, port
@@ -52,15 +72,10 @@
   drift message and `kaironctl doctor`. CI now tests upgrades from v0.10.14 and v0.11.0-rc1
   ([upgrade testing](docs/guides/upgrade-testing.md)).
 
-# Kairon v0.11.0 (2026-12-25)
-
-The release after v0.10.14: Pods and Machines share node capacity, live migration is safer, bridged Machines can have a static IP, nodes can
-overcommit CPU, and several opt-in and experimental features are added.
-
 ## Upgrading to v0.11.0
 
 1. Apply this release's CRDs first; Helm does not upgrade `crds/`. Among the new fields is
-   `spec.network.staticIP` on Machines, which the old schema does not have:
+   `spec.network.staticIP` and `status.restart` on Machines, which the old schema does not have:
    `kubectl apply --server-side --force-conflicts -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.0/deploy/crd.yaml`
 2. Upgrade with `--reset-then-reuse-values` (Helm 3.14 or later), or with `kaironctl upgrade`:
    `helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.11.0 -n kairon-system --reset-then-reuse-values`

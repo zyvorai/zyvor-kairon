@@ -137,6 +137,7 @@ func TestReconcileHotplugDoesNotAdvanceAppliedOnFailure(t *testing.T) {
 func hotplugMachineOnNode(cpu, memory string, appliedVCPUs uint32, appliedMemoryMiB uint64) model.Machine {
 	m := hotplugMachine(cpu, memory, appliedVCPUs, appliedMemoryMiB)
 	m.Spec.NodeName = "worker-1"
+	m.Status.Phase, m.Status.RuntimeID = "Running", "vm-1"
 	return m
 }
 

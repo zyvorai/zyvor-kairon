@@ -141,6 +141,7 @@ func TestEnsurePausedIsANoOpWhenAlreadyPaused(t *testing.T) {
 func TestEnsurePausedWithNoRuntimeBootsThenPauses(t *testing.T) {
 	m := pausedMachine("Paused")
 	m.Status.RuntimeID = "" // never created: kaironctl start --paused
+	m.Status.Restart = &model.RestartStatus{Admitted: true}
 	var gotStatus model.MachineStatus
 	ks := fakeKubeForMachine(t, &m, &gotStatus)
 	defer ks.Close()

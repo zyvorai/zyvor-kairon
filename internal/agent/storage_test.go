@@ -210,6 +210,7 @@ func TestReconcileCreatesFluxVMFromPVCBackedVolume(t *testing.T) {
 			PowerState: "Running",
 			Volumes:    []model.MachineVolume{{Name: "root", ClaimName: "root-pvc"}},
 		},
+		Status: model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 	}
 	pvc := model.PersistentVolumeClaim{
 		Spec:   model.PersistentVolumeClaimSpec{VolumeName: "pv-root"},

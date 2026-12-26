@@ -110,6 +110,9 @@ func wantedReservations(machines []model.Machine, nodes []model.Node, migrations
 		if m.Metadata.DeletionTimestamp != nil {
 			holds = m.Status.RuntimeID != ""
 		}
+		if m.AwaitingRestart() && !m.RestartAdmitted() {
+			holds = false
+		}
 		if holds && m.Spec.NodeName != "" {
 			add(model.KindMachine, m.Spec.NodeName, m)
 		}

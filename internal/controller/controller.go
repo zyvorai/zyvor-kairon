@@ -322,8 +322,10 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 	if err != nil && !kube.IsNotFound(err) {
 		return err
 	}
-	quotaTrackers := BuildQuotaTrackers(quotas, machines)
-	seedQuotaWithAgentSessions(quotaTrackers, agentSessions)
+	quotaTrackers, quotaBlocked := buildQuota(quotas, machines, agentSessions)
+	// Before new placements: a Machine going back to its own node has
+	// nowhere else to go.
+	c.reconcileRestarts(ctx, machines, nodes, nodeLoad, quotaBlocked)
 	draPlacements, err := c.buildDRAPlacements(ctx, machines)
 	if err != nil {
 		return err
@@ -482,6 +484,10 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 			"metadata": map[string]any{"labels": map[string]any{model.AssignedNodeLabel: node}},
 		}); err != nil {
 			return err
+		}
+		// Quota and capacity were just checked, so kairon-node need not wait.
+		if c.patchRestart(ctx, m, map[string]any{"admitted": true, "message": nil}) {
+			m.Status.Restart = &model.RestartStatus{Admitted: true}
 		}
 		scheduler.Reserve(nodeLoad, node, m)
 		markScheduled(machines, m, node, cpuset, topoAlloc)

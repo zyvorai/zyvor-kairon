@@ -22,6 +22,7 @@ func TestNodeCapacityWhatIf(t *testing.T) {
 		Metadata: model.ObjectMeta{Name: "vm", Namespace: "default"},
 		Spec:     model.MachineSpec{NodeName: "small", PowerState: "Running"},
 	}
+	m.Status.Phase = "Running"
 	m.Spec.Resources.CPU = "3"
 	m.Spec.Resources.Memory = "4Gi"
 	fk.machines["vm"] = m

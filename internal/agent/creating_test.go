@@ -31,6 +31,7 @@ func TestSlowCreateIsReportedAsStartingAndNotRepeated(t *testing.T) {
 			Runtime:    model.RuntimeSpec{Backend: "firecracker"},
 			PowerState: "Running",
 		},
+		Status: model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 	}
 	var statuses []model.MachineStatus
 	ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

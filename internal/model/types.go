@@ -1278,6 +1278,9 @@ type MachineStatus struct {
 	// ShutdownDeadline (RFC3339) is set while a graceful stop waits for
 	// the guest to power itself off; see AnnotationStopGracePeriod.
 	ShutdownDeadline string `json:"shutdownDeadline,omitempty"`
+	// Restart is kairon-controller's answer for a Machine waiting to start
+	// again on the node it kept while powered off.
+	Restart *RestartStatus `json:"restart,omitempty"`
 	// Lifecycle is kairon-node's activity record for spec.lifecycle.
 	Lifecycle *LifecycleStatus `json:"lifecycle,omitempty"`
 	// Health is kairon-node's spec.healthCheck probe record.
@@ -1907,6 +1910,39 @@ func (m Machine) DesiredPowerState() string {
 		return "Running"
 	}
 	return m.Spec.PowerState
+}
+
+// RestartStatus says whether a powered-off Machine may take node capacity
+// again. kairon-controller writes it and kairon-node waits for it.
+type RestartStatus struct {
+	Admitted bool `json:"admitted,omitempty"`
+	// Message says why it is not admitted.
+	Message string `json:"message,omitempty"`
+}
+
+// AwaitingRestart reports a Machine that has a node, is wanted running and
+// has to be admitted first: it kept the node while Stopped or Halted, or has
+// never had a runtime. It holds no capacity until status.restart admits it.
+func (m Machine) AwaitingRestart() bool {
+	desired := m.DesiredPowerState()
+	return m.Spec.NodeName != "" && m.Metadata.DeletionTimestamp == nil &&
+		(desired == "Running" || desired == "Paused") &&
+		(m.Status.Phase == "Stopped" || m.Status.Phase == "Halted" || m.NotYetCreated())
+}
+
+// NotYetCreated reports a Machine with no runtime yet. spec.nodeName is
+// writable, so having a node does not mean the scheduler put it there.
+func (m Machine) NotYetCreated() bool {
+	switch m.Status.Phase {
+	case "Running", "Paused", PowerStateHibernated:
+		return false
+	}
+	return m.Status.RuntimeID == ""
+}
+
+// RestartAdmitted reports that kairon-controller has let m start again.
+func (m Machine) RestartAdmitted() bool {
+	return m.Status.Restart != nil && m.Status.Restart.Admitted
 }
 
 func HasFinalizer(m Machine, name string) bool {

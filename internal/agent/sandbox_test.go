@@ -27,6 +27,7 @@ func TestReconcileCreatesSandboxFromSpec(t *testing.T) {
 			PowerState: "Running",
 			Sandbox:    &model.SandboxSpec{},
 		},
+		Status: model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 	}
 	var status model.MachineStatus
 	var statusPatched bool
@@ -97,6 +98,7 @@ func TestReconcileCreatesSandboxFromTemplateSkipsBootDiskResolution(t *testing.T
 			PowerState: "Running",
 			Sandbox:    &model.SandboxSpec{TemplateName: "alpine-agent"},
 		},
+		Status: model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 	}
 	var status model.MachineStatus
 	ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -157,6 +159,7 @@ func TestReconcileRefusesSandboxWithDeviceClaims(t *testing.T) {
 			Sandbox:      &model.SandboxSpec{},
 			DeviceClaims: []model.DeviceClaimReference{{Name: "gpu-0"}},
 		},
+		Status: model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 	}
 	var status model.MachineStatus
 	ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

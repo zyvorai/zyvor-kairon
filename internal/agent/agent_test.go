@@ -32,6 +32,7 @@ func TestReconcileCreatesFluxVMAndUpdatesStatus(t *testing.T) {
 			Network:    model.NetworkSpec{Mode: "tap", NetNS: true},
 			PowerState: "Running",
 		},
+		Status: model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 	}
 	machine.Metadata.ResourceVersion = "77"
 	var finalizerPatched, statusPatched bool
@@ -221,6 +222,7 @@ func TestImageRootRejectsTraversal(t *testing.T) {
 	machine := model.Machine{
 		Metadata: model.ObjectMeta{Name: "bad", Namespace: "prod", Finalizers: []string{model.Finalizer}},
 		Spec:     model.MachineSpec{NodeName: "worker-1", Image: model.ImageSpec{Path: "/etc/shadow"}, Resources: model.ResourceSpec{CPU: "1", Memory: "1Gi"}, PowerState: "Running"},
+		Status:   model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 	}
 	statusWasError := false
 	ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -266,6 +268,7 @@ func TestAdoptOnlyNeverCreatesDuplicateRuntime(t *testing.T) {
 	machine := model.Machine{
 		Metadata: model.ObjectMeta{Name: "db", Namespace: "prod", Finalizers: []string{model.Finalizer}, Annotations: map[string]string{model.AnnotationAdoptOnly: "true"}},
 		Spec:     model.MachineSpec{NodeName: "worker-2", Image: model.ImageSpec{Path: "/images/db.qcow2"}, Resources: model.ResourceSpec{CPU: "2", Memory: "2Gi"}, Runtime: model.RuntimeSpec{Backend: "qemu"}, PowerState: "Running"},
+		Status:   model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 	}
 	blocked := false
 	ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -318,6 +321,7 @@ func TestDRAClaimMapsToAllowedVFIOBDF(t *testing.T) {
 	machine := model.Machine{
 		Metadata: model.ObjectMeta{Name: "gpu", Namespace: "prod", Finalizers: []string{model.Finalizer}},
 		Spec:     model.MachineSpec{NodeName: "worker-1", Image: model.ImageSpec{Path: "/images/gpu.qcow2"}, Resources: model.ResourceSpec{CPU: "4", Memory: "8Gi"}, Runtime: model.RuntimeSpec{Backend: "qemu"}, PowerState: "Running", DeviceClaims: []model.DeviceClaimReference{{Name: "gpu0"}}},
+		Status:   model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 	}
 	ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -378,6 +382,7 @@ func TestMultipleDRAClaimsMapToMultipleAllowedVFIOBDFs(t *testing.T) {
 			NodeName: "worker-1", Image: model.ImageSpec{Path: "/images/gpu.qcow2"}, Resources: model.ResourceSpec{CPU: "4", Memory: "8Gi"}, Runtime: model.RuntimeSpec{Backend: "qemu"}, PowerState: "Running",
 			DeviceClaims: []model.DeviceClaimReference{{Name: "gpu0"}, {Name: "nic-vf0"}},
 		},
+		Status: model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}},
 	}
 	ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -437,7 +442,7 @@ func TestMultipleDRAClaimsMapToMultipleAllowedVFIOBDFs(t *testing.T) {
 }
 
 func TestDRAClaimFailsClosedWithoutAllowlist(t *testing.T) {
-	machine := model.Machine{Metadata: model.ObjectMeta{Name: "gpu", Namespace: "prod", Finalizers: []string{model.Finalizer}}, Spec: model.MachineSpec{NodeName: "worker-1", Image: model.ImageSpec{Path: "/images/gpu.qcow2"}, Resources: model.ResourceSpec{CPU: "2", Memory: "4Gi"}, DeviceClaims: []model.DeviceClaimReference{{Name: "gpu0"}}}}
+	machine := model.Machine{Metadata: model.ObjectMeta{Name: "gpu", Namespace: "prod", Finalizers: []string{model.Finalizer}}, Spec: model.MachineSpec{NodeName: "worker-1", Image: model.ImageSpec{Path: "/images/gpu.qcow2"}, Resources: model.ResourceSpec{CPU: "2", Memory: "4Gi"}, DeviceClaims: []model.DeviceClaimReference{{Name: "gpu0"}}}, Status: model.MachineStatus{Restart: &model.RestartStatus{Admitted: true}}}
 	statusError := false
 	ks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {

@@ -6,6 +6,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"sort"
 
 	"github.com/zyvorai/kairon/internal/kube"
 	"github.com/zyvorai/kairon/internal/model"
@@ -32,8 +33,32 @@ type QuotaTracker struct {
 // that exists but hasn't been scheduled yet doesn't count until it actually
 // gets in -- quota blocks *new* scheduling, it doesn't evict or retroactively
 // un-admit anything.
+//
+// A Machine waiting to start again (see awaitingRestart) is counted only if
+// it fits: see buildQuota.
 func BuildQuotaTrackers(quotas []model.MachineQuota, machines []model.Machine) map[string][]*QuotaTracker {
-	trackers := map[string][]*QuotaTracker{}
+	trackers, _ := buildQuota(quotas, machines, nil)
+	return trackers
+}
+
+// awaitingRestart reports a Machine that keeps its node while powered off
+// (Stopped, Halted or Hibernated, as last observed) and is now wanted
+// running. It holds no VMM yet, so it must pass quota like a new one.
+func awaitingRestart(m model.Machine) bool {
+	switch m.Status.Phase {
+	case "Stopped", "Halted", model.PowerStateHibernated:
+		return MachineCountsTowardQuota(m)
+	}
+	return m.NotYetCreated() && !m.RestartAdmitted() && MachineCountsTowardQuota(m)
+}
+
+// buildQuota counts what is already running, then admits the Machines
+// waiting to start again while they fit, by priority, then age, then name.
+// blocked holds the reason for each one that does not, by namespace/name.
+// The result depends only on the objects passed in, so kairon-controller,
+// the webhook and every kairon-node reach the same answer.
+func buildQuota(quotas []model.MachineQuota, machines []model.Machine, sessions []model.AgentSession) (trackers map[string][]*QuotaTracker, blocked map[string]string) {
+	trackers, blocked = map[string][]*QuotaTracker{}, map[string]string{}
 	for _, q := range quotas {
 		// A quota whose caps cannot be parsed is skipped (and reported on its
 		// own status by the controller) so it cannot stall every namespace.
@@ -42,8 +67,13 @@ func BuildQuotaTrackers(quotas []model.MachineQuota, machines []model.Machine) m
 		}
 		trackers[q.Namespace()] = append(trackers[q.Namespace()], &QuotaTracker{quota: q})
 	}
+	var restarting []model.Machine
 	for _, m := range machines {
 		if !MachineCountsTowardQuota(m) {
+			continue
+		}
+		if awaitingRestart(m) {
+			restarting = append(restarting, m)
 			continue
 		}
 		cpu, mem := MachineFootprint(m)
@@ -53,7 +83,14 @@ func BuildQuotaTrackers(quotas []model.MachineQuota, machines []model.Machine) m
 			t.used.UsedTotalMemoryMiB += mem
 		}
 	}
-	return trackers
+	seedQuotaWithAgentSessions(trackers, sessions)
+	sort.Slice(restarting, func(i, j int) bool { return restartsBefore(restarting[i], restarting[j]) })
+	for _, m := range restarting {
+		if blocker := admitQuota(trackers, m); blocker != "" {
+			blocked[m.Namespace()+"/"+m.Metadata.Name] = blocker
+		}
+	}
+	return trackers, blocked
 }
 
 // MachineFootprint returns m's own CPU/memory footprint as MachineQuota
@@ -151,16 +188,44 @@ func AdmitQuotaResize(trackers map[string][]*QuotaTracker, namespace string, old
 // all, so there's nothing to enforce and no reason to pay for the extra
 // ListMachines call.
 func QuotaTrackersForNamespace(ctx context.Context, kc *kube.Client, namespace string) (trackers map[string][]*QuotaTracker, ok bool, err error) {
-	quotas, err := kc.ListMachineQuotasNamespace(ctx, namespace)
+	trackers, _, ok, err = quotaForNamespace(ctx, kc, namespace)
+	return trackers, ok, err
+}
+
+// RestartBlocker returns why m, powered off and now wanted running, must not
+// be started yet, or "" if it may. It is what holds kairon-node back whether
+// or not the admission webhook is enabled. A Machine that is not waiting to
+// start again is never blocked.
+func RestartBlocker(ctx context.Context, kc *kube.Client, m model.Machine) (string, error) {
+	if !awaitingRestart(m) {
+		return "", nil
+	}
+	_, blocked, _, err := quotaForNamespace(ctx, kc, m.Namespace())
 	if err != nil {
-		return nil, false, fmt.Errorf("list MachineQuotas: %w", err)
+		return "", err
+	}
+	return blocked[m.Namespace()+"/"+m.Metadata.Name], nil
+}
+
+func quotaForNamespace(ctx context.Context, kc *kube.Client, namespace string) (trackers map[string][]*QuotaTracker, blocked map[string]string, ok bool, err error) {
+	quotas, err := kc.ListMachineQuotasNamespace(ctx, namespace)
+	if kube.IsNotFound(err) {
+		return nil, nil, false, nil
+	}
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("list MachineQuotas: %w", err)
 	}
 	if len(quotas) == 0 {
-		return nil, false, nil
+		return nil, nil, false, nil
 	}
 	machines, err := kc.ListMachinesNamespace(ctx, namespace)
 	if err != nil {
-		return nil, false, fmt.Errorf("list Machines: %w", err)
+		return nil, nil, false, fmt.Errorf("list Machines: %w", err)
 	}
-	return BuildQuotaTrackers(quotas, machines), true, nil
+	sessions, err := kc.ListAgentSessionsNamespace(ctx, namespace)
+	if err != nil && !kube.IsNotFound(err) {
+		return nil, nil, false, fmt.Errorf("list AgentSessions: %w", err)
+	}
+	trackers, blocked = buildQuota(quotas, machines, sessions)
+	return trackers, blocked, true, nil
 }

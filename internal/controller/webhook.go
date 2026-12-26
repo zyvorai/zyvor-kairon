@@ -544,12 +544,15 @@ func (c *Controller) validateMachineResize(r *http.Request, req *admission.Reque
 			return admission.Deny(msg)
 		}
 	}
-	if !MachineCountsTowardQuota(oldM) {
+	// Starting a powered-off Machine again takes quota it gave up, so it is
+	// checked like a new one.
+	restart := model.PowerStateFreesCapacity(oldM.DesiredPowerState()) && MachineCountsTowardQuota(newM)
+	if !restart && !MachineCountsTowardQuota(oldM) {
 		return admission.Allow()
 	}
 	oldCPU, oldMem := MachineFootprint(oldM)
 	newCPU, newMem := MachineFootprint(newM)
-	if newCPU <= oldCPU && newMem <= oldMem {
+	if !restart && newCPU <= oldCPU && newMem <= oldMem {
 		return admission.Allow()
 	}
 	trackers, ok, err := QuotaTrackersForNamespace(r.Context(), c.Kube, req.Namespace)
@@ -557,6 +560,14 @@ func (c *Controller) validateMachineResize(r *http.Request, req *admission.Reque
 		return admission.Deny(err.Error())
 	}
 	if !ok {
+		return admission.Allow()
+	}
+	if restart {
+		// The stored Machine is still powered off, so trackers leave it out.
+		newM.Metadata.Namespace = req.Namespace
+		if blocker := admitQuota(trackers, newM); blocker != "" {
+			return admission.Deny(blocker)
+		}
 		return admission.Allow()
 	}
 	if blocker := AdmitQuotaResize(trackers, req.Namespace, oldCPU, newCPU, oldMem, newMem); blocker != "" {

@@ -15,6 +15,7 @@ func scheduledMachine(name, node string) model.Machine {
 	return model.Machine{
 		Metadata: model.ObjectMeta{Name: name, Namespace: "prod"},
 		Spec:     model.MachineSpec{NodeName: node, Resources: model.ResourceSpec{CPU: "1", Memory: "1Gi"}},
+		Status:   model.MachineStatus{Phase: "Running"},
 	}
 }
 
