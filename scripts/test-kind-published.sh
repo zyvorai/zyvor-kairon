@@ -309,14 +309,14 @@ check_ui() {
   asset=$(grep -oE '(src|href)="[^"]+\.(js|css)[^"]*"' "$TMP/index.html" | head -1 | cut -d'"' -f2)
   [ -n "$asset" ] || fail "no asset referenced by the index"
   curl -fsk -o "$TMP/asset" "$u/${asset#/}" || fail "asset $asset"
-  [ "$(curl -sk -o /dev/null -w '%{http_code}' "$u/api/v1/machines")" = 401 ] || fail "machines served without sign-in"
+  [ "$(curl -sk -o /dev/null -w '%{http_code}' "$u/api/v1/machines?namespace=_all")" = 401 ] || fail "machines served without sign-in"
     local pw
     pw=$(kubectl -n "$KNS" get secret kairon-ui-session -o jsonpath='{.data.defaultAdminPassword}' | base64 -d)
     [ "${#pw}" -ge 20 ] || fail "no generated admin password"
     [ "$(curl -sk -o /dev/null -w '%{http_code}' -d '{"username":"admin","password":"Admin@321"}' "$u/api/v1/auth/login")" = 401 ] || fail "well-known password accepted"
     token=$(jq -n --arg p "$pw" '{username:"admin",password:$p}' | curl -fsk -d @- "$u/api/v1/auth/login" | jq -r .token)
   echo "::add-mask::$token"
-  curl -fsk -H "Authorization: Bearer $token" "$u/api/v1/machines" >"$TMP/machines.json" || fail "GET machines"
+  curl -fsk -H "Authorization: Bearer $token" "$u/api/v1/machines?namespace=_all" >"$TMP/machines.json" || fail "GET machines"
   grep -q cap-vm "$TMP/machines.json" || fail "the dashboard API does not list cap-vm"
   curl -fsk -H "Authorization: Bearer $token" "$u/api/v1/overview" >/dev/null || fail "GET overview"
   kill "$PF_PID"
@@ -339,7 +339,10 @@ health() {
 
 crds_match() {
   step "CRDs match the v$TO deploy/crd.yaml"
-  kubectl diff --server-side --force-conflicts -f "$TMP/crd-$TO.yaml" >"$TMP/crd.diff" || { head -60 "$TMP/crd.diff" >&2; fail "the CRDs differ from v$TO's"; }
+  # Compare the way the CRDs were applied, or only the annotation differs.
+  local how=(--server-side --force-conflicts)
+  [ "$METHOD" != manifests ] || how=()
+  kubectl diff "${how[@]}" -f "$TMP/crd-$TO.yaml" >"$TMP/crd.diff" || { head -60 "$TMP/crd.diff" >&2; fail "the CRDs differ from v$TO's"; }
   echo "no difference"
 }
 
