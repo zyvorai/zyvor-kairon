@@ -93,11 +93,11 @@ Then install. The chart's defaults are the **evaluation** profile:
 kubectl label node worker-1 kairon.zyvor.dev/capable=true
 
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.11.0 -n kairon-system --create-namespace \
+  --version 0.11.1 -n kairon-system --create-namespace \
   --set node.imageCacheDir=/var/lib/kairon-node/image-cache
 
 # kaironctl, checked against the release's checksums (x86_64 Linux)
-V=v0.11.0
+V=v0.11.1
 BASE=https://github.com/zyvorai/zyvor-kairon/releases/download/$V
 curl -fsSLO $BASE/kaironctl-linux-amd64
 curl -fsSLO $BASE/SHA256SUMS
@@ -133,12 +133,12 @@ kaironctl selftest    # boots a tiny CirrOS VM and checks power, pause, CPU hot-
 
 `kaironctl install --set node.imageCacheDir=/var/lib/kairon-node/image-cache` does the Helm step without a `helm` binary (add the same `fluxvm.tokenSecretName` setting if you made a token). Without Helm or a laptop toolchain, `./scripts/deploy-remote.sh user@host --remote-build --with-controller --with-ui --with-console` builds on the host and installs systemd services. It does not set up their cluster access: also pass `--apply-crds --apply-rbac` and `--kube-url`, `--kube-token` and `--kube-ca`, or the services keep restarting and `--self-test` fails ([all flags](getting-started.md#fastest-path)).
 
-**Other platforms.** `kaironctl-linux-arm64` and `kairon_darwin_{amd64,arm64}.tar.gz` (the `kubectl kairon` plugin) are on the [release page](https://github.com/zyvorai/zyvor-kairon/releases/tag/v0.11.0); verify downloads against the release's `SHA256SUMS`. To build from source instead, run `go build -o kaironctl ./cmd/kaironctl` in a checkout. `kubectl krew install kairon` is not available until a manifest is merged into the public Krew index; see [CLI](CLI.md#install-via-krew) for the custom-index and release-manifest routes. Images are `ghcr.io/zyvorai/kairon-{controller,node,ui,csi-node,csi-controller,mcp}`, signed with cosign, with SBOM attestations.
+**Other platforms.** `kaironctl-linux-arm64` and `kairon_darwin_{amd64,arm64}.tar.gz` (the `kubectl kairon` plugin) are on the [release page](https://github.com/zyvorai/zyvor-kairon/releases/tag/v0.11.1); verify downloads against the release's `SHA256SUMS`. To build from source instead, run `go build -o kaironctl ./cmd/kaironctl` in a checkout. `kubectl krew install kairon` is not available until a manifest is merged into the public Krew index; see [CLI](CLI.md#install-via-krew) for the custom-index and release-manifest routes. Images are `ghcr.io/zyvorai/kairon-{controller,node,ui,csi-node,csi-controller,mcp}`, signed with cosign, with SBOM attestations.
 
 **Dashboard login.** The dashboard is off by default (`ui.enabled=false`). Enabling it seeds `admin` with a random password. An install first made with chart `0.10.6` or earlier may still have the well-known `Admin@321`, because upgrades keep the stored password:
 
 ```bash
-helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.11.0 -n kairon-system \
+helm upgrade kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.11.1 -n kairon-system \
   --reset-then-reuse-values --set ui.enabled=true
 ```
 
@@ -152,11 +152,11 @@ Reach the dashboard with `kubectl -n kairon-system port-forward svc/kairon-ui 18
 
 ### Production profile
 
-Add `-f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.0/charts/kairon/values-production.yaml` (or `kaironctl install --profile production`) only after creating its prerequisites. Without them the install stops with a message (webhook values) or `kairon-node` pods stay in `ContainerCreating` (migration Secret).
+Add `-f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.1/charts/kairon/values-production.yaml` (or `kaironctl install --profile production`) only after creating its prerequisites. Without them the install stops with a message (webhook values) or `kairon-node` pods stay in `ContainerCreating` (migration Secret).
 
 1. **Webhook TLS Secret and CA.** `webhook.tlsSecretName` (a `kubernetes.io/tls` Secret in `kairon-system`) and `webhook.caBundle` (the base64 CA). `scripts/gen-webhook-tls-certs.sh` writes both for a lab; use cert-manager or your own CA with rotation in production, because an expired certificate blocks every Machine write under `failurePolicy: Fail`.
 2. **`kairon-migration-tls` Secret** (`ca.crt`, `tls.crt`, `tls.key`; `scripts/gen-migration-mtls-certs.sh`), because the profile sets `migration.enabled: true`. It also sets `migration.dataplaneTls: true`, which only stages certificates for a host-level migration adapter when `migration.adapterHostPath` is set; it does not install the adapter.
-3. **CRDs before every upgrade.** Helm applies `crds/` only on first install. `kaironctl upgrade` applies them for you; with plain Helm run `kubectl apply --server-side --force-conflicts -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.0/deploy/crd.yaml` first and keep your values (`--reset-then-reuse-values`, Helm 3.14 or later).
+3. **CRDs before every upgrade.** Helm applies `crds/` only on first install. `kaironctl upgrade` applies them for you; with plain Helm run `kubectl apply --server-side --force-conflicts -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.1/deploy/crd.yaml` first and keep your values (`--reset-then-reuse-values`, Helm 3.14 or later).
 
 Run this from a clone of this repository:
 
@@ -170,8 +170,8 @@ kubectl -n kairon-system create secret generic kairon-migration-tls \
   --from-file=tls.crt=./migration-certs/control-plane/cert.pem \
   --from-file=tls.key=./migration-certs/control-plane/key.pem
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.11.0 -n kairon-system \
-  -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.0/charts/kairon/values-production.yaml \
+  --version 0.11.1 -n kairon-system \
+  -f https://raw.githubusercontent.com/zyvorai/zyvor-kairon/v0.11.1/charts/kairon/values-production.yaml \
   --set node.imageCacheDir=/var/lib/kairon-node/image-cache \
   --set webhook.tlsSecretName=kairon-webhook-tls --set webhook.caBundle="$(cat ./webhook-certs/ca-bundle.b64)"
 ```

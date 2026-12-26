@@ -5,7 +5,7 @@ description: Where to look first, what the states mean, and the known issues.
 
 # Troubleshooting
 
-> This page follows `main`. The latest release is v0.11.0; what changed since is under **Unreleased** in the
+> This page follows `main`. The latest release is v0.11.1; what changed since is under **Unreleased** in the
 > [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) and needs a build from `main`, including `Restoring`, **Deleting…**, **Delete and recreate…** and slow creates showing `Starting`.
 
 ## Look first

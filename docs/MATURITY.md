@@ -56,6 +56,6 @@ Two-host live migration ran on a real lab on 2026-10-14: cold, source failure, c
 
 </details>
 
-**The latest release is v0.11.0.** Its published chart and images have not been installed on a host yet. See the [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) for its behaviour changes, upgrade steps and known issues, and [TEST_REPORT.md](https://github.com/zyvorai/zyvor-kairon/blob/main/TEST_REPORT.md) for what was run on earlier releases.
+**The latest release is v0.11.1.** Its published chart and images have not been installed on a host yet. See the [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) for its behaviour changes, upgrade steps and known issues, and [TEST_REPORT.md](https://github.com/zyvorai/zyvor-kairon/blob/main/TEST_REPORT.md) for what was run on earlier releases.
 
 ---

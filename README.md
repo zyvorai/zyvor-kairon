@@ -26,7 +26,7 @@ You need a Kubernetes cluster whose VM hosts are Linux with `/dev/kvm` and run [
 kubectl label node worker-1 kairon.zyvor.dev/capable=true
 
 helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon \
-  --version 0.11.0 -n kairon-system --create-namespace \
+  --version 0.11.1 -n kairon-system --create-namespace \
   --set node.imageCacheDir=/var/lib/kairon-node/image-cache
 ```
 

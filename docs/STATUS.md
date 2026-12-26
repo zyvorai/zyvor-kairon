@@ -24,7 +24,7 @@ CSI snapshots, GPUs, SR-IOV or the features marked experimental. Older, dated ru
 
 ## Release status
 
-**v0.11.0** is the current release (see [`RELEASE_NOTES.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md)). Its published chart
+**v0.11.1** is the current release (see [`RELEASE_NOTES.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md)). Its published chart
 and images have not been installed on a host yet. What was run on earlier releases is in
 [`TEST_REPORT.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/TEST_REPORT.md) and [`COMPATIBILITY.md`](COMPATIBILITY.md). Agent sessions and Mac
 Fabric have not run on a real Mac.
