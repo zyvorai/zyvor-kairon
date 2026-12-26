@@ -13,10 +13,23 @@ export const stopsMachine = (strategy: string): boolean => strategy === 'cold' |
 export function coldMigrationBody(name: string, m: Machine | undefined): string {
   const base = `A cold migration stops ${name}, moves it and starts it again.`;
   if (!m) return `${base} If it has no volume, what the guest wrote to disk is lost.`;
-  if (keepsLocalDisk(m)) return `${name} keeps its disk on its node, so a cold migration is refused. Give it a volume, or set spec.image.onStop: Discard to move it with a new disk.`;
+  if (hasKeptDisk(m)) return keptDiskRefusal(name);
   if (!losesDisk(m)) return base;
   return `${base} ${name} has no volume, so what the guest wrote to disk is lost: it starts again from its image.`;
 }
+
+const keptDiskRefusal = (name: string) => `${name} keeps its disk on its node, so a cold migration is refused. Give it a volume, or set spec.image.onStop: Discard to move it with a new disk.`;
+
+/** Mirrors HasKeptDisk in internal/model/rootdisk.go: only a Machine that has run has a disk to leave behind. */
+function hasKeptDisk(m: Machine): boolean {
+  if (!keepsLocalDisk(m)) return false;
+  if (m.status?.rootDisk) return true;
+  return ['Running', 'Paused', 'Halted', 'Stopped'].includes(m.status?.phase ?? '') && !!m.status?.runtimeID;
+}
+
+/** Why the controller would leave a cold or auto migration of m Blocked, or ''. */
+export const keptDiskBlock = (strategy: string, m: Machine): string =>
+  stopsMachine(strategy) && hasKeptDisk(m) ? keptDiskRefusal(m.metadata.name) : '';
 
 /** An image-booted disk that Stop keeps: it exists only on the Machine's node. */
 const keepsLocalDisk = (m: Machine) => !m.spec.volumes?.length && !losesDisk(m);

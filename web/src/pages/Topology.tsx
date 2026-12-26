@@ -10,7 +10,7 @@ import { formatHash } from '../lib/route';
 import { buildLanes, canMigrateTo, Lane, TopoPod, UNSCHEDULED } from '../lib/topology';
 import { useToast } from '../components/Toast';
 import EmptyHint from '../components/EmptyHint';
-import { coldMigrationBody } from '../lib/dataLoss';
+import { coldMigrationBody, keptDiskBlock } from '../lib/dataLoss';
 import { losesDisk } from '../lib/undo';
 import { useLoadError } from '../lib/loadErrors';
 import { machinePhase } from '../lib/machineState';
@@ -90,7 +90,7 @@ export default function Topology() {
             <small>{coldMigrationBody(pending.machine.metadata.name, pending.machine)}</small>
           </span>
           <span className="rowactions">
-            <button className={losesDisk(pending.machine) ? 'danger' : 'primary'} disabled={busy} onClick={confirmMove}>{busy ? 'Starting...' : 'Stop and migrate'}</button>
+            <button className={losesDisk(pending.machine) ? 'danger' : 'primary'} disabled={busy || !!keptDiskBlock('auto', pending.machine)} onClick={confirmMove}>{busy ? 'Starting...' : 'Stop and migrate'}</button>
             <button disabled={busy} onClick={() => setPending(null)}>Cancel</button>
           </span>
         </div>

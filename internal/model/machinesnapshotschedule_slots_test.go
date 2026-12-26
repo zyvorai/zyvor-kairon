@@ -4,6 +4,8 @@
 package model
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -159,5 +161,18 @@ func TestScheduledSnapshotsToPrune(t *testing.T) {
 	old := []MachineSnapshot{snap("only", 1000*time.Hour)}
 	if got := ScheduledSnapshotsToPrune(old, 0, 3600, now); len(got) != 0 {
 		t.Fatalf("the newest snapshot must never be pruned, got %v", names(got))
+	}
+}
+
+func TestScheduleStatusOmitsUnsetTimes(t *testing.T) {
+	raw, err := json.Marshal(MachineSnapshotScheduleStatus{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A year-1 timestamp reads as a real next run in the dashboard.
+	for _, key := range []string{"lastRunTime", "nextRunTime"} {
+		if strings.Contains(string(raw), key) {
+			t.Fatalf("unset %s was encoded: %s", key, raw)
+		}
 	}
 }

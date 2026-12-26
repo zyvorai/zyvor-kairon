@@ -23,7 +23,7 @@ import { MigrateFormActions, MigrationToolbar } from '../components/MigrationCon
 import { useToast } from '../components/Toast';
 import { allNamespaces, currentNamespace } from '../lib/namespace';
 import { useLoadError } from '../lib/loadErrors';
-import { coldMigrationBody, evacuationBody, stopsMachine } from '../lib/dataLoss';
+import { coldMigrationBody, evacuationBody, keptDiskBlock, stopsMachine } from '../lib/dataLoss';
 import { losesDisk } from '../lib/undo';
 import { isViewer } from '../api';
 import { migrationAdvice } from '../lib/problems';
@@ -124,7 +124,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
     return () => clearInterval(t);
   }, []);
   const chosen = machines.find((m) => m.metadata.name === form.machine && (m.metadata.namespace || currentNamespace()) === currentNamespace());
-  const block = chosen ? migrateBlock(chosen, nodes) || liveBlock(form.strategy, chosen) : '';
+  const block = chosen ? migrateBlock(chosen, nodes) || liveBlock(form.strategy, chosen) || keptDiskBlock(form.strategy, chosen) : '';
   const unavailable = migrationUnavailable(nodes);
   const choices = machinesKnown ? machines.filter((m) => (m.metadata.namespace || currentNamespace()) === currentNamespace()).map((m) => migrateChoice(m, nodes, form.strategy)) : null;
   const evacuateBlock = unavailable || (evacuateNode && nodes.length > 0 && !nodes.some((n) => n.metadata.name === evacuateNode) ? `There is no node named ${evacuateNode}.` : '');

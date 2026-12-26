@@ -20,13 +20,14 @@ func FindCondition(conditions []Condition, condType string) (Condition, bool) {
 }
 
 // SetCondition upserts cond by Type, preserving other conditions in order.
-// LastTransitionTime is bumped to now (UTC) only when Status, Reason, or
-// Message actually change (or the type is new). Unchanged transitions keep
-// their prior LastTransitionTime so the field means "when the condition
-// changed," not "when we last reconciled."
+// LastTransitionTime is bumped to now (UTC) only when Status or Reason
+// change (or the type is new), so it means "since when has this been so,"
+// not "when we last reconciled." A Message change alone does not move it:
+// messages carry live numbers (CPU already assigned, error text), and timers
+// such as the dashboard's unschedulable warning would never run out.
 func SetCondition(conditions []Condition, cond Condition) []Condition {
 	prev, found := FindCondition(conditions, cond.Type)
-	if found && prev.Status == cond.Status && prev.Reason == cond.Reason && prev.Message == cond.Message {
+	if found && prev.Status == cond.Status && prev.Reason == cond.Reason {
 		cond.LastTransitionTime = prev.LastTransitionTime
 	} else if cond.LastTransitionTime.IsZero() {
 		cond.LastTransitionTime = time.Now().UTC()

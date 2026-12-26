@@ -39,6 +39,24 @@ func TestSetConditionBumpsLastTransitionTimeOnTransition(t *testing.T) {
 	}
 }
 
+func TestSetConditionMessageChangeKeepsLastTransitionTime(t *testing.T) {
+	t0 := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	conds := []Condition{{
+		Type: "Scheduled", Status: "False", Reason: "Unschedulable",
+		Message: "12000m already assigned", LastTransitionTime: t0,
+	}}
+	out := SetCondition(conds, Condition{Type: "Scheduled", Status: "False", Reason: "Unschedulable", Message: "14000m already assigned"})
+	if !out[0].LastTransitionTime.Equal(t0) || out[0].Message != "14000m already assigned" {
+		t.Fatalf("got %+v, want the new message and LTT %v", out[0], t0)
+	}
+	// A new reason restarts the clock: the backend outage grace and the
+	// deletion diagnosis measure from it.
+	out = SetCondition(out, Condition{Type: "Scheduled", Status: "False", Reason: "QuotaBlocked"})
+	if !out[0].LastTransitionTime.After(t0) {
+		t.Fatalf("LTT not bumped on a Reason change: %v", out[0].LastTransitionTime)
+	}
+}
+
 func TestSetConditionPreservesOtherTypes(t *testing.T) {
 	t0 := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	conds := []Condition{

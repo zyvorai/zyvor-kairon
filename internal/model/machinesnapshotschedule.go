@@ -372,7 +372,7 @@ func TriggerNowRequested(annotationValue, lastHandled string) bool {
 // persist across ticks between runs (they're the whole reason Due can tell
 // "already ran recently" from "never ran"/"ran long enough ago").
 type MachineSnapshotScheduleStatus struct {
-	LastRunTime          time.Time `json:"lastRunTime,omitempty"`
+	LastRunTime          time.Time `json:"lastRunTime,omitzero"`
 	LastRunSnapshotCount int       `json:"lastRunSnapshotCount"`
 	// LastRunError is set to the first per-Machine MachineSnapshot creation
 	// error the last due run encountered, if any -- a schedule can still
@@ -398,7 +398,7 @@ type MachineSnapshotScheduleStatus struct {
 	// already-passed timestamp is never shown as if it were still
 	// meaningful. Zero (the default) means "never yet fired" -- see
 	// MachineSnapshotScheduleSpec.NextRunAfter's own doc comment.
-	NextRunTime time.Time `json:"nextRunTime,omitempty"`
+	NextRunTime time.Time `json:"nextRunTime,omitzero"`
 	// LastHandledTriggerTime records the exact
 	// AnnotationSnapshotScheduleTriggerNow value kairon-controller has
 	// already acted on -- see TriggerNowRequested and

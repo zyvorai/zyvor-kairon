@@ -4,10 +4,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Machine } from '../types';
 import type { Backup } from './backup';
-import { coldMigrationBody, deleteBackupBody, deleteMachineBody, evacuationBody, parseReplicas, scaleDownBody, stopsMachine } from './dataLoss';
+import { coldMigrationBody, deleteBackupBody, deleteMachineBody, evacuationBody, keptDiskBlock, parseReplicas, scaleDownBody, stopsMachine } from './dataLoss';
 
 const machine = (name: string, volumes?: unknown[]) => ({ metadata: { name }, spec: { nodeName: 'n1', volumes, image: { onStop: 'Discard' } } }) as unknown as Machine;
-const kept = (name: string) => ({ metadata: { name }, spec: { nodeName: 'n1', image: {} } }) as unknown as Machine;
+const kept = (name: string) => ({ metadata: { name }, spec: { nodeName: 'n1', image: {} }, status: { phase: 'Running', runtimeID: 'rt' } }) as unknown as Machine;
 const backup = (spec: object, status: object = {}) => ({ metadata: { name: 'b' }, spec: { machineName: 'web', ...spec }, status }) as unknown as Backup;
 
 describe('cold migration and evacuation', () => {
@@ -20,6 +20,21 @@ describe('cold migration and evacuation', () => {
     expect(coldMigrationBody('typo', undefined)).toMatch(/If it has no volume/);
     expect(evacuationBody('n1', [machine('web'), machine('db', [{}])])).toMatch(/every namespace.*in this view: web\.$/);
     expect(evacuationBody('n2', [machine('web')])).not.toMatch(/in this view/);
+  });
+});
+
+describe('keptDiskBlock', () => {
+  it('blocks what the controller would leave Blocked', () => {
+    expect(keptDiskBlock('auto', kept('web'))).toMatch(/refused/);
+    expect(keptDiskBlock('cold', kept('web'))).toMatch(/refused/);
+    expect(keptDiskBlock('live', kept('web'))).toBe('');
+    expect(keptDiskBlock('cold', machine('web'))).toBe('');
+    expect(keptDiskBlock('cold', machine('db', [{}]))).toBe('');
+  });
+  it('allows a Machine that has no disk yet, and blocks one whose disk is recorded', () => {
+    const never = { ...kept('new'), status: { phase: 'Pending' } } as Machine;
+    expect(keptDiskBlock('cold', never)).toBe('');
+    expect(keptDiskBlock('cold', { ...never, status: { phase: 'Error', rootDisk: { nodeName: 'n1' } } })).toMatch(/refused/);
   });
 });
 

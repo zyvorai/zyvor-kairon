@@ -1,3 +1,15 @@
+# Unreleased
+
+## Fixes
+
+- The dashboard no longer offers "Stop and migrate" for a cold or auto migration that the controller would leave `Blocked` because the
+  Machine's root disk is only on its node.
+- A Machine waiting for capacity now reaches "Needs attention" on a busy cluster. A condition's `lastTransitionTime` moves when its Status
+  or Reason changes, no longer when only its Message does.
+- Snapshot schedules show the daily time of a `dailyAt` schedule, and "pending" rather than a year-1 date before the first run.
+  `status.lastRunTime` and `status.nextRunTime` are left out until then.
+- The Quotas page marks a quota that cannot be read as not enforced, with the reason.
+
 # Kairon v0.11.0 (2026-12-26)
 
 The release after v0.10.14: Pods and Machines share node capacity, live migration is safer, bridged Machines can have a static IP, nodes can

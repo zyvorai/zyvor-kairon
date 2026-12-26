@@ -5,6 +5,8 @@ import NotInDashboard from '../components/NotInDashboard';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { friendlyError } from '../lib/errors';
+import { badgeClass } from '../lib/phase';
+import { quotaInvalid } from '../lib/quota';
 import { MachineQuota } from '../types';
 import ResourceTable from '../components/ResourceTable';
 import EmptyHint from '../components/EmptyHint';
@@ -34,7 +36,20 @@ export default function Quotas() {
           keyFn={(q) => q.metadata.name}
           emptyText={<EmptyHint what="MachineQuotas" hint="Quotas cap CPU, memory and Machine count per namespace; create one with kubectl or kaironctl, using the YAML shown below." />}
           columns={[
-            { header: 'Name', render: (q) => q.metadata.name },
+            {
+              header: 'Name',
+              render: (q) => {
+                // The controller ignores a quota it cannot read.
+                const invalid = quotaInvalid(q);
+                if (!invalid) return q.metadata.name;
+                return (
+                  <>
+                    {q.metadata.name} <span className={badgeClass('Failed')}>Not enforced</span>
+                    <div className="snapshot-note warn">{invalid}</div>
+                  </>
+                );
+              },
+            },
             { header: 'Max machines', render: (q) => q.spec.maxMachines ?? '-' },
             { header: 'Max total CPU', render: (q) => q.spec.maxTotalCpu || '-' },
             { header: 'Max total memory', render: (q) => q.spec.maxTotalMemory || '-' },
