@@ -163,8 +163,7 @@ YAML
 # emulate STATUS: write what kairon-node would have reported for a real VM, and
 # make sure it stays (kairon-node, finding no FluxVM, writes status too).
 emulate() { # ns, name, phase, [runtimeID]
-  local i
-  for i in $(seq 20); do
+  for _ in $(seq 20); do
     kubectl -n "$1" patch machine "$2" --subresource=status --type=merge \
       -p "{\"status\":{\"phase\":\"$3\"${4:+,\"runtimeID\":\"$4\"}}}" >/dev/null
     sleep 7
@@ -191,15 +190,15 @@ spec: {maxMachines: 2}
 YAML
   new_machine "$RNS" cap-vm
   new_machine "$QNS" run
-  new_machine "$QNS" off
+  new_machine "$QNS" parked
   wait_for "cap-vm scheduled" scheduled "$RNS" cap-vm
   wait_for "quota/run scheduled" scheduled "$QNS" run
-  wait_for "quota/off scheduled" scheduled "$QNS" off
+  wait_for "quota/parked scheduled" scheduled "$QNS" parked
   power "$RNS" cap-vm Stopped
-  power "$QNS" off Stopped
+  power "$QNS" parked Stopped
   sleep 10
   emulate "$RNS" cap-vm Stopped
-  emulate "$QNS" off Stopped
+  emulate "$QNS" parked Stopped
   emulate "$QNS" run Running emulated-run
 }
 
@@ -211,21 +210,21 @@ check_quota_restart() {
   new_machine "$QNS" third
   wait_for "quota/third scheduled" scheduled "$QNS" third
   wait_for "quota/third admitted" admitted "$QNS" third
-  emulate "$QNS" off Stopped
-  power "$QNS" off Running
-  wait_for "the restart over quota to be held" ready_reason "$QNS" off QuotaBlocked
+  emulate "$QNS" parked Stopped
+  power "$QNS" parked Running
+  wait_for "the restart over quota to be held" ready_reason "$QNS" parked QuotaBlocked
   new_machine "$QNS" preassigned "$NODE"
   wait_for "the preassigned Machine over quota to be held" ready_reason "$QNS" preassigned QuotaBlocked
   sleep 20
   local n
-  for n in off preassigned; do
+  for n in parked preassigned; do
     ready_reason "$QNS" "$n" QuotaBlocked || fail "$n no longer held for quota"
     if admitted "$QNS" "$n"; then fail "$n admitted over quota"; fi
     if reserved_for "$QNS" "$n"; then fail "$n holds capacity while over quota"; fi
     echo "$n held: $(mf "$QNS" "$n" '.status.conditions[?(@.type=="Ready")].message') restart=$(mf "$QNS" "$n" .status.restart)"
   done
   kubectl -n "$QNS" patch machinequota quota --type=merge -p '{"spec":{"maxMachines":4}}'
-  for n in off preassigned; do
+  for n in parked preassigned; do
     wait_for "$n admitted once quota allows" admitted "$QNS" "$n"
     wait_for "a reservation for $n" reserved_for "$QNS" "$n"
     echo "$n admitted after the quota was raised"
