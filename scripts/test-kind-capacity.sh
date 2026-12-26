@@ -116,15 +116,35 @@ wait_for "the placeholder to go" no_reservation
 hog after "$big"
 wait_for "the Pod to be scheduled" scheduled after True
 
-echo "== 6. a Machine already on a full node is never stopped, only partly reserved"
+echo "== 6. a stopped Machine does not start on a full node"
 kubectl -n "$NS" patch machine vm --type=merge -p '{"spec":{"powerState":"Running"}}'
+held_for_cpu() { machine_field .status.restart.message | grep -q 'insufficient CPU'; }
+wait_for "the restart to be held for CPU" held_for_cpu
+sleep 10
+[ "$(machine_field .status.restart.admitted)" != true ] || fail "restart admitted on a full node"
+no_reservation || fail "a held Machine was given capacity"
+scheduled after True || fail "a workload Pod was removed"
+kubectl -n "$NS" delete pod after --wait
+admitted() { [ "$(machine_field .status.restart.admitted)" = true ]; }
+wait_for "the restart to be admitted once there is room" admitted
+wait_for "a Running 1-CPU placeholder" reserved_cpu 1
+
+echo "== 7. a Machine already on a full node is never stopped, only partly reserved"
+# Fill the node while the controller is away and the placeholder is gone.
+kubectl -n "$KNS" scale deploy/kairon-controller --replicas=0
+controller_gone() { nothing_terminating && [ "$(kubectl -n "$KNS" get deploy kairon-controller -o jsonpath='{.status.replicas}')" = "" ]; }
+wait_for "the controller to stop" controller_gone
+kubectl -n "$KNS" delete pods -l "$SELECTOR" --wait
+hog full "$big"
+wait_for "the Pod to be scheduled" scheduled full True
+kubectl -n "$KNS" scale deploy/kairon-controller --replicas=1
 partial() { [ "$(reservations | jq -r '.spec.containers[0].resources.requests.cpu')" = 500m ]; }
 wait_for "a placeholder for what is left" partial
 [ "$(machine_field .spec.powerState)" = Running ] || fail "Machine power state changed"
-scheduled after True || fail "a workload Pod was removed"
-kubectl -n "$NS" delete pod after --wait
-full() { [ "$(reservations | jq -rs '[.[].spec.containers[0].resources.requests.cpu] | sort | join(",")')" = "500m,500m" ]; }
-wait_for "the rest to be reserved once room frees up" full
+scheduled full True || fail "a workload Pod was removed"
+kubectl -n "$NS" delete pod full --wait
+rest_reserved() { [ "$(reservations | jq -rs '[.[].spec.containers[0].resources.requests.cpu] | sort | join(",")')" = "500m,500m" ]; }
+wait_for "the rest to be reserved once room frees up" rest_reserved
 
 kubectl delete namespace "$NS" --wait=false
 echo "kind capacity: OK"

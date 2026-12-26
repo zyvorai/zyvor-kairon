@@ -102,6 +102,12 @@ The ratio changes placement only. It sets no cgroup weight or quota, so guests
 that are busy at once run slower; use `spec.resources.limits` for that. Memory
 has its own, separate [ratio](machine-elastic-memory.md) and is not affected.
 
+## Starting a powered-off Machine again
+
+A Stopped or Halted Machine keeps its node but holds no capacity. Starting it
+is checked like a new placement: while the node has no room it stays off, and
+`status.restart.message` says why. It starts once there is room.
+
 ## Upgrading a node that is already full
 
 Nothing running is stopped or evicted. kubelet refuses a Pod that does not
@@ -113,8 +119,7 @@ migrations to the node are refused until there is room.
 
 - A Pod bound between a Machine being scheduled and its placeholder appearing
   (normally seconds) can still overcommit the node.
-- Restarting a Stopped Machine, or resizing a running one, is not checked
-  against free capacity.
+- Resizing a running Machine is not checked against free capacity.
 - A hugepages Machine is charged ordinary memory, so it is over-counted, and
   its hugepages are not reserved toward kube-scheduler.
 - FluxVM's own processes, sandboxes and warm pools outside Pods are not
