@@ -75,6 +75,10 @@ func run() int {
 	imageStoreMaxBytes := flag.Int64("image-store-max-bytes", envInt64("KAIRON_UI_IMAGE_STORE_MAX_BYTES", 64<<30), "largest accepted upload in bytes (0 = unlimited)")
 	showVersion := flag.Bool("version", false, "print version")
 	flag.Parse()
+	// Not the flag's default: --help would print it.
+	if *token == "" {
+		*token = os.Getenv("KAIRON_UI_TOKEN")
+	}
 	if *showVersion {
 		fmt.Println(version)
 		return 0

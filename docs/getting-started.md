@@ -355,6 +355,18 @@ kaironctl upgrade --check   # first: compares the installed chart, this kaironct
 `--reset-then-reuse-values` (Helm 3.14 or later) takes the new chart's defaults and then your earlier overrides, which is what `kaironctl upgrade` does. Do not use `--reuse-values`: it reuses the previous release's computed values verbatim, so values the new chart adds are missing, and upgrading to 0.11.0 that way fails to render. Check the result afterwards with `kaironctl version --server` and `kaironctl doctor`.
 
 - **Upgrading from an older release:** read the [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md), and if an earlier install pinned image tags (`controller.image.tag`, `node.image.tag`, `ui.image.tag`), clear the pins in the same upgrade or the old images keep running.
+- **Shared dashboard token on v0.10.13, v0.10.14 and v0.11.0:** `kairon-ui` in these versions ignores `$KAIRON_UI_TOKEN`,
+  which is how `ui.token`, `ui.existingSecret` and `deploy/ui.yaml` pass it. With only the token set, it exits with
+  `secure startup refused`; with accounts or OIDC as well, it starts but refuses the token. Until you run a fixed
+  release, pass the variable to the flag:
+
+  ```bash
+  kubectl -n kairon-system patch deploy kairon-ui --type=json \
+    -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"-token=$(KAIRON_UI_TOKEN)"}]'
+  ```
+
+  `helm upgrade` drops the patch, so repeat it after upgrading to another affected version. On a host install, add
+  `--token=${KAIRON_UI_TOKEN}` to `ExecStart` with `systemctl edit --full kairon-ui`, then restart the service.
 - **Rollback:** `kaironctl rollback [REVISION]` or `helm rollback kairon -n kairon-system` reverts the workloads but **not** the CRDs, and
   not objects already stored at a newer API version; roll back across a CRD version change only after
   reading [CRD versioning](guides/crd-versioning.md). Use `helm upgrade --atomic` to have a failed
