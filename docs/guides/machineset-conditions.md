@@ -104,7 +104,7 @@ Held-back replicas are retried on the next reconcile tick. See
 ## AGE and lastTransitionTime
 
 Paused and ScaleDownBlocked go through `model.SetCondition`, which stamps
-`lastTransitionTime` when Status, Reason or Message change. Progressing,
+`lastTransitionTime` when Status or Reason change. Progressing,
 Available and ReplicaFailure carry replica counts in their messages, so they
 stamp `lastTransitionTime` only when the condition first appears or its
 Status flips; a changing count alone does not reset AGE. A MachineSet

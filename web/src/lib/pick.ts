@@ -6,6 +6,7 @@
 
 import type { KaironNode, Machine, MachineSnapshot } from '../types';
 import { isDeleting, machinePhase } from './machineState';
+import { keptDiskBlock } from './dataLoss';
 import { liveBlock, migrateBlock } from './migrate';
 
 // ok: works now. wait: accepted, but nothing happens until something changes.
@@ -38,7 +39,7 @@ export function exportChoice(m: Machine): Choice {
 export function migrateChoice(m: Machine, nodes: KaironNode[], strategy: string): Choice {
   const name = m.metadata.name;
   if (isDeleting(m)) return choice(name, 'no', 'Being deleted.');
-  const block = migrateBlock(m, nodes) || liveBlock(strategy, m);
+  const block = migrateBlock(m, nodes) || liveBlock(strategy, m) || keptDiskBlock(strategy, m);
   return block ? choice(name, 'no', block) : choice(name, 'ok', `${machinePhase(m)} on ${m.spec.nodeName}`);
 }
 

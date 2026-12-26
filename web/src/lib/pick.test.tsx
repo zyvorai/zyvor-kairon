@@ -31,7 +31,10 @@ describe('what can be picked', () => {
   it('refuses a migration with nowhere to go', () => {
     const node = { metadata: { name: 'n1' }, status: { conditions: [{ type: 'Ready', status: 'True' }] } };
     expect(migrateChoice(vm('a', 'Running'), [node], 'cold')).toMatchObject({ state: 'no' });
-    expect(migrateChoice(vm('a', 'Running'), [node, { ...node, metadata: { name: 'n2' } }], 'cold').state).toBe('ok');
+    const two = [node, { ...node, metadata: { name: 'n2' } }];
+    expect(migrateChoice(vm('a', 'Running', { volumes: [{ name: 'root', claimName: 'c' }] }), two, 'cold').state).toBe('ok');
+    // Its disk is only on n1, so the controller would refuse a cold move.
+    expect(migrateChoice(vm('a', 'Running'), two, 'cold').state).toBe('no');
   });
   it('rates snapshots by whether a restore can use them', () => {
     const snap = (status: MachineSnapshot['status']): MachineSnapshot => ({ metadata: { name: 's' }, spec: { machineName: 'web' }, status });

@@ -21,6 +21,8 @@ export interface Machine {
     nodeName?: string;
     image: { path: string; digest?: string; source?: { oci?: string; httpURL?: string }; catalogName?: string; imageRef?: string; blank?: boolean; diskSize?: string; onStop?: 'Keep' | 'Discard' };
     volumes?: { name: string; claimName?: string; atlas?: { retain?: boolean } }[];
+    sandbox?: unknown;
+    ttlSeconds?: number;
     resources: { cpu: string; memory: string; elasticMemory?: { min: string; freePageReporting?: boolean } };
     runtime?: { backend?: string };
     lifecycle?: { maxLifetimeSeconds?: number; idleTimeoutSeconds?: number; idleAction?: string; wakeOnConnect?: boolean };
@@ -58,6 +60,8 @@ export interface Machine {
     appliedForwardsRecorded?: boolean;
     // Set while saved memory waits to be resumed.
     hibernation?: unknown;
+    // The node-local root disk kairon-node keeps for an image-booted Machine.
+    rootDisk?: { nodeName?: string };
     container?: { initError?: string };
   };
 }
@@ -254,7 +258,7 @@ export interface Overview {
 export interface MachineQuota {
   metadata: ObjectMeta;
   spec: { maxMachines?: number; maxTotalCpu?: string; maxTotalMemory?: string };
-  status?: { usedMachines?: number; usedTotalCpuCores?: number; usedTotalMemoryMiB?: number };
+  status?: { usedMachines?: number; usedTotalCpuCores?: number; usedTotalMemoryMiB?: number; conditions?: { type: string; status: string; message?: string }[] };
 }
 
 export interface MachineDisruptionBudget {
@@ -314,7 +318,9 @@ export interface MachineSnapshotSchedule {
   metadata: ObjectMeta;
   spec: {
     selector: Record<string, string>;
-    intervalSeconds: number;
+    // Exactly one of intervalSeconds and dailyAt (HH:MM, UTC) is set.
+    intervalSeconds?: number;
+    dailyAt?: string;
     volumeSnapshotClassName?: string;
     suspend?: boolean;
     keepLast?: number;

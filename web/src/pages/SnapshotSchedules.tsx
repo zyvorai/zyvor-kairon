@@ -1,6 +1,7 @@
 // Copyright 2026 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
+import { formatCadence } from '../lib/schedule';
 import NotInDashboard from '../components/NotInDashboard';
 import Time from '../components/Time';
 import ActionError from '../components/ActionError';
@@ -86,7 +87,7 @@ export default function SnapshotSchedules() {
           columns={[
             { header: 'Name', render: (s) => s.metadata.name },
             { header: 'Selector', render: (s) => formatSelector(s.spec.selector) },
-            { header: 'Interval', render: (s) => `${s.spec.intervalSeconds}s` },
+            { header: 'Interval', render: (s) => formatCadence(s) },
             { header: 'Keep last', render: (s) => (s.spec.keepLast ? s.spec.keepLast : 'unbounded') },
             {
               header: 'Status',
