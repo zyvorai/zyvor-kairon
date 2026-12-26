@@ -238,7 +238,8 @@ intent is written and synced before the call runs, and the outcome after
 it; if the log cannot be written, the call is refused. `--audit-configmap
 ns/name` mirrors each event into a ConfigMap. The principal is
 `KAIRON_MCP_PRINCIPAL`, or the OS user. Check the chain with
-`kaironctl agent audit-verify [--claim NAME] [--show]`.
+`kaironctl agent audit-verify [--claim NAME] [--show]`, which fails if the
+log file does not exist.
 
 Destructive tools (`delete_machine`, `fork_machine`, `machine_backup`
 restore and delete) also need a human to approve each call: the refused

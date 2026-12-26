@@ -2,6 +2,9 @@
 
 ## Fixes
 
+- `kaironctl agent audit-verify` fails on a missing log. A deleted log or a mistyped `--file` printed
+  `audit log ok: 0 records` and exited 0; it now exits non-zero, also for the default path before any write has
+  been logged.
 - The dashboard no longer offers "Stop and migrate" for a cold or auto migration that the controller would leave `Blocked` because the
   Machine's root disk is only on its node.
 - A Machine waiting for capacity now reaches "Needs attention" on a busy cluster. A condition's `lastTransitionTime` moves when its Status

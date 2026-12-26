@@ -4,6 +4,7 @@
 package agentplane
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,5 +73,26 @@ func TestFileLogDetectsTamperingAndRemoval(t *testing.T) {
 	}
 	if _, err := OpenFileLog(path); err == nil {
 		t.Fatal("open must refuse a broken chain")
+	}
+}
+
+func TestVerifyFileRejectsMissingLog(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	if n, err := VerifyFile(path); !errors.Is(err, os.ErrNotExist) || n != 0 {
+		t.Fatalf("verify missing = %d, %v", n, err)
+	}
+	// The writer still treats a missing log as empty.
+	log, err := OpenFileLog(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if events, err := log.Replay(""); err != nil || len(events) != 0 {
+		t.Fatalf("replay before first append = %v, %v", events, err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := VerifyFile(path); err != nil || n != 0 {
+		t.Fatalf("verify empty = %d, %v", n, err)
 	}
 }
