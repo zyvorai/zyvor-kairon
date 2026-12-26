@@ -8,7 +8,7 @@ kubectl krew install kairon/kairon
 ```
 
 `kairon.yaml` carries the checksums of one release's archives (currently
-`v0.11.0`). It is never committed with placeholders: Krew requires `sha256` to
+`v0.11.1`). It is never committed with placeholders: Krew requires `sha256` to
 be a 64-character hex digest. After each GitHub Release, copy the filled release
 asset into this directory and merge that commit to the default branch:
 
