@@ -23,8 +23,8 @@ One node (k3s, Ubuntu 26.04, KVM), running a build of `main`. It is not a produc
 | Issue | State |
 |---|---|
 | Agent sandboxes and Firecracker fail on a default install: no guest kernel is present | Open |
-| A slow create is cancelled | Fixed on `main` here ([#440](https://github.com/zyvorai/zyvor-kairon/pull/440)) and in FluxVM ([#1082](https://github.com/zyvorai/zyvor-fluxvm/pull/1082)), both needed; not yet re-tested on a host |
-| Power actions can take tens of seconds | One cause, a silent guest agent, is fixed on `main` ([#439](https://github.com/zyvorai/zyvor-kairon/pull/439)); not yet re-tested on a host |
+| A slow create is cancelled | Fixed in Kairon v0.10.12 ([#440](https://github.com/zyvorai/zyvor-kairon/pull/440)) and FluxVM 0.4.36 ([#1082](https://github.com/zyvorai/zyvor-fluxvm/pull/1082)), both needed; not yet re-tested on a host |
+| Power actions can take tens of seconds | One cause, a silent guest agent, is fixed in v0.10.12 ([#439](https://github.com/zyvorai/zyvor-kairon/pull/439)); not yet re-tested on a host |
 | Memory use is under-reported after a checkpoint restore | Open ([details](guides/machine-resource-limits.md)) |
 
 ### Overall status

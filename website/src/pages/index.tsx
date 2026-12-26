@@ -25,10 +25,9 @@ import {
 } from '@site/src/components/zv';
 
 const CURRENT_NOTES = 'https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md';
-const RELEASE_NOTES = 'https://github.com/zyvorai/zyvor-kairon/blob/v0.10.0/RELEASE_NOTES.md';
 
 const SUB_LINKS = [
-  {to: '#new', label: 'New in v0.10'},
+  {to: '#new', label: 'New in v0.11'},
   {to: '#see-it-move', label: 'See it move'},
   {to: '#verified', label: 'Verified'},
   {to: '#capabilities', label: 'Capabilities'},
@@ -87,46 +86,42 @@ function WhatsNew() {
   return (
     <Band tone="soft" id="new" center>
       <Headline
-        eyebrow="New in v0.10.0 · October 2026"
+        eyebrow="New in v0.11.0 · December 2026"
         title={
           <>
-            Agents, DR and <Grad>the data center.</Grad>
+            Fewer surprises on <Grad>day two.</Grad>
           </>
         }
-        lede="The biggest Kairon release yet: sandboxes for AI coding agents, failover to a second cluster, GPUs and Macs as schedulable pools, and a fuller kaironctl. New features are opt-in and marked Experimental until their lab rows pass."
+        lede="Pods and Machines share node capacity, live migration is safer, and the dashboard says what an action will affect and why something is stuck. Also fixes a MachineQuota and node-capacity bypass."
       />
       <Cards
         cards={[
-          {eyebrow: 'Experimental', title: 'Agent sessions', body: 'A FluxVM agent session as an AgentSession: a sandbox VM with a git workspace, an egress and process policy, checkpoints, live forks, admin approvals, credential grants the guest never sees, and the Mac guest’s screen.', to: '/docs/guides/agent-sessions', more: 'Agent sessions guide ›'},
-          {eyebrow: 'Experimental', title: 'Agent sandboxes', body: 'Machines that pause, hibernate or delete themselves when idle and wake on the next console, exec or port-forward. Paused warm pools hold memory, not CPU; claims report what they used.', to: '/docs/guides/agent-sandboxes', more: 'Agent sandboxes guide ›'},
-          {eyebrow: 'Experimental', title: 'Cross-cluster DR', body: 'MachineProtectionPlan replicates Machines to a second cluster with RPO and RTO objectives, ordered failover and failback with epoch fencing, kept addresses, DNS that follows the active site, and scheduled DR tests.', to: '/docs/guides/cross-cluster-dr', more: 'DR guide ›'},
-          {eyebrow: 'Experimental', title: 'Mac Fabric', body: 'Several Apple silicon Macs as one pool: chip, macOS and Rosetta labels, spec.apple scheduling, and MacNetwork private networks across Macs over Thunderbolt.', to: '/docs/guides/mac-fabric', more: 'Mac Fabric guide ›'},
-          {eyebrow: 'Experimental', title: 'GPUs and accelerators', body: 'vGPU and MIG profiles scheduled by free instances and GPU memory, GPU health in NodeTopology, and named accelerator profiles that expand into devices with per-node capacity.', to: '/docs/guides/accelerator-profiles', more: 'Accelerator profiles ›'},
+          {eyebrow: 'Dashboard and CLI', title: 'Blast radius preview', body: 'Before stop, halt, delete or evacuate, see what would be affected: disks and volumes, Services, sets and pools, disruption budgets and snapshots.', to: '/docs/guides/dashboard-operations', more: 'Dashboard operations ›'},
+          {eyebrow: 'Dashboard and CLI', title: 'Why is it stuck?', body: 'A pending, failed or blocked Machine, migration or snapshot gets one sentence, the evidence for it and a suggested fix, or says it does not know.', to: '/docs/guides/dashboard-operations', more: 'Dashboard operations ›'},
+          {eyebrow: 'Scheduling', title: 'Shared node capacity', body: 'Placement subtracts Pod requests, placeholder Pods show kube-scheduler what Machines use, and a node can opt in to CPU overcommit.', to: '/docs/guides/node-capacity', more: 'Node capacity ›'},
+          {eyebrow: 'Experimental', title: 'Drain protection', body: 'Opt in and kubectl drain waits for Machines that set an eviction strategy until they have moved or stopped.', to: '/docs/guides/node-drain', more: 'Node drain guide ›'},
         ]}
       />
       <div className="zv-two" style={{marginTop: '3rem', textAlign: 'left'}}>
         <div>
-          <h3>Also in v0.10.0</h3>
+          <h3>Also in v0.11.0</h3>
           <List
             items={[
-              'DRS on measured pressure (PSI), and node maintenance mode that migrates, hibernates or parks Machines.',
-              'NVMe-oF volumes with native multipath, raw Block boot, and per-disk IOPS and bandwidth limits changed live.',
-              'Adaptive live migration: auto-converge, then post-copy, inside a downtime and completion budget.',
-              'Incremental S3 backups, topology-aware placement, elastic memory, virtual networks and hibernate.',
-              'Incident bundles: one redacted tar.gz with cluster state and the node’s QMP, cgroup, console and pcap.',
-              'kaironctl selftest, a live dashboard over server-sent events, and HTTPS everywhere by default.',
+              'Static IP for bridged Machines, and UEFI boot chosen per Machine.',
+              'A stopped image-booted Machine now keeps its disk.',
+              'Services over several Machines (experimental).',
+              'Opt-in Kubernetes RBAC roles and per-action checks for the dashboard.',
             ]}
           />
         </div>
         <div>
-          <h3>Upgrading from v0.9</h3>
+          <h3>Upgrading to v0.11.0</h3>
           <p className="zv-note">
-            The dashboard now serves HTTPS and the console relay uses TLS, so upgrade kairon-ui and kairon-node
-            together. Apply the CRDs and RBAC from the v0.10.0 tag before the new binaries: eleven CRDs are new.
-            FluxVM 0.4.8 has every route this release uses.
+            Apply the v0.11.0 CRDs first, then upgrade with --reset-then-reuse-values or kaironctl upgrade, not
+            --reuse-values. Read the behaviour changes in the release notes before you start.
           </p>
           <Actions>
-            <Btn to={RELEASE_NOTES}>Read the release notes</Btn>
+            <Btn to={CURRENT_NOTES}>Read the release notes</Btn>
             <Btn to="/docs/COMPATIBILITY" variant="ghost">
               What the lab has run
             </Btn>
@@ -401,7 +396,7 @@ export default function Home(): ReactNode {
   return (
     <Layout
       title="Real VMs on Kubernetes, no pod per VM"
-      description="Kairon is Zyvor's source-available control plane for running virtual machines on Kubernetes through FluxVM: no virt-launcher pod, no libvirt. v0.10.0 adds agent sessions for AI coding agents, cross-cluster DR, Mac Fabric and GPU profiles.">
+      description="Kairon is Zyvor's source-available control plane for running virtual machines on Kubernetes through FluxVM: no virt-launcher pod, no libvirt. Agent sessions, cross-cluster DR, Mac Fabric and GPU profiles are experimental.">
       <SubNav title="Kairon" links={SUB_LINKS} />
       <main>
         <Hero />

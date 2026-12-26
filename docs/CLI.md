@@ -24,7 +24,7 @@ Global flags: `-n/--namespace`, `--kubeconfig PATH`, `--context NAME` (see [Meta
 
 ### Custom index (this repository)
 
-The repository is a Krew custom index (`plugins/` at the repo root). `plugins/kairon.yaml` points at the `v0.10.14` release archives:
+The repository is a Krew custom index (`plugins/` at the repo root). `plugins/kairon.yaml` points at the `v0.11.0` release archives:
 
 ```bash
 kubectl krew index add kairon https://github.com/zyvorai/zyvor-kairon.git

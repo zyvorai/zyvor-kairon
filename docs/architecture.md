@@ -299,7 +299,7 @@ The `NodeUnreachable`/`Fenced` model is unchanged: Kairon never reschedules off 
 
 ## VM edge via the FluxVM TC program
 
-Kairon declares a per-Machine network edge (stable identity, anti-spoof, learn-IP, QoS, DNS/SNI allow lists, attributed drops, conntrack move) and projects it to FluxVM; FluxVM enforces it in its TC/TCX program (`fluxvm_tc.bpf.o`) in the VM's datapath. Kairon does not own or load BPF. `dataplaneMode` is passed to FluxVM per Machine and an empty value uses the host's `[sandbox.dataplane]` setting; the conntrack snapshot carried by a live migration is validated on export and restore (32,768 entries and 16 MiB at most). See [ebpf-edge.md](ebpf-edge.md) and [ebpf-performance-patch.md](ebpf-performance-patch.md).
+Kairon declares a per-Machine network edge (stable identity, anti-spoof, learn-IP, QoS, DNS/SNI allow lists, attributed drops, conntrack move) and projects it to FluxVM; FluxVM enforces it in its TC/TCX program (`fluxvm_tc.bpf.o`) in the VM's datapath. Kairon does not own or load BPF. `dataplaneMode` is passed to FluxVM per Machine and an empty value uses the host's `[sandbox.dataplane]` setting; the conntrack snapshot carried by a live migration is validated on export and restore (32,768 entries and 16 MiB at most). See [ebpf-edge.md](ebpf-edge.md).
 
 ## Fleet automation and scoped UI authorization
 
