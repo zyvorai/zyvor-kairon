@@ -259,7 +259,7 @@ function Day2() {
       <div className="zv-two">
         <List
           items={[
-            'From v0.9: apply deploy/crd.yaml and deploy/rbac.yaml from the v0.10.0 tag first, then upgrade kairon-ui and kairon-node together (both now speak TLS). From v0.10.3: apply the CRDs from the new tag (v0.10.4 has no schema change) and read the v0.10.4 upgrade notes.',
+            'Apply the CRDs from the new tag first (Helm does not upgrade crds/), and do not use --reuse-values. Read the release notes for behaviour changes.',
             'kaironctl upgrade keeps your values; --check compares with the latest release first.',
             'kaironctl history and rollback list and restore Helm revisions.',
             'kaironctl doctor explains every problem with a hint.',
