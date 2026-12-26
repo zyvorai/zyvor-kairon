@@ -9,6 +9,9 @@
 - Snapshot schedules show the daily time of a `dailyAt` schedule, and "pending" rather than a year-1 date before the first run.
   `status.lastRunTime` and `status.nextRunTime` are left out until then.
 - The Quotas page marks a quota that cannot be read as not enforced, with the reason.
+- `kairon-ui` reads the shared token from `$KAIRON_UI_TOKEN` again. In v0.10.13, v0.10.14 and v0.11.0 it did not, so
+  `ui.token`, `ui.existingSecret` and `deploy/ui.yaml` did not work
+  ([workaround](docs/getting-started.md#upgrade-rollback-and-node-drains)). An explicit `-token` still wins.
 
 # Unreleased
 
@@ -35,10 +38,11 @@ could run more Machines than its `MachineQuota` allows, and a node could be over
 - stopping a Machine, creating another in its place and starting the first one again;
 - creating a Machine with `spec.nodeName` already set, which skipped placement.
 
-A Machine in either state now has to fit its quota and its node before it starts. `kairon-controller` records the answer
-in the new field `status.restart` and `kairon-node` waits for it, so **apply the CRDs first**: without them the field is
-dropped and stopped or preassigned Machines never start. Then upgrade `kairon-controller`, then `kairon-node`. Starts
-wait while the controller is down ([guide](docs/guides/machine-quotas.md#starting-a-powered-off-machine)).
+A Machine in either state now has to fit its quota and its node before it starts, and `kairon-node` waits for both.
+While the quota has no room, the Machine reports `Ready=False` with reason `QuotaBlocked`. For node capacity,
+`kairon-controller` records the answer in the new field `status.restart`, so **apply the CRDs first**: without them the
+field is dropped and stopped or preassigned Machines never start. Then upgrade `kairon-controller`, then `kairon-node`.
+Starts wait while the controller is down ([guide](docs/guides/machine-quotas.md#starting-a-powered-off-machine)).
 
 Reported by [Safal Gupta](https://github.com/alphasafal).
 
