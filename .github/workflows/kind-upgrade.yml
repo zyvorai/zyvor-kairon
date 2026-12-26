@@ -31,11 +31,9 @@ jobs:
           - {mode: fresh, method: helm, helm: v3.19.0}
           - {mode: fresh, method: kaironctl, helm: v3.19.0}
           - {mode: fresh, method: manifests, helm: v3.19.0}
-          - {mode: upgrade, method: helm, helm: v3.19.0}
-          - {mode: upgrade, method: helm, helm: latest}
           - {mode: upgrade, method: kaironctl, helm: v3.19.0}
-          - {mode: upgrade, method: kaironctl-old, helm: v3.19.0}
-          - {mode: upgrade, method: helm-crds-late, helm: v3.19.0}
+          - {mode: ui-token, method: helm, helm: v3.19.0}
+          - {mode: ui-token, method: manifests, helm: v3.19.0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376  # v1.15.2

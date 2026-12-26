@@ -104,7 +104,7 @@ no_forbidden() {
 # Every rule the installed release binds to a ServiceAccount must be granted.
 installed_objects() {
   if [ "$METHOD" = manifests ]; then
-    cat "$TMP"/manifests/{rbac,controller,node,ui}.yaml
+    cat "$TMP"/manifests/{rbac,controller,node}.yaml
   else
     helm get manifest kairon -n "$KNS"
   fi
@@ -205,7 +205,11 @@ YAML
 check_quota_restart() {
   step "restart answer: MachineQuota"
   [ "$(mf "$QNS" run .status.runtimeID)" = emulated-run ] || fail "emulated runtime lost"
-  [ -z "$(mf "$QNS" run .status.restart)" ] || fail "a running Machine was given a restart answer"
+  if [ "$MODE" = upgrade ]; then
+    [ -z "$(mf "$QNS" run .status.restart)" ] || fail "a running Machine was given a restart answer"
+  else
+    admitted "$QNS" run || fail "a Machine placed by $TO is not admitted"
+  fi
   # A third Machine takes the slot the stopped one gave up.
   new_machine "$QNS" third
   wait_for "quota/third scheduled" scheduled "$QNS" third
@@ -284,8 +288,8 @@ apply_crds_as_documented() {
 fetch_kaironctl() { # version, destination
   local d=$TMP/dl-$1
   mkdir -p "$d"
-  curl -fsSL -o "$d/kaironctl-linux-amd64" "$REPO/releases/download/v$1/kaironctl-linux-amd64"
-  curl -fsSL -o "$d/SHA256SUMS" "$REPO/releases/download/v$1/SHA256SUMS"
+  curl -fsSL --retry 6 --retry-all-errors -o "$d/kaironctl-linux-amd64" "$REPO/releases/download/v$1/kaironctl-linux-amd64"
+  curl -fsSL --retry 6 --retry-all-errors -o "$d/SHA256SUMS" "$REPO/releases/download/v$1/SHA256SUMS"
   (cd "$d" && grep ' kaironctl-linux-amd64$\| \*kaironctl-linux-amd64$' SHA256SUMS | sha256sum -c -) || fail "kaironctl $1 checksum"
   install -m 755 "$d/kaironctl-linux-amd64" "$2"
 }
@@ -306,16 +310,12 @@ check_ui() {
   [ -n "$asset" ] || fail "no asset referenced by the index"
   curl -fsk -o "$TMP/asset" "$u/${asset#/}" || fail "asset $asset"
   [ "$(curl -sk -o /dev/null -w '%{http_code}' "$u/api/v1/machines")" = 401 ] || fail "machines served without sign-in"
-  if [ "$METHOD" = manifests ]; then
-    token=$UI_TOKEN
-  else
     local pw
     pw=$(kubectl -n "$KNS" get secret kairon-ui-session -o jsonpath='{.data.defaultAdminPassword}' | base64 -d)
     [ "${#pw}" -ge 20 ] || fail "no generated admin password"
     [ "$(curl -sk -o /dev/null -w '%{http_code}' -d '{"username":"admin","password":"Admin@321"}' "$u/api/v1/auth/login")" = 401 ] || fail "well-known password accepted"
     token=$(jq -n --arg p "$pw" '{username:"admin",password:$p}' | curl -fsk -d @- "$u/api/v1/auth/login" | jq -r .token)
-    echo "::add-mask::$token"
-  fi
+  echo "::add-mask::$token"
   curl -fsk -H "Authorization: Bearer $token" "$u/api/v1/machines" >"$TMP/machines.json" || fail "GET machines"
   grep -q cap-vm "$TMP/machines.json" || fail "the dashboard API does not list cap-vm"
   curl -fsk -H "Authorization: Bearer $token" "$u/api/v1/overview" >/dev/null || fail "GET overview"
@@ -351,7 +351,7 @@ doctor() {
 
 step "prepare"
 helm version --short
-curl -fsSL -o "$TMP/crd-$TO.yaml" "$CRD_URL"
+curl -fsSL --retry 6 --retry-all-errors -o "$TMP/crd-$TO.yaml" "$CRD_URL"
 fetch_kaironctl "$TO" "$TMP/kaironctl"
 kubectl wait --for=condition=Ready node --all --timeout=180s
 NODE=$(kubectl get nodes -o jsonpath='{.items[0].metadata.name}')
@@ -359,7 +359,52 @@ kubectl label node "$NODE" kairon.zyvor.dev/capable=true --overwrite
 # 0.11.0 counts a vCPU as 1/8 CPU with this; 0.10.14 ignores it.
 kubectl annotate node "$NODE" kairon.zyvor.dev/cpu-overcommit-ratio=8
 
+# The dashboard with a shared token (ui.token, or deploy/ui.yaml). Fails if it
+# does not serve with that token; then shows whether passing the flag helps,
+# and fails anyway.
+ui_token() {
+  local token ok=
+  token=$(openssl rand -hex 24)
+  step "dashboard with a shared token ($METHOD)"
+  if [ "$METHOD" = helm ]; then
+    helm install kairon "$CHART" --version "$TO" -n "$KNS" --create-namespace --set ui.enabled=true --set "ui.token=$token"
+  else
+    curl -fsSL --retry 6 --retry-all-errors -o "$TMP/manifests.tgz" "$REPO/releases/download/v$TO/kairon-manifests-v$TO.tgz"
+    tar -xzf "$TMP/manifests.tgz" -C "$TMP"
+    sed -i "s/REPLACE_WITH_A_REAL_TOKEN/$token/" "$TMP/manifests/ui.yaml"
+    kubectl create namespace "$KNS"
+    for f in crd rbac ui; do kubectl apply -f "$TMP/manifests/$f.yaml" >/dev/null || fail "apply $f.yaml"; done
+  fi
+  serves() {
+    kubectl -n "$KNS" rollout status deploy/kairon-ui --timeout=120s || return 1
+    kubectl -n "$KNS" port-forward deploy/kairon-ui 18082:18082 >"$TMP/pf.log" 2>&1 &
+    PF_PID=$!
+    local code=000
+    for _ in $(seq 30); do
+      code=$(curl -sk -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" https://127.0.0.1:18082/api/v1/machines) && break
+      sleep 2
+    done
+    kill "$PF_PID" || true
+    PF_PID=
+    echo "GET /api/v1/machines with the token: $code"
+    [ "$code" = 200 ]
+  }
+  if serves; then ok=1; fi
+  kubectl -n "$KNS" get pods
+  kubectl -n "$KNS" logs deploy/kairon-ui --tail=20 || true
+  [ -z "$ok" ] || { echo "ui-token $METHOD ($TO): OK"; exit 0; }
+  step "workaround: pass -token=\$(KAIRON_UI_TOKEN)"
+  kubectl -n "$KNS" patch deploy kairon-ui --type=json \
+    -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"-token=$(KAIRON_UI_TOKEN)"}]'
+  if serves; then echo "WORKAROUND OK"; else echo "WORKAROUND FAILED"; fi
+  echo "FAIL: kairon-ui $TO does not serve with the shared token it was given" >&2
+  exit 1
+}
+
 case "$MODE" in
+ui-token)
+  ui_token
+  ;;
 fresh)
   step "fresh install of $TO ($METHOD)"
   case "$METHOD" in
@@ -373,14 +418,13 @@ fresh)
       { sed 's/Password:.*/Password: ***/' "$TMP/install.log"; fail "kaironctl install"; }
     ;;
   manifests)
-    curl -fsSL -o "$TMP/manifests.tgz" "$REPO/releases/download/v$TO/kairon-manifests-v$TO.tgz"
+    curl -fsSL --retry 6 --retry-all-errors -o "$TMP/manifests.tgz" "$REPO/releases/download/v$TO/kairon-manifests-v$TO.tgz"
     tar -xzf "$TMP/manifests.tgz" -C "$TMP"
-    UI_TOKEN=$(openssl rand -hex 24)
-    sed -i "s/REPLACE_WITH_A_REAL_TOKEN/$UI_TOKEN/" "$TMP/manifests/ui.yaml"
     sed -i 's/"--interval=[0-9a-z]*"/"--interval=3s"/' "$TMP/manifests/controller.yaml"
     kubectl create namespace "$KNS"
-    # The documented commands (docs/getting-started.md), plus the dashboard.
-    for f in crd rbac controller node ui; do kubectl apply -f "$TMP/manifests/$f.yaml" >/dev/null || fail "apply $f.yaml"; done
+    # The documented commands (docs/getting-started.md). The dashboard with a
+    # shared token is the ui-token mode.
+    for f in crd rbac controller node; do kubectl apply -f "$TMP/manifests/$f.yaml" >/dev/null || fail "apply $f.yaml"; done
     ;;
   *) fail "unknown method" ;;
   esac
@@ -483,7 +527,7 @@ if [ "$MODE" = upgrade ]; then
   "$TMP/kaironctl" upgrade --check | tee "$TMP/check.log" || true
   grep -q 'Up to date' "$TMP/check.log" || fail "upgrade --check does not say up to date"
 fi
-if [ "$MODE" = fresh ]; then check_ui; fi
+if [ "$MODE" = fresh ] && [ "$METHOD" != manifests ]; then check_ui; fi
 no_forbidden
 no_restarts
 
