@@ -20,28 +20,32 @@ permissions:
   contents: read
 
 jobs:
-  upgrade:
-    name: ${{ matrix.from }} (${{ matrix.method }})
+  published:
+    name: ${{ matrix.mode }} ${{ matrix.method }} (helm ${{ matrix.helm }})
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {from: "0.10.14", method: helm}
-          - {from: "0.11.0-rc1", method: helm}
-          - {from: "0.10.14", method: kaironctl}
+          - {mode: fresh, method: helm, helm: v3.19.0}
+          - {mode: fresh, method: kaironctl, helm: v3.19.0}
+          - {mode: fresh, method: manifests, helm: v3.19.0}
+          - {mode: upgrade, method: helm, helm: v3.19.0}
+          - {mode: upgrade, method: helm, helm: latest}
+          - {mode: upgrade, method: kaironctl, helm: v3.19.0}
+          - {mode: upgrade, method: kaironctl-old, helm: v3.19.0}
+          - {mode: upgrade, method: helm-crds-late, helm: v3.19.0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376  # v1.15.2
         with:
-          cluster_name: kairon-upgrade
+          cluster_name: kairon-published
           wait: 120s
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e  # v5.1.0
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7
         with:
-          go-version-file: go.mod
-      - name: Upgrade test
+          version: ${{ matrix.helm }}
+      - name: Test published release
         env:
-          KIND_CLUSTER: kairon-upgrade
-        run: scripts/test-kind-upgrade.sh "${{ matrix.from }}" "${{ matrix.method }}"
+          KIND_CLUSTER: kairon-published
+        run: scripts/test-kind-published.sh "${{ matrix.mode }}" "${{ matrix.method }}"
