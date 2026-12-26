@@ -32,14 +32,9 @@ kaironctl / kubectl / dashboard
 FluxVM answers `401` to every request, loopback included, once it has any `[[auth.tokens]]`, `[[auth.users]]` or OIDC
 entry. The Kairon side of that is a bearer token in a Secret, mounted into `kairon-node`.
 
-| Kairon | Authenticated FluxVM |
-|---|---|
-| v0.10.12 and earlier (released) | **Not supported.** No token flag, no chart value; the `KAIRON_FLUXVM_TOKEN` fallback is ignored. Run FluxVM without authentication, which also rules out Studio sign-in on that host |
-| v0.10.14 and newer (released) | `kairon-node --fluxvm-token-file PATH` (fallback env `KAIRON_FLUXVM_TOKEN`, then `FLUXVM_TOKEN`), chart `fluxvm.tokenSecretName` and `fluxvm.tokenSecretKey` (default `token`) |
-
-On v0.10.12 the failure is silent from Kairon's side: Machines go to `Error` with `fluxvm GET /v1/vms?name=...: HTTP 401`
-in `kubectl -n kairon-system logs ds/kairon-node`, while `kaironctl doctor` and `/readyz` stay green. Full setup,
-rollout order, rotation and rollback: [Running Kairon against an authenticated FluxVM](fluxvm-authentication.md).
+Pass the token with `kairon-node --fluxvm-token-file PATH` (fallback env `KAIRON_FLUXVM_TOKEN`, then `FLUXVM_TOKEN`), or
+the chart values `fluxvm.tokenSecretName` and `fluxvm.tokenSecretKey` (default `token`). Full setup, rollout order,
+rotation and rollback: [Running Kairon against an authenticated FluxVM](fluxvm-authentication.md).
 
 ## Networking: tap and netns
 

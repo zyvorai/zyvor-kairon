@@ -170,7 +170,7 @@ consumed by a real Kubernetes Pod via kubelet, never by a Kairon Machine,
 for exactly the same reason. Leaving the `StorageClass` with no secret
 parameters (the default) preserves demo mode exactly as before.
 
-## Input validation and secrets in errors (v0.10.4)
+## Input validation and secrets in errors
 
 Volume attributes come from whoever authored the PV, so the node plugin checks them before they reach a command line, a
 `targetcli` path or the NVMe-fabrics option string, and fails the mount with a plain error instead:

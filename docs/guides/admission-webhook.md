@@ -29,14 +29,14 @@ configuration yourself; ignore that step, the chart does it. The script's certif
 `scripts/gen-webhook-tls-certs.sh OUT_DIR kairon-controller-webhook YOUR_NAMESPACE`.
 
 `webhook.enabled=true` without both `webhook.tlsSecretName` and `webhook.caBundle` makes the chart stop
-with a message (v0.10.2 rendered an invalid volume instead), and `values-production.yaml` turns the webhook on.
+with a message, and `values-production.yaml` turns the webhook on.
 The script's certificates are valid for 30 days (`CERT_DAYS=N` changes it) and its CA is a throwaway one: with
 the default `failurePolicy: Fail`, an expired serving certificate blocks every Machine and MachineMigration write,
 so in production use cert-manager or your own CA with a rotation process, and renew before expiry.
 The webhook has been exercised by unit tests only, not against a real API server in the project's own CI
 ([`TEST_REPORT.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/TEST_REPORT.md)).
 
-**CPU and memory quantities.** Since v0.10.4 the quantity parser (`model.ParseVCPUs`/`ParseMemoryMiB`/`ParseBytes`)
+**CPU and memory quantities.** The quantity parser (`model.ParseVCPUs`/`ParseMemoryMiB`/`ParseBytes`)
 returns an error for `NaN`, `Inf` and out-of-range values (for example `NaN`, `1e30Gi`, more than 2^20 vCPUs or 2^40 MiB
 of memory), and the Machine check rejects them at admission through that parser. Before, such a value parsed to an
 arbitrary number (usually 0), which read as "no request" and skipped the scheduler's capacity check. The webhook is

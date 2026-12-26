@@ -26,14 +26,14 @@ administrator): [incident bundles](guides/machine-incident-bundle.md).
 
 | Issue | What you see | What to do |
 |---|---|---|
-| Power actions are slow (fix in progress) | Start, halt, pause and the like take tens of seconds to take effect | Wait. One cause, a guest agent that never answers, is fixed in v0.10.12 and later, not in v0.10.11; builds from v0.10.12 also log `slow reconcile pass` and `slow FluxVM request` warnings (`kaironctl logs node`). The fix has not been re-tested on a host |
+| Power actions are slow (fix in progress) | Start, halt, pause and the like take tens of seconds to take effect | Wait. One cause, a guest agent that never answers, is fixed; `kairon-node` also logs `slow reconcile pass` and `slow FluxVM request` warnings (`kaironctl logs node`). The fix has not been re-tested on a host |
 | Firecracker and agent sandboxes need a guest kernel | A `backend: firecracker` Machine, or an agent sandbox, does not boot on a default install, which may not provide one | Use `backend: qemu` (the default), or put a guest kernel on the node and name it in `spec.runtime.kernel` ([example](https://github.com/zyvorai/zyvor-kairon/blob/main/examples/firecracker-machine.yaml)) |
 | Host memory is under-reported after a restore | After a checkpoint restore, the Machine's host memory figure is lower than real use | Do not size nodes or alert from that figure for a restored Machine ([why](guides/machine-resource-limits.md#watching-live-usage-statusresourceusage)) |
-| Backing up a running VM can hang the guest | A backup fails and the guest stops responding while the Machine still shows `Running` and `Ready` | Check that the guest answers; `kaironctl restart NAME` recovered it ([release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md#known-issues-in-v01011)) |
+| Backing up a running VM can hang the guest | A backup fails and the guest stops responding while the Machine still shows `Running` and `Ready` | Check that the guest answers; `kaironctl restart NAME` recovered it ([release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md#known-issues)) |
 | The default `user` network blocks outbound traffic | cloud-init package installs fail while the Machine shows `Running`; forwarded ports answer only on the node | Set an [egress policy](guides/machine-egress.md) |
 
 The full list for the current release is in the
-[release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md#known-issues-in-v01011).
+[release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md#known-issues).
 
 ## States
 
