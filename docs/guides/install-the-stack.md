@@ -69,7 +69,7 @@ helm upgrade --install kairon oci://ghcr.io/zyvorai/charts/kairon --version 0.11
   --set console.enabled=true --set console.vmSocketDir=/var/lib/fluxvm/instances
 ```
 
-The dashboard password is random from chart `0.10.11`; `ui.auth.wellKnownDefault=false` only matters for older charts.
+The dashboard password is random by default.
 The [Kairon README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) and [Install](../getting-started.md) cover the CLI, the self-test and the production profile.
 
 ## 3. Veyron (optional)

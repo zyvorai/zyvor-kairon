@@ -83,8 +83,8 @@ details. The order matters on a cloud, where nodes come and go:
 
 3. Install the chart with `fluxvm.tokenSecretName=fluxvm-token` (already in the example values). The chart never
    creates the Secret. Until it exists, `kairon-node` pods stay in `ContainerCreating`.
-4. Use Kairon and chart `0.10.14` or later. Earlier versions ignore `fluxvm.tokenSecretName` silently, and every
-   FluxVM call then returns `401` while `kaironctl doctor` can still look healthy for the node.
+4. Check the Machines after installing: with a wrong token every FluxVM call returns `401` while `kaironctl doctor` can
+   still look healthy for the node.
 
 A node added later by the pool autoscaler gets the token from its user data, so the token is the same on every
 node. To rotate it, change each node's FluxVM config and the Secret; `kairon-node` re-reads the mounted token file

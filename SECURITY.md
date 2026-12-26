@@ -84,7 +84,7 @@ When `webhook.enabled` is set, `kairon-controller`'s admission webhook now rejec
 
 Off by default along with the rest of `webhook.enabled`, and admission-time prevention only: an already-existing malformed `MachineQuota` (created before this existed, or with the webhook disabled) is skipped by the controller and flagged `Valid=False` on its status instead of aborting enforcement for every namespace.
 
-Since v0.10.4 the parsers themselves reject `NaN`, `Inf` and out-of-range values (for example `1e30Gi`; the limits are 2^20 vCPUs and 2^40 MiB): Go converts such floats to an arbitrary integer, usually 0, which read as "no request" and skipped the scheduler's capacity check. The same parser backs the webhook check above, so with `webhook.enabled` such a Machine is rejected at admission; without it nothing is rejected up front.
+The parsers themselves reject `NaN`, `Inf` and out-of-range values (for example `1e30Gi`; the limits are 2^20 vCPUs and 2^40 MiB): Go converts such floats to an arbitrary integer, usually 0, which read as "no request" and skipped the scheduler's capacity check. The same parser backs the webhook check above, so with `webhook.enabled` such a Machine is rejected at admission; without it nothing is rejected up front.
 
 ## Machine network MAC-address admission
 
@@ -135,7 +135,7 @@ Known limitations of the username/password mode: with `ui.replicaCount > 1`, ses
 
 `GET /api/v1/auth/oidc/login` redirects to the provider with a random PKCE code verifier and nonce, both signed into the OAuth2 `state` parameter (HMAC-derived from `sessionSecret`, domain-separated from real session tokens -- see `internal/uiapi/oidc.go`) rather than kept in any server-side store. The callback verifies the ID token's signature, issuer, audience, expiry, and nonce before issuing a normal kairon-ui session token -- from there on, an OIDC-authenticated session is indistinguishable from a password one to every other route. Admin capability defaults to the same as before OIDC existed -- exclusively a `ui.auth.users[].admin: true` local account -- but `ui.oidc.adminGroups` (opt-in, empty by default) can now also grant it: an OIDC session whose ID token carries one of the configured groups (`ui.oidc.groupsClaim`, recorded on the session at login time) is treated as admin, re-checked against the *current* `ui.oidc.adminGroups` config on every request via `Server.isAdminIdentity` -- so a config change takes effect on that session's very next request, without a re-login, the same freshness the static `ui.auth.users[].admin` path already had. This does let an OIDC-admin session call `POST /api/v1/users/{username}/password` to reset another operator's password, same as any other admin identity -- an OIDC identity still has no password of its own in Kairon to reset. See `docs/guides/kairon-ui-oidc.md`.
 
-### Hardening added in v0.10.3
+### Further hardening
 
 - **OIDC.** Session subjects are `oidc:`-prefixed (no collision with local users); `email_verified=false` is rejected when the email claim is the username; the login is bound to the originating browser by a `SameSite=Lax` cookie.
 - **Sessions.** A password-login session is rejected once its user is removed from the configured accounts (previously valid up to the 12h session TTL).
@@ -150,8 +150,6 @@ Known limitations of the username/password mode: with `ui.replicaCount > 1`, ses
 - **MCP.** `kaironctl mcp serve --allow-write` warns when the weak default approval mode is in use.
 - **Dashboard connections.** The dashboard reuses one connection pool to the nodes instead of opening a TLS connection per proxied request.
 
-### Hardening added in v0.10.4
-
 - **Image downloads are size-capped** (`kairon-node -image-max-download-bytes`, default 256 GiB) so an endless body from an `httpURL` source cannot fill the cache disk; the digest pin still decides whether the bytes are accepted.
 - **Reserved `oidc:` username prefix.** Local `ui.auth.users` entries starting with `oidc:` are rejected at startup and refused at login, because such a subject is treated as an OIDC identity and skips the local-user existence check.
 - **Login lockout counting** no longer loses a failure that races the idle-entry sweep.
@@ -159,7 +157,7 @@ Known limitations of the username/password mode: with `ui.replicaCount > 1`, ses
 - **Backed qcow2 images are refused** (the backing-file path would be read on the node); non-finite or overflowing CPU/memory quantities are rejected; OCI containerDisk pulls share the download size cap.
 - **Migration peer and finalizer races** (concurrent prepare/heartbeat; optimistic-locked finalizer adds) and **CSI node** CHAP redaction and iSCSI/NVMe/`fsType` validation.
 
-Known gaps in v0.10.4 (not addressed): changing your own password does not revoke your other sessions; Machines created directly with `kubectl` bypass the dashboard's privileged-port-forward check; OIDC against a real identity provider, the admission webhook against a real API server and the dashboard's behaviour in a browser after these changes were not verified (see [`TEST_REPORT.md`](TEST_REPORT.md)).
+Known gaps: changing your own password does not revoke your other sessions; Machines created directly with `kubectl` bypass the dashboard's privileged-port-forward check; OIDC against a real identity provider, the admission webhook against a real API server and the dashboard's behaviour in a browser after the hardening above were not verified when it was added (see [`TEST_REPORT.md`](TEST_REPORT.md)).
 
 ## Per-action Kubernetes RBAC (opt-in)
 
@@ -673,7 +671,7 @@ Kairon's own first-cut CSI driver (`csi.kairon.zyvor.dev`, iSCSI and NVMe-oF -- 
 - **`hostNetwork: true`**, the same reason `kairon-node` itself runs that way -- direct L3 reachability to whatever host:port an iSCSI target's `portal` names, taken straight from a `PersistentVolume`'s `spec.csi.volumeAttributes`. Anyone who can create a `PersistentVolume` in the cluster can point this driver at an arbitrary network destination; treat "who can create PVs naming `csi.kairon.zyvor.dev`" as equivalent to "who can make this node's iSCSI initiator connect anywhere," the same posture as `kaironctl create --image` already requires trusting whoever can create a `Machine`.
 - **No Kubernetes API access at all** -- `kairon-csi-node` is a pure local gRPC server (`internal/csinode`) and never calls `kube.Client`; its ServiceAccount has `automountServiceAccountToken: false`, one less credential sitting in an already-privileged pod.
 - **CHAP on `kairon-node`'s consumption path is opt-in and namespace-allowlisted** (`node.csi.chap.enabled`) — Secrets may only be read from the release namespace, never cluster-wide (see the CSI guide's "Real limits").
-- **Volume attributes are validated and CHAP passwords are masked in errors (v0.10.4).** The iSCSI portal and IQN, the NVMe NQN and `fsType` are checked against fixed patterns before they reach `iscsiadm`, `targetcli` or the NVMe-fabrics option string (a leading `-`, `/`, whitespace, `,` or `=` is refused), and `iscsiadm`/`targetcli` command lines in error text (which kubelet turns into Pod events) show `***` instead of a CHAP password. Unit-tested only, not run against real targets.
+- **Volume attributes are validated and CHAP passwords are masked in errors.** The iSCSI portal and IQN, the NVMe NQN and `fsType` are checked against fixed patterns before they reach `iscsiadm`, `targetcli` or the NVMe-fabrics option string (a leading `-`, `/`, whitespace, `,` or `=` is refused), and `iscsiadm`/`targetcli` command lines in error text (which kubelet turns into Pod events) show `***` instead of a CHAP password. Unit-tested only, not run against real targets.
 - **iSCSI login/session state is per-node, in the container's own writable root filesystem** (`/etc/iscsi`, `/var/lib/iscsi`) -- not persisted across a pod restart beyond what `iscsiadm`'s own idempotent `--op=new`/`--login` calls reconstruct on the next reconcile.
 
 Off by default (`csiNode.enabled: false`); enabling it is a deliberate trade -- real network-block storage for Machines -- against a meaningfully larger blast radius than any other optional Kairon component. Appropriate once you've decided to trust whoever can create `PersistentVolume`/`Machine` objects with node-level `iscsiadm` access, the same way `hostNetwork`/privileged DaemonSets always require that trust.

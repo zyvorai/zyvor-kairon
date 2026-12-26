@@ -12,31 +12,13 @@ is in the clean-room walk-through of 2026-12-18; the install, doctor, quick self
 with v0.10.14 on 2026-12-19). Anything not run is labelled **not verified**. The sections after
 [Uninstall](#uninstall) are the reference for production profiles, the dashboard and the console.
 
-> This page follows `main`. The latest release is v0.11.0; what changed since is under **Unreleased** in the
-> [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) and needs a build from `main`.
+## FluxVM authentication
 
-## Read this first: version requirements
-
-Kairon talks to the FluxVM daemon on each node. FluxVM requires a bearer token on **every** request, loopback
-included, as soon as it has any `[[auth.tokens]]`, `[[auth.users]]` (Studio sign-in) or OIDC entry.
-
-| You want | Kairon you need | FluxVM state |
-|---|---|---|
-| Kairon with FluxVM **without** authentication (loopback only) | v0.10.12 or newer, tested | no `[[auth.*]]`, no OIDC, no Studio users |
-| Kairon with an **authenticated** FluxVM, or Studio sign-in on the same host | **v0.10.14 or newer** (tested with v0.10.14): `--fluxvm-token-file`, chart value `fluxvm.tokenSecretName` | token, user or OIDC configured |
-
-**With Kairon v0.10.12 or earlier (chart 0.10.12 or earlier) FluxVM must run without authentication.** That also means no
-Studio sign-in on that host. This was found in a clean-room run, and it fails quietly:
-
-- the published chart 0.10.12 has **no** `fluxvm.tokenSecretName` value, so `--set fluxvm.tokenSecretName=...` is accepted
-  and does nothing: the node pod gets no token;
-- the environment fallback `KAIRON_FLUXVM_TOKEN` was also ignored by the v0.10.12 `kairon-node`;
-- every FluxVM call then returns `401`, Machines go to `Error`, but `kaironctl doctor` still reports all checks ok and
-  `/readyz` stays `200`.
-
-How to recognise it is under [Troubleshooting](#troubleshooting). The authenticated setup (Kairon v0.10.14 or newer)
-is in [Running Kairon against an authenticated FluxVM](guides/fluxvm-authentication.md). How the two products fit
-together: [Kairon with FluxVM](guides/kairon-with-fluxvm.md).
+Kairon talks to the FluxVM daemon on each node. FluxVM requires a bearer token on **every** request, loopback included,
+as soon as it has any `[[auth.tokens]]`, `[[auth.users]]` (Studio sign-in) or OIDC entry. Give Kairon that token with
+`--fluxvm-token-file` or the chart value `fluxvm.tokenSecretName`: see
+[Running Kairon against an authenticated FluxVM](guides/fluxvm-authentication.md) and
+[Kairon with FluxVM](guides/kairon-with-fluxvm.md). A FluxVM with no authentication configured needs nothing.
 
 ### Tested with (not minimums)
 
@@ -59,8 +41,8 @@ Ubuntu 26.04, and a two-host lab); they are evidence, not a support matrix.
 
 ## 1. Prerequisites (verified)
 
-You need a Linux x86_64 host with `/dev/kvm`, FluxVM running on it (loopback `127.0.0.1:7788`; with v0.10.14 FluxVM may
-require a token, see [Read this first](#read-this-first-version-requirements)) and `/readyz` returning 200. Install FluxVM from its own repository first:
+You need a Linux x86_64 host with `/dev/kvm`, FluxVM running on it (loopback `127.0.0.1:7788`; it may
+require a token, see [FluxVM authentication](#fluxvm-authentication)) and `/readyz` returning 200. Install FluxVM from its own repository first:
 [install the whole stack](guides/install-the-stack.md) lists the order.
 
 Then a Kubernetes cluster. On the same host, k3s worked like this:
@@ -221,8 +203,7 @@ More in [Troubleshooting](troubleshooting.md). These are the symptoms met in the
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Machines go to `Error`; `kubectl -n kairon-system logs ds/kairon-node` shows `fluxvm GET /v1/vms?name=...: HTTP 401`; `kaironctl doctor` is all green; `/readyz` is 200 | FluxVM has an `[[auth.tokens]]`, `[[auth.users]]` or OIDC entry and the **released** Kairon (v0.10.12) cannot send a token | Upgrade to Kairon v0.10.14 or newer and set `fluxvm.tokenSecretName`, or remove FluxVM authentication (loopback only) and restart FluxVM ([guide](guides/fluxvm-authentication.md)). From v0.10.13 the Machine shows `FluxVMAuthRequired` instead of `Error` |
-| `--set fluxvm.tokenSecretName=...` has no effect | The value is not in chart 0.10.12 | Same as above; check `helm get values` and the node pod's args |
+| Machines show `FluxVMAuthRequired`; `kubectl -n kairon-system logs ds/kairon-node` shows `HTTP 401` from FluxVM | FluxVM has an `[[auth.tokens]]`, `[[auth.users]]` or OIDC entry and Kairon has no token, or the wrong one | Set `fluxvm.tokenSecretName`, or remove FluxVM authentication (loopback only) and restart FluxVM ([guide](guides/fluxvm-authentication.md)) |
 | Node pod does not start or the self-test cannot cache an image | Image-cache directory missing or not owned by UID 65532 | `sudo install -d -o 65532 -g 65532 DIR` on that node |
 | Machine is never scheduled | Node not labelled | `kubectl label node NODE kairon.zyvor.dev/capable=true` |
 | Guest cannot reach the internet; cloud-init package installs fail | `user` network default: no outbound until an egress policy exists | [Machine egress](guides/machine-egress.md) |
@@ -281,7 +262,7 @@ Default chart values are an **evaluation** profile (webhook and namespace isolat
 | `migration.enabled: true` | The mTLS live-migration peer on every `kairon-node` | Secret `kairon-migration-tls` (`ca.crt`, `tls.crt`, `tls.key`); the certificate needs `serverAuth` and `clientAuth` and the DNS SAN `kairon-node` (`migration.tlsServerName`). `kairon-node` pods stay in `ContainerCreating` without it |
 | `migration.dataplaneTls: true` | Stages data-plane certificate material for a host-level migration adapter | Only has an effect when `migration.adapterHostPath` is also set; the chart does not install the adapter. Optionally `migration.dataplaneTlsSecretName` for a real per-node identity (below) |
 | `node.networkDefaultDeny: true`, `ui.auth.namespaceScoping.enabled: true` | Network default-deny and namespace-scoped dashboard authorization | nothing |
-| `ui.auth.wellKnownDefault: false` | The dashboard's `admin` password is random (the default from `0.10.11`; charts `0.9.0` to `0.10.6` need this setting) | read it from the `kairon-ui-session` Secret after install |
+| `ui.auth.wellKnownDefault: false` | The dashboard's `admin` password is random (the default; an install first made with chart `0.10.6` or earlier keeps its stored password) | read it from the `kairon-ui-session` Secret after install |
 
 Before installing the production profile, create what it needs:
 
@@ -373,13 +354,7 @@ kaironctl upgrade --check   # first: compares the installed chart, this kaironct
 
 `--reset-then-reuse-values` (Helm 3.14 or later) takes the new chart's defaults and then your earlier overrides, which is what `kaironctl upgrade` does. Do not use `--reuse-values`: it reuses the previous release's computed values verbatim, so values the new chart adds are missing, and upgrading to 0.11.0 that way fails to render. Check the result afterwards with `kaironctl version --server` and `kaironctl doctor`.
 
-- **Upgrading from v0.10.3 to v0.10.4:** there are no CRD schema changes in this release (the chart's `crds/` and `deploy/crd.yaml` are identical to v0.10.3), but apply them anyway as above. Behaviour changes to check first (details in the [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md)):
-  - a qcow2 boot image whose header names a backing file is refused for images resolved through `spec.image.source` (`httpURL`, `oci`, an uploaded or catalog image); flatten it with `qemu-img convert -O qcow2 backed.qcow2 flat.qcow2`;
-  - `NaN`, `Inf` and out-of-range CPU/memory quantities (more than 2^20 vCPUs or 2^40 MiB) are rejected by the scheduler's parser and by the Machine admission webhook, so a Machine that relied on such a value reading as "no request" must be given a real quantity;
-  - a `ui.auth.users` entry whose username starts with `oidc:` stops `kairon-ui` at startup; rename it **before** upgrading (a seeded `kairon-ui-users` Secret keeps its old contents across upgrades, so edit the Secret, see [the dashboard guide](guides/kairon-ui-dashboard.md#adding-or-changing-operators-after-install));
-  - with `ui.rateLimit.trustedProxyHeader` set, the client address is now the rightmost `X-Forwarded-For` entry **not** inside `ui.rateLimit.trustedProxyCidrs`; list every proxy hop in front of `kairon-ui` there, otherwise the last proxy's address becomes every client's key and all clients share one bucket;
-  - `kairon-node` has a new flag `-image-max-download-bytes` (env `KAIRON_IMAGE_MAX_DOWNLOAD_BYTES`, default 256 GiB) that caps `httpURL` downloads and OCI containerDisk pulls. The chart has no value for it yet, so on a Helm install the default applies unless you add the environment variable to the `kairon-node` DaemonSet yourself (for example `kubectl -n kairon-system set env ds/kairon-node KAIRON_IMAGE_MAX_DOWNLOAD_BYTES=<bytes>`; re-check it after each `helm upgrade`, which was not tested here). On a systemd install put it in `/etc/kairon/kairon-node.env`.
-- **Upgrading from v0.10.2:** a v0.10.2 install needed `--set controller.image.tag=v0.10.2` (and the same for `node`, `ui`, and `csiNode`/`csiController` if enabled). Those overrides are kept by `--reuse-values` and by `kaironctl upgrade`, so the new chart would keep running the old images. Clear them in the same upgrade, for example `kaironctl upgrade --version 0.11.0 --chart oci://ghcr.io/zyvorai/charts/kairon --set controller.image.tag= --set node.image.tag= --set ui.image.tag=` (empty means `v` plus the chart's `appVersion`), then check `kaironctl version --server`. Dashboard OIDC sessions issued by v0.10.2 stop working once; users sign in again. If the node image cache is enabled, check that its directory is owned by UID 65532.
+- **Upgrading from an older release:** read the [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md), and if an earlier install pinned image tags (`controller.image.tag`, `node.image.tag`, `ui.image.tag`), clear the pins in the same upgrade or the old images keep running.
 - **Rollback:** `kaironctl rollback [REVISION]` or `helm rollback kairon -n kairon-system` reverts the workloads but **not** the CRDs, and
   not objects already stored at a newer API version; roll back across a CRD version change only after
   reading [CRD versioning](guides/crd-versioning.md). Use `helm upgrade --atomic` to have a failed
