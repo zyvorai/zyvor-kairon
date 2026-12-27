@@ -11,6 +11,7 @@ import (
 
 	"k8s.io/client-go/rest"
 
+	"github.com/zyvorai/kairon/internal/kaironctl/style"
 	"github.com/zyvorai/kairon/internal/kube"
 )
 
@@ -64,13 +65,26 @@ func newKubeClient() (*kube.Client, error) {
 	return &kube.Client{BaseURL: host, HTTP: hc}, nil
 }
 
-// extractConnFlags removes --kubeconfig/--context (space or = form) from the
-// argument list of a DisableFlagParsing command and records them, so
-// `kaironctl get machines --context prod` works like the root-level form.
+// extractConnFlags removes --kubeconfig/--context/--color (space or = form)
+// from the argument list of a DisableFlagParsing command and applies them, so
+// `kaironctl --color never backup list` and `kaironctl get machines --context
+// prod` work. An invalid --color value is left for the handler to refuse.
 func extractConnFlags(args []string) []string {
 	out := make([]string, 0, len(args))
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		if name, value, joined := strings.Cut(a, "="); name == "--color" {
+			if !joined && i+1 < len(args) {
+				value = args[i+1]
+			}
+			if mode, err := style.ParseColorMode(value); err == nil && value != "" {
+				style.SetColorMode(mode)
+				if !joined {
+					i++
+				}
+				continue
+			}
+		}
 		switch {
 		case a == "--kubeconfig" || a == "--context":
 			if i+1 < len(args) {

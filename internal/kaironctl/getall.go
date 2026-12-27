@@ -9,8 +9,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/zyvorai/kairon/internal/kube"
 )
@@ -82,19 +84,84 @@ func getAllNamespaces(ctx context.Context, kc *kube.Client, w io.Writer, resourc
 	if len(namespaces) == 0 {
 		namespaces = []string{"default"} // for the header alone
 	}
+	var rows [][]string
 	for i, ns := range namespaces {
 		var buf bytes.Buffer
 		table(&buf, ns)
-		for j, line := range strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\n") {
+		for j, cells := range tableCells(buf.String()) {
 			switch {
 			case j == 0 && i == 0:
-				_, _ = fmt.Fprintf(w, "NAMESPACE\t%s\n", line)
+				rows = append(rows, append([]string{"NAMESPACE"}, cells...))
 			case j > 0:
-				_, _ = fmt.Fprintf(w, "%s\t%s\n", ns, line)
+				rows = append(rows, append([]string{ns}, cells...))
 			}
 		}
 	}
+	writeAligned(w, rows)
 	return nil
+}
+
+var (
+	headerColumn = regexp.MustCompile(`\S+(?: \S+)*`)
+	ansiEscape   = regexp.MustCompile("\x1b\\[[0-9;]*m")
+)
+
+// tableCells splits one namespace's table into cells. A table is either
+// tab-separated or already space-aligned by a tabwriter; then every column
+// starts where its header does.
+func tableCells(table string) [][]string {
+	lines := strings.Split(strings.TrimSuffix(table, "\n"), "\n")
+	var rows [][]string
+	if strings.Contains(lines[0], "\t") {
+		for _, line := range lines {
+			rows = append(rows, strings.Split(line, "\t"))
+		}
+		return rows
+	}
+	var starts []int
+	for _, m := range headerColumn.FindAllStringIndex(lines[0], -1) {
+		starts = append(starts, utf8.RuneCountInString(lines[0][:m[0]]))
+	}
+	for _, line := range lines {
+		r := []rune(line)
+		cells := make([]string, len(starts))
+		for i, from := range starts {
+			to := len(r)
+			if i+1 < len(starts) {
+				to = min(starts[i+1], len(r))
+			}
+			if from < to {
+				cells[i] = strings.TrimRight(string(r[from:to]), " ")
+			}
+		}
+		rows = append(rows, cells)
+	}
+	return rows
+}
+
+// writeAligned pads every column to its widest cell across all rows. Color
+// escapes take no width.
+func writeAligned(w io.Writer, rows [][]string) {
+	width := func(s string) int { return utf8.RuneCountInString(ansiEscape.ReplaceAllString(s, "")) }
+	var widths []int
+	for _, row := range rows {
+		for i, c := range row {
+			if i == len(widths) {
+				widths = append(widths, 0)
+			}
+			widths[i] = max(widths[i], width(c))
+		}
+	}
+	for _, row := range rows {
+		var line strings.Builder
+		for i, c := range row {
+			line.WriteString(c)
+			if i+1 < len(row) {
+				line.WriteString(strings.Repeat(" ", widths[i]-width(c)+2))
+			}
+		}
+		_, _ = fmt.Fprintln(w, strings.TrimRight(line.String(), " "))
+	}
 }
 
 // getStructuredAllNamespaces is `get -A -o json|yaml|name`.

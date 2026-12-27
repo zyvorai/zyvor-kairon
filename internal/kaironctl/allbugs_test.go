@@ -66,9 +66,10 @@ func TestGetAllNamespaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 3 || !strings.HasPrefix(lines[0], "NAMESPACE\tNAME\t") || !strings.HasSuffix(lines[0], "ENFORCED") ||
-		!strings.HasPrefix(lines[1], "a\tqa\t") || !strings.HasSuffix(lines[1], "\tno") ||
-		!strings.HasPrefix(lines[2], "b\tqb\t") || !strings.HasSuffix(lines[2], "\tyes") {
+	cells := func(i int) []string { return strings.Fields(lines[i]) }
+	if len(lines) != 3 || cells(0)[0] != "NAMESPACE" || cells(0)[1] != "NAME" || !strings.HasSuffix(lines[0], "ENFORCED") ||
+		cells(1)[0] != "a" || cells(1)[1] != "qa" || !strings.HasSuffix(lines[1], "no") ||
+		cells(2)[0] != "b" || cells(2)[1] != "qb" || !strings.HasSuffix(lines[2], "yes") {
 		t.Fatalf("output:\n%s", out.String())
 	}
 	if rest, all := stripAllNamespaces([]string{"-A", "quotas"}); !all || len(rest) != 1 {

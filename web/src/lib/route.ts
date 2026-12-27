@@ -24,11 +24,27 @@ function safeDecode(s: string): string {
   }
 }
 
+// A part that would change the API path it is put into ("..", "a/b") is not the
+// name of anything.
+const isName = (p: string) => p !== '.' && p !== '..' && !/[/\\]/.test(p);
+
+// namesObject reports whether the parts after #/machines or #/migrations can
+// name an object: [namespace/]name, then for a Machine its tab.
+function namesObject(page: Page, parts: string[]): boolean {
+  if (page !== 'machines' && page !== 'migrations') return true;
+  if (!parts.slice(0, 2).every(isName)) return false;
+  return page !== 'migrations' || parts.length <= 2;
+}
+
 export function parseHash(hash: string): Route {
   const raw = hash.replace(/^#\/?/, '');
   const [head, ...rest] = raw.split('/').filter(Boolean);
   if (head && isPage(head)) {
-    return { page: head, target: rest.length ? rest.map(safeDecode).join('/') : undefined };
+    const parts = rest.map(safeDecode);
+    // "#/migrations/<namespace>/" names a namespace and no migration.
+    const noName = head === 'migrations' && parts.length === 1 && raw.endsWith('/');
+    if (noName || !namesObject(head, parts)) return { page: 'overview', unknown: raw };
+    return { page: head, target: parts.length ? parts.join('/') : undefined };
   }
   // "#main" and the like are in-page anchors, not routes.
   if (head && hash.startsWith('#/')) return { page: 'overview', unknown: raw };
@@ -42,6 +58,13 @@ export function migrationRef(hash: string, currentNs: string): string | null {
   if (page !== 'migrations' || !target) return null;
   const [first, second] = target.split('/');
   return second ? `${first}/${second}` : `${currentNs}/${first}`;
+}
+
+// leavesMigration reports whether switching to nextView (a namespace, or
+// "_all") leaves the open migration behind in the namespace being left.
+export function leavesMigration(hash: string, currentNs: string, nextView: string): boolean {
+  const ref = migrationRef(hash, currentNs);
+  return !!ref && nextView !== '_all' && ref.split('/')[0] !== nextView;
 }
 
 export function formatHash(r: Route): string {
