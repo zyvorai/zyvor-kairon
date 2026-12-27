@@ -559,7 +559,7 @@ func newExportKubevirtCmd(_ *Options) *cobra.Command {
 			if wantsHelp(args) {
 				return cmd.Help()
 			}
-			return exportKubevirtArgs(cmd, args)
+			return exportKubevirtArgs(cmd, extractConnFlags(args))
 		},
 	}
 }

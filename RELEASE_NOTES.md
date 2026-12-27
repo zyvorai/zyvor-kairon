@@ -2,6 +2,13 @@
 
 ## Fixes
 
+- `kaironctl`: global flags work before the action of every command, for example `kaironctl -n NS backup create M`
+  (it failed with `unknown backup action "--namespace"`), `--color never backup list` and `-n NS import kubevirt`.
+- `kaironctl get -A` columns line up across namespaces, and the not-enforced quota and Machine error lines name the
+  namespace.
+- `kaironctl get -lapp=web` is accepted without a space.
+- Dashboard: a malformed Machine or migration link shows "Page not found" instead of an error from a wrong address,
+  and switching namespace closes the old namespace's migration detail.
 - Dashboard, Topology: a node whose status could not be read (for example by a namespace-scoped account, which may not
   list nodes) is shown as "Status unknown" with the reason, no longer as "Not ready". The migration confirmation is
   laid out as readable text with its buttons beside it.

@@ -338,9 +338,9 @@ func legacyCmd(opts *Options, use, short, example string, fn func(context.Contex
 			}
 			args = extractConnFlags(args)
 			args = withDefaultNamespace(opts.Namespace, args)
-			if positionalFirst[strings.Fields(use)[0]] {
-				args = moveLeadingNamespaceLast(args)
-			}
+			// Handlers read the action, kind or name from args[0], so a
+			// namespace given before it goes behind the positionals.
+			args = moveLeadingNamespaceLast(args)
 			if err := checkLeadingPositional(use, args); err != nil {
 				return err
 			}
@@ -591,8 +591,8 @@ func wantsHelp(args []string) bool {
 	return false
 }
 
-// positionalFirst lists the legacy verbs whose handlers take args[0] as a
-// resource name (or sub-kind) unconditionally.
+// positionalFirst lists the legacy verbs that are refused when a flag comes
+// where their resource name (or sub-kind) belongs.
 var positionalFirst = map[string]bool{
 	"create": true, "scale": true, "edit": true, "trigger": true,
 	"migrate": true, "evacuate": true, "recover": true, "cancel-migration": true,
@@ -663,8 +663,8 @@ func dryRunNeedsNoCluster(use string, args []string) bool {
 }
 
 // moveLeadingNamespaceLast moves a leading "--namespace NS" (as written by
-// withDefaultNamespace) behind the positional arguments, for verbs whose
-// handlers read the name or kind from args[0]: `kaironctl -n prod edit quota q`
+// withDefaultNamespace) behind the positional arguments, because handlers
+// read the action, name or kind from args[0]: `kaironctl -n prod edit quota q`
 // and `kaironctl edit -n prod quota q` would otherwise be refused as "expected
 // a name or kind before flags". Anything after "--" is left alone.
 func moveLeadingNamespaceLast(args []string) []string {
@@ -716,7 +716,10 @@ const editExamples = `  $ kaironctl edit machine demo --priority 10
 func newImportCmd(opts *Options) *cobra.Command {
 	cmd := legacyCmd(opts, "import", "Create a Machine from a VMware OVA, convert KubeVirt VirtualMachines, or preflight a guest disk", importExamples, cmdImport)
 	ova := cmd.RunE
-	cmd.RunE = func(c *cobra.Command, args []string) error {
+	cmd.RunE = func(c *cobra.Command, all []string) error {
+		// The same order legacyCmd produces, to find the action behind
+		// global flags.
+		args := moveLeadingNamespaceLast(withDefaultNamespace("", extractConnFlags(all)))
 		if len(args) > 0 && strings.EqualFold(args[0], "kubevirt") {
 			if wantsHelp(args[1:]) {
 				return c.Help()
@@ -727,9 +730,10 @@ func newImportCmd(opts *Options) *cobra.Command {
 			if wantsHelp(args[1:]) {
 				return c.Help()
 			}
-			return importPreflightArgs(c, args[1:])
+			_, rest := nsFlag(args[1:]) // reads a local file: no namespace
+			return importPreflightArgs(c, rest)
 		}
-		return ova(c, args)
+		return ova(c, all)
 	}
 	return cmd
 }

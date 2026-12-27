@@ -6,6 +6,7 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import { CLOSED, isOutsideMenu, menuReducer } from '../lib/menu';
 import { api } from '../api';
 import { allNamespaces, allowedNamespace, currentNamespace, setAllNamespaces, setNamespace } from '../lib/namespace';
+import { leavesMigration } from '../lib/route';
 import { NAV, NavItem, Page } from '../lib/nav';
 import { applyTheme, nextTheme, storedTheme, Theme } from '../lib/theme';
 import { iconFor } from './navIcons';
@@ -182,6 +183,9 @@ export default function GlobalNav({
               aria-label="Namespace"
               value={all ? '_all' : namespace}
               onChange={(e) => {
+                if (leavesMigration(window.location.hash, currentNamespace(), e.target.value)) {
+                  window.history.replaceState(null, '', '#/migrations');
+                }
                 if (e.target.value === '_all') {
                   setAllNamespaces(true);
                 } else {

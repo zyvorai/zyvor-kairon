@@ -38,6 +38,7 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 	fs.Var(&shortSelector, "l", "short for --selector; several pairs may be joined with commas")
 	// Parse repeatedly: flag.Parse stops at the first name, and flags may follow it.
 	var names []string
+	args = splitAttachedSelector(args)
 	for {
 		_ = fs.Parse(args)
 		if fs.NArg() == 0 {
@@ -92,6 +93,23 @@ func cmdGet(ctx context.Context, kc *kube.Client, args []string) {
 		return
 	}
 	printGetTable(ctx, kc, os.Stdout, resource, ns, names, selector, wide)
+}
+
+// splitAttachedSelector rewrites kubectl's "-lk=v" to "-l k=v"; the flag
+// package would read it as a flag named "lk".
+func splitAttachedSelector(args []string) []string {
+	out := make([]string, 0, len(args))
+	for i, a := range args {
+		if a == "--" {
+			return append(out, args[i:]...)
+		}
+		if len(a) > 2 && strings.HasPrefix(a, "-l") && a[2] != '=' && strings.Contains(a, "=") {
+			out = append(out, "-l", a[2:])
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 // printGetTable writes the default table of `kaironctl get` for one namespace.
@@ -201,7 +219,7 @@ func printGetTable(ctx context.Context, kc *kube.Client, w io.Writer, resource, 
 				enforced = "yes"
 				if c.Status == "False" {
 					enforced = "no"
-					notEnforced = append(notEnforced, fmt.Sprintf("quota/%s is not enforced: %s", q.Metadata.Name, c.Message))
+					notEnforced = append(notEnforced, fmt.Sprintf("quota/%s in namespace %s is not enforced: %s", q.Metadata.Name, ns, c.Message))
 				}
 			}
 			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d\t%d\t%d\t%s\n", q.Metadata.Name, maxMachines, dash(q.Spec.MaxTotalCPU), dash(q.Spec.MaxTotalMemory), q.Status.UsedMachines, q.Status.UsedTotalCPUCores, q.Status.UsedTotalMemoryMiB, enforced)
@@ -556,12 +574,16 @@ func machineImageColumn(m model.Machine) string {
 	return "-"
 }
 
-// machineErrorReasons is one "machine/NAME: Error: MESSAGE" line for each machine in phase Error that carries a status message.
+// machineErrorReasons is one "machine/NAME in namespace NS: Error: MESSAGE" line for each machine in phase Error that carries a status message.
 func machineErrorReasons(items []model.Machine) []string {
 	var out []string
 	for _, m := range items {
 		if m.Status.Phase == "Error" && m.Status.Message != "" {
-			out = append(out, fmt.Sprintf("machine/%s: Error: %s", m.Metadata.Name, shortMessage(m.Status.Message, 300)))
+			name := m.Metadata.Name
+			if m.Metadata.Namespace != "" {
+				name += " in namespace " + m.Metadata.Namespace
+			}
+			out = append(out, fmt.Sprintf("machine/%s: Error: %s", name, shortMessage(m.Status.Message, 300)))
 		}
 	}
 	return out
