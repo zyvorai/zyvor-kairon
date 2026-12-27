@@ -17,9 +17,10 @@ const store = (): Storage => (tabStore()?.getItem('kairon-token') ? sessionStora
 export const token = () => store().getItem('kairon-token') || '';
 export const username = () => store().getItem('kairon-username') || '';
 export const isAdmin = () => store().getItem('kairon-is-admin') === 'true';
-// A "viewer" account may only read (internal/uiapi/actionauth.go). Unknown for
-// token and SSO sessions, where the server still enforces it.
-export const isViewer = () => typeof localStorage !== 'undefined' && store().getItem('kairon-role') === 'viewer';
+// A "viewer" account may only read (internal/uiapi/actionauth.go; an admin
+// account is not limited by its role). Unknown for token and SSO sessions,
+// where the server still enforces it.
+export const isViewer = () => typeof localStorage !== 'undefined' && store().getItem('kairon-role') === 'viewer' && !isAdmin();
 
 // True while this session signed in with the well-known lab password.
 export const usingDefaultPassword = () => store().getItem('kairon-default-pw') === 'true';

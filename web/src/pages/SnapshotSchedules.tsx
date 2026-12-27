@@ -6,7 +6,7 @@ import NotInDashboard from '../components/NotInDashboard';
 import Time from '../components/Time';
 import ActionError from '../components/ActionError';
 import { useEffect, useState } from 'react';
-import { api, apiJSON } from '../api';
+import { api, apiJSON, isViewer } from '../api';
 import { friendlyError } from '../lib/errors';
 import { MachineSnapshotSchedule } from '../types';
 import ResourceTable from '../components/ResourceTable';
@@ -116,7 +116,7 @@ export default function SnapshotSchedules() {
             },
             {
               header: '',
-              render: (s) => (
+              render: (s) => !isViewer() && (
                 <span className="rowactions">
                   <button onClick={() => runNow(s)} title="Snapshot every matching Machine now, regardless of suspend or interval">Run now</button>
                   <button onClick={() => toggleSuspend(s)}>{s.spec.suspend ? 'Resume' : 'Suspend'}</button>

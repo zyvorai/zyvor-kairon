@@ -35,6 +35,15 @@ export function parseHash(hash: string): Route {
   return { page: 'overview' };
 }
 
+// migrationRef is the "namespace/name" a #/migrations/<namespace>/<name> link
+// names (one part means the current namespace), or null.
+export function migrationRef(hash: string, currentNs: string): string | null {
+  const { page, target } = parseHash(hash);
+  if (page !== 'migrations' || !target) return null;
+  const [first, second] = target.split('/');
+  return second ? `${first}/${second}` : `${currentNs}/${first}`;
+}
+
 export function formatHash(r: Route): string {
   const base = `#/${r.page}`;
   if (!r.target) return base;

@@ -355,7 +355,12 @@
 .topo-pod { width: 10px; height: 10px; border-radius: 3px; background: var(--tone-graphite); }
 .topo-pod.ok { background: var(--tone-emerald); }
 .topo-pod.warn { background: var(--tone-amber); }
-.topo-confirm { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+/* .tile styles its own small and span children for figures; this one holds prose and buttons. */
+.tile.topo-confirm { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.topo-confirm-text { flex: 1 1 320px; min-width: 0; }
+.tile.topo-confirm .topo-confirm-text b { display: inline; font-size: inherit; font-weight: 600; letter-spacing: 0; }
+.tile.topo-confirm .topo-confirm-text small { display: block; margin-top: 4px; font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--text-2); }
+.tile.topo-confirm .rowactions { display: flex; flex: 0 0 auto; gap: 8px; margin: 0; font-size: inherit; text-transform: none; }
 @media (prefers-reduced-motion: reduce) { .topo-lane { transition: none; } }
 
 /* Machine placement (inspector) */

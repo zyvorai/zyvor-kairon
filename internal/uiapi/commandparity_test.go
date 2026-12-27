@@ -330,6 +330,10 @@ func TestDashboardCommandsMatchTheAPI(t *testing.T) {
 				viaCLI = []string{kubectlWrite(t, args[1:])}
 			case "kaironctl":
 				cli := &recorder{machine: seedMachine(t, c.Seed), mig: c.Migration}
+				if c.Path == "/api/v1/migrations" {
+					// kaironctl refuses to move cold a disk only its node holds.
+					mergeObject(cli.machine, map[string]any{"spec": map[string]any{"image": map[string]any{"onStop": model.DiskOnStopDiscard}}})
+				}
 				var relayed []string
 				var mu sync.Mutex
 				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

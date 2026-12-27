@@ -116,46 +116,48 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
 
   return (
     <div className="grid">
-      <div className="card span4">
-        <span className="eyebrow">CREATE RESTORE</span>
-        <h3>Restore a snapshot into a new volume</h3>
-        <form onSubmit={create}>
-          <div className="formgrid">
-            <Picker label="Snapshot" noun="snapshot" required value={snapshotName} onChange={setSnapshotName} choices={snapshots && snapshots.map(snapshotChoice)} placeholder="Search snapshots" />
-            <label>
-              Volume name
-              <input value={volumeName} onChange={(e) => setVolumeName(e.target.value)} placeholder="required only if the snapshot covers more than one" />
-            </label>
-            <label>
-              Target claim name
-              <input required value={targetClaimName} onChange={(e) => setTargetClaimName(e.target.value)} />
-            </label>
-            <label>
-              Storage class
-              <input value={storageClassName} onChange={(e) => setStorageClassName(e.target.value)} placeholder="cluster default if empty" />
-            </label>
-            <label>
-              Storage size
-              <input value={storageSize} onChange={(e) => setStorageSize(e.target.value)} placeholder="snapshot's own restoreSize if empty" />
-            </label>
-            <label>
-              New machine name
-              <input value={machineName} onChange={(e) => setMachineName(e.target.value)} placeholder="optional: also create a Machine booting from the claim" />
-            </label>
-            <label>
-              <input type="checkbox" checked={startMachine} disabled={!machineName} onChange={(e) => setStartMachine(e.target.checked)} /> Start the
-              machine
-            </label>
-          </div>
-          <div className="formactions">
-            <button className="primary" type="submit" disabled={busy}>
-              {busy ? 'Creating...' : 'Create restore'}
-            </button>
-            {load.error && <span role="alert" className="msg error">{load.error}</span>}
-            {msg && <span role="alert" className="msg error">{msg}</span>}
-          </div>
-        </form>
-      </div>
+      {!isViewer() && (
+        <div className="card span4">
+          <span className="eyebrow">CREATE RESTORE</span>
+          <h3>Restore a snapshot into a new volume</h3>
+          <form onSubmit={create}>
+            <div className="formgrid">
+              <Picker label="Snapshot" noun="snapshot" required value={snapshotName} onChange={setSnapshotName} choices={snapshots && snapshots.map(snapshotChoice)} placeholder="Search snapshots" />
+              <label>
+                Volume name
+                <input value={volumeName} onChange={(e) => setVolumeName(e.target.value)} placeholder="required only if the snapshot covers more than one" />
+              </label>
+              <label>
+                Target claim name
+                <input required value={targetClaimName} onChange={(e) => setTargetClaimName(e.target.value)} />
+              </label>
+              <label>
+                Storage class
+                <input value={storageClassName} onChange={(e) => setStorageClassName(e.target.value)} placeholder="cluster default if empty" />
+              </label>
+              <label>
+                Storage size
+                <input value={storageSize} onChange={(e) => setStorageSize(e.target.value)} placeholder="snapshot's own restoreSize if empty" />
+              </label>
+              <label>
+                New machine name
+                <input value={machineName} onChange={(e) => setMachineName(e.target.value)} placeholder="optional: also create a Machine booting from the claim" />
+              </label>
+              <label>
+                <input type="checkbox" checked={startMachine} disabled={!machineName} onChange={(e) => setStartMachine(e.target.checked)} /> Start the
+                machine
+              </label>
+            </div>
+            <div className="formactions">
+              <button className="primary" type="submit" disabled={busy}>
+                {busy ? 'Creating...' : 'Create restore'}
+              </button>
+              {load.error && <span role="alert" className="msg error">{load.error}</span>}
+              {msg && <span role="alert" className="msg error">{msg}</span>}
+            </div>
+          </form>
+        </div>
+      )}
 
       <div className="card span4">
         <span className="eyebrow">RESTORES</span>
@@ -165,7 +167,7 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
           failed={!!load.error}
           items={items}
           keyFn={(r) => r.metadata.name}
-          emptyText={<EmptyHint what="restores" hint="Restore a snapshot from the Snapshots page, or use the form above." />}
+          emptyText={<EmptyHint what="restores" hint={isViewer() ? undefined : 'Restore a snapshot from the Snapshots page, or use the form above.'} />}
           columns={[
             { header: 'Name', render: (r) => r.metadata.name },
             { header: 'Snapshot', render: (r) => r.spec.snapshotName },
@@ -182,9 +184,9 @@ export default function Restores({ prefillSnapshot }: { prefillSnapshot: string 
               render: (r) => (
                 <span className="rowactions">
                   {r.status?.phase === 'Failed' && !isViewer() && <button onClick={() => tryAgain(r)}>Try again…</button>}
-                  <button className="danger" disabled={isViewer() || isDeleting(r)} onClick={() => remove(r.metadata.name)}>
+                  {!isViewer() && <button className="danger" disabled={isDeleting(r)} onClick={() => remove(r.metadata.name)}>
                     Delete
-                  </button>
+                  </button>}
                 </span>
               ),
             },

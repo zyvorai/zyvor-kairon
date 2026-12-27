@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { describe, it, expect } from 'vitest';
-import { buildLanes, canMigrateTo, nodeOf, TopoPod, UNSCHEDULED } from './topology';
+import { buildLanes, canMigrateTo, nodeOf, TopoPod, UNSCHEDULED, laneBadge, nodesNote } from './topology';
 import { KaironNode, Machine } from '../types';
 
 const node = (name: string, ready: string): KaironNode =>
@@ -51,5 +51,19 @@ describe('canMigrateTo', () => {
     const m = vm('a', 'spec');
     m.status!.nodeName = 'status';
     expect(nodeOf(m)).toBe('status');
+  });
+});
+
+describe('a lane whose node status was not read', () => {
+  it('is unknown, not down, and takes no drop', () => {
+    const m = { metadata: { name: 'web' }, spec: { image: { path: '' }, resources: { cpu: '1', memory: '1Gi' }, nodeName: 'n1' }, status: { phase: 'Running' } };
+    const [lane] = buildLanes([m], [], []);
+    expect(laneBadge(lane.ready).label).toBe('Status unknown');
+    expect(canMigrateTo({ ...m, spec: { ...m.spec, nodeName: 'n2' } }, lane)).toBe(false);
+    expect(laneBadge('False').label).toBe('Not ready');
+  });
+  it('says why', () => {
+    expect(nodesNote(403)).toMatch(/does not have permission/);
+    expect(nodesNote(500)).toMatch(/could not be loaded/);
   });
 });

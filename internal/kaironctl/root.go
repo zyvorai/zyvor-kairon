@@ -191,7 +191,32 @@ migrations, snapshots, and more. Same command tree as kubectl-kairon.`,
 		}),
 	)
 	assignCommandGroups(root)
+	rejectUnknownSubcommands(root)
 	return root
+}
+
+// rejectUnknownSubcommands gives every command that only groups subcommands a
+// handler: cobra prints help and exits 0 for `group typo` without one.
+func rejectUnknownSubcommands(cmd *cobra.Command) {
+	for _, c := range cmd.Commands() {
+		rejectUnknownSubcommands(c)
+	}
+	if !cmd.HasParent() || !cmd.HasSubCommands() || cmd.Runnable() {
+		return
+	}
+	cmd.RunE = func(c *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return c.Help()
+		}
+		msg := fmt.Sprintf("unknown command %q for %q", args[0], c.CommandPath())
+		if c.SuggestionsMinimumDistance <= 0 {
+			c.SuggestionsMinimumDistance = 2
+		}
+		if s := c.SuggestionsFor(args[0]); len(s) > 0 {
+			msg += fmt.Sprintf(" (did you mean %q?)", s[0])
+		}
+		return fmt.Errorf("%s; run `%s --help`", msg, c.CommandPath())
+	}
 }
 
 // Command groups for `kaironctl --help`. Grouping changes only how the list is
@@ -392,7 +417,8 @@ Kinds (singular, plural and short names are accepted):
 Flags:
   -n, --namespace NS     namespace (default "default")
   -o, --output FORMAT    json|yaml|name, or wide (adds AGE, INSTANCETYPE and IMAGE for Machines)
-      --selector K=V     only resources carrying this label (repeatable; every pair must match)
+  -A, --all-namespaces   every namespace, with a NAMESPACE column
+  -l, --selector K=V     only resources carrying this label (repeatable; every pair must match)
 
 These flags are parsed by kaironctl itself, not cobra, so they are not listed under "Flags:" below.`,
 	"describe": `Kinds: the same as get (see "kaironctl get --help"), including the fleet kinds

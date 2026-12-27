@@ -60,6 +60,9 @@ func cmdMigrate(ctx context.Context, kc *kube.Client, args []string) {
 		Metadata: model.ObjectMeta{Name: *name, Namespace: *ns},
 		Spec:     spec,
 	}
+	if err := requireMigratableMachine(ctx, kc, *ns, machine, spec.Strategy); err != nil {
+		fatal(err)
+	}
 	if err := requireTargetNode(ctx, kc, f.target); err != nil {
 		fatal(err)
 	}
@@ -117,6 +120,26 @@ func migrationVerdict(name string, st model.MachineMigrationStatus) string {
 		return fmt.Sprintf("migration %s is %s (no reason reported yet)", name, st.Phase)
 	}
 	return fmt.Sprintf("migration %s is %s: %s", name, st.Phase, st.Message)
+}
+
+// requireMigratableMachine rejects a migration the controller could never run: of a Machine that does not
+// exist, or a cold (or auto, which the controller runs cold) move of a Machine whose disk only its node holds.
+// An identity that may not read Machines is left to the controller.
+func requireMigratableMachine(ctx context.Context, kc *kube.Client, ns, name, strategy string) error {
+	if kc == nil {
+		return nil
+	}
+	m, err := kc.GetMachine(ctx, ns, name)
+	if err != nil {
+		if kube.IsForbidden(err) {
+			return nil
+		}
+		return fmt.Errorf("machine/%s: %w", name, err)
+	}
+	if s := strings.ToLower(strings.TrimSpace(strategy)); (s == "" || s == "auto" || s == "cold") && m.HasKeptDisk() {
+		return fmt.Errorf("machine/%s cannot be moved cold: %s", name, model.KeptDiskBlocksMove)
+	}
+	return nil
 }
 
 // requireTargetNode rejects a --target-node that is not a node of the cluster, listing the nodes there are.

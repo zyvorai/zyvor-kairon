@@ -11,12 +11,15 @@ export function MigrationToolbar({
   evacuating,
   onMigrate,
   onEvacuate,
+  readOnly = false,
 }: {
   count?: number;
   unavailable: string;
   evacuating: boolean;
   onMigrate: () => void;
   onEvacuate: () => void;
+  /** A viewer account: nothing to start from here. */
+  readOnly?: boolean;
 }) {
   return (
     <>
@@ -27,12 +30,12 @@ export function MigrationToolbar({
       )}
       <div className="toolbar" style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: unavailable ? 14 : 0, marginBottom: 0 }}>
         <span className="usageHint">{count === undefined ? '' : `${count} migration${count === 1 ? '' : 's'}`}</span>
-        <span className="formactions" style={{ marginTop: 0 }}>
+        {!readOnly && <span className="formactions" style={{ marginTop: 0 }}>
           <button aria-expanded={evacuating} onClick={onEvacuate}>Evacuate a node</button>
           {!unavailable && (
             <button className="primary" onClick={onMigrate}>Migrate a machine</button>
           )}
-        </span>
+        </span>}
       </div>
     </>
   );

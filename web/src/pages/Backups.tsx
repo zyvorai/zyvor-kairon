@@ -193,7 +193,7 @@ export default function Backups() {
     return !!b && b.status?.phase === 'Succeeded' && (!r.spec.machineName || r.spec.machineName === b.spec.machineName);
   };
   const haltButton = (r: BackupRestore) =>
-    offerHalt(r, targets[targetKey(r)]) && (
+    !isViewer() && offerHalt(r, targets[targetKey(r)]) && (
       <button className="sm" onClick={() => halt(r)}>
         Halt {restoreTarget(r)}
       </button>
@@ -260,7 +260,7 @@ export default function Backups() {
               header: '',
               render: (b) => (
                 <span className="rowactions">
-                  {restoreOffered(b) && (
+                  {!isViewer() && restoreOffered(b) && (
                     <button disabled={shownPhase(b) !== 'Succeeded'} title={shownPhase(b) === 'Succeeded' ? 'Restore into the backed-up Machine (it must be halted)' : `Restore is available once the backup has Succeeded (now ${shownPhase(b)})`} onClick={() => restore(nsOf(b), b.metadata.name, b)}>Restore</button>
                   )}
                   {b.status?.phase === 'Failed' && !b.metadata.deletionTimestamp && !isViewer() && backupRetry(b) && (
@@ -269,7 +269,7 @@ export default function Backups() {
                       {b.spec.quiesce === 'required' && <button onClick={() => retry(b, { ...backupRetry(b)!, quiesce: 'auto' })}>Retry without requiring freeze</button>}
                     </>
                   )}
-                  <button className="danger" disabled={!!b.metadata.deletionTimestamp || isViewer()} onClick={() => remove(b)}>Delete</button>
+                  {!isViewer() && <button className="danger" disabled={!!b.metadata.deletionTimestamp} onClick={() => remove(b)}>Delete</button>}
                 </span>
               ),
             },
@@ -308,7 +308,7 @@ export default function Backups() {
                 { header: 'Locked until', render: (p) => (p.retentionUntil ? when(p.retentionUntil) : '-') },
                 {
                   header: '',
-                  render: (p) => (
+                  render: (p) => !isViewer() && (
                     <button disabled={p.phase !== 'Succeeded' || p.deleting} title="Restore this point (the Machine must be halted)" onClick={() => restore(currentNamespace(), p.name, backups.find((b) => b.metadata.name === p.name && nsOf(b) === currentNamespace()))}>
                       Restore
                     </button>

@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useEffect, useRef, useState } from 'react';
-import { api, apiErrorText, apiJSON } from '../api';
+import { api, apiErrorText, apiJSON, isViewer } from '../api';
+import { ApiError } from '../lib/errors';
 import { KaironNode, Machine } from '../types';
 import { useLiveChanges } from '../lib/live';
 import { currentNamespace } from '../lib/namespace';
 import { formatHash } from '../lib/route';
-import { buildLanes, canMigrateTo, Lane, TopoPod, UNSCHEDULED } from '../lib/topology';
+import { buildLanes, canMigrateTo, Lane, laneBadge, nodesNote, TopoPod, UNSCHEDULED } from '../lib/topology';
 import { useToast } from '../components/Toast';
 import EmptyHint from '../components/EmptyHint';
 import { coldMigrationBody, keptDiskBlock } from '../lib/dataLoss';
@@ -29,6 +30,8 @@ export default function Topology() {
   const [machines, setMachines] = useState<Machine[]>([]);
   const [nodes, setNodes] = useState<KaironNode[]>([]);
   const [pods, setPods] = useState<TopoPod[]>([]);
+  // Why node status could not be read, so lanes are not mistaken for down.
+  const [nodesError, setNodesError] = useState('');
   const [msg, setMsg] = useState('');
   const poll = useLoadError();
   const [drag, setDrag] = useState<Machine | null>(null);
@@ -39,7 +42,9 @@ export default function Topology() {
 
   const load = () => {
     api<Machine[]>('/api/v1/machines').then((r) => (setMachines(r ?? []), poll.ok())).catch((e) => poll.fail(e));
-    api<KaironNode[]>('/api/v1/nodes').then((r) => setNodes(r ?? [])).catch(() => setNodes([]));
+    api<KaironNode[]>('/api/v1/nodes')
+      .then((r) => (setNodes(r ?? []), setNodesError('')))
+      .catch((e) => (setNodes([]), setNodesError(nodesNote(e instanceof ApiError ? e.status : 0))));
     api<TopoPod[]>('/api/v1/pods?scope=all').then((r) => setPods(r ?? [])).catch(() => setPods([]));
   };
   const live = useLiveChanges(() => {
@@ -55,7 +60,8 @@ export default function Topology() {
 
   const lanes = buildLanes(machines, nodes, pods);
   const ns = currentNamespace();
-  const movable = (m: Machine) => (m.metadata.namespace ?? ns) === ns && machinePhase(m) === 'Running';
+  const viewer = isViewer();
+  const movable = (m: Machine) => !viewer && !nodesError && (m.metadata.namespace ?? ns) === ns && machinePhase(m) === 'Running';
 
   async function confirmMove() {
     if (!pending) return;
@@ -82,13 +88,14 @@ export default function Topology() {
     <div>
       {poll.error && <p role="alert" className="msg error">{poll.error}</p>}
       {msg && <p role="alert" className="msg error">{msg}</p>}
+      {nodesError && <p role="status" className="help">{nodesError}</p>}
       {pending && (
         <div className="tile topo-confirm" role="alertdialog" aria-label="Confirm migration">
-          <span>
+          <div className="topo-confirm-text">
             Migrate <b>{pending.machine.metadata.name}</b> from <b>{pending.machine.status?.nodeName || pending.machine.spec.nodeName}</b> to <b>{pending.node}</b>?
             <br />
             <small>{coldMigrationBody(pending.machine.metadata.name, pending.machine)}</small>
-          </span>
+          </div>
           <span className="rowactions">
             <button className={losesDisk(pending.machine) ? 'danger' : 'primary'} disabled={busy || !!keptDiskBlock('auto', pending.machine)} onClick={confirmMove}>{busy ? 'Starting...' : 'Stop and migrate'}</button>
             <button disabled={busy} onClick={() => setPending(null)}>Cancel</button>
@@ -118,7 +125,7 @@ export default function Topology() {
           >
             <header>
               <strong>{l.node || 'Unscheduled'}</strong>
-              {l.node !== UNSCHEDULED && <span className={'badge ' + (l.ready === 'True' ? 'badge-ok' : 'badge-error')}>{l.ready === 'True' ? 'Ready' : 'Not ready'}</span>}
+              {l.node !== UNSCHEDULED && <span className={'badge ' + laneBadge(l.ready).className}>{laneBadge(l.ready).label}</span>}
             </header>
             <div className="topo-items">
               {l.machines.map((m) => (
@@ -145,7 +152,7 @@ export default function Topology() {
           </section>
         ))}
       </div>
-      <p className="usageHint">Named pills are VMs, small squares are pods. Drag a running VM onto another Ready node to stage a migration.</p>
+      <p className="usageHint">Named pills are VMs, small squares are pods.{!viewer && !nodesError && ' Drag a running VM onto another Ready node to stage a migration.'}</p>
     </div>
   );
 }

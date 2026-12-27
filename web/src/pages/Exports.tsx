@@ -134,35 +134,37 @@ export default function Exports() {
 
   return (
     <div className="grid">
-      <div className="card span4">
-        <span className="eyebrow">CREATE EXPORT</span>
-        <h3>Download a machine's boot disk</h3>
-        <p className="muted">An export starts once the machine is Halted, or Stopped with a PersistentVolume boot disk.</p>
-        <form onSubmit={create}>
-          <div className="formgrid">
-            <Picker label="Machine" noun="machine" required value={machineName} onChange={setMachineName} choices={choices} placeholder="Search machines" />
-            <label>
-              Format
-              <select value={format} onChange={(e) => setFormat(e.target.value)}>
-                <option value="">disk's own format</option>
-                <option value="qcow2">qcow2</option>
-                <option value="raw">raw</option>
-              </select>
-            </label>
-            <label>
-              TTL
-              <input value={ttl} onChange={(e) => setTtl(e.target.value)} placeholder="2h if empty, at most 168h" />
-            </label>
-          </div>
-          <div className="formactions">
-            <button className="primary" type="submit" disabled={busy}>
-              {busy ? 'Creating...' : 'Create export'}
-            </button>
-            {load.error && <span role="alert" className="msg error">{load.error}</span>}
-            {msg && <span role="alert" className="msg error">{msg}</span>}
-          </div>
-        </form>
-      </div>
+      {!isViewer() && (
+        <div className="card span4">
+          <span className="eyebrow">CREATE EXPORT</span>
+          <h3>Download a machine's boot disk</h3>
+          <p className="muted">An export starts once the machine is Halted, or Stopped with a PersistentVolume boot disk.</p>
+          <form onSubmit={create}>
+            <div className="formgrid">
+              <Picker label="Machine" noun="machine" required value={machineName} onChange={setMachineName} choices={choices} placeholder="Search machines" />
+              <label>
+                Format
+                <select value={format} onChange={(e) => setFormat(e.target.value)}>
+                  <option value="">disk's own format</option>
+                  <option value="qcow2">qcow2</option>
+                  <option value="raw">raw</option>
+                </select>
+              </label>
+              <label>
+                TTL
+                <input value={ttl} onChange={(e) => setTtl(e.target.value)} placeholder="2h if empty, at most 168h" />
+              </label>
+            </div>
+            <div className="formactions">
+              <button className="primary" type="submit" disabled={busy}>
+                {busy ? 'Creating...' : 'Create export'}
+              </button>
+              {load.error && <span role="alert" className="msg error">{load.error}</span>}
+              {msg && <span role="alert" className="msg error">{msg}</span>}
+            </div>
+          </form>
+        </div>
+      )}
 
       <div className="card span4">
         <span className="eyebrow">EXPORTS</span>
@@ -172,7 +174,7 @@ export default function Exports() {
           failed={!!load.error}
           items={items}
           keyFn={(e) => e.metadata.name}
-          emptyText={<EmptyHint what="exports" hint="Choose a machine in the form above. The finished export appears here with a Download button." />}
+          emptyText={<EmptyHint what="exports" hint={isViewer() ? undefined : 'Choose a machine in the form above. The finished export appears here with a Download button.'} />}
           columns={[
             { header: 'Name', render: (e) => e.metadata.name },
             { header: 'Machine', render: (e) => e.spec.machineName },
@@ -197,14 +199,14 @@ export default function Exports() {
               header: '',
               render: (e) => (
                 <span className="rowactions">
-                  <button disabled={e.status?.phase !== 'Ready'} onClick={() => download(e.metadata.name)}>
+                  {!isViewer() && <button disabled={e.status?.phase !== 'Ready'} onClick={() => download(e.metadata.name)}>
                     Download
-                  </button>
+                  </button>}
                   {(e.status?.phase === 'Failed' || e.status?.phase === 'Expired') && !isViewer() && <button onClick={() => again(e)}>Export again</button>}
                   {waiting(e) && !isViewer() && <button onClick={() => halt(e.spec.machineName)}>Halt {e.spec.machineName}</button>}
-                  <button className="danger" disabled={isViewer() || isDeleting(e)} onClick={() => remove(e.metadata.name)}>
+                  {!isViewer() && <button className="danger" disabled={isDeleting(e)} onClick={() => remove(e.metadata.name)}>
                     Delete
-                  </button>
+                  </button>}
                 </span>
               ),
             },

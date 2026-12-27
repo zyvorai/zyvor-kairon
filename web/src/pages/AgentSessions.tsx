@@ -4,7 +4,7 @@
 import { useConfirm } from '../components/Confirm';
 import ActionError from '../components/ActionError';
 import { useEffect, useState } from 'react';
-import { api, apiErrorText, apiJSON, authHeaders, isAdmin } from '../api';
+import { api, apiErrorText, apiJSON, authHeaders, isAdmin, isViewer } from '../api';
 import { badgeClass } from '../lib/phase';
 import { ApiError } from '../lib/errors';
 import { currentNamespace } from '../lib/namespace';
@@ -158,51 +158,53 @@ export default function AgentSessions() {
 
   return (
     <div className="grid">
-      <div className="card span4">
-        <span className="eyebrow">NEW SESSION</span>
-        <h3>Start a FluxVM agent session</h3>
-        <p className="muted">A sandbox VM with a workspace, policy, checkpoints and an event ledger. Placed on a node that serves sessions (a Mac on FluxVM 0.4.8+).</p>
-        {block && <p className="msg" role="status">{block}</p>}
-        <form onSubmit={create}>
-          <fieldset className="plainfieldset" disabled={!!block}>
-          <div className="formgrid">
-            <label>
-              Name
-              <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="generated if empty" />
-            </label>
-            <label>
-              Agent
-              <input value={form.agent} onChange={(e) => setForm({ ...form, agent: e.target.value })} placeholder="claude, codex, ..." />
-            </label>
-            <label>
-              Git repository
-              <input value={form.git} onChange={(e) => setForm({ ...form, git: e.target.value })} placeholder="https://github.com/org/repo" />
-            </label>
-            <label>
-              Policy preset
-              <select value={form.preset} onChange={(e) => setForm({ ...form, preset: e.target.value })}>
-                <option value="">FluxVM default</option>
-                <option value="offline">offline</option>
-                <option value="developer-safe">developer-safe</option>
-                <option value="open">open</option>
-              </select>
-            </label>
-            <label>
-              TTL (minutes)
-              <input value={form.ttl} onChange={(e) => setForm({ ...form, ttl: e.target.value })} inputMode="numeric" placeholder="empty = no expiry" aria-invalid={ttlBad !== ''} />
-            </label>
-          </div>
-          </fieldset>
-          <div className="formactions">
-            <button className="primary" type="submit" disabled={busy || ttlBad !== '' || !!block} title={block || undefined}>
-              {busy ? 'Creating...' : 'Create session'}
-            </button>
-            {poll.error && <span role="alert" className="msg error">{poll.error}</span>}
-            {ttlBad && <span role="alert" className="msg error">{ttlBad}</span>}
-            {msg && <span className="msg error">{msg}</span>}
-          </div>
-        </form>
-      </div>
+      {!isViewer() && (
+        <div className="card span4">
+          <span className="eyebrow">NEW SESSION</span>
+          <h3>Start a FluxVM agent session</h3>
+          <p className="muted">A sandbox VM with a workspace, policy, checkpoints and an event ledger. Placed on a node that serves sessions (a Mac on FluxVM 0.4.8+).</p>
+          {block && <p className="msg" role="status">{block}</p>}
+          <form onSubmit={create}>
+            <fieldset className="plainfieldset" disabled={!!block}>
+            <div className="formgrid">
+              <label>
+                Name
+                <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="generated if empty" />
+              </label>
+              <label>
+                Agent
+                <input value={form.agent} onChange={(e) => setForm({ ...form, agent: e.target.value })} placeholder="claude, codex, ..." />
+              </label>
+              <label>
+                Git repository
+                <input value={form.git} onChange={(e) => setForm({ ...form, git: e.target.value })} placeholder="https://github.com/org/repo" />
+              </label>
+              <label>
+                Policy preset
+                <select value={form.preset} onChange={(e) => setForm({ ...form, preset: e.target.value })}>
+                  <option value="">FluxVM default</option>
+                  <option value="offline">offline</option>
+                  <option value="developer-safe">developer-safe</option>
+                  <option value="open">open</option>
+                </select>
+              </label>
+              <label>
+                TTL (minutes)
+                <input value={form.ttl} onChange={(e) => setForm({ ...form, ttl: e.target.value })} inputMode="numeric" placeholder="empty = no expiry" aria-invalid={ttlBad !== ''} />
+              </label>
+            </div>
+            </fieldset>
+            <div className="formactions">
+              <button className="primary" type="submit" disabled={busy || ttlBad !== '' || !!block} title={block || undefined}>
+                {busy ? 'Creating...' : 'Create session'}
+              </button>
+              {poll.error && <span role="alert" className="msg error">{poll.error}</span>}
+              {ttlBad && <span role="alert" className="msg error">{ttlBad}</span>}
+              {msg && <span className="msg error">{msg}</span>}
+            </div>
+          </form>
+        </div>
+      )}
 
       <div className="card span4">
         <span className="eyebrow">AGENT SESSIONS</span>
@@ -211,7 +213,7 @@ export default function AgentSessions() {
           items={items}
           keyFn={(s) => s.metadata.name}
           failed={poll.failed()}
-          emptyText={<EmptyHint what="agent sessions" hint="Create one above." />}
+          emptyText={<EmptyHint what="agent sessions" hint={isViewer() ? undefined : 'Create one above.'} />}
           columns={[
             { header: 'Name', render: (s) => s.metadata.name },
             { header: 'Phase', render: (s) => <span className={badgeClass(s.status?.phase || 'Pending')}>{s.status?.phase || 'Pending'}</span> },
@@ -227,9 +229,11 @@ export default function AgentSessions() {
               render: (s) => (
                 <span className="rowactions">
                   <button onClick={() => setSelected(s.metadata.name)}>Open</button>
-                  <button className="danger" onClick={() => remove(s.metadata.name)}>
-                    Delete
-                  </button>
+                  {!isViewer() && (
+                    <button className="danger" onClick={() => remove(s.metadata.name)}>
+                      Delete
+                    </button>
+                  )}
                 </span>
               ),
             },
@@ -278,8 +282,9 @@ function SessionPanel({ session }: { session: Session }) {
     sendInput({ action: 'click', ...screenPoint(e.nativeEvent.offsetX, e.nativeEvent.offsetY, img.clientWidth, img.naturalWidth) });
   };
 
+  const viewer = isViewer();
   const loadApprovals = () =>
-    running
+    running && !viewer
       ? api<{ items?: Approval[] }>(verbPath(name, 'approvals'))
           .then((r) => setApprovals((r?.items ?? []).filter((a) => a.state === 'pending')))
           .catch(() => setApprovals([]))
@@ -289,7 +294,7 @@ function SessionPanel({ session }: { session: Session }) {
       .then((r) => setSteps((r?.steps ?? []).slice(-50).reverse()))
       .catch(() => setSteps([]));
   const loadPreviews = () =>
-    running ? api<{ items?: Preview[] }>(verbPath(name, 'previews')).then((r) => setPreviews(r?.items ?? [])).catch(() => setPreviews([])) : undefined;
+    running && !viewer ? api<{ items?: Preview[] }>(verbPath(name, 'previews')).then((r) => setPreviews(r?.items ?? [])).catch(() => setPreviews([])) : undefined;
 
   useEffect(() => {
     if (session.status?.sessionID) loadSteps();
@@ -354,7 +359,7 @@ function SessionPanel({ session }: { session: Session }) {
       {unenforced.length > 0 && <p className="msg">Accepted but not enforced by FluxVM: {unenforced.join(', ')}</p>}
       {msg && <p className="msg error">{msg}</p>}
 
-      <form onSubmit={exec}>
+      {!viewer && <form onSubmit={exec}>
         <div className="formgrid">
           <label>
             Command
@@ -370,7 +375,7 @@ function SessionPanel({ session }: { session: Session }) {
             Checkpoint
           </button>
         </div>
-      </form>
+      </form>}
       {waiting && (
         <p className="msg">
           This command needs an admin's approval ({waiting.id}).{' '}
@@ -419,7 +424,7 @@ function SessionPanel({ session }: { session: Session }) {
         </>
       )}
 
-      {hasScreen && (
+      {hasScreen && !viewer && (
         <>
           <h4>Screen</h4>
           <div className="formactions">
@@ -438,25 +443,29 @@ function SessionPanel({ session }: { session: Session }) {
         </>
       )}
 
-      <h4>Previews</h4>
-      <div className="formactions">
-        <input value={port} onChange={(e) => setPort(e.target.value)} placeholder="guest port" inputMode="numeric" disabled={!running} />
-        <button
-          type="button"
-          disabled={!running || busy || !Number(port)}
-          onClick={() => run(async () => { await apiJSON(verbPath(name, 'preview'), 'POST', { port: Number(port) }); await loadPreviews(); })}
-        >
-          Expose
-        </button>
-      </div>
-      <ul>
-        {previews.map((p) => (
-          <li key={p.token}>
-            port {p.port}: {p.served && p.url ? <a href={p.url} target="_blank" rel="noreferrer noopener">open</a> : 'not served by kairon-ui (ui.agentSessions.previews is off)'}
-            {p.expires_at ? `, until ${new Date(p.expires_at).toLocaleTimeString()}` : ''}
-          </li>
-        ))}
-      </ul>
+      {!viewer && (
+        <>
+          <h4>Previews</h4>
+          <div className="formactions">
+            <input value={port} onChange={(e) => setPort(e.target.value)} placeholder="guest port" inputMode="numeric" disabled={!running} />
+            <button
+              type="button"
+              disabled={!running || busy || !Number(port)}
+              onClick={() => run(async () => { await apiJSON(verbPath(name, 'preview'), 'POST', { port: Number(port) }); await loadPreviews(); })}
+            >
+              Expose
+            </button>
+          </div>
+          <ul>
+            {previews.map((p) => (
+              <li key={p.token}>
+                port {p.port}: {p.served && p.url ? <a href={p.url} target="_blank" rel="noreferrer noopener">open</a> : 'not served by kairon-ui (ui.agentSessions.previews is off)'}
+                {p.expires_at ? `, until ${new Date(p.expires_at).toLocaleTimeString()}` : ''}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       <h4>Trajectory</h4>
       <ResourceTable

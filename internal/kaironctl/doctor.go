@@ -326,6 +326,7 @@ func checkCRDDrift(ctx context.Context, kc *kube.Client, rep *doctorReport, clie
 		return
 	}
 	var readErr error
+	installed := 0
 	drift := crddrift.Compare(wanted, func(name string) (crddrift.CRD, bool) {
 		var live crddrift.CRD
 		if err := kubeGetJSON(ctx, kc, "/apis/apiextensions.k8s.io/v1/customresourcedefinitions/"+name, &live); err != nil {
@@ -334,14 +335,23 @@ func checkCRDDrift(ctx context.Context, kc *kube.Client, rep *doctorReport, clie
 			}
 			return crddrift.CRD{}, false
 		}
+		installed++
 		return live, true
 	})
 	if readErr != nil {
 		rep.add(doctorCheck{Name: "CRD schema", Status: checkWarn, Detail: readErr.Error(), Hint: "the current identity cannot read CustomResourceDefinitions; check RBAC"})
 		return
 	}
+	if installed == 0 {
+		rep.add(doctorCheck{Name: "CRD schema", Status: checkSkip, Detail: "no Kairon CRDs installed; nothing to compare"})
+		return
+	}
 	if len(drift) == 0 {
-		rep.add(doctorCheck{Name: "CRD schema", Status: checkOK, Detail: "installed CRDs have every field this kaironctl knows"})
+		detail := "installed CRDs have every field this kaironctl knows"
+		if n := len(wanted) - installed; n > 0 {
+			detail += fmt.Sprintf(" (%d not installed, not compared)", n)
+		}
+		rep.add(doctorCheck{Name: "CRD schema", Status: checkOK, Detail: detail})
 		return
 	}
 	var parts []string

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useState } from 'react';
-import { apiJSON } from '../api';
+import { apiJSON, isViewer } from '../api';
 import { batchError } from '../lib/partial';
 import { forkCountValid } from '../lib/fork';
 import { useToast } from './Toast';
@@ -66,6 +66,8 @@ export default function MachineActions({
       setBusy(false);
     }
   }
+
+  if (isViewer()) return null;
 
   const error = err && <p className="msg error" role="alert">{err}</p>;
   const status = note && <p className="help" role="status">{note}</p>;

@@ -94,7 +94,7 @@ export default function Fleet() {
           </article>;
         })}</div>
         {!items.length && !error && <p className="msg"><EmptyHint what={`resources of type ${label}`} /></p>}
-        {(isAdmin() || ['machinetemplateclaims', 'machinenetworkclaims'].includes(resource)) && (
+        {!isViewer() && (isAdmin() || ['machinetemplateclaims', 'machinenetworkclaims'].includes(resource)) && (
           <details>
             <summary>Create a resource</summary>
             <p className="msg">Paste a resource from the documented examples. Changes take effect when the controller processes them.</p>

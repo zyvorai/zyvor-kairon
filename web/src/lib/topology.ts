@@ -48,6 +48,21 @@ export function buildLanes(machines: Machine[], nodes: KaironNode[], pods: TopoP
     .sort((a, b) => (a.node === UNSCHEDULED ? 1 : b.node === UNSCHEDULED ? -1 : a.node.localeCompare(b.node)));
 }
 
+// laneBadge: only a node that says it is not ready is called that; an unread
+// status is unknown.
+export function laneBadge(ready: string): { className: string; label: string } {
+  if (ready === 'True') return { className: 'badge-ok', label: 'Ready' };
+  if (ready === 'False') return { className: 'badge-error', label: 'Not ready' };
+  return { className: 'badge-idle', label: 'Status unknown' };
+}
+
+// nodesNote says why node status is missing, from the HTTP status of the failed list.
+export function nodesNote(status: number): string {
+  return status === 403
+    ? 'Node status is not shown: your account does not have permission to list nodes.'
+    : 'Node status is not shown: the node list could not be loaded.';
+}
+
 // canMigrateTo: a Running Machine may be dropped on a different, Ready node.
 export function canMigrateTo(m: Machine, lane: Lane): boolean {
   return m.status?.phase === 'Running' && lane.node !== UNSCHEDULED && lane.node !== nodeOf(m) && lane.ready === 'True';

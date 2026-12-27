@@ -117,47 +117,49 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
 
   return (
     <div className="grid">
-      <div className="card span4">
-        <span className="eyebrow">CREATE SNAPSHOT</span>
-        <h3>Snapshot a machine</h3>
-        <form onSubmit={create}>
-          <div className="formgrid">
-            <label>
-              Machine
-              <select required value={machine} onChange={(e) => setMachine(e.target.value)}>
-                <option value="">{local.length ? 'Choose a machine' : `No machines in ${here}`}</option>
-                {machine && !target && <option value={machine}>{machine}</option>}
-                {local.map((m) => (
-                  <option key={m.metadata.name} value={m.metadata.name}>
-                    {m.metadata.name}
-                    {snapshotBlock(m) ? ' (cannot be disk-snapshotted)' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              VolumeSnapshotClass
-              <input value={volumeClass} onChange={(e) => setVolumeClass(e.target.value)} placeholder="cluster default if empty" />
-            </label>
-          </div>
-          {blocked && (
-            <p className="msg error" role="alert">
-              {blocked}
-            </p>
-          )}
-          {noneEligible && !target && <p className="help" role="status">No Machine in {here} can be disk-snapshotted: none is placed on a node with PersistentVolumeClaim volumes. Choose one to save a VM-state checkpoint instead.</p>}
-          {target && blocked && !unplacedReason(target) && <CheckpointInstead key={machine} machine={target} consoleEnabled={consoleEnabled} />}
-          {(noneEligible || blocked) && <SetupSteps setup={CSI_SNAPSHOT_SETUP} />}
-          <div className="formactions">
-            <button className="primary" type="submit" disabled={busy || !machine || !!blocked || isViewer()}>
-              {busy ? 'Creating...' : 'Create snapshot'}
-            </button>
-            {load.error && <span role="alert" className="msg error">{load.error}</span>}
-            {msg && <span role="alert" className="msg error">{msg}</span>}
-          </div>
-          <CommandHint label="create this snapshot" cli={cliFor({ method: 'POST', path: '/api/v1/snapshots', ns: here, body: { machine, class: volumeClass } })} />
-        </form>
-      </div>
+      {!isViewer() && (
+        <div className="card span4">
+          <span className="eyebrow">CREATE SNAPSHOT</span>
+          <h3>Snapshot a machine</h3>
+          <form onSubmit={create}>
+            <div className="formgrid">
+              <label>
+                Machine
+                <select required value={machine} onChange={(e) => setMachine(e.target.value)}>
+                  <option value="">{local.length ? 'Choose a machine' : `No machines in ${here}`}</option>
+                  {machine && !target && <option value={machine}>{machine}</option>}
+                  {local.map((m) => (
+                    <option key={m.metadata.name} value={m.metadata.name}>
+                      {m.metadata.name}
+                      {snapshotBlock(m) ? ' (cannot be disk-snapshotted)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                VolumeSnapshotClass
+                <input value={volumeClass} onChange={(e) => setVolumeClass(e.target.value)} placeholder="cluster default if empty" />
+              </label>
+            </div>
+            {blocked && (
+              <p className="msg error" role="alert">
+                {blocked}
+              </p>
+            )}
+            {noneEligible && !target && <p className="help" role="status">No Machine in {here} can be disk-snapshotted: none is placed on a node with PersistentVolumeClaim volumes. Choose one to save a VM-state checkpoint instead.</p>}
+            {target && blocked && !unplacedReason(target) && <CheckpointInstead key={machine} machine={target} consoleEnabled={consoleEnabled} />}
+            {(noneEligible || blocked) && <SetupSteps setup={CSI_SNAPSHOT_SETUP} />}
+            <div className="formactions">
+              <button className="primary" type="submit" disabled={busy || !machine || !!blocked || isViewer()}>
+                {busy ? 'Creating...' : 'Create snapshot'}
+              </button>
+              {load.error && <span role="alert" className="msg error">{load.error}</span>}
+              {msg && <span role="alert" className="msg error">{msg}</span>}
+            </div>
+            <CommandHint label="create this snapshot" cli={cliFor({ method: 'POST', path: '/api/v1/snapshots', ns: here, body: { machine, class: volumeClass } })} />
+          </form>
+        </div>
+      )}
 
       <div className="card span4">
         <span className="eyebrow">SNAPSHOTS</span>
@@ -208,9 +210,9 @@ export default function Snapshots({ prefillMachine, onRestore }: { prefillMachin
                   <td>{s.status?.consistency || <span title="Not recorded">-</span>}</td>
                   <td>
                     <span className="rowactions">
-                      {s.status?.readyToUse && !isDeleting(s) && (!s.metadata.namespace || s.metadata.namespace === here) && <button onClick={() => onRestore(s.metadata.name)}>Restore</button>}
+                      {s.status?.readyToUse && !isViewer() && !isDeleting(s) && (!s.metadata.namespace || s.metadata.namespace === here) && <button onClick={() => onRestore(s.metadata.name)}>Restore</button>}
                       {s.status?.phase === 'Failed' && !isDeleting(s) && !isViewer() && machineOf(s) && !snapshotBlock(machineOf(s)!) && <button onClick={() => retry(s)}>Retry</button>}
-                      <button className="danger" disabled={isDeleting(s) || isViewer()} onClick={() => remove(s)}>Delete</button>
+                      {!isViewer() && <button className="danger" disabled={isDeleting(s)} onClick={() => remove(s)}>Delete</button>}
                     </span>
                     <CommandHint label={`delete snapshot ${s.metadata.name}`} cli={cliFor({ method: 'DELETE', path: `/api/v1/snapshots/${encodeURIComponent(s.metadata.namespace || here)}/${encodeURIComponent(s.metadata.name)}` })} />
                   </td>

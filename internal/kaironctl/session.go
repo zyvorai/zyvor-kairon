@@ -185,10 +185,6 @@ named operator when ui.auth.sandboxOperatorExec is on.`,
 	return cmd
 }
 
-func printAgentSessions(items []model.AgentSession) {
-	writeAgentSessions(os.Stdout, items)
-}
-
 func sessionListCmd(opts *Options) *cobra.Command {
 	var output string
 	cmd := &cobra.Command{

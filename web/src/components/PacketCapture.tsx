@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useEffect, useRef, useState } from 'react';
-import { api, apiErrorText, apiJSON, downloadFile } from '../api';
+import { api, apiErrorText, apiJSON, downloadFile, isViewer } from '../api';
 import { ApiError } from '../lib/errors';
 import { Capture, captureList, captureOutcome, captureSummary, captureSupport, CaptureSupport, captureToken, downloadBlocked, filterError, followCapture, MAX_CAPTURE_SECONDS, secondsError } from '../lib/capture';
 import { Field } from './JsonTerminal';
@@ -24,9 +24,11 @@ export function CaptureList({ captures, onDownload }: { captures: Capture[]; onD
           <span>
             <code>{c.token.slice(0, 8)}</code> {captureSummary(c)}
           </span>
-          <button className="sm" disabled={!!downloadBlocked(c)} title={downloadBlocked(c)} onClick={() => onDownload(c)}>
-            Download .pcap
-          </button>
+          {!isViewer() && (
+            <button className="sm" disabled={!!downloadBlocked(c)} title={downloadBlocked(c)} onClick={() => onDownload(c)}>
+              Download .pcap
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -115,18 +117,18 @@ export default function PacketCapture({ namespace, name }: { namespace: string; 
 
   return (
     <Section title="Packet capture" help={`Record traffic on the VM's interface for up to ${MAX_CAPTURE_SECONDS} seconds, then download the .pcap for Wireshark. One capture runs per Machine at a time; FluxVM keeps only the most recent ones.`}>
-      <div className="opform">
+      {!isViewer() && <div className="opform">
         <Field label="Seconds">
           <input type="number" min={1} max={MAX_CAPTURE_SECONDS} value={form.seconds} onChange={(e) => setForm({ ...form, seconds: e.target.value })} aria-invalid={!!secondsErr} />
         </Field>
         <Field label="Filter (BPF, optional)">
           <input value={filter} disabled={noFilter} onChange={(e) => setForm({ ...form, filter: e.target.value })} placeholder={noFilter ? 'not available for this Machine' : 'tcp port 443'} aria-invalid={!!filterErr} />
         </Field>
-      </div>
+      </div>}
       {secondsErr && <p className="msg error" role="alert">{secondsErr}</p>}
       {filterErr && <p className="msg error" role="alert">{filterErr}</p>}
       <div className="rowactions left">
-        <button disabled={busy || running || unavailable || unsupported || !!secondsErr || !!filterErr} onClick={start}>Start capture</button>
+        {!isViewer() && <button disabled={busy || running || unavailable || unsupported || !!secondsErr || !!filterErr} onClick={start}>Start capture</button>}
         <button onClick={refresh}>Refresh list</button>
       </div>
       {unsupported && <p className="help">Capture is not available: {support?.reason || 'FluxVM gave no reason'}</p>}

@@ -122,8 +122,8 @@ export default function BackupPolicies() {
               header: '',
               render: (p) => (
                 <span className="rowactions">
-                  <button disabled={isViewer()} onClick={() => suspend(p, !p.spec.suspend)}>{p.spec.suspend ? 'Resume' : 'Suspend'}</button>
-                  <button className="danger" disabled={isViewer()} onClick={() => remove(p)}>Delete</button>
+                  {!isViewer() && <button onClick={() => suspend(p, !p.spec.suspend)}>{p.spec.suspend ? 'Resume' : 'Suspend'}</button>}
+                  {!isViewer() && <button className="danger" onClick={() => remove(p)}>Delete</button>}
                 </span>
               ),
             },
