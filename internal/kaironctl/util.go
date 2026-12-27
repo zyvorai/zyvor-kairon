@@ -60,7 +60,11 @@ func apiErrorHint(code int, msg string) string {
 	case 403:
 		return "Your kubeconfig user is not allowed to do that. Ask a cluster admin for access."
 	case 404:
-		return "Check the name and the namespace: `kaironctl get " + notFoundKind(msg) + "` lists what exists (add -n NAMESPACE for another namespace)."
+		kind := notFoundKind(msg)
+		if kind == "nodes" {
+			return "Check the name: `kaironctl get nodes` lists what exists."
+		}
+		return "Check the name and the namespace: `kaironctl get " + kind + "` lists what exists (add -n NAMESPACE for another namespace)."
 	case 409:
 		if strings.Contains(msg, "already exists") {
 			return "Pick another name, or delete the existing one first."
@@ -70,9 +74,13 @@ func apiErrorHint(code int, msg string) string {
 }
 
 // notFoundKind is the `kaironctl get` kind for the resource a 404 message names
-// (`machinesnapshots.kairon.zyvor.dev "x" not found` -> machinesnapshots), machines when it is not recognisable.
+// (`machinesnapshots.kairon.zyvor.dev "x" not found` -> machinesnapshots, `nodes "x" not found` -> nodes),
+// machines when it is not recognisable.
 func notFoundKind(msg string) string {
 	first, _, _ := strings.Cut(msg, " ")
+	if first == "nodes" {
+		return "nodes"
+	}
 	res, group, ok := strings.Cut(first, ".")
 	if !ok || res == "" || !strings.HasPrefix(group, "kairon.zyvor.dev") {
 		return "machines"

@@ -4,7 +4,7 @@
 import { useConfirm } from '../components/Confirm';
 import BlastRadius from '../components/BlastRadius';
 import { evacuationBlastURL } from '../lib/blastRadius';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, apiJSON } from '../api';
 import { friendlyError } from '../lib/errors';
 import NameSuggestions, { NODE_LIST } from '../components/NameSuggestions';
@@ -22,6 +22,7 @@ import Sheet from '../components/Sheet';
 import { MigrateFormActions, MigrationToolbar } from '../components/MigrationControls';
 import { useToast } from '../components/Toast';
 import { allNamespaces, currentNamespace } from '../lib/namespace';
+import { formatHash, migrationRef } from '../lib/route';
 import { useLoadError } from '../lib/loadErrors';
 import { coldMigrationBody, evacuationBody, keptDiskBlock, stopsMachine } from '../lib/dataLoss';
 import { losesDisk } from '../lib/undo';
@@ -86,7 +87,26 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
   const ask = useConfirm();
   const toast = useToast();
   const [items, setItems] = useState<MachineMigration[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const readLink = () => migrationRef(window.location.hash, currentNamespace());
+  const [selected, setSelected] = useState<string | null>(readLink);
+  // The linked migration when the list does not hold it (another namespace view).
+  const [linked, setLinked] = useState<{ ref: string; migration?: MachineMigration; error?: string }>();
+  const detail = useRef<HTMLDivElement>(null);
+  const scrollTo = useRef(selected);
+  useEffect(() => {
+    const onHash = () => {
+      const ref = readLink();
+      scrollTo.current = ref;
+      setSelected(ref);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  // Choosing a row puts its link in the address bar, without a history entry.
+  const select = (ref: string) => {
+    setSelected(ref);
+    window.history.replaceState(null, '', formatHash({ page: 'migrations', target: ref }));
+  };
   const [form, setForm] = useState<CreateForm>(EMPTY_FORM);
   const [creating, setCreating] = useState(false);
   const [evacuating, setEvacuating] = useState(false);
@@ -103,7 +123,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
   // "Migrate" on a Machine lands here with the form open, once: coming back to
   // this page later shows the list again.
   useEffect(() => {
-    if (!prefillMachine) return;
+    if (!prefillMachine || isViewer()) return;
     setForm((f) => ({ ...f, machine: prefillMachine }));
     setFormError('');
     setCreating(true);
@@ -150,7 +170,25 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
 
   const showNs = allNamespaces();
   const keyOf = (m: MachineMigration) => `${m.metadata.namespace || ''}/${m.metadata.name}`;
-  const current = items.find((m) => keyOf(m) === selected) || null;
+  const listed = items.find((m) => keyOf(m) === selected);
+  const current = listed || (linked?.ref === selected ? linked?.migration : undefined) || null;
+  useEffect(() => {
+    if (!selected || !loaded || listed) return;
+    const [ns, name] = selected.split('/');
+    let cancelled = false;
+    api<MachineMigration>(`/api/v1/migrations/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`)
+      .then((migration) => !cancelled && setLinked({ ref: selected, migration }))
+      .catch((e) => !cancelled && setLinked({ ref: selected, error: friendlyError(e) }));
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, loaded, !!listed, items]);
+  // A followed link lands on its migration, not on the top of the list.
+  useEffect(() => {
+    if (!current || scrollTo.current !== selected) return;
+    scrollTo.current = null;
+    detail.current?.scrollIntoView({ block: 'nearest' });
+  }, [current, selected]);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -227,6 +265,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
           evacuating={evacuating}
           onMigrate={() => setCreating(true)}
           onEvacuate={() => setEvacuating((v) => !v)}
+          readOnly={isViewer()}
         />
         {load.error && <p role="alert" className="msg error">{load.error}</p>}
         {unavailable && <SetupSteps setup={MIGRATION_SETUP} />}
@@ -264,7 +303,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
             ) : load.error ? (
               'Could not load this list.'
             ) : (
-              <EmptyHint what="migrations" hint={unavailable ? 'Add a second node to move machines between nodes.' : 'Use Migrate a machine above. Progress shows here as it runs.'} />
+              <EmptyHint what="migrations" hint={unavailable ? 'Add a second node to move machines between nodes.' : isViewer() ? undefined : 'Use Migrate a machine above. Progress shows here as it runs.'} />
             )}
           </div>
         ) : (
@@ -282,7 +321,7 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
             </thead>
             <tbody>
               {items.map((m) => (
-                <tr key={keyOf(m)} onClick={() => setSelected(keyOf(m))} style={{ cursor: 'pointer', background: selected === keyOf(m) ? 'var(--row-sel)' : undefined }}>
+                <tr key={keyOf(m)} onClick={() => select(keyOf(m))} style={{ cursor: 'pointer', background: selected === keyOf(m) ? 'var(--row-sel)' : undefined }}>
                   {showNs && <td>{m.metadata.namespace}</td>}
                   <td>
                     {/* The row is clickable for a pointer; this is the same action for the keyboard. */}
@@ -304,7 +343,14 @@ export default function Migrations({ prefillMachine, onPrefillUsed }: { prefillM
         )}
       </div>
 
-      {current && <MigrationDetail key={keyOf(current)} migration={current} onChanged={refresh} onRetry={retryForm} />}
+      {current && (
+        <div ref={detail} className="span4">
+          <MigrationDetail key={keyOf(current)} migration={current} onChanged={refresh} onRetry={retryForm} />
+        </div>
+      )}
+      {!current && selected && linked?.ref === selected && linked.error && (
+        <p role="alert" className="msg error span4">Migration {selected} could not be shown: {linked.error}</p>
+      )}
 
       {creating && (
         <Sheet title="Migrate a machine" onClose={closeForm}>
@@ -485,7 +531,7 @@ function MigrationDetail({ migration, onChanged, onRetry }: { migration: Machine
 
       {st.adaptive && <AdaptivePanel status={st.adaptive} />}
 
-      {cancellable && <CancelButton migration={migration} onChanged={onChanged} />}
+      {cancellable && !isViewer() && <CancelButton migration={migration} onChanged={onChanged} />}
       {migration.spec.cancel && (st.phase === 'Starting' || st.phase === 'Running') && (
         <p className="msg">
           {postCopyStarted
@@ -493,7 +539,7 @@ function MigrationDetail({ migration, onChanged, onRetry }: { migration: Machine
             : "Cancel requested -- waiting for the source node's agent to abort the transfer."}
         </p>
       )}
-      {st.phase === 'NeedsRecovery' && <RecoveryPanel migration={migration} onChanged={onChanged} />}
+      {st.phase === 'NeedsRecovery' && !isViewer() && <RecoveryPanel migration={migration} onChanged={onChanged} />}
     </div>
   );
 }

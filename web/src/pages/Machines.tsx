@@ -4,7 +4,7 @@
 import { useConfirm } from '../components/Confirm';
 import Time from '../components/Time';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { api, apiJSON, getConfig, isAdmin } from '../api';
+import { api, apiJSON, getConfig, isAdmin, isViewer } from '../api';
 import { ApiError } from '../lib/errors';
 import { friendlyError } from '../lib/errors';
 import { Machine, KaironNode } from '../types';
@@ -279,7 +279,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
 
   // Palette "New machine" and #/machines/<ns>/<name> deep links.
   useEffect(() => {
-    const onNew = () => setCreating(true);
+    const onNew = () => !isViewer() && setCreating(true);
     const onHash = () => {
       const next = readRoute();
       setRoute(next);
@@ -761,10 +761,15 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
   ];
 
   const m = selectedMachine;
+  const viewer = isViewer();
+  const tabs = viewer ? MACHINE_TABS.filter((t) => t.id !== 'danger') : MACHINE_TABS;
+  const tab = viewer && route?.tab === 'danger' ? 'overview' : route?.tab;
 
   // The main actions, shared by the drawer and the full page.
   const actionsFor = (m: Machine) => (
-    isDeleting(m) ? (
+    viewer ? (
+      <span className="help actionnote">{isDeleting(m) ? 'Deleting…' : 'Read-only account.'}</span>
+    ) : isDeleting(m) ? (
       <button disabled>Deleting…</button>
     ) : (
     <>
@@ -989,13 +994,13 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
             <MachineCommands key={`commands ${refOf(m)}`} machine={m} />
             <Tabs
               label={`${m.metadata.name} sections`}
-              value={route.tab}
+              value={tab!}
               onChange={setTab}
-              tabs={MACHINE_TABS}
+              tabs={tabs}
             >
               {/* disabled reaches every control in the tab while the Machine is going away */}
               <fieldset className="plainfieldset" disabled={isDeleting(m)}>
-              {route.tab === 'overview' && (
+              {tab === 'overview' && (
                 <>
                   <MachineExpiry key={`expiry ${refOf(m)}`} machine={m} namespace={nsOf(m)} onChanged={refresh} />
                   <KV
@@ -1010,6 +1015,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                       ['Backend', m.spec.runtime?.backend],
                       ['Network mode', m.spec.network?.mode],
                       ['Created', <Time ts={m.metadata.creationTimestamp} />],
+                      ['Priority', viewer ? String(m.spec.priority ?? 0) : undefined],
                     ]}
                   />
                   <MachineMetrics namespace={nsOf(m)} name={m.metadata.name} />
@@ -1017,7 +1023,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                   {machinePhase(m) === 'Pending' && m.spec.resources.cpu && m.spec.resources.memory && (
                     <MachinePlacement cpu={m.spec.resources.cpu} memory={m.spec.resources.memory} />
                   )}
-                  <Section title="Scheduling priority" help="Higher numbers are placed first and evicted last when nodes are full. Default 0.">
+                  {!viewer && <Section title="Scheduling priority" help="Higher numbers are placed first and evicted last when nodes are full. Default 0.">
                     <div className="rowactions left">
                       <input
                         type="number"
@@ -1037,7 +1043,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                     {priorityEdits[refOf(m)] !== undefined && priorityError(priorityEdits[refOf(m)]) && (
                       <span role="alert" className="msg error">{priorityError(priorityEdits[refOf(m)])}</span>
                     )}
-                  </Section>
+                  </Section>}
                   {m.status?.phase === 'Error' ? (
                     <p className="help">Health readings and Fork apply to a Running Machine. This one is in the Error state: see the problem above first.</p>
                   ) : (
@@ -1049,7 +1055,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                 </>
               )}
 
-              {route.tab === 'console' && (
+              {tab === 'console' && (
                 <>
                   <Section title="Open a console" help="Work inside the guest from your browser. Each option needs the Machine to be Running.">
                     {!consoleEnabled && (
@@ -1068,13 +1074,13 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                         name="Graphical console"
                         desc="The VM's screen, keyboard and mouse over VNC. Works even before the guest boots or has networking."
                         onOpen={() => setConsoleFor(refOf(m))}
-                        reason={!consoleEnabled ? 'Console relay disabled' : m.status?.phase !== 'Running' ? 'Machine is not Running' : !consoleEligible(m) ? `Needs the qemu backend (this one uses ${m.spec.runtime?.backend})` : ''}
+                        reason={viewer ? 'Viewer accounts cannot open a console' : !consoleEnabled ? 'Console relay disabled' : m.status?.phase !== 'Running' ? 'Machine is not Running' : !consoleEligible(m) ? `Needs the qemu backend (this one uses ${m.spec.runtime?.backend})` : ''}
                       />
                       <ToolRow
                         name="Text console"
                         desc="A serial-style terminal through the guest agent."
                         onOpen={() => setTextConsoleFor(refOf(m))}
-                        reason={!consoleEnabled ? 'Console relay disabled' : !textConsoleEligible(m) ? 'Needs spec.guestAgent.console on a Running Machine' : ''}
+                        reason={viewer ? 'Viewer accounts cannot open a console' : !consoleEnabled ? 'Console relay disabled' : !textConsoleEligible(m) ? 'Needs spec.guestAgent.console on a Running Machine' : ''}
                       />
                       <ToolRow
                         name="Exec"
@@ -1100,7 +1106,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                 </>
               )}
 
-              {route.tab === 'disks' && (
+              {tab === 'disks' && (
                 <>
                   <KV rows={(m.spec.volumes ?? []).map((v) => [v.name, v.claimName ? `PVC ${v.claimName}` : 'volume'] as [string, string])} />
                   {!(m.spec.volumes ?? []).length && <p className="help">Boot disk: {bootDisk(m) || 'n/a'}.{diskRows(m).length === 0 && ' No extra volumes attached.'}</p>}
@@ -1109,7 +1115,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                 </>
               )}
 
-              {route.tab === 'network' && (
+              {tab === 'network' && (
                 <>
                   <Section title="How to reach this Machine" help={reach(m).hint}>
                     <KV
@@ -1130,18 +1136,18 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                 </>
               )}
 
-              {route.tab === 'capture' &&
+              {tab === 'capture' &&
                 (consoleEnabled && hasBeenPlaced(m) ? (
                   <MachineOps key={refOf(m)} namespace={nsOf(m)} name={m.metadata.name} part="capture" />
                 ) : (
                   <p className="help">{!consoleEnabled ? 'Packet capture needs the console relay (console.enabled=true in the Helm values).' : 'Packet capture needs a Machine that has been placed on a node.'}</p>
                 ))}
 
-              {route.tab === 'backup' && (
+              {tab === 'backup' && (
                 <>
                   <Section title="Snapshots" help="Point-in-time copies kept in the cluster. Manage them under Lifecycle, Snapshots.">
                     <div className="rowactions left">
-                      {nsOf(m) === currentNamespace() && <button disabled={!!snapshotBlock(m)} onClick={() => onSnapshot(m.metadata.name)}>Create snapshot</button>}
+                      {!viewer && nsOf(m) === currentNamespace() && <button disabled={!!snapshotBlock(m)} onClick={() => onSnapshot(m.metadata.name)}>Create snapshot</button>}
                     </div>
                     {snapshotBlock(m) && <p className="help">{snapshotBlock(m)}{!unplacedReason(m) && ' A VM-state checkpoint (below) works without one.'}</p>}
                   </Section>
@@ -1151,7 +1157,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
                 </>
               )}
 
-              {route.tab === 'danger' && (
+              {tab === 'danger' && (
                 <>
                   <Section title="Power" help="Halt cuts power without a clean shutdown. Hibernate saves memory to disk and stops the VM.">
                     <div className="rowactions left">
@@ -1182,9 +1188,11 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
     <div>
       <div className="toolbar" style={{ justifyContent: 'space-between' }}>
         <span className="usageHint">{items.length} machine{items.length === 1 ? '' : 's'}</span>
-        <button className="primary" onClick={() => setCreating(true)}>
-          <Plus size={14} style={{ verticalAlign: -2 }} /> New machine
-        </button>
+        {!viewer && (
+          <button className="primary" onClick={() => setCreating(true)}>
+            <Plus size={14} style={{ verticalAlign: -2 }} /> New machine
+          </button>
+        )}
       </div>
       {checkedItems.length > 0 && (
         <div className="toolbar" role="region" aria-label="Bulk actions">
@@ -1198,7 +1206,7 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
       <ActionError error={msg} />
       {loaded && items.length === 0 && !msg && !load.error ? (
         <div className="card">
-          <EmptyState title="No machines yet">Create one to get started — pick an image and a size.</EmptyState>
+          <EmptyState title="No machines yet">{viewer ? 'Your account is read-only; an operator can create one.' : 'Create one to get started — pick an image and a size.'}</EmptyState>
         </div>
       ) : (
         <ResourceTable
@@ -1207,12 +1215,12 @@ export default function Machines({ onMigrate, onSnapshot }: { onMigrate: (machin
           items={items}
           columns={columns}
           keyFn={refOf}
-          emptyText={<EmptyHint what="machines" hint="Use New machine above." />}
+          emptyText={<EmptyHint what="machines" hint={viewer ? undefined : 'Use New machine above.'} />}
           onRowClick={(x) => setSelected(refOf(x))}
           selectedKey={selected ?? undefined}
           csvName="kairon-machines"
-          checked={checked}
-          onCheckedChange={setChecked}
+          checked={viewer ? undefined : checked}
+          onCheckedChange={viewer ? undefined : setChecked}
         />
       )}
 

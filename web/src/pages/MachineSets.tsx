@@ -159,7 +159,7 @@ export default function MachineSets() {
             { header: 'Message', render: (s) => (isDeleting(s) ? 'Deleting it and its Machines; this can take a few minutes.' : [s.spec.paused && 'Paused', s.status?.message].filter(Boolean).join(': ') || '-') },
             {
               header: 'Scale',
-              render: (s) => (
+              render: (s) => isViewer() ? null : (
                 <span style={{ display: 'inline-flex', gap: '0.4em', alignItems: 'center' }}>
                   <input
                     type="number"
@@ -183,12 +183,12 @@ export default function MachineSets() {
               header: '',
               render: (s) => (
                 <span className="rowactions">
-                  <button disabled={isViewer() || isDeleting(s)} onClick={() => pause(s)} title="A paused MachineSet creates and deletes no replicas">
+                  {!isViewer() && <button disabled={isDeleting(s)} onClick={() => pause(s)} title="A paused MachineSet creates and deletes no replicas">
                     {s.spec.paused ? 'Resume' : 'Pause'}
-                  </button>
-                  <button className="danger" disabled={isViewer() || isDeleting(s)} onClick={() => remove(s.metadata.name)}>
+                  </button>}
+                  {!isViewer() && <button className="danger" disabled={isDeleting(s)} onClick={() => remove(s.metadata.name)}>
                     {isDeleting(s) ? 'Deleting…' : 'Delete'}
-                  </button>
+                  </button>}
                 </span>
               ),
             },

@@ -4,7 +4,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import SetupSteps from '../components/SetupSteps';
 import { ASSISTANT_SETUP } from '../lib/setup';
-import { api, apiJSON, apiErrorText, getConfig } from '../api';
+import { api, apiJSON, apiErrorText, getConfig, isViewer } from '../api';
 import AgentTools from '../components/AgentTools';
 import { currentNamespace } from '../lib/namespace';
 
@@ -77,54 +77,56 @@ export default function Assistant() {
 
   return (
     <div className="grid">
-      <div className="card span4">
-        <span className="eyebrow">AGENT PLANE · ASSISTANT</span>
-        <h3>Ask for a proposal</h3>
-        <p>
-          The configured model proposes an egress policy, a sealed claim, boot repair steps or an explanation. Kairon compiles and validates the answer before
-          showing it. Nothing here is applied.
-        </p>
-        {noModel && (
-          <>
-            <p className="msg" role="status">No model is configured on this install, so Ask cannot work. Diagnose below works without one.</p>
-            <SetupSteps setup={ASSISTANT_SETUP} />
-          </>
-        )}
-        <form onSubmit={ask}>
-          <fieldset className="plainfieldset" disabled={noModel}>
-          <div className="formgrid">
-            <label className="full">
-              Question
-              <input
-                required
-                value={form.question}
-                onChange={(e) => setForm({ ...form, question: e.target.value })}
-                placeholder="let job-7 reach pypi and our registry for 2h"
-              />
-            </label>
-            <label>
-              Tenant (optional)
-              <input value={form.tenant} onChange={(e) => setForm({ ...form, tenant: e.target.value })} placeholder="limit the proposal to this tenant" />
-            </label>
-            <label>
-              Namespace (optional)
-              <input value={form.namespace} onChange={(e) => setForm({ ...form, namespace: e.target.value })} placeholder="limit the proposal to this namespace" />
-            </label>
-            <p className="help full">When filled in, the proposal is made for exactly this tenant and namespace; the model cannot widen them.</p>
-            <label className="full">
-              Facts (optional)
-              <textarea rows={4} value={form.facts} onChange={(e) => setForm({ ...form, facts: e.target.value })} placeholder="paste drops, status or events" />
-            </label>
-          </div>
-          </fieldset>
-          <div className="formactions">
-            <button className="primary" type="submit" disabled={busy || noModel} title={noModel ? 'No model is configured on this install' : undefined}>
-              {busy ? 'Asking...' : 'Ask'}
-            </button>
-          </div>
-        </form>
-        {msg && <p className="msg error">{msg}</p>}
-      </div>
+      {!isViewer() && (
+        <div className="card span4">
+          <span className="eyebrow">AGENT PLANE · ASSISTANT</span>
+          <h3>Ask for a proposal</h3>
+          <p>
+            The configured model proposes an egress policy, a sealed claim, boot repair steps or an explanation. Kairon compiles and validates the answer before
+            showing it. Nothing here is applied.
+          </p>
+          {noModel && (
+            <>
+              <p className="msg" role="status">No model is configured on this install, so Ask cannot work. Diagnose below works without one.</p>
+              <SetupSteps setup={ASSISTANT_SETUP} />
+            </>
+          )}
+          <form onSubmit={ask}>
+            <fieldset className="plainfieldset" disabled={noModel}>
+            <div className="formgrid">
+              <label className="full">
+                Question
+                <input
+                  required
+                  value={form.question}
+                  onChange={(e) => setForm({ ...form, question: e.target.value })}
+                  placeholder="let job-7 reach pypi and our registry for 2h"
+                />
+              </label>
+              <label>
+                Tenant (optional)
+                <input value={form.tenant} onChange={(e) => setForm({ ...form, tenant: e.target.value })} placeholder="limit the proposal to this tenant" />
+              </label>
+              <label>
+                Namespace (optional)
+                <input value={form.namespace} onChange={(e) => setForm({ ...form, namespace: e.target.value })} placeholder="limit the proposal to this namespace" />
+              </label>
+              <p className="help full">When filled in, the proposal is made for exactly this tenant and namespace; the model cannot widen them.</p>
+              <label className="full">
+                Facts (optional)
+                <textarea rows={4} value={form.facts} onChange={(e) => setForm({ ...form, facts: e.target.value })} placeholder="paste drops, status or events" />
+              </label>
+            </div>
+            </fieldset>
+            <div className="formactions">
+              <button className="primary" type="submit" disabled={busy || noModel} title={noModel ? 'No model is configured on this install' : undefined}>
+                {busy ? 'Asking...' : 'Ask'}
+              </button>
+            </div>
+          </form>
+          {msg && <p className="msg error">{msg}</p>}
+        </div>
+      )}
       {result && (
         <div className="card span4">
           <span className="eyebrow">
@@ -189,7 +191,7 @@ export default function Assistant() {
           </>
         )}
       </div>
-      <AgentTools />
+      {!isViewer() && <AgentTools />}
     </div>
   );
 }

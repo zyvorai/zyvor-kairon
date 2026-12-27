@@ -1,3 +1,22 @@
+# Unreleased
+
+## Fixes
+
+- Dashboard, Topology: a node whose status could not be read (for example by a namespace-scoped account, which may not
+  list nodes) is shown as "Status unknown" with the reason, no longer as "Not ready". The migration confirmation is
+  laid out as readable text with its buttons beside it.
+- Dashboard: `#/migrations/<namespace>/<name>` opens that migration, and choosing a row puts its link in the address bar.
+- Dashboard: a `viewer` account is no longer offered controls that the server refuses. An admin account with the
+  `viewer` role keeps its controls, as the server does not limit it.
+- `kaironctl migrate` fails for a Machine that does not exist, and refuses a cold or auto migration of a Machine whose
+  root disk exists only on its node instead of creating one the controller leaves `Blocked`.
+- `kaironctl get` accepts `-A`/`--all-namespaces` and `-l`; `get quotas` has an `ENFORCED` column and says why a quota
+  is not enforced.
+- `kaironctl <command> <unknown-subcommand>` exits non-zero instead of printing help and exiting 0.
+- The hint after a missing node points to `kaironctl get nodes`.
+- A fleet resource without a `spec` is rejected with "spec is required" instead of "EOF".
+- `kaironctl doctor` and `selftest` no longer say installed CRDs have every field when no Kairon CRD is installed.
+
 # Kairon v0.11.1 (2026-12-26)
 
 A patch release with fixes for the shared dashboard token, `kaironctl agent audit-verify` and several dashboard and

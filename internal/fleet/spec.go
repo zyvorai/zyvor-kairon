@@ -129,6 +129,9 @@ type LedgerSpec struct {
 
 func decode[T any](raw json.RawMessage) (T, error) {
 	var out T
+	if t := bytes.TrimSpace(raw); len(t) == 0 || string(t) == "null" {
+		return out, fmt.Errorf("spec is required")
+	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
 	err := d.Decode(&out)

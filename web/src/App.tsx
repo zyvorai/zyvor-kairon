@@ -38,7 +38,7 @@ import Account from './pages/Account';
 import Assistant from './pages/Assistant';
 import Login from './pages/Login';
 import OIDCCallback from './pages/OIDCCallback';
-import { api, logout, SESSION_CHANGED_EVENT, token, UNAUTHORIZED_EVENT, username, usingDefaultPassword } from './api';
+import { api, isViewer, logout, SESSION_CHANGED_EVENT, token, UNAUTHORIZED_EVENT, username, usingDefaultPassword } from './api';
 import { KaironNode, Machine } from './types';
 import Storage from './pages/Storage';
 import Pools from './pages/Pools';
@@ -201,7 +201,11 @@ export default function App() {
         run: () => setPage('account'),
       },
     ];
-    return [...actions, ...startEntries(machines, openMachine), ...machineVerbEntries(machines, goMigrate, goSnapshot, nodes), ...pages, ...ms];
+    // A read-only account is offered no action that would be refused.
+    const offered = isViewer()
+      ? actions.filter((a) => a.key === 'action:change-password')
+      : [...actions, ...startEntries(machines, openMachine), ...machineVerbEntries(machines, goMigrate, goSnapshot, nodes)];
+    return [...offered, ...pages, ...ms];
   }, [machines, nodes, setPage, weakPassword]);
 
   function goMigrate(machine: string) {

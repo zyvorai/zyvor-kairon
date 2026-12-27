@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useState } from 'react';
-import { apiErrorText, apiJSON } from '../api';
+import { apiErrorText, apiJSON, isViewer } from '../api';
 import { DeviceRow, DeviceState } from '../lib/hotplug';
 import { useConfirm } from './Confirm';
 import { useToast } from './Toast';
@@ -56,7 +56,7 @@ export default function DeviceList({ kind, namespace, name, rows, onChanged, con
               {r.reason && <p className={r.state.includes('failed') ? 'msg error' : 'help'}>{r.reason}</p>}
               {r.state.includes('failed') && <p className="help">kairon-node keeps retrying.</p>}
             </div>
-            {r.requested && (
+            {r.requested && !isViewer() && (
               <button className="sm" disabled={!!busy || !!control} title={control || undefined} aria-label={`${verb} ${noun} ${r.name}`} onClick={() => detach(r.name)}>
                 {verb}
               </button>

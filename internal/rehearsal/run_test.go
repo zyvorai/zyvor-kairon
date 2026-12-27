@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,7 +27,10 @@ import (
 // readiness. Guest commands are REAL Python/SQLite/HTTP subprocesses against
 // the restored files; this is deliberately not advertised as a KVM lab test.
 type fixture struct {
-	t           *testing.T
+	t *testing.T
+	// mu guards the maps and logs below: a request the client gave up on (a
+	// timed-out context) is still being served while the next one arrives.
+	mu          sync.Mutex
 	objects     map[string]json.RawMessage
 	files       map[string][]byte
 	deleted     []string
@@ -94,6 +98,8 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 func (f *fixture) serve(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.requests = append(f.requests, r.Method+" "+r.URL.Path)
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method == "GET" {
@@ -239,10 +245,16 @@ func (f *fixture) runner() *Runner {
 			f.t.Fatal("production guest execution")
 		}
 		var m model.Machine
+		f.mu.Lock()
 		_ = json.Unmarshal(f.objects[objectPath("machines", name)], &m)
+		var disk []byte
+		if len(m.Spec.Volumes) > 0 {
+			disk = f.files[m.Spec.Volumes[0].ClaimName]
+		}
+		f.mu.Unlock()
 		path := filepath.Join(f.dir, name+".db")
 		if _, err := os.Stat(path); os.IsNotExist(err) {
-			if err := os.WriteFile(path, f.files[m.Spec.Volumes[0].ClaimName], 0600); err != nil {
+			if err := os.WriteFile(path, disk, 0600); err != nil {
 				return ExecResult{}, err
 			}
 		}

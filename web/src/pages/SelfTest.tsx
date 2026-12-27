@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, apiErrorText, apiJSON, isAdmin } from '../api';
+import { api, apiErrorText, apiJSON, isAdmin, isViewer } from '../api';
 import { friendlyError } from '../lib/errors';
 import EmptyHint from '../components/EmptyHint';
 import {
@@ -157,7 +157,9 @@ export default function SelfTest() {
         )}
         {noticesFor(planned, exposeNetwork).map((n) => <p key={n} className="msg error" role="note">{n}</p>)}
         <div className="rowactions" style={{ justifyContent: 'flex-start', marginTop: 8 }}>
-          {running ? (
+          {isViewer() ? (
+            <span className="help">Your account is read-only; an operator can run the self-test.</span>
+          ) : running ? (
             <button className="danger" onClick={cancel}>Cancel</button>
           ) : (
             <button className="primary" onClick={start} disabled={busy}>{run ? 'Run again' : 'Run self-test'}</button>
