@@ -111,13 +111,14 @@ function WhatsNew() {
               'A stopped image-booted Machine now keeps its disk.',
               'Services over several Machines (experimental).',
               'Opt-in Kubernetes RBAC roles and per-action checks for the dashboard.',
+              'v0.11.1 fixes the shared dashboard token and kaironctl agent audit-verify.',
             ]}
           />
         </div>
         <div>
-          <h3>Upgrading to v0.11.0</h3>
+          <h3>Upgrading to v0.11</h3>
           <p className="zv-note">
-            Apply the v0.11.0 CRDs first, then upgrade with --reset-then-reuse-values or kaironctl upgrade, not
+            Apply the v0.11.1 CRDs first, then upgrade with --reset-then-reuse-values or kaironctl upgrade, not
             --reuse-values. Read the behaviour changes in the release notes before you start.
           </p>
           <Actions>

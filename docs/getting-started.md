@@ -303,7 +303,7 @@ helm install kairon charts/kairon -n kairon-system --create-namespace \
 
 If a per-node data-plane Secret is set but lacks a node's three files, that node's pod fails its init container on purpose rather than falling back to a shared identity. With `dataplaneTlsSecretName` empty, the shared `kairon-migration-tls` certificate is staged instead (weaker: every node can present the same identity). The migration data plane is only encrypted end to end once each node's host-level adapter is also configured for TLS; see [migration TLS](guides/machine-migration-tls.md) and the [runbook](runbook-migration-failures.md#unencrypted-migration-data-plane).
 
-See [`charts/kairon/values-production.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/charts/kairon/values-production.yaml) and [`docs/COMPATIBILITY.md`](COMPATIBILITY.md). The webhook and the production profile have been exercised by unit tests and chart rendering only, not on a real cluster ([`TEST_REPORT.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/TEST_REPORT.md)).
+See [`charts/kairon/values-production.yaml`](https://github.com/zyvorai/zyvor-kairon/blob/main/charts/kairon/values-production.yaml) and [`docs/COMPATIBILITY.md`](COMPATIBILITY.md). The webhook and the production profile have been exercised by unit tests and chart rendering only, not on a real cluster.
 
 ### Install from the published chart (GHCR)
 

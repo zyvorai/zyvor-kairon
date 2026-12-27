@@ -194,5 +194,4 @@ most `maxStep` replicas at a time, and checks scale-down against
 - **Untested end to end.** The scale subresource, selector, membership
   metric and recording rules are covered by unit tests, `promtool check
   rules` and `scripts/validate.py`. No HPA, prometheus-adapter or KEDA
-  install against a live cluster has been recorded yet (see
-  [`TEST_REPORT.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/TEST_REPORT.md)).
+  install against a live cluster has been recorded yet.

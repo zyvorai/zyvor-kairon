@@ -52,10 +52,10 @@ The pieces exist (NUMA and CPU pinning, hugepages, topology-aware placement with
 <details>
 <summary><strong>What was actually run.</strong></summary>
 
-Two-host live migration ran on a real lab on 2026-10-14: cold, source failure, controller failover, all three adaptive cases and post-copy source failure pass in both directions on matched QEMU 10.2.1. Plain pre-copy under a heavy write load did not converge, and the `NeedsRecovery` drill passed 5 of 6 runs with one unexplained failure that left a migration in `Adopting`. There is no live + eBPF run and no nightly CI yet, so it stays Preview. v0.10.4 and later were verified by unit tests and CI; see [TEST_REPORT.md](https://github.com/zyvorai/zyvor-kairon/blob/main/TEST_REPORT.md) for what was run on real hosts. Honest gaps live in [docs/STATUS.md](STATUS.md); what comes next is in [ROADMAP.md](https://github.com/zyvorai/zyvor-kairon/blob/main/ROADMAP.md).
+Two-host live migration ran on a real lab on 2026-10-14: cold, source failure, controller failover, all three adaptive cases and post-copy source failure pass in both directions on matched QEMU 10.2.1. Plain pre-copy under a heavy write load did not converge, and the `NeedsRecovery` drill passed 5 of 6 runs with one unexplained failure that left a migration in `Adopting`. There is no live + eBPF run and no nightly CI yet, so it stays Preview. v0.10.4 and later were verified by unit tests and CI; see [COMPATIBILITY.md](COMPATIBILITY.md) for what was run on real hosts. Honest gaps live in [docs/STATUS.md](STATUS.md); what comes next is in [ROADMAP.md](https://github.com/zyvorai/zyvor-kairon/blob/main/ROADMAP.md).
 
 </details>
 
-**The latest release is v0.11.1.** Its published chart and images have not been installed on a host yet. See the [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) for its behaviour changes, upgrade steps and known issues, and [TEST_REPORT.md](https://github.com/zyvorai/zyvor-kairon/blob/main/TEST_REPORT.md) for what was run on earlier releases.
+**The latest release is v0.11.1.** Its published chart and images have not been installed on a host yet. See the [release notes](https://github.com/zyvorai/zyvor-kairon/blob/main/RELEASE_NOTES.md) for its behaviour changes, upgrade steps and known issues, and [COMPATIBILITY.md](COMPATIBILITY.md) for what has been run.
 
 ---

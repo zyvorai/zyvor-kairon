@@ -44,7 +44,7 @@ The root [README](https://github.com/zyvorai/zyvor-kairon/blob/main/README.md) i
 | [`ARCHITECTURE.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/ARCHITECTURE.md) | The ten-minute tour: components, request flow, trust boundaries/deployment topology, design rationale |
 | [`deploy/`](deploy/helm.md) | Install paths: [Helm](deploy/helm.md), [one command to a host](deploy/bare-metal.md), [kind](deploy/kind.md), [air-gapped](deploy/air-gapped.md), [macOS](deploy/macos.md) |
 | [`RELEASING.md`](RELEASING.md) · [`STABILITY.md`](STABILITY.md) | How a release is cut and checked; the GA and Experimental labels and how CI enforces them |
-| [`TEST_REPORT.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/TEST_REPORT.md) | What was and was not verified per release (read this before trusting a claim) |
+| [`COMPATIBILITY.md`](COMPATIBILITY.md) | What was and was not run, with dates (read this before trusting a claim) |
 | [`getting-started.md`](getting-started.md) | Install, first Machine, cold migrate, live migration, the dashboard, Network Fabric |
 | [`tutorials/machine-lifecycle.md`](tutorials/machine-lifecycle.md) | Narrated walkthrough: one Machine through create → relocate → snapshot → restore |
 | [`tutorials/first-hour-kaironctl.md`](tutorials/first-hour-kaironctl.md) | A newcomer's first hour with `kaironctl`: start, test, manage, troubleshoot |

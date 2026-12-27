@@ -157,7 +157,7 @@ Known limitations of the username/password mode: with `ui.replicaCount > 1`, ses
 - **Backed qcow2 images are refused** (the backing-file path would be read on the node); non-finite or overflowing CPU/memory quantities are rejected; OCI containerDisk pulls share the download size cap.
 - **Migration peer and finalizer races** (concurrent prepare/heartbeat; optimistic-locked finalizer adds) and **CSI node** CHAP redaction and iSCSI/NVMe/`fsType` validation.
 
-Known gaps: changing your own password does not revoke your other sessions; Machines created directly with `kubectl` bypass the dashboard's privileged-port-forward check; OIDC against a real identity provider, the admission webhook against a real API server and the dashboard's behaviour in a browser after the hardening above were not verified when it was added (see [`TEST_REPORT.md`](TEST_REPORT.md)).
+Known gaps: changing your own password does not revoke your other sessions; Machines created directly with `kubectl` bypass the dashboard's privileged-port-forward check; OIDC against a real identity provider, the admission webhook against a real API server and the dashboard's behaviour in a browser after the hardening above were not verified when it was added.
 
 ## Per-action Kubernetes RBAC (opt-in)
 
