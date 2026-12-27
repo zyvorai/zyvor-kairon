@@ -33,8 +33,7 @@ with a message, and `values-production.yaml` turns the webhook on.
 The script's certificates are valid for 30 days (`CERT_DAYS=N` changes it) and its CA is a throwaway one: with
 the default `failurePolicy: Fail`, an expired serving certificate blocks every Machine and MachineMigration write,
 so in production use cert-manager or your own CA with a rotation process, and renew before expiry.
-The webhook has been exercised by unit tests only, not against a real API server in the project's own CI
-([`TEST_REPORT.md`](https://github.com/zyvorai/zyvor-kairon/blob/main/TEST_REPORT.md)).
+The webhook has been exercised by unit tests only, not against a real API server in the project's own CI.
 
 **CPU and memory quantities.** The quantity parser (`model.ParseVCPUs`/`ParseMemoryMiB`/`ParseBytes`)
 returns an error for `NaN`, `Inf` and out-of-range values (for example `NaN`, `1e30Gi`, more than 2^20 vCPUs or 2^40 MiB

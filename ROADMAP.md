@@ -5,7 +5,7 @@ Open work only, not dated commitments. What has shipped is in [`RELEASE_NOTES.md
 
 ## Prove it on real hardware
 
-- [ ] Install, upgrade and self-test of the current release on a real host, recorded in [`TEST_REPORT.md`](TEST_REPORT.md).
+- [ ] Install, upgrade and self-test of the current release on a real host, recorded in [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
 - [ ] Green multi-host migration matrix (cold + live + live-eBPF) on the Zyvor lab
   - [ ] Lab vars/secrets: `KAIRON_HW_MACHINE`, `KAIRON_HW_TARGET_NODE` (the nightly fails without them), `KAIRON_UI_URL`, `KAIRON_UI_TOKEN`, `KAIRON_HW_EBPF_MACHINE` (core profile), `KAIRON_HW_IMAGE`, `KAIRON_HW_SOURCE_SSH`, `KAIRON_HW_TARGET_SSH`, `KAIRON_HW_POSTCOPY_MACHINE` (full profile) -- [list](docs/runbook-migration-matrix.md#what-is-still-missing-for-a-green-nightly)
   - [ ] Live pre-copy under load passing (failed 2026-10-14: did not converge at the lab's link speed; not a configuration gap)

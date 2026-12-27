@@ -189,8 +189,7 @@ root-cause discovery or autonomous production repair.
 
 Run `scripts/test-advanced-operations.sh` for automated scenarios. It uses a TCP
 Kubernetes API simulator, independent real SQLite files and real Python HTTP
-probes; no VM host is required. Read the [validation record](../validation/advanced-operations-2026-10-15.md)
-for exact scope and results. `scripts/lab-advanced-operations.sh` runs your edited
+probes; no VM host is required. `scripts/lab-advanced-operations.sh` runs your edited
 plans in a configured disposable cluster. It applies the supplied live change
 plan: use only lab targets. Native KVM boot, CSI restore, nftables enforcement,
 real policy convergence and migration benefit still need hardware qualification.
