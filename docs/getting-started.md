@@ -539,28 +539,12 @@ certificate; `console.tls.secretName` brings your own, and
 `console.tls.enabled: false` or `deploy-remote.sh --console-insecure-http`
 opts out) -- see `console.tls.*` in `values.yaml`.
 
-**Node setup for the graphical console.** Two things are needed, and without
-them the console button and `kaironctl vnc` fail (`kaironctl vnc screenshot
-NAME` prints the reason, and so does the `kairon-ui` log).
+**No node setup is needed for the graphical console.** `kairon-node` gets the screen from FluxVM's API (a
+single-use ticket), so it needs no access to the VM's files. `console.enabled=true` is enough.
 
-1. On a Helm install, mount FluxVM's per-VM directory into `kairon-node`:
-   `--set console.vmSocketDir=/var/lib/fluxvm/instances` (from the
-   `0.10.11` chart; `0.10.6` and earlier cannot do this).
-2. FluxVM creates `vnc.sock` root-owned, and `kairon-node` runs as UID 65532
-   without capabilities. On each VM node give that user access, including to
-   sockets created later. A default ACL is not enough on its own: a new socket
-   also takes FluxVM's umask, so that has to leave the group bits writable.
-
-```bash
-sudo setfacl -R -m u:65532:rwX,d:u:65532:rwX /var/lib/fluxvm/instances
-sudo install -d /etc/systemd/system/fluxvm.service.d
-printf '[Service]\nUMask=0002\n' | sudo tee /etc/systemd/system/fluxvm.service.d/console-acl.conf
-sudo systemctl daemon-reload && sudo systemctl restart fluxvm   # running VMs are left alone
-```
-
-The ACL also lets that user read the VM disks in the same directory. VMs that
-were already running before the umask change need a stop and start, or the
-`setfacl -R` line again.
+With a FluxVM too old to issue screen tickets, `kairon-node` opens the VM's `vnc.sock` itself. That needs
+`--set console.vmSocketDir=/var/lib/fluxvm/instances` and file access for UID 65532, which also lets that user read
+and write the VM disks in the same directory. Upgrading FluxVM is the better fix.
 
 Bare-metal alternative:
 

@@ -891,14 +891,8 @@ console:
   # lookup+randAlphaNum pattern as kairon-ui-session).
   existingSecret: ""
   existingSecretKey: "token"
-  # The graphical (VNC) console and `kaironctl vnc` need kairon-node to reach
-  # each VM's vnc.sock. Set this to FluxVM's per-VM directory on the host
-  # (default install: /var/lib/fluxvm/instances) to mount it read-only into
-  # kairon-node. Empty mounts nothing and the VNC console cannot connect.
-  # The host must also let UID 65532 write to the sockets: see
-  # docs/getting-started.md#vnc-console. The other console features (logs,
-  # text console, guest exec, port-forward) go through FluxVM's API and do not
-  # need it.
+  # Only for a FluxVM too old to serve screens over its API: the directory holding its per-VM vnc.sock, mounted
+  # into kairon-node. Leave empty otherwise (docs/getting-started.md#vnc-console).
   vmSocketDir: ""
   tls:
     # One-way TLS on the kairon-ui -> kairon-node console hop, ON by default

@@ -527,6 +527,21 @@ func (s *Server) handleConsole(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf("lookup runtime: %v", err), http.StatusBadGateway)
 		return
 	}
+	// FluxVM serves the screen itself, so this agent needs no access to the VM's files. Opening vnc.sock directly is
+	// only for a FluxVM that cannot do that.
+	ticket, err := s.Flux.VNCTicket(r.Context(), runtimeID)
+	var status *fluxvm.StatusError
+	switch {
+	case err == nil && ticket != "":
+		s.relayWebSocket(w, r, fluxWebSocketURL(s.Flux, "/console/ws/"+url.PathEscape(ticket), ""), "console")
+		return
+	case errors.As(err, &status) && status.StatusCode == http.StatusConflict:
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	case err != nil && !(errors.As(err, &status) && noVNCTicket(status.StatusCode)):
+		http.Error(w, fmt.Sprintf("open console: %v", err), http.StatusBadGateway)
+		return
+	}
 	if rec.Workspace == "" {
 		http.Error(w, "runtime has no workspace (not a QEMU VM, or FluxVM predates workspace reporting)", http.StatusBadRequest)
 		return
@@ -553,6 +568,15 @@ func (s *Server) handleConsole(w http.ResponseWriter, r *http.Request) {
 	ws := websocket.NetConn(r.Context(), conn, websocket.MessageBinary)
 	relay(ws, sock)
 	_ = conn.Close(websocket.StatusNormalClosure, "")
+}
+
+// noVNCTicket reports the answers of a FluxVM that has no screen tickets: no such route, or no "vnc" kind.
+func noVNCTicket(status int) bool {
+	switch status {
+	case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusUnprocessableEntity:
+		return true
+	}
+	return false
 }
 
 // fluxWebSocketURL turns c's own BaseURL (http(s)://host:port, exactly
@@ -582,6 +606,11 @@ func (s *Server) handleTextConsole(w http.ResponseWriter, r *http.Request) {
 	}
 	runtimeID := r.PathValue("runtimeID")
 	upstreamURL := fluxWebSocketURL(s.Flux, "/v1/vms/"+url.PathEscape(runtimeID)+"/console", r.URL.RawQuery)
+	s.relayWebSocket(w, r, upstreamURL, "text console")
+}
+
+// relayWebSocket dials FluxVM at upstreamURL and pipes the caller's WebSocket to it.
+func (s *Server) relayWebSocket(w http.ResponseWriter, r *http.Request, upstreamURL, what string) {
 	dialOpts := &websocket.DialOptions{HTTPClient: s.Flux.HTTP, HTTPHeader: s.Flux.AuthHeader()}
 	dialCtx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	upstream, resp, err := websocket.Dial(dialCtx, upstreamURL, dialOpts)
@@ -590,7 +619,7 @@ func (s *Server) handleTextConsole(w http.ResponseWriter, r *http.Request) {
 		defer func() { _ = resp.Body.Close() }()
 	}
 	if err != nil {
-		http.Error(w, fmt.Sprintf("dial fluxvm text console: %v", err), http.StatusBadGateway)
+		http.Error(w, fmt.Sprintf("dial fluxvm %s: %v", what, err), http.StatusBadGateway)
 		return
 	}
 	defer func() { _ = upstream.CloseNow() }()
