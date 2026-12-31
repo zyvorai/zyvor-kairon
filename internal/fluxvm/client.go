@@ -568,6 +568,22 @@ func (c *Client) LookupByName(ctx context.Context, name string) (*Record, error)
 	return &one, nil
 }
 
+// VNCTicket asks FluxVM for a single-use, 30 s ticket for a VM's screen, redeemed at GET /console/ws/{ticket}. An
+// empty ticket with no error means this FluxVM did not issue one.
+func (c *Client) VNCTicket(ctx context.Context, id string) (string, error) {
+	data, err := c.do(ctx, http.MethodPost, "/v1/vms/"+url.PathEscape(id)+"/ws-ticket", map[string]string{"kind": "vnc"})
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Ticket string `json:"ticket"`
+	}
+	if err := json.Unmarshal(data, &out); err != nil {
+		return "", fmt.Errorf("decode ws-ticket: %w", err)
+	}
+	return out.Ticket, nil
+}
+
 func (c *Client) Get(ctx context.Context, id string) (*Record, error) {
 	data, err := c.do(ctx, http.MethodGet, "/v1/vms/"+url.PathEscape(id), nil)
 	if err != nil {
