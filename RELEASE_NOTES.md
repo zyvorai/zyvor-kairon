@@ -1,5 +1,7 @@
 # Unreleased
 
+- **Stricter image import.** kairon-node validates OVA archives and disk headers before handing them to FluxVM; a self-contained `monolithicSparse` or `streamOptimized` VMDK is accepted, text descriptors and delta disks are refused ([guide](docs/guides/machine-image-import.md#backing-files-are-refused)).
+
 ## New
 
 - `kaironctl discard-hibernation NAME` throws away a hibernated Machine's saved memory so that it boots from disk, and
