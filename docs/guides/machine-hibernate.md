@@ -109,11 +109,15 @@ still listed: kairon-node adds them again after the restart.
 
 ## Throwing the saved state away
 
-Annotate the Machine to boot from disk instead of resuming:
+To boot from disk instead of resuming (what was only in memory is lost):
 
 ```sh
-kubectl annotate machine db kairon.zyvor.dev/discard-hibernation=true
+kaironctl discard-hibernation db   # asks first; --yes in a script
+kaironctl start db                 # if db is still set to Hibernated
 ```
+
+This sets the `kairon.zyvor.dev/discard-hibernation=true` annotation, which
+`kubectl annotate` can also set.
 
 kairon-node deletes the saved state, removes the annotation and clears
 `status.hibernation`; the next `Running` is a fresh boot. Setting

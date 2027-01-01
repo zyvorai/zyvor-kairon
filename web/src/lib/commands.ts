@@ -202,15 +202,14 @@ function machineAction(req: CliRequest, ns: string, name: string, verb: string, 
   const m = shellQuote(name);
   const n = flag('-n', ns);
   const b = (req.body ?? {}) as Obj;
-  const kubectl = `kubectl annotate machine.kairon.zyvor.dev ${m} ${n}`;
   if (POWER[verb]) return exact(line('kaironctl', POWER[verb], m, n));
   switch (verb) {
     case 'soft-reboot':
       return exact(line('kaironctl soft-reboot', m, n), UI_RELAY);
     case 'discard-hibernation':
-      return exact(`${kubectl} kairon.zyvor.dev/discard-hibernation=true --overwrite`, 'kaironctl has no command for this. The dashboard also refuses when there is no saved state.');
+      return exact(line('kaironctl discard-hibernation', m, n), 'Asks first (--yes skips the question).');
     case 'rearm-health-restarts':
-      return exact(`${kubectl} kairon.zyvor.dev/health-restarts- kairon.zyvor.dev/health-restarts-exhausted-`, 'kaironctl has no command for this.');
+      return exact(line('kaironctl rearm-health-restarts', m, n));
     case 'priority':
       return exact(line('kaironctl edit machine', m, n, `--priority=${num(b.priority)}`));
     case 'lifetime':

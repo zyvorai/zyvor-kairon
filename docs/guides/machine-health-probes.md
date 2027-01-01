@@ -79,7 +79,8 @@ existing `kairon.zyvor.dev/restart-requested` annotation (the same request
 - **Cap:** after `maxRestarts` (default 3) it stops, records one `Warning`
   Event (`HealthRestartsExhausted`) and sets
   `kairon.zyvor.dev/health-restarts-exhausted`. The Machine stays not Ready;
-  fix it, or delete the two annotations to re-arm the policy.
+  fix it, then run `kaironctl rearm-health-restarts NAME` (or delete the two
+  annotations) to re-arm the policy.
 - **Reset:** once liveness has passed for `resetAfterSeconds` since the last
   restart, the counter is cleared.
 - **Events:** each restart records a `Normal` `HealthRestart` Event

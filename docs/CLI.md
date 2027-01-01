@@ -188,6 +188,8 @@ kaironctl unfreeze MACHINE [--no-wait]
 kaironctl stop|halt MACHINE [--grace-period N | --force]   # N seconds for the guest to power off first (guest agent)
 kaironctl restart|reset MACHINE [--dry-run]               # power-cycle a Running Machine on the same node
 kaironctl soft-reboot MACHINE [--dry-run]                   # guest OS reboots itself (Running + guest agent, admin); reports "requested"
+kaironctl discard-hibernation MACHINE [--yes] [--dry-run]    # drop saved memory, boot from disk at the next start; asks first; guides/machine-hibernate.md
+kaironctl rearm-health-restarts MACHINE [--dry-run]          # let health probes restart it again after maxRestarts; guides/machine-health-probes.md
 kaironctl wait MACHINE [--for phase=Running|ip|agent|ssh[=PORT]|port=PORT|delete] [--timeout 5m] [--interval D]
 kaironctl expose MACHINE --port P [--target-port T] [--type ClusterIP|NodePort|LoadBalancer] [--name N] [--protocol TCP|UDP|SCTP] [--node-port N] [--dry-run] [--force] [-o json|yaml]
 kaironctl expose --selector K=V[,K=V] --name N --port P [the same flags]
