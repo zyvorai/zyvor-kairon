@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Zyvor · https://zyvor.dev
+# Copyright 2027 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 """Offline SQLite + real HTTP compatibility fixture, using only Python stdlib.
 Install at /opt/kairon-rehearsal/app.py on a Linux guest with python3 and QGA.

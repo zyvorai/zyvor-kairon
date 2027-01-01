@@ -1,4 +1,4 @@
-// Copyright 2026 Zyvor · https://zyvor.dev
+// Copyright 2027 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 // The dashboard works in one namespace at a time. The server scopes every

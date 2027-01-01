@@ -1,4 +1,4 @@
-# Copyright 2026 Zyvor · https://zyvor.dev
+# Copyright 2027 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 # Control plane endpoint: kube-vip announces CONTROL_PLANE_ENDPOINT_HOST, a
 # free address on the Machines' network. Untested on a real network.

@@ -1,4 +1,4 @@
-# Copyright 2026 Zyvor · https://zyvor.dev
+# Copyright 2027 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 {{- if and .Values.webhook.enabled (or (not .Values.webhook.tlsSecretName) (not .Values.webhook.caBundle)) }}

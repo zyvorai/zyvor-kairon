@@ -2,7 +2,7 @@
 # rules in /etc/apparmor.d/local/kairon-runtime, or delete this first line to
 # take the file over.
 #
-# Copyright 2026 Zyvor · https://zyvor.dev
+# Copyright 2027 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 #
 # Derived from zyvor-fluxvm deploy/apparmor/fluxvm (d9f02a8). The profiles are

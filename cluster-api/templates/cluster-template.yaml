@@ -1,4 +1,4 @@
-# Copyright 2026 Zyvor · https://zyvor.dev
+# Copyright 2027 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 # Control plane endpoint: you supply a load balancer at
 # CONTROL_PLANE_ENDPOINT_HOST:CONTROL_PLANE_ENDPOINT_PORT that forwards to
