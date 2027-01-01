@@ -538,7 +538,7 @@ func (s *Server) handleConsole(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &status) && status.StatusCode == http.StatusConflict:
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
-	case err != nil && !(errors.As(err, &status) && noVNCTicket(status.StatusCode)):
+	case err != nil && (!errors.As(err, &status) || !noVNCTicket(status.StatusCode)):
 		http.Error(w, fmt.Sprintf("open console: %v", err), http.StatusBadGateway)
 		return
 	}
