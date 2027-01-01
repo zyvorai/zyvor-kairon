@@ -1,4 +1,4 @@
-// Copyright 2026 Zyvor · https://zyvor.dev
+// Copyright 2027 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 // Why a typed session TTL (in minutes) cannot be used, or '' when it can. An empty box means no expiry.

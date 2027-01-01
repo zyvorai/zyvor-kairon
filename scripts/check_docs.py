@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Zyvor · https://zyvor.dev
+# Copyright 2027 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 """check_docs.py -- relative links, anchors and Helm --set keys in the Markdown docs.
 

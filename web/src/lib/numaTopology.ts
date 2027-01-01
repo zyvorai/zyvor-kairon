@@ -1,4 +1,4 @@
-// Copyright 2026 Zyvor · https://zyvor.dev
+// Copyright 2027 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 // GET /api/v1/nodes/{node}/topology (internal/uiapi/nodetopology.go).

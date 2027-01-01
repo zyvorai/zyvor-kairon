@@ -1,6 +1,6 @@
 # Kairon Free Use Addendum, version 1.0, to the Zyvor Production Licence v2.0
 
-Copyright © 2026 Zyvor AI Labs Private Limited.
+Copyright © 2027 Zyvor AI Labs Private Limited.
 
 ## A. Application and precedence
 

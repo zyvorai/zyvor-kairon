@@ -1,4 +1,4 @@
-# Copyright 2026 Zyvor · https://zyvor.dev
+# Copyright 2027 Zyvor · https://zyvor.dev
 # SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 # The Cluster API provider is its own Go module, which the ci workflow does not

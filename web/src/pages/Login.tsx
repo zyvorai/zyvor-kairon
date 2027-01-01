@@ -1,4 +1,4 @@
-// Copyright 2026 Zyvor · https://zyvor.dev
+// Copyright 2027 Zyvor · https://zyvor.dev
 // SPDX-License-Identifier: LicenseRef-Zyvor-Production-2.0
 
 import Logo from '../components/Logo';
@@ -100,7 +100,7 @@ function LoginChrome({ children, hint, stats }: { children: React.ReactNode; hin
         </section>
       </main>
       <footer className="loginhost">
-        &copy; 2026 Zyvor &middot; <a href="https://zyvor.dev" target="_blank" rel="noopener noreferrer">zyvor.dev</a>
+        &copy; 2027 Zyvor &middot; <a href="https://zyvor.dev" target="_blank" rel="noopener noreferrer">zyvor.dev</a>
       </footer>
     </div>
   );
