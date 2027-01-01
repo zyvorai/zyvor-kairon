@@ -1,5 +1,11 @@
 # Unreleased
 
+## New
+
+- `kaironctl discard-hibernation NAME` throws away a hibernated Machine's saved memory so that it boots from disk, and
+  `kaironctl rearm-health-restarts NAME` lets the health restart policy restart a Machine again after it gave up. Both
+  were dashboard buttons that needed `kubectl annotate` on the command line; "Show command" now prints these.
+
 ## Fixes
 
 - `kaironctl`: global flags work before the action of every command, for example `kaironctl -n NS backup create M`

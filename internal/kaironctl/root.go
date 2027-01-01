@@ -167,6 +167,8 @@ migrations, snapshots, and more. Same command tree as kubectl-kairon.`,
 		newGuestfsCmd(opts),
 		newCdromCmd(opts),
 		newSoftRebootCmd(opts),
+		newDiscardHibernationCmd(opts),
+		newRearmHealthRestartsCmd(opts),
 		powerCmd(opts, "hibernate", "Hibernated"),
 		legacyCmd(opts, "migrate MACHINE", "Create a MachineMigration", migrateExamples, cmdMigrate),
 		legacyCmd(opts, "evacuate NODE", "Migrate all Machines off a node", evacuateExamples, cmdEvacuate),
@@ -233,7 +235,7 @@ const (
 
 var commandGroups = map[string][]string{
 	groupEveryday: {"create", "get", "describe", "delete", "edit", "start", "stop", "restart", "console", "ssh", "scp", "status", "doctor", "wait"},
-	groupMachine: {"pause", "resume", "halt", "hibernate", "soft-reboot", "freeze", "unfreeze", "fork", "claim", "expand", "scale", "machineset",
+	groupMachine: {"pause", "resume", "halt", "hibernate", "discard-hibernation", "soft-reboot", "rearm-health-restarts", "freeze", "unfreeze", "fork", "claim", "expand", "scale", "machineset",
 		"migrate", "evacuate", "recover", "cancel-migration", "fence", "cdrom", "disk", "nic", "volumes", "guest", "guestfs", "credentials",
 		"expose", "port-forward", "vnc", "open", "ui", "access", "memory-dump", "objectgraph", "diagnose", "top", "events", "logs", "network",
 		"permitted-devices", "mac"},

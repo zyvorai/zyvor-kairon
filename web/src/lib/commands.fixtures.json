@@ -194,7 +194,8 @@
   "method": "POST",
   "path": "/api/v1/machines/team-a/web/discard-hibernation",
   "exact": true,
-  "command": "kubectl annotate machine.kairon.zyvor.dev web -n team-a kairon.zyvor.dev/discard-hibernation=true --overwrite",
+  "command": "kaironctl discard-hibernation web -n team-a",
+  "yes": true,
   "seed": {
    "status": {
     "hibernation": {
@@ -208,7 +209,7 @@
   "method": "POST",
   "path": "/api/v1/machines/team-a/web/rearm-health-restarts",
   "exact": true,
-  "command": "kubectl annotate machine.kairon.zyvor.dev web -n team-a kairon.zyvor.dev/health-restarts- kairon.zyvor.dev/health-restarts-exhausted-",
+  "command": "kaironctl rearm-health-restarts web -n team-a",
   "seed": {
    "metadata": {
     "annotations": {
